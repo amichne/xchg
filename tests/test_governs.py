@@ -13,10 +13,10 @@ from xchg import ir
 from xchg.hosts import HOSTS
 from xchg.hosts.base import CLAUDE, CODEX, Convention, Projection, skill_at
 from xchg.hosts.claude import Claude
-from xchg.ir import ComposedSource, Invocation, Marketplace, Plugin, Skill
+from xchg.ir import ComposedSource, Invocation, LocalSource, Marketplace, Plugin, Skill
 from xchg.jsonvalue import Rejected, array, load, obj, text
 from xchg.normal import check
-from xchg.paths import File
+from xchg.paths import File, Memory
 from xchg.publish import publish
 
 if TYPE_CHECKING:
@@ -213,6 +213,36 @@ def test_codex_cannot_contradict_a_model_only_sidecar(
 
 
 @pytest.mark.parametrize(
+    ("line", "stated", "agrees"),
+    [
+        ("disable-model-invocation: true", "EXPLICIT_ONLY", True),
+        ("disable-model-invocation: true", "IMPLICIT", False),
+        ("disable-model-invocation: true", "MODEL_ONLY", False),
+        ("disable-model-invocation: false", "IMPLICIT", True),
+        ("disable-model-invocation: false", "EXPLICIT_ONLY", False),
+        ("user-invocable: false", "MODEL_ONLY", True),
+        ("user-invocable: false", "IMPLICIT", False),
+        ("user-invocable: true", "IMPLICIT", True),
+        ("user-invocable: true", "MODEL_ONLY", False),
+    ],
+)
+def test_codex_compares_the_frontmatter_with_a_sidecar(
+    line: str, stated: str, *, agrees: bool
+) -> None:
+    """The frontmatter and the sidecar disagree on Codex exactly as on every other host."""
+    explicit = stated == "EXPLICIT_ONLY"
+    allow = "policy:\n  allow_implicit_invocation: true\n"
+    for openai in (FORBID,) if explicit else (None, allow):
+        files = skill(f"---\n{line}\n---\n", sidecar(stated), openai)
+        if agrees:
+            assert skill_at(files, "skills/deploy", CODEX, "kit").invocation.value == stated
+            continue
+        outcome = rejection(files, CODEX)
+        assert outcome.code == "CONFLICTING_POLICY"
+        assert "skills/deploy/SKILL.md" in outcome.message
+
+
+@pytest.mark.parametrize(
     ("document", "code"),
     [
         ("{", "INVALID_JSON"),
@@ -270,3 +300,47 @@ def test_a_composed_model_only_skill_reports_what_codex_cannot_apply(tmp_path: P
     assert [f.subject for f in projection.findings if f.code.value == "UNSUPPORTED"] == [
         "skills/deploy"
     ]
+
+
+@pytest.mark.parametrize("wanted", POLICY)
+@pytest.mark.parametrize("stated", POLICY)
+@pytest.mark.parametrize("openai", [None, FORBID])
+@pytest.mark.parametrize("target", HOSTS)
+def test_a_projection_leaves_every_policy_file_in_agreement(
+    target: str, openai: str | None, stated: str, wanted: str, tmp_path: Path
+) -> None:
+    """Ingest compares every policy file with the sidecar, so an accepted tree is one that agrees."""
+    source = tmp_path / "source"
+    for name, file in skill(POLICY[stated], sidecar(stated), openai).items():
+        path = source / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _ = path.write_bytes(file.data)
+    composed = Skill(
+        "deploy", "skills/deploy", "skills/deploy", invocation=Invocation(wanted), governs=()
+    )
+    plugin = Plugin("kit", ComposedSource(), version="1.0.0", components=(composed,))
+    projection = HOSTS[target].project(Marketplace(target, "tools", (plugin,)), source)
+    projected = HOSTS[target].ingest(Memory(projection.files))
+    assert facts(projected) == {"deploy": (wanted, [])}
+    details = {f.subject: f.detail for f in projection.findings if "policy as" in f.detail}
+    applied = "EXPLICIT_ONLY" if wanted == "EXPLICIT_ONLY" else "IMPLICIT"
+    for name, policy in (("SKILL.md", wanted), ("agents/openai.yaml", applied)):
+        detail = f"States the skill's invocation policy as {policy}"
+        assert details.pop(f"skills/deploy/{name}", detail) == detail
+    assert details == {}
+    document = next(f.data for p, f in projection.files.items() if p.endswith("SKILL.md")).decode()
+    if wanted != "MODEL_ONLY":
+        assert "user-invocable: false" not in document
+    if wanted != "EXPLICIT_ONLY":
+        assert "disable-model-invocation: true" not in document
+
+
+def test_codex_keeps_its_own_tree_when_no_sidecar_states_the_policy(tmp_path: Path) -> None:
+    """Without a sidecar, Codex has nothing to compare the frontmatter with, so it stays."""
+    path = tmp_path / "kit/skills/deploy/SKILL.md"
+    path.parent.mkdir(parents=True)
+    _ = path.write_text(POLICY["EXPLICIT_ONLY"])
+    own = Skill("deploy", "skills/deploy", invocation=Invocation.IMPLICIT, governs=())
+    plugin = Plugin("kit", LocalSource("kit"), version="1.0.0", components=(own,))
+    projection = HOSTS["codex"].project(Marketplace("codex", "tools", (plugin,)), tmp_path)
+    assert projection.files[".agents/plugins/kit/skills/deploy/SKILL.md"].data == path.read_bytes()

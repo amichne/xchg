@@ -140,8 +140,13 @@ values reject at construction, so later code never checks a pattern or an exampl
 
 - Ingest takes `governs` from the file, and a skill without the file governs nothing. No
   host states these actions itself, so there is nothing to compare them with.
-- The file's `invocation` is a third encoding of the policy. It must be the one that the
-  host's own file gives, or ingest rejects with `CONFLICTING_POLICY`.
+- The file's `invocation` is a third encoding of the policy. On every host, each other
+  encoding that is present must agree with it, or ingest rejects with `CONFLICTING_POLICY`.
+  This includes frontmatter keys on Codex, which that host does not read: without the file
+  they have no effect there, and with it a contradiction shows that one of them is wrong. A
+  key that is absent from the frontmatter says nothing on Codex.
+- Projection leaves every encoding that is present in agreement. One tree is the exception:
+  a Codex tree projected to Codex keeps frontmatter that Codex ignores as it is.
 - Codex can apply only the nearest policy to `MODEL_ONLY`, so it cannot contradict that
   value. Ingest keeps `MODEL_ONLY` from the file. The projection to Codex reports
   `UNSUPPORTED`; projecting that tree to Codex again reports nothing. A `MODEL_ONLY` skill

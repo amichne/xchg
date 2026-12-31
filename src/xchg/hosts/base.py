@@ -224,12 +224,8 @@ class Builder:
         encoding = self.target.invocation
         applied = invocation.nearest(encoding, skill.invocation)
         facts = skillfacts.read(result, skill.path, plugin.name)
-        recorded = (
-            origin == self.target
-            and isinstance(plugin.source, LocalSource)
-            and facts is not None
-            and facts.invocation is skill.invocation
-        )
+        own = origin == self.target and isinstance(plugin.source, LocalSource)
+        recorded = own and facts is not None and facts.invocation is skill.invocation
         if applied is not skill.invocation and not recorded:
             self.note(
                 plugin.name,
@@ -238,14 +234,24 @@ class Builder:
                 f"{skill.invocation.value} became {applied.value}: "
                 "the target cannot turn off user invocation",
             )
-        changed = invocation.write(result, skill.path, encoding, skill.invocation, plugin.name)
+        changed = invocation.write(
+            result,
+            skill.path,
+            encoding,
+            skill.invocation,
+            plugin.name,
+            ignored_frontmatter=own and facts is None and not skill.governs,
+        )
         for path, file in changed.items():
             result[path] = file
+            openai = path.endswith("/" + invocation.OPENAI_FILE)
+            written = Encoding.OPENAI if openai else Encoding.FRONTMATTER
+            states = invocation.nearest(written, skill.invocation)
             self.note(
                 plugin.name,
                 Code.REWRITTEN,
                 path,
-                f"States the skill's invocation policy as {applied.value}",
+                f"States the skill's invocation policy as {states.value}",
             )
 
     def _state_facts(self, plugin: Plugin, skill: Skill, result: dict[str, File]) -> None:
