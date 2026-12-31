@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "files": {
+      "command": "true",
+      "env": {
+        "$PLUGIN_ROOT/a": "1",
+        "${PLUGIN_ROOT}/a": "2"
+      }
+    }
+  }
+}

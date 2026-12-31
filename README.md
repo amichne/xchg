@@ -91,11 +91,11 @@ exits 1, leaving no output behind. Usage errors exit 2.
 
 Every JSON file that xchg reads must hold only finite numbers. `NaN`, `Infinity`, and a
 number too large for a double reject with `NON_FINITE_NUMBER` and name the file. So do a
-string with half of a surrogate pair, such as `"\ud800"` (`LONE_SURROGATE`), and more than
-100 levels of nested objects and arrays (`NESTING_TOO_DEEP`). An IR file may hold 105,
-because the IR wraps a manifest's values in five more levels. The Pkl schema does not check
-these last two. A file that xchg must rewrite and that is not UTF-8 rejects with
-`NOT_UTF_8`.
+string with half of a surrogate pair, such as `"\ud800"` (`LONE_SURROGATE`), an object that
+holds one name twice (`DUPLICATE_FIELD`), and more than 100 levels of nested objects and
+arrays (`NESTING_TOO_DEEP`). An IR file may hold 105, because the IR wraps a manifest's
+values in five more levels. The Pkl schema does not check these last three. A file that
+xchg must rewrite and that is not UTF-8 rejects with `NOT_UTF_8`.
 
 ## Locks
 

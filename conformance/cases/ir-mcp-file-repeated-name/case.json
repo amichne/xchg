@@ -1,0 +1,7 @@
+{
+  "ir": "market.ir.json",
+  "targets": [
+    "claude"
+  ],
+  "projectRejects": "DUPLICATE_FIELD"
+}

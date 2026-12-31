@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "files": {
+      "command": "${PLUGIN_ROOT}/files.sh"
+    },
+    "files": {
+      "command": "${PLUGIN_ROOT}/other.sh"
+    }
+  }
+}

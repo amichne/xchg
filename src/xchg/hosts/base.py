@@ -45,6 +45,7 @@ from xchg.jsonvalue import (
     exact,
     load,
     obj,
+    string,
     text,
     without,
 )
@@ -101,6 +102,11 @@ class Convention:
     invocation: Encoding
     """Where the host reads a skill's invocation policy."""
     entry_keys: EntryKeys
+    path_fields: frozenset[str]
+    """The manifest fields that the host reads as a path in the plugin, or as a list of paths.
+
+    docs/evaluation.md cites the page of the vendor for each one.
+    """
 
     @property
     def layout(self) -> Layout:
@@ -119,6 +125,9 @@ class Convention:
         return any(path.within(PluginPath.of_key(own)) for own in self.owned)
 
 
+UNCITED_PATH_FIELDS = frozenset({"agents", "mcpServers", "skills"})
+"""For Amp and Pi. No page that was read states their fields, and no projection asks for them."""
+
 CLAUDE = Convention(
     HostName.CLAUDE,
     (".claude-plugin",),
@@ -127,6 +136,21 @@ CLAUDE = Convention(
     HookHost.CLAUDE,
     Encoding.FRONTMATTER,
     EntryKeys(frozenset({"name", "source"})),
+    frozenset(
+        {
+            "agents",
+            "commands",
+            "hooks",
+            "lspServers",
+            "mcpServers",
+            "monitors",
+            "outputStyles",
+            "skills",
+            "themes",
+            "types",
+            "workflows",
+        }
+    ),
 )
 CODEX = Convention(
     HostName.CODEX,
@@ -136,6 +160,7 @@ CODEX = Convention(
     HookHost.CODEX,
     Encoding.OPENAI,
     EntryKeys(frozenset({"name", "source"}), frozenset({"source", "path"})),
+    frozenset({"apps", "hooks", "mcpServers", "onboardingSkill", "skills"}),
 )
 COPILOT = Convention(
     HostName.COPILOT,
@@ -145,6 +170,7 @@ COPILOT = Convention(
     HookHost.COPILOT,
     Encoding.FRONTMATTER,
     EntryKeys(frozenset({"name", "source"})),
+    frozenset({"agents", "commands", "extensions", "hooks", "lspServers", "mcpServers", "skills"}),
 )
 AMP = Convention(
     HostName.AMP,
@@ -154,6 +180,7 @@ AMP = Convention(
     NoHookFile.NO_HOOK_FILE,
     Encoding.FRONTMATTER,
     EntryKeys(frozenset({"name", "path"})),
+    UNCITED_PATH_FIELDS,
 )
 PI = Convention(
     HostName.PI,
@@ -163,6 +190,7 @@ PI = Convention(
     NoHookFile.NO_HOOK_FILE,
     Encoding.FRONTMATTER,
     EntryKeys(frozenset({"name", "path"})),
+    UNCITED_PATH_FIELDS,
 )
 CONVENTIONS: dict[str, Convention] = {c.name: c for c in (CLAUDE, CODEX, COPILOT, AMP, PI)}
 
@@ -265,6 +293,19 @@ class NameCollision:
     first: str
     second: str
     written: str
+
+
+@dataclass(frozen=True, slots=True)
+class Parsed:
+    """The JSON document that a file holds."""
+
+    value: Json
+
+
+class NotJson(Enum):
+    """The file is text, but no JSON document."""
+
+    NOT_JSON = "NOT_JSON"
 
 
 @dataclass(frozen=True, slots=True)
@@ -680,7 +721,8 @@ class Builder:
                 files[document.path] = self._merged(plugin, origin, files)
             case AuthoredHooks(route=route, files=sources):
                 translated = self._translated(plugin, route, sources)
-                self._rebase(plugin, origin, plugin.of(Hooks), files)
+                beside = [hook for hook in plugin.of(Hooks) if hook.path != document.path]
+                self._rebase(plugin, origin, beside, files)
                 if not self._write_hooks(plugin, document.path, sources, translated, files):
                     return ()
         self.note(plugin.name, Code.REWRITTEN, document.path, document.detail)
@@ -724,8 +766,8 @@ class Builder:
         """What the source has at a path where the target gets a hook file.
 
         The fields of a shared file come from the bytes of its author, and only this rewrites
-        their root variable. The finding is about these fields only, because the translator
-        reports the one for the hooks.
+        their root variable, also when an MCP component names the file. The finding is about
+        these fields only, because the translator reports the one for the hooks.
         """
         source = next((source for source in sources if source.path == path), None)
         if source is None:
@@ -735,22 +777,18 @@ class Builder:
             return OwnFile(mode)
         origin, where = CONVENTIONS[self.market.origin], f"{plugin.name}: {path}"
         before = without(obj(load(source.data, where), where), _own_fields(origin.hooks))
-        match _respelled_object(before, lambda text: self._with_root(origin, text)):
-            case NameCollision(first=first, second=second, written=written):
-                raise Rejected(
-                    "OUTPUT_CONFLICT",
-                    f"{where}: the names {first!r} and {second!r} both become {written!r}",
-                )
-            case Respelled(value=after):
-                if after != before:
-                    self._note_root(plugin, path, origin.root_name)
-                return SharedFile(after, mode)
+        spelled = _respelled_object(before, lambda text: self._with_root(origin, text))
+        after = _without_collision(spelled, where)
+        if after != before:
+            self._note_root(plugin, path, origin.root_name)
+        return SharedFile(after, mode)
 
     def _shared(self, plugin: Plugin, path: str) -> bool:
         """Whether something else than a hook component names a file, or a directory that holds it.
 
         That is another component, or a path that the IR keeps for the manifest or the entry of
-        the target.
+        the target. A value is a path in a field that the target reads as one, in any spelling.
+        In another field only a string that starts with `./` is one, so a category is none.
         """
         components = [
             PluginPath.of_key(component.path)
@@ -765,7 +803,7 @@ class Builder:
             for fields in kept
             for key, value in without(fields or {}, {"hooks"}).items()
             for item in (value if isinstance(value, list) else [value])
-            if isinstance(item, str) and (key in PATH_FIELDS or item.startswith("./"))
+            if isinstance(item, str) and (key in self.target.path_fields or item.startswith("./"))
         ]
         file = PluginPath.of_key(path)
         return any(named is not None and file.within(named) for named in (*components, *values))
@@ -816,7 +854,7 @@ class Builder:
         self,
         plugin: Plugin,
         origin: Convention,
-        components: tuple[Hooks | Mcp, ...],
+        components: Iterable[Hooks | Mcp],
         result: dict[str, File],
     ) -> None:
         """Rewrite the origin's plugin-root variable in hook or MCP files that xchg copies."""
@@ -824,11 +862,34 @@ class Builder:
             if origin.root_name == self.target.root_name:
                 continue
             file = component_file(result, component, plugin.name)
-            before = utf8(file.data, f"{plugin.name}: {component.path}")
-            after = self._with_root(origin, before)
-            if after != before:
-                result[component.path] = File(after.encode(), file.mode)
+            data = self._rebased(origin, file.data, f"{plugin.name}: {component.path}")
+            if data != file.data:
+                result[component.path] = File(data, file.mode)
                 self._note_root(plugin, component.path, origin.root_name)
+
+    def _rebased(self, origin: Convention, data: bytes, where: str) -> bytes:
+        """The file with the target's root variable, as its author laid it out.
+
+        Only a string that names the variable changes, so the file then holds the respelled
+        document. A file that is no JSON is rewritten as text, and one that xchg refuses to
+        read is copied when nothing in it changes.
+        """
+        before = utf8(data, where)
+        after = self._with_root(origin, before)
+
+        def spell(text: str) -> str:
+            return self._with_root(origin, text)
+
+        match _parsed(data, where):
+            case Rejected() as refusal:
+                if after != before:
+                    raise refusal
+                return data
+            case NotJson():
+                return after.encode()
+            case Parsed(value=document):
+                _ = _without_collision(_respelled(document, spell), where)
+                return _respelled_text(before, spell, where).encode()
 
     def _with_root(self, origin: Convention, text: str) -> str:
         """The text with the target's spelling of the root variable, if the hosts differ in it."""
@@ -843,13 +904,17 @@ class Builder:
         hooks: AuthoredHooks | NoRoute,
         result: dict[str, File],
     ) -> None:
-        """Rewrite MCP files, and the hook files that have no `HookRoute`."""
-        self._rebase(plugin, origin, plugin.of(Mcp), result)
+        """Rewrite each MCP file that is no hook file, and hook files that have no `HookRoute`.
+
+        `register_hooks` rewrites a hook file that has one, whatever else names it.
+        """
         match hooks:
-            case AuthoredHooks():
-                return
+            case AuthoredHooks(files=sources):
+                translated = {source.path for source in sources}
+                servers = [mcp for mcp in plugin.of(Mcp) if mcp.path not in translated]
+                self._rebase(plugin, origin, servers, result)
             case NoRoute():
-                self._rebase(plugin, origin, plugin.of(Hooks), result)
+                self._rebase(plugin, origin, (*plugin.of(Mcp), *plugin.of(Hooks)), result)
                 self._translate_hooks(plugin, origin, result)
 
     def _translate_hooks(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
@@ -1146,13 +1211,6 @@ def carried_skills(plugin: Plugin, host: Convention) -> CarriedSkills:
     return CarriedSkills(host, tuple(paths))
 
 
-PATH_FIELDS = frozenset({"skills", "agents", "mcpServers"})
-"""The manifest fields, besides `hooks`, that a host module reads as a path in any spelling.
-
-In another field only a string that starts with `./` is a path, so a category is none.
-"""
-
-
 def _named_path(spelling: str) -> PluginPath | None:
     """The path in the plugin that a manifest value names in any spelling, or None."""
     try:
@@ -1219,6 +1277,41 @@ def _respelled_object(
             case Respelled(value=inner):
                 names[spelled], written[spelled] = name, inner
     return Respelled(written)
+
+
+_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+"""One string of a JSON document that `load` has read."""
+
+
+def _respelled_text(document: str, spell: Callable[[str], str], where: str) -> str:
+    """The JSON text of the respelled document. Every string that stays keeps its bytes."""
+
+    def written(literal: re.Match[str]) -> str:
+        value = string(load(literal[0].encode(), where), where)
+        spelled = spell(value)
+        return literal[0] if spelled == value else dumps(spelled).decode().rstrip("\n")
+
+    return _STRING.sub(written, document)
+
+
+def _without_collision[T: Json](spelled: Respelled[T] | NameCollision, where: str) -> T:
+    """The respelled value. A file cannot hold the values of two names that become equal."""
+    match spelled:
+        case NameCollision(first=first, second=second, written=written):
+            raise Rejected(
+                "OUTPUT_CONFLICT",
+                f"{where}: the names {first!r} and {second!r} both become {written!r}",
+            )
+        case Respelled(value=value):
+            return value
+
+
+def _parsed(data: bytes, where: str) -> Parsed | NotJson | Rejected:
+    """What a UTF-8 file holds, or why xchg refuses to read a JSON document."""
+    try:
+        return Parsed(load(data, where))
+    except Rejected as refusal:
+        return NotJson.NOT_JSON if refusal.code == "INVALID_JSON" else refusal
 
 
 def merge_hooks(files: dict[str, File], hooks: tuple[Hooks, ...], plugin: str) -> File:
