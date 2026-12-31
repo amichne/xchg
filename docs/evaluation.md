@@ -1155,10 +1155,11 @@ then registers no hook.
 A hook file can have a second use: another component names it or a directory that holds it, or a
 value that the IR keeps for the target does. One file can be the hook file and the MCP file of a
 Claude plugin, for example. A projection never removes such a file. It writes the translated `hooks`
-into it, or an empty object when the target can hold no hook. The other fields stay as the rewrite
-of the root variable left them, and no finding calls them dropped. The file is then registered as a
-hook file only when a hook is kept. No page that was read says whether a host accepts such other
-fields in a hook file.
+into it, or an empty object when the target can hold no hook. Every other field stays, and no
+finding calls it dropped. In the names and values of these fields the root variable gets the
+target's spelling, with the same `REWRITTEN` finding as in a command. This is the same for every
+reason why the file has a second use. The file is registered as a hook file only when a hook is
+kept. No page that was read says whether a host accepts such other fields in a hook file.
 
 The IR can keep a `hooks` value for the target in the `manifest` or `entry` section of `extensions`.
 `register_hooks` in `src/xchg/hosts/base.py` decides which hook files are written, and it checks
@@ -1187,7 +1188,8 @@ These limits apply:
 
 A test projects every case to both other hosts. The target can read each entry of every hook file
 that stands for a component of the source. Every file that a manifest or a catalog entry names for
-hooks or MCP exists.
+hooks or MCP exists. When the two hosts have different root variables, no projected hook file or MCP
+file names the one of the source. The stored file of `codex-stored-components` is the one exception.
 
 ### Hook files in the cases
 

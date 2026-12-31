@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -19,6 +19,7 @@ from support import (
 from xchg import ir
 from xchg.findings import Code
 from xchg.hosts import HOSTS
+from xchg.hosts.base import CONVENTIONS
 from xchg.jsonvalue import Rejected
 from xchg.nativehooks import HookHost, Unmodeled, parse
 from xchg.paths import Memory
@@ -626,3 +627,124 @@ def test_an_empty_hook_file_stays_an_empty_hook_file(
     projection = HOSTS[target].project(source, tmp_path)
     assert absent(projection, target) == []
     assert registered(projection, target) == [EMPTY[target]]
+
+
+def with_values(source: ir.Marketplace, target: HookHost, **values: Json) -> ir.Marketplace:
+    """The marketplace with these values in the manifest that its IR keeps for the target."""
+    (plugin,) = source.plugins
+    extensions: JsonObject = {**plugin.extensions, target.value: {"manifest": values}}
+    return replace(source, plugins=(replace(plugin, extensions=extensions),))
+
+
+def with_component(source: ir.Marketplace, component: ir.Component) -> ir.Marketplace:
+    (plugin,) = source.plugins
+    components = (*plugin.components, component)
+    return replace(source, plugins=(replace(plugin, components=components),))
+
+
+def rooted(host: HookHost) -> JsonObject:
+    """A field that belongs to no hook, with the root variable of a host."""
+    return {"mcpServers": {"s": {"command": ROOTED[host]}}}
+
+
+@dataclass(frozen=True, slots=True)
+class Use:
+    """The one reason why a hook file is shared: a value for the target, or a component."""
+
+    path: str
+    values: JsonObject = field(default_factory=dict[str, "Json"])
+    component: ir.Component | None = None
+
+    def add(self, source: ir.Marketplace, target: HookHost) -> ir.Marketplace:
+        if self.component is not None:
+            source = with_component(source, self.component)
+        return with_values(source, target, **self.values)
+
+
+USES = {
+    "a value names the file": Use("kit.json", {"mcpServers": "./kit.json"}),
+    "a component is the directory": Use("style/h.json", component=ir.Instruction("style", "style")),
+}
+
+
+@pytest.mark.parametrize("use", USES.values(), ids=USES.keys())
+@pytest.mark.parametrize(("origin", "target"), SERVERS)
+def test_the_other_fields_of_a_shared_file_get_the_root_variable_of_the_target(
+    origin: HookHost, target: HookHost, use: Use, tmp_path: Path
+) -> None:
+    """No MCP component of the source names the file, whose hook needs no root variable."""
+    held = document(origin, "true", **rooted(origin))
+    source = use.add(kit(tmp_path, origin, {use.path: held}, use.path), target)
+    projection = HOSTS[target].project(source, tmp_path)
+    assert registered(projection, target) == [document(target, "true", **rooted(target))]
+    root = f"{ROOTED[origin].removesuffix('/a.sh')} -> {ROOTED[target].removesuffix('/a.sh')}"
+    assert of_hooks(projection, use.path) == [
+        ("REWRITTEN", use.path, f"{root}; target expansion is unverified")
+    ]
+
+
+def test_a_shared_file_of_copilot_keeps_its_fields_without_the_version(tmp_path: Path) -> None:
+    """`version` belongs to the form of a Copilot hook file, so Claude does not get it."""
+    held = document(HookHost.COPILOT, "true", **rooted(HookHost.COPILOT))
+    source = kit(tmp_path, HookHost.COPILOT, {"kit.json": held}, "kit.json")
+    source = with_values(source, HookHost.CLAUDE, mcpServers="./kit.json")
+    projection = HOSTS["claude"].project(source, tmp_path)
+    expected = document(HookHost.CLAUDE, "true", **rooted(HookHost.CLAUDE))
+    assert registered(projection, HookHost.CLAUDE) == [expected]
+
+
+@pytest.mark.parametrize(("origin", "target"), SERVERS)
+def test_a_field_of_a_shared_file_is_kept_under_its_rewritten_name(
+    origin: HookHost, target: HookHost, tmp_path: Path
+) -> None:
+    names = {HookHost.CLAUDE: "$CLAUDE_PLUGIN_ROOT", HookHost.CODEX: "$PLUGIN_ROOT"}
+    written = ROOTED[target].removesuffix("/a.sh")
+    value: Json = {"a": 1}
+    source = shared(tmp_path, origin, {**document(origin, "true"), names[origin]: value})
+    projection = HOSTS[target].project(source, tmp_path)
+    expected = document(target, "true", **rooted(target), **{written: value})
+    assert registered(projection, target) == [expected]
+
+
+def foreign_roots(case: Path, target: HookHost) -> set[str]:
+    """Each hook or MCP file of a projection that spells the root variable as its source does."""
+    source, written = CONVENTIONS[case_spec(case)[0]], CONVENTIONS[target]
+    if source.root_name == written.root_name:
+        return set()
+    try:
+        market_ = market(case)
+        projection = HOSTS[target].project(market_, case / "input")
+    except Rejected as error:
+        if error.code not in (rejection(case), check_rejection(case), projection_rejection(case)):
+            raise
+        return set()
+    return {
+        f"{plugin.name}/{component.path}"
+        for read in (market_, HOSTS[target].ingest(Memory(projection.files)))
+        for plugin in read.plugins
+        for component in (*plugin.of(ir.Hooks), *plugin.of(ir.Mcp))
+        for data in [files(projection, target, plugin.name).get(component.path, b"")]
+        if source.root_variable.search(data.decode())
+    }
+
+
+def test_no_projected_hook_or_mcp_file_names_the_root_variable_of_its_source() -> None:
+    """The one exception is the stored file above, which nothing translates."""
+    found = {(case.name, target.value): foreign_roots(case, target) for case, target in PAIRS}
+    assert {pair: names for pair, names in found.items() if names} == {
+        ("codex-stored-components", "claude"): {"release-kit/hooks/hooks.json"}
+    }
+
+
+def test_no_finding_reports_the_root_variable_of_a_hook_that_a_shared_file_loses(
+    tmp_path: Path,
+) -> None:
+    held: Json = {"hooks": {"SessionEnd": [grouped(ROOTED[HookHost.CLAUDE])]}, "a": 1}
+    source = kit(tmp_path, HookHost.CLAUDE, {"kit.json": held}, "kit.json")
+    source = with_values(source, HookHost.CODEX, mcpServers="./kit.json")
+    projection = HOSTS["codex"].project(source, tmp_path)
+    assert json.loads(files(projection, HookHost.CODEX, "kit")["kit.json"]) == {
+        "a": 1,
+        "hooks": {},
+    }
+    assert [code for code, *_ in of_hooks(projection, "kit.json")] == ["DROPPED"]

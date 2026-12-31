@@ -226,6 +226,22 @@ class OneDocument:
 
 
 @dataclass(frozen=True, slots=True)
+class SharedFile:
+    """A hook file that something else names too. `Builder.shared_file` makes it.
+
+    The two parts have no key in common, and neither one is read by a name of the other.
+    """
+
+    fields: JsonObject
+    """What belongs to no hook, with the root variable of the target in its names and values."""
+    mode: int
+
+    def holding(self, hooks: bytes, path: str) -> File:
+        """The file with these translated hooks. They are a whole hook file of the target."""
+        return File(dumps({**self.fields, **obj(load(hooks, path), path)}), self.mode)
+
+
+@dataclass(frozen=True, slots=True)
 class RegisteredHooks:
     """What a target may name as hooks. `Builder.register_hooks` makes it."""
 
@@ -654,23 +670,38 @@ class Builder:
         """Put the hooks at a path, and give whether the target keeps one.
 
         Nothing else removes a hook file. One that something else names too stays without its
-        hooks, and it keeps each field that belongs to no hook, as the rebase wrote it.
+        hooks, and it keeps each field that belongs to no hook.
         """
-        kept, before = isinstance(translated, FilesTranslated), files.get(path)
-        if before is None or not self._shared(plugin, path):
-            if kept:
-                files[path] = File(translated.data, 0o644 if before is None else before.mode)
-            else:
+        match translated, self.shared_file(plugin, path, files):
+            case FilesTranslated(data=data), None:
+                before = files.get(path)
+                files[path] = File(data, 0o644 if before is None else before.mode)
+                return True
+            case FilesTranslated(data=data), SharedFile() as shared:
+                files[path] = shared.holding(data, path)
+                return True
+            case NoFileKept(), None:
                 _ = files.pop(path, None)
-            return kept
-        fields = obj(load(before.data, path), path)
-        extra = [
-            each.name for file in translated.files if file.path == path for each in file.fields
-        ]
-        others: JsonObject = {name: fields[name] for name in extra}
-        hooks = obj(load(translated.data, path), path)
-        files[path] = File(dumps({**others, **hooks}), before.mode)
-        return kept
+                return False
+            case NoFileKept(data=data), SharedFile() as shared:
+                files[path] = shared.holding(data, path)
+                return False
+
+    def shared_file(
+        self, plugin: Plugin, path: str, files: Mapping[str, File]
+    ) -> SharedFile | None:
+        """What stays of the hook file at a path, or None when only hook components name it.
+
+        This rewrites the root variable in the fields for every reason why a file is shared. The
+        finding is about these fields only, because the translator reports the one for the hooks.
+        """
+        file = files.get(path)
+        if file is None or not self._shared(plugin, path):
+            return None
+        origin = CONVENTIONS[self.market.origin]
+        fields = without(obj(load(file.data, path), path), _own_fields(origin.hooks))
+        rebased = self._rebased(plugin, origin, path, File(dumps(fields), file.mode))
+        return SharedFile(obj(load(rebased.data, path), path), rebased.mode)
 
     def _shared(self, plugin: Plugin, path: str) -> bool:
         """Whether something else than a hook component names a file, or a directory that holds it.
@@ -744,15 +775,22 @@ class Builder:
         result: dict[str, File],
     ) -> None:
         """Rewrite the origin's plugin-root variable in hook or MCP files that xchg copies."""
+        if origin.root_name == self.target.root_name:
+            return
         for component in components:
-            if origin.root_name == self.target.root_name:
-                continue
             file = component_file(result, component, plugin.name)
-            before = utf8(file.data, f"{plugin.name}: {component.path}")
-            after = origin.root_variable.sub(lambda _: self.target.root_token, before)
-            if after != before:
-                result[component.path] = File(after.encode(), file.mode)
-                self._note_root(plugin, component.path, origin.root_name)
+            result[component.path] = self._rebased(plugin, origin, component.path, file)
+
+    def _rebased(self, plugin: Plugin, origin: Convention, path: str, file: File) -> File:
+        """The file with the plugin-root variable of the target, and a finding if it changed."""
+        if origin.root_name == self.target.root_name:
+            return file
+        before = utf8(file.data, f"{plugin.name}: {path}")
+        after = origin.root_variable.sub(lambda _: self.target.root_token, before)
+        if after == before:
+            return file
+        self._note_root(plugin, path, origin.root_name)
+        return File(after.encode(), file.mode)
 
     def _follow_target(
         self,
@@ -1078,6 +1116,15 @@ def component_file(files: Mapping[str, File], component: Component, plugin: str)
     if file is None:
         raise Rejected("INVALID_SHAPE", f"{plugin}: {component.path} is not a file")
     return file
+
+
+def _own_fields(form: Format) -> frozenset[str]:
+    """The top-level fields that make a hook file of this form. Every other one is no hook's."""
+    match form:
+        case Format.CLAUDE:
+            return frozenset({"hooks"})
+        case Format.COPILOT:
+            return frozenset({"version", "hooks"})
 
 
 def merge_hooks(files: dict[str, File], hooks: tuple[Hooks, ...], plugin: str) -> File:
