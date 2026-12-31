@@ -1,0 +1,26 @@
+[
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks.json",
+    "detail": "Translated 1 hook file(s) to Copilot's single hooks document"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json",
+    "detail": "${CLAUDE_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json:PreToolUse[1]",
+    "detail": "TOOLS_NOT_PROVEN NARROWER to EXACT: the hook can start for other tools"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json:PreToolUse[2]",
+    "detail": "TOOLS_NOT_PROVEN NARROWER to EXACT: the hook can start for other tools"
+  }
+]

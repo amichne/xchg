@@ -542,6 +542,7 @@ READ = [
     *(
         (host, "PreToolUse", m, EDITS)
         for host, m in (
+            (CLAUDE, "Edit|Write|NotebookEdit"),
             (CLAUDE, "Edit|Write"),
             (CLAUDE, "Edit, Write"),
             (CODEX, "Edit|Write"),
@@ -593,6 +594,15 @@ CHANGED: list[tuple[HookHost, bytes, Binding, tuple[Difference, ...]]] = [
         (CoverageDiffers(Coverage.EXACT, Coverage.NOT_STATED),),
     ),
     (CODEX, grouped("PreToolUse", run(), matcher="Write"), EDITS, (CoverageNotStated(),)),
+    *(
+        (
+            CLAUDE,
+            grouped("PreToolUse", run(), matcher=matcher),
+            EDITS,
+            (CoverageDiffers(Coverage.NARROWER, Coverage.EXACT),),
+        )
+        for matcher in ("Edit|Write", "Edit, Write")
+    ),
 ]
 
 
@@ -616,6 +626,12 @@ def test_a_spelling_that_render_would_change_is_reported_with_each_difference(
         ),
         (COPILOT, flat("PreToolUse", matcher="Bash"), SHELL, Coverage.EXACT),
         (COPILOT, flat("PreToolUse", matcher="Edit|Write"), EDITS, Coverage.EXACT),
+        (
+            CLAUDE,
+            grouped("PreToolUse", run(), matcher="Edit|Write|NotebookEdit"),
+            EDITS,
+            Coverage.EXACT,
+        ),
         (COPILOT, flat("SessionStart"), START, NO_TOOL),
         (COPILOT, flat("UserPromptSubmit"), PROMPT, NO_TOOL),
         (COPILOT, flat("Stop"), STOPPED, NO_TOOL),

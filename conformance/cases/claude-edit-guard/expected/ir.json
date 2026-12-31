@@ -1,0 +1,34 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Maintainers"
+  },
+  "plugins": [
+    {
+      "name": "guard-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/guard-kit"
+      },
+      "version": "0.1.0",
+      "description": "Check each file edit before it runs.",
+      "components": [
+        {
+          "kind": "HOOKS",
+          "name": "hooks",
+          "path": "hooks/hooks.json"
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "entry": {
+            "description": "Check each file edit before it runs."
+          }
+        }
+      }
+    }
+  ]
+}

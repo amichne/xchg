@@ -70,6 +70,19 @@ SHOWN: list[tuple[HookHost, HookHost, SourceFile, tuple[str, str, str]]] = [
         ),
     ),
     (
+        CODEX,
+        CLAUDE,
+        file(
+            "h.json",
+            {"PreToolUse": [grouped("true", "Edit|Write|MultiEdit|NotebookEdit|apply_patch")]},
+        ),
+        (
+            "REWRITTEN",
+            "h.json:PreToolUse[0]",
+            "TOOLS_NOT_PROVEN NOT_STATED to EXACT: the hook can start for other tools",
+        ),
+    ),
+    (
         CLAUDE,
         COPILOT,
         file("h.json", {"SessionStart": [grouped("true", "resume|startup")]}),

@@ -881,8 +881,11 @@ _CLAUDE = Names(
         pre_tool=_documented("PreToolUse"),
         stop=_documented("Stop"),
         file_edit=Spellings(
-            _tool(_documented("Edit|Write"), Coverage.NARROWER),
-            (_tool(_documented("Edit, Write"), Coverage.NARROWER),),
+            _tool(_file("Edit|Write|NotebookEdit"), Coverage.EXACT),
+            (
+                _tool(_documented("Edit|Write"), Coverage.NARROWER),
+                _tool(_documented("Edit, Write"), Coverage.NARROWER),
+            ),
         ),
         shell=Spellings(
             _tool(_documented("Bash"), Coverage.NARROWER),

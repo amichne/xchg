@@ -58,6 +58,7 @@ from xchg.hooktranslate import (
 from xchg.jsonvalue import Rejected, array, dumps, load, obj
 from xchg.nativehooks import (
     Coverage,
+    CoverageDiffers,
     CoverageNotStated,
     Exact,
     Feature,
@@ -90,6 +91,8 @@ SNAKE, CAMEL = Payload
 NARROWER, NOT_STATED = Coverage.NARROWER, Coverage.NOT_STATED
 STARTUP = OnlySources(frozenset({SessionSource.STARTUP}), "test")
 FIXED = 20261231
+CLAUDE_EDIT = "Edit|Write|NotebookEdit"
+CODEX_EDIT = "Edit|Write|MultiEdit|NotebookEdit|apply_patch"
 
 type Sample = tuple[str, Json]
 """An event as a host spells it, and one entry of it."""
@@ -294,8 +297,33 @@ def test_the_same_host_changes_only_what_parse_reports_as_changed(host: HookHost
 
 
 def test_the_same_host_keeps_an_equal_matcher_that_is_not_exact() -> None:
-    data = written_file(CLAUDE, [("PreToolUse", grouped("true", "Edit|Write"))])
-    assert translate(CLAUDE, CLAUDE, data) == Translated(data, (Same(0, edits("true", NARROWER)),))
+    data = written_file(CODEX, [("PreToolUse", grouped("true", CODEX_EDIT))])
+    assert translate(CODEX, CODEX, data) == Translated(data, (Same(0, edits("true", NOT_STATED)),))
+
+
+def test_a_file_edit_from_codex_starts_for_a_notebook_edit_on_claude() -> None:
+    data = written_file(CODEX, [("PreToolUse", grouped("true", CODEX_EDIT))])
+    assert translate(CODEX, CLAUDE, data) == Translated(
+        written_file(CLAUDE, [("PreToolUse", grouped("true", CLAUDE_EDIT))]),
+        (Changed(0, edits("true", NOT_STATED), (NotProven(NOT_STATED, Coverage.EXACT),)),),
+    )
+
+
+def test_a_claude_file_that_names_every_edit_tool_comes_back_with_equal_bytes() -> None:
+    data = written_file(CLAUDE, [("PreToolUse", grouped("true", CLAUDE_EDIT))])
+    kept = Same(0, edits("true", Coverage.EXACT))
+    assert translate(CLAUDE, CLAUDE, data) == Translated(data, (kept,))
+
+
+@pytest.mark.parametrize("matcher", ["Edit|Write", "Edit, Write"])
+def test_a_claude_matcher_without_notebook_edits_is_a_change_when_it_is_rewritten(
+    matcher: str,
+) -> None:
+    data = written_file(CLAUDE, [("PreToolUse", grouped("true", matcher))])
+    assert translate(CLAUDE, CLAUDE, data) == Translated(
+        written_file(CLAUDE, [("PreToolUse", grouped("true", CLAUDE_EDIT))]),
+        (Changed(0, narrower_edits("true"), (NotProven(NARROWER, Coverage.EXACT),)),),
+    )
 
 
 def test_a_rewritten_codex_matcher_is_a_change_on_codex_too() -> None:
@@ -327,6 +355,12 @@ def edits(command: str, coverage: Coverage) -> Exact:
         ),
         coverage,
     )
+
+
+def narrower_edits(command: str) -> Respelled:
+    """A file edit that a Claude file states without `NotebookEdit`."""
+    difference = CoverageDiffers(NARROWER, Coverage.EXACT)
+    return Respelled(edits(command, NARROWER).binding, NARROWER, (difference,))
 
 
 def started(payload: Payload, command: str, sources: OnlySources = STARTUP) -> Binding:
@@ -524,9 +558,8 @@ EXAMPLE = written_file(
     ],
 )
 READ_START = Exact(started(SNAKE, "echo ready"), NoTool.NO_TOOL)
-READ_EDIT = edits(NEUTRAL_GUARD, NARROWER)
+READ_EDIT = narrower_edits(NEUTRAL_GUARD)
 UNKNOWN = Dropped(2, Unmodeled(Feature.UNKNOWN_EVENT, "PostToolUse[0]"))
-CODEX_EDIT = "Edit|Write|MultiEdit|NotebookEdit|apply_patch"
 
 
 def test_the_example_of_the_documentation_for_copilot() -> None:
@@ -854,7 +887,7 @@ def test_a_change_names_the_tools_and_each_variable() -> None:
     assert outcomes_of(translate(CLAUDE, CODEX, data)) == (
         Changed(
             0,
-            edits(command, NARROWER),
+            narrower_edits(command),
             (
                 NotProven(NARROWER, NOT_STATED),
                 NotDocumented("CLAUDE_EFFORT"),
