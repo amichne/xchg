@@ -21,6 +21,7 @@ from xchg.hosts.base import (
     plugin_from,
     redundant_fields,
     section,
+    shared_directory,
     skills_in,
     title,
 )
@@ -180,7 +181,8 @@ class Codex:
             build.note(plugin.name, Code.DERIVED, "entry.policy", "Codex default policy")
             build.note(plugin.name, Code.DERIVED, "entry.category", DEFAULT_CATEGORY)
 
-        files = build.payload(market, plugin, root)
+        scanned = shared_directory(plugin.of(Skill), "skills")
+        files = build.payload(market, plugin, root, scanned=scanned)
         for key, file in files.items():
             build.add(root_path + "/" + key, file)
         build.place(plugin, root_path)
@@ -198,19 +200,17 @@ class Codex:
     def _registration(self, build: Builder, plugin: Plugin) -> JsonObject:
         result: JsonObject = {}
         skills = plugin.of(Skill)
-        directories = sorted({s.path.rpartition("/")[0] for s in skills})
-        if directories:
-            chosen = "skills" if "skills" in directories else directories[0]
-            if chosen:
-                result["skills"] = "./" + chosen + "/"
-            for skill in skills:
-                if skill.path != chosen + "/" + skill.name:
-                    build.note(
-                        plugin.name,
-                        Code.REFERENCE_ONLY,
-                        skill.path,
-                        "Codex registers one skills directory per plugin",
-                    )
+        chosen = shared_directory(skills, "skills")
+        if chosen is not None:
+            result["skills"] = "./" + chosen + "/"
+        for skill in skills:
+            if chosen is None or skill.path != chosen + "/" + skill.name:
+                build.note(
+                    plugin.name,
+                    Code.REFERENCE_ONLY,
+                    skill.path,
+                    "Codex registers one skills directory per plugin",
+                )
         hooks = plugin.of(Hooks)
         if hooks:
             result["hooks"] = ["./" + h.path for h in hooks]

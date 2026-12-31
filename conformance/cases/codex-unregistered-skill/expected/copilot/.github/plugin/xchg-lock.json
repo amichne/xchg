@@ -1,0 +1,29 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "copilot",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "ops-kit",
+      "path": ".github/plugin/ops-kit",
+      "files": {
+        "abilities/restart/SKILL.md": "sha256:622915045c957ded35d3d50320691a4cecd0c65b92c6e99a869e88ab9981e1e7",
+        "plugin.json": "sha256:bad12157d3580af76c7e44744baa9eda5a31dd5d08cca6f7f0a873cbe76e7660",
+        "skills/legacy/SKILL.md": "sha256:8c0725fa7abb45ade88d5b8d190c2b273583147937f9a06eb170d5248cfc306a",
+        "skills/legacy/agents/openai.yaml": "sha256:a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+      },
+      "executables": []
+    },
+    {
+      "name": "release-kit",
+      "path": ".github/plugin/release-kit",
+      "files": {
+        "plugin.json": "sha256:4e70aef295469aa88e55463a0d0fd907e50f6aac584e81b0a6af6e7f873f0850",
+        "skills/legacy/SKILL.md": "sha256:8c0725fa7abb45ade88d5b8d190c2b273583147937f9a06eb170d5248cfc306a",
+        "skills/legacy/agents/openai.yaml": "sha256:a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+      },
+      "executables": []
+    }
+  ]
+}

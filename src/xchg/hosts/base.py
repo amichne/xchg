@@ -155,8 +155,14 @@ class Builder:
         )
         return Projection(dict(sorted(self.files.items())), tuple(sorted(self.findings)))
 
-    def payload(self, market: Marketplace, plugin: Plugin, root: Path) -> dict[str, File]:
-        """Return the plugin's files with origin-owned manifests removed and roots translated."""
+    def payload(
+        self, market: Marketplace, plugin: Plugin, root: Path, *, scanned: str | None
+    ) -> dict[str, File]:
+        """Return the plugin's files with origin-owned manifests removed and roots translated.
+
+        `scanned` is the directory where the target finds skills by their location, or None
+        for a target that registers each skill by its path.
+        """
         if isinstance(plugin.source, LocalSource):
             tree = read_tree(root, plugin.source.path)
         elif isinstance(plugin.source, ComposedSource):
@@ -177,13 +183,38 @@ class Builder:
         if origin != self.target:
             self._rebase(plugin, origin, result)
             self._translate_hooks(plugin, origin, result)
-        self._state_invocations(plugin, result)
+        skills = (*plugin.of(Skill), *self._found_by_target(plugin, origin, scanned, result))
+        self._state_invocations(plugin, skills, result)
         return result
 
-    def _state_invocations(self, plugin: Plugin, result: dict[str, File]) -> None:
+    def _found_by_target(
+        self, plugin: Plugin, origin: Convention, scanned: str | None, result: dict[str, File]
+    ) -> list[Skill]:
+        """The skills that only the target registers, with the policy that the origin states."""
+        if scanned is None:
+            return []
+        registered = {skill.path for skill in plugin.of(Skill)}
+        found = [
+            skill_at(result, path, origin, plugin.name)
+            for path in skill_paths(result, scanned)
+            if path not in registered
+        ]
+        for skill in found:
+            self.note(
+                plugin.name,
+                Code.DERIVED,
+                skill.path,
+                f"The target registers this skill, but the source does not; the {origin.name} "
+                f"files state its invocation policy as {skill.invocation.value}",
+            )
+        return found
+
+    def _state_invocations(
+        self, plugin: Plugin, skills: tuple[Skill, ...], result: dict[str, File]
+    ) -> None:
         """Write each skill's policy where the target reads it; a tree that agrees is unchanged."""
         encoding = self.target.invocation
-        for skill in plugin.of(Skill):
+        for skill in skills:
             applied = invocation.nearest(encoding, skill.invocation)
             if applied is not skill.invocation:
                 self.note(
@@ -415,13 +446,26 @@ def skill_at(files: Mapping[str, File], path: str, convention: Convention, plugi
 def skills_in(
     files: Mapping[str, File], directory: str, convention: Convention, plugin: str
 ) -> list[Skill]:
-    found: list[Skill] = []
+    return [skill_at(files, path, convention, plugin) for path in skill_paths(files, directory)]
+
+
+def skill_paths(files: Mapping[str, File], directory: str) -> list[str]:
+    """The skill directories that a host finds directly below `directory`."""
+    found: list[str] = []
     for key in files:
         rest = key.removeprefix(directory + "/")
         parts = rest.split("/")
         if rest != key and len(parts) == 2 and parts[1] == "SKILL.md":  # noqa: PLR2004
-            found.append(skill_at(files, directory + "/" + parts[0], convention, plugin))
+            found.append(directory + "/" + parts[0])
     return found
+
+
+def shared_directory(members: tuple[Component, ...], default: str) -> str | None:
+    """The one directory that a host which registers a single directory uses for `members`."""
+    parents = sorted({c.path.rpartition("/")[0] for c in members})
+    if not parents:
+        return None
+    return (default if default in parents else parents[0]) or None
 
 
 def merge_hooks(files: dict[str, File], hooks: tuple[Hooks, ...]) -> File:

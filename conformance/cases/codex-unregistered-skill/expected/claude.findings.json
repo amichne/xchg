@@ -1,0 +1,80 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Claude requires an owner; used the name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "codex.marketplace.interface",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "ops-kit",
+    "code": "DERIVED",
+    "subject": "skills/legacy",
+    "detail": "The target registers this skill, but the source does not; the codex files state its invocation policy as EXPLICIT_ONLY"
+  },
+  {
+    "plugin": "ops-kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.category",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "ops-kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.policy",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "ops-kit",
+    "code": "DROPPED",
+    "subject": "codex.manifest.interface",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "ops-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "abilities/restart",
+    "detail": "Claude does not discover a SKILL at this path"
+  },
+  {
+    "plugin": "ops-kit",
+    "code": "REWRITTEN",
+    "subject": "skills/legacy/SKILL.md",
+    "detail": "States the skill's invocation policy as EXPLICIT_ONLY"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "skills/legacy",
+    "detail": "The target registers this skill, but the source does not; the codex files state its invocation policy as EXPLICIT_ONLY"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.category",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.policy",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "codex.manifest.interface",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REWRITTEN",
+    "subject": "skills/legacy/SKILL.md",
+    "detail": "States the skill's invocation policy as EXPLICIT_ONLY"
+  }
+]

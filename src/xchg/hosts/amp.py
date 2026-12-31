@@ -276,7 +276,7 @@ class Amp:
         if entry_extras is not None:
             entry.update(without(entry_extras, {"name", "path"}))
         root_path = TREE + "/" + plugin.name
-        files = build.payload(market, plugin, root)
+        files = build.payload(market, plugin, root, scanned=None)
         for key, file in files.items():
             build.add(root_path + "/" + key, file)
         package: JsonObject = {"type": "module"}

@@ -370,7 +370,7 @@ class Pi:
             build.note(plugin.name, Code.OMITTED, "source", "Pi catalogs list only local packages")
             return None
         root_path = tree(market.name) + "/" + plugin.name
-        files = build.payload(market, plugin, root)
+        files = build.payload(market, plugin, root, scanned=None)
         prompts = self._prompts(build, market, plugin, files)
         script = self._native(build, plugin, files, report=market.origin != PI.name)
         if script is not None:

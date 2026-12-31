@@ -82,7 +82,7 @@ loads them.
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field was synthesized |
+| `DERIVED` | A required target field was synthesized, or only the target registers a skill |
 | `DROPPED` | A value has no slot on the target |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them |
 | `OMITTED` | A whole plugin is absent |

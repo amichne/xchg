@@ -26,6 +26,7 @@ from xchg.hosts.base import (
     plugin_from,
     redundant_fields,
     section,
+    shared_directory,
     skills_in,
 )
 from xchg.ir import (
@@ -185,7 +186,8 @@ class Copilot:
             entry.update(without(manifest_fields(plugin), {"name"}))
 
         root_path = TREE + "/" + plugin.name
-        files = build.payload(market, plugin, root)
+        scanned = shared_directory(plugin.of(Skill), "skills")
+        files = build.payload(market, plugin, root, scanned=scanned)
         registration = self._registration(build, market, plugin, files)
         for key, file in files.items():
             build.add(root_path + "/" + key, file)
@@ -226,14 +228,11 @@ class Copilot:
         result: JsonObject = {}
         for kind, field in ((Skill, "skills"), (Agent, "agents")):
             members = plugin.of(kind)
-            if not members:
-                continue
-            parents = sorted({c.path.rpartition("/")[0] for c in members})
-            chosen = field if field in parents else parents[0]
-            if chosen:
+            chosen = shared_directory(members, field)
+            if chosen is not None:
                 result[field] = "./" + chosen
             for component in members:
-                if not chosen or component.path.rpartition("/")[0] != chosen:
+                if chosen is None or component.path.rpartition("/")[0] != chosen:
                     build.note(
                         plugin.name,
                         Code.REFERENCE_ONLY,

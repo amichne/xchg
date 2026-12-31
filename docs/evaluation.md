@@ -27,6 +27,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | Cross-host losses are reported | Golden `<host>.findings.json` per case |
 | Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept the valid documents and reject every document in `conformance/ir/invalid` |
 | A skill's invocation policy survives every host pair, or the loss is a finding | `test_projection_writes_the_policy_in_the_target_encoding` over the `*-invocation` cases |
+| A projection ingests on its target | `test_the_projection_ingests_on_its_target` over every case and target |
 | `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-not-normal` case rejects with `NOT_NORMAL` |
 | Output is never partial or replacing | CLI tests for existing, nested, symlinked, and missing-component inputs |
 | Every projection is locked, and drift is rejected | `xchg-lock.json` in every golden tree; the `codex-lock-drift` case rejects with `LOCK_MISMATCH` |
@@ -86,7 +87,7 @@ holds the same value.
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field was synthesized, such as a Claude owner or a Codex interface |
+| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, or the policy of a skill that only the target registers |
 | `DROPPED` | A value has no slot on the target |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
@@ -112,6 +113,12 @@ file in place, so the two must agree:
   conflict there, and frontmatter without an `openai.yaml` has no effect.
 - The files are compared on model invocation only, because `openai.yaml` cannot say
   anything about the user.
+
+Claude, Codex, and Copilot find skills by scanning a directory, so a target can register
+a skill that the origin only stored. The IR holds no component for it. Projection reads
+its policy from the origin's encoding, writes it in the target's, and reports the skill as
+`DERIVED`. If the origin's files leave that policy uncertain, projection rejects with the
+code that ingest would use. A skill that the target does not scan is copied unchanged.
 
 The runtime has no YAML parser. `blockyaml.py` reads top-level `key: value` lines and
 rejects a document with `UNDECIDABLE_POLICY` when a line could hide a key.

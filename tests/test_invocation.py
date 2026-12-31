@@ -12,10 +12,10 @@ from xchg.hosts import HOSTS
 from xchg.hosts.base import Projection
 from xchg.hosts.claude import Claude
 from xchg.invocation import Encoding
-from xchg.ir import ComposedSource, Invocation, Marketplace, Plugin, Skill
+from xchg.ir import ComposedSource, Invocation, LocalSource, Marketplace, Plugin, Skill
 from xchg.jsonvalue import Rejected, array, obj, text
 from xchg.normal import check
-from xchg.paths import File
+from xchg.paths import File, Memory
 from xchg.publish import publish
 
 if TYPE_CHECKING:
@@ -295,3 +295,43 @@ def test_the_ir_decides_the_policy_of_a_composed_skill(target: str, tmp_path: Pa
     publish(projection.files, tmp_path / "out")
     assert [f.code.value for f in projection.findings if "policy as" in f.detail] == ["REWRITTEN"]
     assert invocations(HOSTS[target].ingest(tmp_path / "out")) == {"deploy": EXPLICIT_ONLY}
+
+
+def unregistered(root: Path, document: str) -> Marketplace:
+    """A Codex plugin that registers no skills but stores one where Claude looks for it."""
+    for name, data in {
+        ".codex-plugin/plugin.json": '{"name": "kit"}',
+        "skills/legacy/SKILL.md": document,
+        "skills/legacy/agents/openai.yaml": FORBID,
+    }.items():
+        path = root / "kit" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _ = path.write_text(data)
+    return Marketplace("codex", "tools", (Plugin("kit", LocalSource("kit")),))
+
+
+def test_an_uncertain_policy_stops_only_a_target_that_would_register_the_skill(
+    tmp_path: Path,
+) -> None:
+    market = unregistered(tmp_path, "---\ndisable-model-invocation: yes\n---\n")
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["claude"].project(market, tmp_path)
+    assert outcome.value.code == "UNDECIDABLE_POLICY"
+    assert "skills/legacy/SKILL.md" in outcome.value.message
+    for target in ("codex", "copilot", "amp", "pi"):
+        findings = HOSTS[target].project(market, tmp_path).findings
+        assert not [f for f in findings if "legacy" in f.subject], target
+
+
+@pytest.mark.parametrize("target", ["codex", "copilot"])
+def test_a_sibling_of_a_registered_skill_keeps_its_policy(target: str, tmp_path: Path) -> None:
+    for name, document in (("deploy", SILENT), ("legacy", DISABLED)):
+        path = tmp_path / f"kit/skills/{name}/SKILL.md"
+        path.parent.mkdir(parents=True)
+        _ = path.write_text(document)
+    deploy = Skill("deploy", "skills/deploy", invocation=Invocation.IMPLICIT)
+    plugin = Plugin("kit", LocalSource("kit"), version="1.0.0", components=(deploy,))
+    projection = HOSTS[target].project(Marketplace("pi", "tools", (plugin,)), tmp_path)
+    policies = invocations(HOSTS[target].ingest(Memory(projection.files)))
+    assert policies == {"deploy": IMPLICIT, "legacy": EXPLICIT_ONLY}
+    assert ("DERIVED", "skills/legacy") in [(f.code.value, f.subject) for f in projection.findings]
