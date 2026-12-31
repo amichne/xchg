@@ -129,8 +129,9 @@ class Tool(StrEnum):
 class Payload(StrEnum):
     """How the JSON that a command receives spells its fields.
 
-    A command that reads the fields of one of the two finds none of the other. Its author wrote
-    it for one of them, so a binding states which one.
+    A field with a name of one word can have the same name in both, as `cwd` has on Copilot. A
+    field with a longer name has another one in each, so a command that reads `session_id` finds
+    nothing under `CAMEL_CASE`. Its author wrote it for one of the two, so a binding states which.
     """
 
     SNAKE_CASE = "SNAKE_CASE"
