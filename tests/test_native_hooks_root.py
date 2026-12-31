@@ -7,13 +7,13 @@ import os
 import re
 import subprocess
 from itertools import product
+from string import ascii_letters, digits
 from typing import TYPE_CHECKING
 
 import pytest
 from support import ROOT as REPOSITORY
 
 from xchg.hookbinding import (
-    CHARACTER,
     NEUTRAL_NAME,
     ROOT_NAME,
     Command,
@@ -30,13 +30,16 @@ from xchg.nativehooks import Feature, HookHost, Unmodeled, names, parse, render
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
+    from pathlib import Path
 
     from xchg.jsonvalue import Json
 
-ASCII = [chr(code) for code in range(128)]
-LEGAL = "".join(char for char in ASCII if re.fullmatch(CHARACTER, char))
-EXCLUDED = [char for char in ASCII if char not in LEGAL and char != " "] + ["é", "\u00a0", "\u2028"]
-METACHARACTERS = "$`;&|<>(){}*?[]!#~'\"\\\n\t="
+# Both alphabets are written out. Taken from the grammar, they would widen together with it.
+LEGAL = ascii_letters + digits + "_./-"
+PRINTABLE = "!\"#$%&'()*+,:;<=>?@[\\]^`{|}~"
+CONTROLS = [chr(code) for code in (*range(32), 127)]
+EXCLUDED = [*PRINTABLE, *CONTROLS, "é", "\u0663", "\u00a0", "\u2028"]
+"""No character here is legal. The space is absent, because it separates two words."""
 ROOT_NAMES = ("PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT", "XCHG_PLUGIN_ROOT")
 EVERY = SessionSources(frozenset(SessionSource), "test")
 
@@ -104,8 +107,9 @@ def test_the_generated_commands_cover_every_form_and_character() -> None:
     assert set(LEGAL) <= set("".join(listed))
 
 
-def test_no_metacharacter_is_legal() -> None:
-    assert set(METACHARACTERS) <= set(EXCLUDED)
+def test_the_two_alphabets_and_the_space_are_all_of_ascii() -> None:
+    ascii_only = [char for char in EXCLUDED if char.isascii()]
+    assert sorted([*LEGAL, *ascii_only, " "]) == [chr(code) for code in range(128)]
 
 
 @pytest.mark.parametrize("host", HookHost)
@@ -144,6 +148,47 @@ def test_a_shell_expands_the_variable_in_every_accepted_command() -> None:
         check=True,
     )
     assert result.stdout.splitlines() == [f"{expanded(text, root)} " for text in ACCEPTED]
+
+
+PROGRAM = """#!/bin/sh
+printf '%s\\n' "$0" "$@"
+"""
+
+
+@pytest.mark.parametrize("host", HookHost)
+def test_a_shell_runs_the_first_word_with_the_expanded_words(
+    host: HookHost, tmp_path: Path
+) -> None:
+    """Each command runs alone, as a host runs it, and the program reports what it received."""
+    kit, single, name = tmp_path / "kit", tmp_path / "single", names(host).root
+    paths = ("a.sh", "hooks/a-b_C.9")
+    for program in (single, *(kit / path for path in paths)):
+        program.parent.mkdir(parents=True, exist_ok=True)
+        _ = program.write_text(PROGRAM)
+        program.chmod(0o755)
+    ran: set[str] = set()
+    for path in paths:
+        for text in commands(2, path):
+            first = expanded(text.split(" ")[0], "")
+            if first == "/":
+                continue  # A path that ends in a slash is a directory, so no program has it.
+            # Where the first word is the variable alone, the variable itself names a program.
+            root = str(kit if first else single)
+            result = subprocess.run(
+                ["/bin/sh", "-c", renamed(text, name)],
+                cwd=kit,
+                env={name: root, "PATH": str(kit)},
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            program, *arguments = expanded(text, root).split(" ")
+            # A shell finds a name without a slash through PATH.
+            found = program if "/" in program else f"{kit}/{program}"
+            assert result.stdout.splitlines() == [found, *arguments], text
+            ran.add(text.split(" ")[0])
+    forms = {form for form in Word for word in ran if re.fullmatch(form.pattern, word)}
+    assert forms == set(Word)
 
 
 def inserted(text: str, name: str) -> list[str]:

@@ -531,8 +531,9 @@ Claude replaces `${CLAUDE_PLUGIN_ROOT}` as text before a shell runs the command,
 variable to the command's process, where a shell expands `$CLAUDE_PLUGIN_ROOT`. The forms are
 the same for all three hosts, because in them the text replacement and the shell's expansion
 both give the plugin's directory. This assumes a directory path without spaces or shell
-metacharacters. A test expands the accepted forms with `sh`. No test here has run a command
-on a native host.
+metacharacters. Tests expand the accepted forms with `sh`, and run a program whose path is the
+first word of a command to see the arguments that it gets. No test here has run a command on a
+native host.
 
 What each host calls an event, a tool, or a set of sources is in
 `conformance/hooks/native-names.json`. Each row has a `repository` (`xchg`, `slopsentral`,
