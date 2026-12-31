@@ -539,8 +539,11 @@ What each host calls an event, a tool, or a set of sources is in
 `conformance/hooks/native-names.json`. Each row has a `repository` (`xchg`, `slopsentral`,
 or `kast`) and a `source` in it: a hook file that someone wrote for that host, or a
 generator that writes the literal name for that host. That is evidence that someone uses
-the name. No native host has run a rendered file. The tests here open the sources of `xchg`
-rows only; nothing here checks the rows of the other two repositories.
+the name. No native host has run a rendered file. A hook file must hold the name at its place: as
+the key of an event that has entries, as the matcher of an entry of the right event, as the
+expanded variable in a command, or as a field of a hook. A generator must hold it as a whole
+string literal. The tests here open the sources of `xchg` rows only; nothing here checks the
+rows of the other two repositories.
 
 Projections pass event names and matchers through unread, so generated output, or a test of
 it, is never evidence for its host. The hook file of another host is no evidence either.

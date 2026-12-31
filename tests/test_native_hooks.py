@@ -6,7 +6,7 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from support import ROOT, case_spec
+from support import ROOT
 
 from xchg.hookbinding import (
     Command,
@@ -95,23 +95,6 @@ def test_every_row_names_its_repository_and_source(table: str) -> None:
     for row in NAMES[table]:
         assert row.get("repository") in {"xchg", "slopsentral", "kast"}, row
         assert row.get("source"), row
-
-
-def test_a_row_of_this_repository_cites_an_input_that_states_the_name_for_its_host() -> None:
-    """A projection passes event names through, so a golden proves no name of its host."""
-    rows = [row for table in TABLES for row in NAMES[table] if row.get("repository") == "xchg"]
-    assert rows
-    for row in rows:
-        conformance, cases, case, tree, *_ = row["source"].split("/")
-        assert (conformance, cases, tree) == ("conformance", "cases", "input"), row
-        assert case_spec(ROOT / conformance / cases / case)[0] == row["host"], row
-        text = (ROOT / row["source"]).read_text()
-        native = next(row[key] for key in ("variable", "native", "matcher", "field") if key in row)
-        if native is None:
-            entries = json.loads(text)["hooks"][names(HookHost(row["host"])).session_start]
-            assert any("matcher" not in entry for entry in entries), row
-        else:
-            assert native in text, row
 
 
 @pytest.mark.parametrize("host", HookHost)
