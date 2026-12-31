@@ -23,6 +23,42 @@ typealias NonEmpty = String(!isEmpty)
 /// Who may start a skill: the user or the model, only the user, or only the model.
 typealias Invocation = "IMPLICIT" | "EXPLICIT_ONLY" | "MODEL_ONLY"
 
+/// What an agent is about to do: change a file, or run a shell command.
+typealias Action = "EDIT" | "COMMAND"
+
+local const count = #"(?:0|[1-9][0-9]{0,2})"#
+local const char = #"[ -#%-',\-/->@-Z_-z~]"#
+local const escape = #"\\[\\^$.|?*+()\[\]{}/nrtdDwWsS]"#
+local const member =
+  #"(?:[ -%'-,.-Z_-{}]|&(?!&)|\|(?!\|)|~(?!~)|\\[\\^$.|?*+()\[\]{}/nrt-])"#
+local const charClass = #"\[\^?(?:-?(?:\\[dDwWsS]|\#(member)(?:-\#(member))?)+-?|-)\]"#
+local const repeat = #"(?:[*+?]\??|\{\#(count)(?:,\#(count)?)?\}\??)?"#
+local const unit = #"(?:\#(char)|\#(escape)|\.|\#(charClass))\#(repeat)"#
+
+/// The tokens of the regular expressions that Python, JavaScript, Go, and Pkl search alike.
+/// `docs/evaluation.md` describes the subset; `conformance/patterns.json` samples it.
+const hidden portable: Regex =
+  Regex(#"(?:\(\?i\))?(?:\#(unit)|\((?:\?:)?|\)(?:[*+?]\??)?|[|^$]|\\b)*"#)
+
+/// A regular expression in the portable subset, searched anywhere in a path or a command.
+typealias Pattern = String(!isEmpty && matches(portable) && isRegex)
+
+/// The matcher for a portable pattern. Pkl gives `\w`, `\d`, `\s`, `\b`, and case their
+/// Unicode meaning; the flags restore the ASCII meaning that the subset has.
+const function search(pattern: String): Regex = Regex("(?-Uu)" + pattern)
+
+/// An action that a skill governs, with one line of text that proves the pattern.
+class GovernedAction {
+  action: Action
+  /// Searched against the edited path for EDIT, and against the shell command for COMMAND.
+  pattern: Pattern
+  example: String(
+    !isEmpty
+      && !contains(Regex("[\n\r\u{85}\u{2028}\u{2029}]"))
+      && contains(search(pattern))
+  )
+}
+
 class Person {
   name: NonEmpty
   email: NonEmpty?

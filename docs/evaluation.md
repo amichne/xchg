@@ -26,6 +26,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | A same-host projection is lossless | `test_projecting_to_the_origin_host_round_trips` re-ingests to an identical IR with no findings |
 | Cross-host losses are reported | Golden `<host>.findings.json` per case |
 | Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept the valid documents and reject every document in `conformance/ir/invalid` |
+| Python and the Pkl schema agree on `skill.json` and on its patterns | `test_skill_facts_contract.py`: both read every document in `conformance/skill-facts` and every row of `conformance/patterns.json` the same way |
 | A skill's invocation policy survives every host pair, or the loss is a finding | `test_projection_writes_the_policy_in_the_target_encoding` over the `*-invocation` cases |
 | `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-not-normal` case rejects with `NOT_NORMAL` |
 | Output is never partial or replacing | CLI tests for existing, nested, symlinked, and missing-component inputs |
@@ -115,6 +116,48 @@ file in place, so the two must agree:
 
 The runtime has no YAML parser. `blockyaml.py` reads top-level `key: value` lines and
 rejects a document with `UNDECIDABLE_POLICY` when a line could hide a key.
+
+**Skill facts.** A skill's facts also have one encoding that belongs to no host:
+`skill.json` beside `SKILL.md`, defined by `schema/SkillFacts.pkl`. A tool that runs in an
+installed plugin, such as a hook before an edit or a command, can read it without knowing
+the host. `skillfacts.py` decodes it into `SkillFacts`. Its `Pattern` and `GovernedAction`
+values reject at construction, so later code never checks a pattern or an example again.
+
+### Portable regular expressions
+
+A governed action's pattern is authored once and searched by several engines: Python `re`,
+JavaScript `RegExp` with the `u` flag, Go RE2, and Pkl's Java engine. The pattern may
+therefore use only syntax that means the same in all of them. Everything in this list is
+accepted, and everything else is rejected with `INVALID_PATTERN`:
+
+| Part | Syntax |
+| --- | --- |
+| Flag | `(?i)`, only at the start. JavaScript takes it as the `i` flag, not as pattern text. |
+| Literal | A printable ASCII character other than `\ ^ $ . \| ? * + ( ) [ ] { }`, or one of those or `/` after a backslash |
+| Escape | `\n` `\r` `\t` `\d` `\D` `\w` `\W` `\s` `\S`, and `.` |
+| Class | `[...]` and `[^...]` with literals, ranges, and the escapes above. `\ ^ [ ]` need a backslash; a hyphen is first, last, or escaped; `&&`, `\|\|`, and `~~` are rejected. |
+| Assertion | `^` `$` `\b`, never repeated |
+| Group | `(...)` and `(?:...)`, with alternation by `\|` |
+| Repeat | `*` `+` `?`, each also lazy. `{n}` `{n,}` `{n,m}` up to 999, also lazy, after one character, escape, or class but not after a group, because RE2 limits nested counts. |
+
+Lookahead, lookbehind, backreferences, named groups, atomic groups, possessive
+quantifiers, and other inline flags are the common exclusions. `governs.py` and `Ir.pkl`
+hold the same grammar text, and a test compares the two. `conformance/patterns.json` has
+accepted patterns with texts that each one finds or misses, and rejected patterns with the
+reason.
+
+The subset does not make every search equal. The engines agree on a line of printable
+ASCII. These differences remain on other text:
+
+- `\d`, `\w`, `\s`, `\b`, and `(?i)` cover ASCII only in xchg. JavaScript also counts
+  Unicode spaces as `\s`. With `(?i)`, JavaScript and Go also match `K` and `S` with the
+  Kelvin sign and the long s. Go does not count a vertical tab as `\s`.
+- With line breaks, Python's `$` also matches before a final newline, and JavaScript's `.`
+  stops at more characters than a newline. An example is one line for this reason. A shell
+  command can have several lines, so a program that searches one must choose how to split it.
+
+An engine that backtracks can need exponential time for a pattern such as `(a+)+$`. xchg
+does not detect such a pattern.
 
 **Normal form.** `check` applies the same-host round trip to any tree, in memory. It
 compares the two typed marketplaces whole, so a fact added to one component kind is

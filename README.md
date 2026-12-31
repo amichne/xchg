@@ -116,17 +116,41 @@ policy is not certain:
 | `UNINVOCABLE_SKILL` | The frontmatter stops both the user and the model |
 | `UNDECIDABLE_POLICY` | xchg cannot read the file's YAML without a guess, such as a quoted boolean or a flow mapping |
 
+## Skill facts
+
+`skill.json`, beside `SKILL.md`, states a skill's facts in one encoding for every host:
+its invocation policy, and the actions it governs. All four keys are required, and no
+other key is accepted.
+
+```json
+{"type": "SKILL_FACTS", "schemaVersion": 1, "invocation": "EXPLICIT_ONLY", "governs": [
+  {"action": "COMMAND", "pattern": "\\bgit\\s+push\\b", "example": "git push -u origin topic"}]}
+```
+
+`pattern` is a regular expression, searched anywhere in the edited path (`EDIT`) or in the
+shell command (`COMMAND`). `example` is one line of text that the pattern finds. A
+malformed file is rejected, and the message names the file:
+
+| Code | Meaning |
+| --- | --- |
+| `INVALID_PATTERN` | The pattern does not compile, or it is outside the [portable subset](docs/evaluation.md#portable-regular-expressions) |
+| `EXAMPLE_MISMATCH` | The example has a line break, or the pattern does not find it |
+| `UNSUPPORTED_SKILL_FACTS` | `type` or `schemaVersion` is not the one above |
+
 ## Contract
 
 - [`schema/Ir.pkl`](schema/Ir.pkl) defines the IR. `schema/Check.pkl` validates an
   IR file: `pkl eval -p input=file:///abs/market.ir.json schema/Check.pkl`.
 - [`schema/Lock.pkl`](schema/Lock.pkl) defines the lock. `schema/CheckLock.pkl`
   validates a lock file the same way.
+- [`schema/SkillFacts.pkl`](schema/SkillFacts.pkl) defines `skill.json`.
+  `schema/CheckSkillFacts.pkl` validates a file the same way.
 - [`conformance/`](conformance) holds the executable specification. Each case has
   native input trees, plus either the golden IR, projections, and findings, or the
   code that its ingest (`"rejects"` in `case.json`) or its `check` (`"checkRejects"`)
-  must reject with. There are also IR
-  and lock documents that every implementation must accept or reject.
+  must reject with. There are also IR,
+  lock, and `skill.json` documents, and a table of patterns, that every implementation
+  must accept or reject.
 - [`docs/evaluation.md`](docs/evaluation.md) explains the design, the decision to use
   Pkl, the gaps in v0, and the path to a Go implementation.
 

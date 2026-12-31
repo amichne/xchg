@@ -26,6 +26,14 @@ function source(raw: Dynamic): Ir.Source =
   else
     throw("IR source type must be LOCAL, REMOTE, or COMPOSED")
 
+/// A JSON array parses as a `Listing`; the type rejects an object, which is also iterable.
+function governs(raw: Listing): List<Ir.GovernedAction> =
+  raw
+    .toList()
+    .map((item) ->
+      checked(item, List("action", "pattern", "example")).toTyped(Ir.GovernedAction)
+    )
+
 local placed = List("kind", "name", "path", "source")
 
 function component(raw: Dynamic): Ir.Component =
