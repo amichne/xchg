@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from support import (
+    ALL_CASES,
     CASES,
     CHECK_REJECTED_CASES,
     INGEST_CASES,
@@ -16,6 +17,7 @@ from support import (
     UPDATE,
     case_spec,
     check_rejection,
+    ir_document,
     market,
     projection_rejection,
     rejection,
@@ -23,7 +25,7 @@ from support import (
 )
 
 from xchg import invocation, ir
-from xchg.hosts import HOSTS
+from xchg.hosts import HOSTS, amp, claude, codex, copilot, pi
 from xchg.jsonvalue import Rejected, dumps
 from xchg.normal import check
 from xchg.paths import Memory, read_entry, read_tree
@@ -189,6 +191,68 @@ def test_projecting_to_the_origin_host_round_trips(case: Path, tmp_path: Path) -
             assert json.loads(output[path][0]) == json.loads(data), path
         else:
             assert output[path][0] == data, path
+
+
+GENERATED = {
+    "amp": (amp.CATALOG, amp.PACKAGE),
+    "claude": (claude.CATALOG, claude.MANIFEST),
+    "codex": (codex.CATALOG, codex.MANIFEST),
+    "copilot": (copilot.CATALOG, copilot.MANIFEST),
+    "pi": (pi.CATALOG, pi.PACKAGE),
+}
+"""The catalog, and the manifest inside each plugin, that a host projection writes anew."""
+
+MOVED = "projection places every plugin under plugins/<name>, and this one is in packages/"
+KNOWN_LOSSES = {
+    "claude-not-normal": {
+        ".claude-plugin/marketplace.json": "the catalog names the new place of the moved plugin",
+        "packages/release-kit/.claude-plugin/plugin.json": MOVED,
+        "packages/release-kit/skills/deploy/SKILL.md": MOVED,
+    },
+}
+"""Input files that a same-host convert does not give back, each with its reason.
+
+This baseline may only shrink: an entry that no longer names a loss fails the test.
+"""
+
+
+def lost_files(case: Path) -> set[str]:
+    """The input files that a same-host convert neither gives back nor rejects.
+
+    A file comes back with equal bytes. The catalog, the lock, and a plugin manifest may
+    come back in another form, if the output then ingests to an equal IR.
+    """
+    host = HOSTS[case_spec(case)[0]]
+    try:
+        ingested = host.ingest(case / "input")
+        output = host.project(ingested, case / "input").files
+    except Rejected:
+        return set()
+    catalog, manifest = GENERATED[ingested.origin]
+    generated = {catalog, host.convention.lock_path(ingested.name)} | {
+        f"{plugin.source.path}/{manifest}"
+        for plugin in ingested.plugins
+        if isinstance(plugin.source, ir.LocalSource)
+    }
+    if ir.encode(host.ingest(Memory(output))) != ir.encode(ingested):
+        generated = set[str]()
+    return {
+        path
+        for path, (data, _) in tree(case / "input").items()
+        if path not in output or (output[path].data != data and path not in generated)
+    }
+
+
+@pytest.mark.parametrize(
+    "case", [case for case in ALL_CASES if ir_document(case) is None], ids=lambda c: c.name
+)
+def test_a_same_host_convert_rejects_or_gives_back_every_input_file(case: Path) -> None:
+    assert lost_files(case) == set(KNOWN_LOSSES.get(case.name, {}))
+
+
+def test_every_known_loss_belongs_to_a_case_with_an_input_tree() -> None:
+    """A renamed or removed case must take its entries along."""
+    assert KNOWN_LOSSES.keys() <= {case.name for case in ALL_CASES if ir_document(case) is None}
 
 
 @pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
