@@ -7,18 +7,21 @@ each entry, from the coverage that `parse` gave with it and the note that `Write
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
+from xchg.hookbinding import EverySource, OnlySources, Payload, encode_sources
 from xchg.nativehooks import (
     Coverage,
     Exact,
+    Field,
     MissingRows,
     NoTool,
     Placed,
     Respelled,
     SpellingOnly,
     SplitEvent,
+    ToolWithPayload,
     Unmodeled,
     Writer,
     host_variables,
@@ -29,7 +32,8 @@ from xchg.nativehooks import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from xchg.nativehooks import CoverageNote, Entry, HookHost, Read, Refused
+    from xchg.jsonvalue import JsonObject
+    from xchg.nativehooks import CoverageNote, Entry, HookHost, Read, Refused, Row
 
 
 class SameTools(Enum):
@@ -249,3 +253,110 @@ def _carried(read: Read, notes: tuple[CoverageNote, ...]) -> SameTools | NotProv
 def _written(notes: tuple[CoverageNote, ...]) -> Coverage:
     """The coverage of the written matcher of a tool. `Writer` gives no note for `EXACT`."""
     return next((note.coverage for note in notes), Coverage.EXACT)
+
+
+class ResultCode(StrEnum):
+    WRITTEN = "WRITTEN"
+    NOTHING_KEPT = "NOTHING_KEPT"
+
+
+class OutcomeCode(StrEnum):
+    SAME = "SAME"
+    CHANGED = "CHANGED"
+    DROPPED = "DROPPED"
+
+
+class DifferenceCode(StrEnum):
+    TOOLS_NOT_PROVEN = "TOOLS_NOT_PROVEN"
+    VARIABLE_NOT_DOCUMENTED = "VARIABLE_NOT_DOCUMENTED"
+
+
+class ReasonCode(StrEnum):
+    UNMODELED = "UNMODELED"
+    MISSING_ROWS = "MISSING_ROWS"
+    SPLIT_EVENT = "SPLIT_EVENT"
+
+
+class RowCode(StrEnum):
+    PAYLOAD = "PAYLOAD"
+    TOOL = "TOOL"
+    SOURCES = "SOURCES"
+    STATUS = "STATUS"
+
+
+def encode(translation: Translation) -> JsonObject:
+    """What becomes of each entry, in the form of `conformance/hooks/translations`.
+
+    The bytes of the file are not in it. An entry is named by its position in the source file.
+    """
+    match translation:
+        case Translated(outcomes=outcomes):
+            result = ResultCode.WRITTEN
+        case NothingKept(dropped=outcomes):
+            result = ResultCode.NOTHING_KEPT
+    return {"result": result.value, "outcomes": [_encoded(found) for found in outcomes]}
+
+
+def _encoded(found: Outcome) -> JsonObject:
+    match found:
+        case Same(position=position):
+            return {"position": position, "outcome": OutcomeCode.SAME.value}
+        case Changed(position=position, differences=differences):
+            return {
+                "position": position,
+                "outcome": OutcomeCode.CHANGED.value,
+                "differences": [_encoded_difference(each) for each in differences],
+            }
+        case Dropped(position=position, reason=reason):
+            return {
+                "position": position,
+                "outcome": OutcomeCode.DROPPED.value,
+                "reason": _encoded_reason(reason),
+            }
+
+
+def _encoded_difference(difference: NotProven | NotDocumented) -> JsonObject:
+    match difference:
+        case NotProven(read=read, written=written):
+            return {
+                "type": DifferenceCode.TOOLS_NOT_PROVEN.value,
+                "read": read.value,
+                "written": written.value,
+            }
+        case NotDocumented(variable=variable):
+            return {"type": DifferenceCode.VARIABLE_NOT_DOCUMENTED.value, "variable": variable}
+
+
+def _encoded_reason(reason: Unmodeled | NotWritten) -> JsonObject:
+    match reason:
+        case Unmodeled(feature=feature, where=where):
+            return {"type": ReasonCode.UNMODELED.value, "feature": feature.value, "where": where}
+        case NotWritten(refused=refused):
+            return _encoded_refusal(refused)
+
+
+def _encoded_refusal(refused: Refused) -> JsonObject:
+    match refused:
+        case MissingRows(rows=rows):
+            return {
+                "type": ReasonCode.MISSING_ROWS.value,
+                "rows": [_encoded_row(row) for row in rows],
+            }
+        case SplitEvent(event=event, payload=payload):
+            return {
+                "type": ReasonCode.SPLIT_EVENT.value,
+                "event": event.value,
+                "payload": payload.value,
+            }
+
+
+def _encoded_row(row: Row) -> JsonObject:
+    match row:
+        case Payload():
+            return {"type": RowCode.PAYLOAD.value, "payload": row.value}
+        case ToolWithPayload(tool=tool, payload=payload):
+            return {"type": RowCode.TOOL.value, "tool": tool.value, "payload": payload.value}
+        case EverySource() | OnlySources():
+            return {"type": RowCode.SOURCES.value, "sources": encode_sources(row)}
+        case Field.STATUS:
+            return {"type": RowCode.STATUS.value}

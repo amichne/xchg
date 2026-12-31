@@ -963,7 +963,10 @@ These rules decide an outcome:
   each spelling of an event once, and each payload has its own spelling of an event.
 
 The target file reads back as the kept bindings in their order. Tests check this with generated
-files for each of the nine pairs of hosts. The translator has these limits:
+files for each of the nine pairs of hosts. Each directory in `conformance/hooks/translations` is a
+case for every implementation: `case.json` has the two hosts, the result, and the outcome of each
+entry as codes, `input.json` is the source file, and `expected.json` is the target file byte for
+byte. No Pkl schema describes `case.json`. The translator has these limits:
 
 - The bytes are not the bytes of the source file, even on the same host. `render` writes its own
   layout and the written spelling of each name.

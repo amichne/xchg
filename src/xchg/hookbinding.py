@@ -459,7 +459,7 @@ def _status(raw: JsonObject, where: str) -> Status | None:
     return Status(string(raw["status"], at), at)
 
 
-def _encoded_sources(sources: SessionSources) -> JsonObject:
+def encode_sources(sources: SessionSources) -> JsonObject:
     match sources:
         case EverySource():
             return {"type": SourcesType.EVERY.value}
@@ -472,7 +472,7 @@ def _encoded(binding: Binding) -> JsonObject:
     result: JsonObject = {"event": binding.event.value, "payload": binding.payload.value}
     match binding:
         case SessionStart():
-            result["sources"] = _encoded_sources(binding.sources)
+            result["sources"] = encode_sources(binding.sources)
         case PreTool():
             result["tool"] = binding.tool.value
         case PromptSubmit() | Stop():

@@ -1,0 +1,11 @@
+{
+  "source": "claude",
+  "target": "copilot",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "SAME"
+    }
+  ]
+}

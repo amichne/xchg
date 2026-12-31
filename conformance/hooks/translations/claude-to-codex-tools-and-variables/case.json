@@ -1,0 +1,26 @@
+{
+  "source": "claude",
+  "target": "codex",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "NARROWER",
+          "written": "NOT_STATED"
+        },
+        {
+          "type": "VARIABLE_NOT_DOCUMENTED",
+          "variable": "CLAUDE_PLUGIN_OPTION_LEVEL"
+        },
+        {
+          "type": "VARIABLE_NOT_DOCUMENTED",
+          "variable": "CLAUDE_PROJECT_DIR"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "python3 ${PLUGIN_ROOT}/hooks/guard.py",
+        "matcher": "Edit|Write"
+      }
+    ]
+  }
+}

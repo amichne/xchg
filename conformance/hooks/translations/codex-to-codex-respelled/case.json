@@ -1,0 +1,22 @@
+{
+  "source": "codex",
+  "target": "codex",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "EXACT",
+          "written": "NOT_STATED"
+        }
+      ]
+    },
+    {
+      "position": 1,
+      "outcome": "SAME"
+    }
+  ]
+}

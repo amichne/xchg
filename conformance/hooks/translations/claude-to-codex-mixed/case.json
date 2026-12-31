@@ -1,0 +1,31 @@
+{
+  "source": "claude",
+  "target": "codex",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "SAME"
+    },
+    {
+      "position": 1,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "NARROWER",
+          "written": "NOT_STATED"
+        }
+      ]
+    },
+    {
+      "position": 2,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "UNKNOWN_EVENT",
+        "where": "PostToolUse[0]"
+      }
+    }
+  ]
+}
