@@ -1,0 +1,25 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "path": ".agents/plugins/release-kit",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:fc2b067bc57ee5449a7787a60de2635b0529e1acff2988c3e91afa48bfb6959d",
+        "skills/deliver/SKILL.md": "sha256:4f830f142bacfdf8b99dea681d902d7cb048c9ab9e8e2eed2a0ed511b5b08438",
+        "skills/deliver/skill.json": "sha256:fccaf8565c75dd77dfcbaebe8e25d93010d3da2b1ceea55745c69a2eb37fe385",
+        "skills/deploy/SKILL.md": "sha256:37beb4ddf26d8089f0385a01e99e95d1048ed5c4c39b714996dbc180e554dba9",
+        "skills/deploy/agents/openai.yaml": "sha256:a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+        "skills/deploy/skill.json": "sha256:84d97a796ccbba332be527bca4319ec8fce931c3d9fb4f90d69f65dc948a3848"
+      },
+      "executables": [],
+      "sources": {
+        "skills/deliver": "source/deliver",
+        "skills/deploy": "source/deploy"
+      }
+    }
+  ]
+}

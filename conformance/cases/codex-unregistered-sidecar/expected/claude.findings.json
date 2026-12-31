@@ -1,0 +1,62 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Claude requires an owner; used the name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "codex.marketplace.interface",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "skills/context",
+    "detail": "The target registers this skill, but the source does not; the codex files state its invocation policy as MODEL_ONLY"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "skills/legacy",
+    "detail": "The target registers this skill, but the source does not; the codex files state its invocation policy as EXPLICIT_ONLY"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.category",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.policy",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "codex.manifest.interface",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "abilities/review",
+    "detail": "Claude does not discover a SKILL at this path"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REWRITTEN",
+    "subject": "skills/context/SKILL.md",
+    "detail": "States the skill's invocation policy as MODEL_ONLY"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REWRITTEN",
+    "subject": "skills/legacy/SKILL.md",
+    "detail": "States the skill's invocation policy as EXPLICIT_ONLY"
+  }
+]

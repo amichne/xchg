@@ -1,0 +1,16 @@
+{
+  "name": "release-kit",
+  "version": "1.0.0",
+  "description": "Release procedures",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Release Kit",
+    "shortDescription": "Release procedures",
+    "longDescription": "Release procedures",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ]
+  }
+}

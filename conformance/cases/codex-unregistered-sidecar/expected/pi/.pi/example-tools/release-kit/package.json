@@ -1,0 +1,16 @@
+{
+  "name": "example-tools-pi-release-kit",
+  "version": "1.0.0",
+  "description": "Release procedures",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./abilities/review"
+    ],
+    "prompts": [],
+    "extensions": []
+  }
+}

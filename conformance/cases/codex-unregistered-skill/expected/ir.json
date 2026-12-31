@@ -26,7 +26,8 @@
           "kind": "SKILL",
           "name": "restart",
           "path": "abilities/restart",
-          "invocation": "IMPLICIT"
+          "invocation": "IMPLICIT",
+          "governs": []
         }
       ],
       "extensions": {

@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
+from xchg import governs
 from xchg.jsonvalue import (
     MAX_DEPTH,
     Json,
@@ -26,6 +27,9 @@ from xchg.jsonvalue import (
     texts,
 )
 from xchg.paths import canonical
+
+if TYPE_CHECKING:
+    from xchg.governs import GovernedAction
 
 TYPE = "XCHG_MARKETPLACE"
 SCHEMA_VERSION = 2
@@ -111,6 +115,8 @@ class _Placed:
 class Skill(_Placed):
     kind: ClassVar[Kind] = Kind.SKILL
     invocation: Invocation = field(kw_only=True)
+    governs: tuple[GovernedAction, ...] = field(kw_only=True)
+    """The edits and commands that the skill has the procedure for; it may be empty."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -272,6 +278,7 @@ def _component_json(component: Component) -> JsonObject:
     match component:
         case Skill():
             result["invocation"] = component.invocation.value
+            result["governs"] = governs.encode(component.governs)
         case Agent() | Command() | Hooks() | Mcp() | Instruction():
             pass
     return result
@@ -382,9 +389,10 @@ def _component(value: Json, where: str) -> Component:
     raw = obj(value, where)
     match member(Kind, raw.get("kind"), where + ".kind"):
         case Kind.SKILL:
-            placed = _placed(raw, where, {"invocation"})
+            placed = _placed(raw, where, {"invocation", "governs"})
             invocation = member(Invocation, raw.get("invocation"), where + ".invocation")
-            return Skill(*placed, invocation=invocation)
+            governed = governs.decode(raw.get("governs"), where + ".governs")
+            return Skill(*placed, invocation=invocation, governs=governed)
         case Kind.AGENT:
             return Agent(*_placed(raw, where))
         case Kind.COMMAND:

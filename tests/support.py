@@ -18,7 +18,6 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).resolve().parent.parent
 ALL_CASES = sorted(p for p in (ROOT / "conformance/cases").iterdir() if p.is_dir())
-UPDATE = os.environ.get("XCHG_UPDATE_GOLDENS") == "1"
 EXECUTABLE = 0o111
 
 
@@ -83,25 +82,19 @@ def tree(root: Path) -> dict[str, tuple[bytes, bool]]:
     }
 
 
-def pkl_check(document: Path, schema: str = "Check.pkl") -> subprocess.CompletedProcess[str]:
+def pkl_eval(module: Path, *options: str) -> subprocess.CompletedProcess[str]:
     pkl = os.environ.get("PKL_BIN", "pkl")
     return subprocess.run(
-        [
-            pkl,
-            "eval",
-            "--no-project",
-            "--no-cache",
-            "--color",
-            "never",
-            "-p",
-            "input=" + document.resolve().as_uri(),
-            str(ROOT / "schema" / schema),
-        ],
+        [pkl, "eval", "--no-project", "--no-cache", "--color", "never", *options, str(module)],
         capture_output=True,
         text=True,
         check=False,
         timeout=120,
     )
+
+
+def pkl_check(document: Path, schema: str = "Check.pkl") -> subprocess.CompletedProcess[str]:
+    return pkl_eval(ROOT / "schema" / schema, "-p", "input=" + document.resolve().as_uri())
 
 
 def without_empty(value: Json) -> Json:

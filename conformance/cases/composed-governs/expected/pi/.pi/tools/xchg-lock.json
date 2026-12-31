@@ -1,0 +1,24 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "path": ".pi/tools/release-kit",
+      "files": {
+        "package.json": "sha256:4a0b23838d3b2a20dc96e179df13101ee06ab1697c61e8c1381eecd2cdad709e",
+        "skills/deliver/SKILL.md": "sha256:4f830f142bacfdf8b99dea681d902d7cb048c9ab9e8e2eed2a0ed511b5b08438",
+        "skills/deliver/skill.json": "sha256:fccaf8565c75dd77dfcbaebe8e25d93010d3da2b1ceea55745c69a2eb37fe385",
+        "skills/deploy/SKILL.md": "sha256:100a394beda4f3b49224bb964175d2c21c370d8b5b09374c016a849f81059c0a",
+        "skills/deploy/skill.json": "sha256:84d97a796ccbba332be527bca4319ec8fce931c3d9fb4f90d69f65dc948a3848"
+      },
+      "executables": [],
+      "sources": {
+        "skills/deliver": "source/deliver",
+        "skills/deploy": "source/deploy"
+      }
+    }
+  ]
+}

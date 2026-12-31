@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 class Code(StrEnum):
     DERIVED = "DERIVED"
-    """A required target field was synthesized because the IR had no value.
+    """A required target field was synthesized, or a skill's sidecar was written from the IR.
 
     A skill that only the target registers is one: its policy comes from the origin's files.
     """

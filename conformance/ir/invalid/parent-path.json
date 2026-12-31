@@ -15,7 +15,8 @@
           "kind": "SKILL",
           "name": "escape",
           "path": "../escape",
-          "invocation": "IMPLICIT"
+          "invocation": "IMPLICIT",
+          "governs": []
         }
       ]
     }

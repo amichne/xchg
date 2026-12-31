@@ -1,0 +1,17 @@
+{
+  "name": "tools-pi-release-kit",
+  "version": "1.0.0",
+  "description": "Release helpers.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./skills/deliver",
+      "./skills/deploy"
+    ],
+    "prompts": [],
+    "extensions": []
+  }
+}

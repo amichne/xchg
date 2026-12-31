@@ -15,7 +15,8 @@
           "kind": "SKILL",
           "name": "review",
           "path": "skills/review",
-          "invocation": "IMPLICIT"
+          "invocation": "IMPLICIT",
+          "governs": []
         }
       }
     }

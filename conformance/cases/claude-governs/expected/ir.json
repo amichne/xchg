@@ -1,0 +1,90 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "claude",
+  "name": "tools",
+  "owner": {
+    "name": "Example"
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/release-kit"
+      },
+      "version": "1.0.0",
+      "description": "Release helpers.",
+      "author": {
+        "name": "Example"
+      },
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "context",
+          "path": "skills/context",
+          "invocation": "MODEL_ONLY",
+          "governs": [
+            {
+              "action": "EDIT",
+              "pattern": "(^|/)AGENTS\\.md$",
+              "example": "AGENTS.md"
+            }
+          ]
+        },
+        {
+          "kind": "SKILL",
+          "name": "deploy",
+          "path": "skills/deploy",
+          "invocation": "EXPLICIT_ONLY",
+          "governs": [
+            {
+              "action": "COMMAND",
+              "pattern": "\\bgit\\s+push\\b",
+              "example": "git push -u origin topic"
+            }
+          ]
+        },
+        {
+          "kind": "SKILL",
+          "name": "kotlin",
+          "path": "skills/kotlin",
+          "invocation": "IMPLICIT",
+          "governs": [
+            {
+              "action": "EDIT",
+              "pattern": "\\.kts?$",
+              "example": "src/main/kotlin/Order.kt"
+            },
+            {
+              "action": "COMMAND",
+              "pattern": "(?i)^\\./gradlew\\b",
+              "example": "./gradlew build"
+            }
+          ]
+        },
+        {
+          "kind": "SKILL",
+          "name": "notes",
+          "path": "skills/notes",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "entry": {
+            "description": "Release helpers."
+          }
+        }
+      }
+    }
+  ]
+}

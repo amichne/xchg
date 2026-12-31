@@ -23,10 +23,16 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | --- | --- |
 | Claude and Codex marketplaces ingest into one IR | `conformance/cases/*/expected/ir.json` |
 | The IR projects to either host | Golden trees under `conformance/cases/*/expected/<host>/` |
-| A same-host projection is lossless | `test_projecting_to_the_origin_host_round_trips` re-ingests to an identical IR with no findings |
+| A same-host projection is lossless | `test_projecting_to_the_origin_host_round_trips` re-ingests to an identical IR, and reports only what the case states: a policy that the host cannot apply, or a `skills` value that xchg carries unread |
 | Cross-host losses are reported | Golden `<host>.findings.json` per case |
 | Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept the valid documents and reject every document in `conformance/ir/invalid` |
+| Python and the Pkl schema agree on `skill.json` and on its patterns | `test_skill_facts_contract.py`: both read every document in `conformance/skill-facts` and every row of `conformance/patterns.json` the same way |
+| No pattern can hold an ingest | `test_pattern_cost.py`: patterns at every limit decode against 256 characters in a process with a time limit |
+| xchg's own search answers like Python `re` for every part of the grammar | `test_pattern_grammar.py`: patterns made from the grammar text are searched in every ASCII character, and a part of the grammar that no pattern uses fails |
+| JavaScript and Go search the portable patterns like Python and Pkl | `tests/engines`: JavaScript reads every row of `conformance/patterns.json` and of a generated table, and Go every accepted row |
 | A skill's invocation policy survives every host pair, or the loss is a finding | `test_projection_writes_the_policy_in_the_target_encoding` over the `*-invocation` cases |
+| Every set of policy files has one stated result on each host | `test_policy_table.py` compares the table in [What each host accepts](#what-each-host-accepts) with ingest |
+| The actions a skill governs survive every host pair, with its policy | `test_a_projection_ingests_to_the_same_facts` over the `*-governs` cases |
 | A projection ingests on its target | `test_the_projection_ingests_on_its_target` over every case and target |
 | `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-not-normal` case rejects with `NOT_NORMAL` |
 | Output is never partial or replacing | CLI tests for existing, nested, symlinked, and missing-component inputs |
@@ -96,20 +102,20 @@ holds the same value.
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, or the policy of a skill that only the target registers |
+| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, or the policy of a skill that only the target registers; or a skill's `skill.json` was written |
 | `DROPPED` | A value has no slot on the target |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
-| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, or a skill's invocation policy |
+| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, or its `skill.json` |
 | `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex; the nearest one was written |
 | `DUPLICATE_NAME` | Two plugins register a skill under the same name; only `check` reports it |
 
 **One type per component kind.** Every component has a name, a path, and, in a
 composed plugin, a source. Anything else is a fact of one kind and a required field on
-that kind's type, in `Ir.pkl` and in `ir.py`. `invocation` on `SKILL` is the first one.
-A document that omits it, or that gives it to another kind, does not decode. Schema
-version 2 introduced the field. Version 1 documents are rejected, because a reader
-cannot know which policy they left out.
+that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two: `invocation` and `governs`.
+A document that omits one, or that gives one to another kind, does not decode. Schema
+version 2 introduced both. Version 1 documents are rejected, because a reader cannot know
+what they left out.
 
 **Invocation policy.** Ingest parses the policy once from the file that the host reads:
 SKILL.md frontmatter, or `agents/openai.yaml` for Codex. Later steps use only the typed
@@ -128,9 +134,10 @@ file in place, so the two must agree:
 
 Claude, Codex, and Copilot find skills by scanning a directory, so a target can register
 a skill that the origin only stored. The IR holds no component for it. Projection reads
-its policy from the origin's encoding, writes it in the target's, and reports the skill as
-`DERIVED`. If the origin's files leave that policy uncertain, projection rejects with the
-code that ingest would use. A skill that the target does not scan is copied unchanged.
+its facts from the origin's files, states its policy in the target's encoding, and reports
+the skill as `DERIVED`. If those files leave the policy uncertain, or its `skill.json` is
+malformed or disagrees, projection rejects with the code that ingest would use. A skill that
+the target does not scan is copied unchanged.
 
 Codex and Copilot name that directory in the plugin manifest. It comes from the skill
 components, or else from the `skills` value that the IR keeps for the host under
@@ -156,6 +163,107 @@ even in a block scalar. Inside a flow collection, a quote in the
 middle of a plain value also rejects: `[don't]` is legal YAML, but `[a", "b]` leaves a
 string open that a line reader would see as closed.
 
+**Skill facts.** A skill's facts also have one encoding that belongs to no host:
+`skill.json` beside `SKILL.md`, defined by `schema/SkillFacts.pkl`. A tool that runs in an
+installed plugin, such as a hook before an edit or a command, can read it without knowing
+the host. `skillfacts.py` decodes it into `SkillFacts`. Its `Pattern` and `GovernedAction`
+values reject at construction, so later code never checks a pattern or an example again.
+
+- Ingest takes `governs` from the file, and a skill without the file governs nothing. No
+  host states these actions itself, so there is nothing to compare them with.
+- The file's `invocation` is a third encoding of the policy. On every host, each other
+  encoding that is present must agree with it, or ingest rejects with `CONFLICTING_POLICY`.
+  This includes frontmatter keys on Codex, which that host does not read: without the file
+  they have no effect there, and with it a contradiction shows that one of them is wrong. A
+  key that is absent from the frontmatter says nothing on Codex.
+- [What each host accepts](#what-each-host-accepts) lists the result for every set of files.
+- Projection leaves every encoding that is present in agreement. One tree is the exception:
+  a Codex tree projected to Codex keeps frontmatter that Codex ignores as it is.
+- Codex can apply only the nearest policy to `MODEL_ONLY`, so it cannot contradict that
+  value. Ingest keeps `MODEL_ONLY` from the file. Every projection to Codex reports
+  `UNSUPPORTED` for the skill, and so does every `check` of a Codex tree that holds it. The
+  finding describes the target, so it does not depend on who wrote the tree or on a lock. A
+  `MODEL_ONLY` skill without the file still comes back from Codex as `IMPLICIT`.
+- Projection makes the file state what the IR states. It writes a missing file only when
+  `governs` is not empty.
+
+### Portable regular expressions
+
+A governed action's pattern is authored once and searched by several engines: Python `re`,
+JavaScript `RegExp` with the `u` flag, Go RE2, and Pkl's Java engine. The pattern may
+therefore use only syntax that means the same in all of them. Everything in this list is
+accepted, and everything else is rejected with `INVALID_PATTERN`:
+
+| Part | Syntax |
+| --- | --- |
+| Flag | `(?i)`, only at the start. JavaScript takes it as the `i` flag, not as pattern text. |
+| Literal | A printable ASCII character other than `\ ^ $ . \| ? * + ( ) [ ] { }`, or one of those or `/` after a backslash |
+| Escape | `\n` `\r` `\t` `\d` `\D` `\w` `\W` `\s` `\S`, and `.` |
+| Class | `[...]` and `[^...]` with literals, ranges, and the escapes above. `\ ^ [ ]` need a backslash, and every other special character, such as `.`, is a literal; a hyphen is first, last, or escaped; `&&`, `\|\|`, and `~~` are rejected. |
+| Assertion | `^` `$` `\b`, never repeated |
+| Group | `(...)` and `(?:...)`, with alternation by `\|` |
+| Repeat | After one character, escape, or class: `*` `+` `?` `{n}` `{n,}` `{n,m}`, each also lazy, with counts up to 999. After a group: only `?` and `??`. |
+| Length | At most 256 characters, for the pattern and for its example |
+| Unbounded repeats | At most 6 of `*`, `+`, and `{n,}`, lazy or not |
+| Other variable quantifiers | At most 6 of `?` and `{n,m}` with `n < m`, lazy or not, after a character or a group |
+| Alternation | At most 12 `\|`, and at most 4 groups that hold a `\|` at any depth |
+
+A group takes no unbounded repeat, because a repeat inside another one, such as `(a+)+$`,
+makes a backtracking engine try every way to split the text. It takes no count, because RE2
+limits nested counts.
+
+Lookahead, lookbehind, backreferences, named groups, atomic groups, possessive
+quantifiers, and other inline flags are the common exclusions. `governs.py` and `Ir.pkl`
+hold the same grammar text and limits, and a test compares the two. `conformance/patterns.json` has
+accepted patterns with texts that each one finds or misses, and rejected patterns with the
+reason. The tests give that table, and a generated one of 1500 accepted patterns whose
+answers come from Python `re`, to each engine:
+
+- xchg and Pkl judge and search every row, and so does JavaScript, on the Node release
+  that `uv.lock` pins. Python `re` searches every accepted row.
+- Go compiles and searches the accepted rows. It does not judge the rejected ones, because
+  the grammar text itself uses lookahead. It runs on the Go release of the CI image, which
+  nothing here pins. A machine without Go skips this test, but CI fails without it.
+
+The subset does not make every search equal. The engines agree on one line of printable
+ASCII, U+0020 to U+007E, so an example may hold nothing else: another character, such as a
+tab, rejects with `EXAMPLE_MISMATCH`. A path or a command that a hook receives can hold other
+text, and there the engines differ:
+
+- `\d`, `\w`, `\s`, `\b`, and `(?i)` cover ASCII only in xchg. JavaScript also counts
+  Unicode spaces as `\s`. With `(?i)`, JavaScript and Go also match `K` and `S` with the
+  Kelvin sign and the long s. Go does not count a vertical tab as `\s`.
+- With line breaks, Python's `$` also matches before a final newline, and JavaScript's `.`
+  stops at more characters than a newline.
+
+A runtime that searches a pattern, such as a hook, must therefore:
+
+- split a command with several lines, and search each line on its own;
+- in JavaScript, remove a leading `(?i)` and pass the `i` flag, and always pass the `u` flag;
+- treat an answer for a line with other characters as unproven. xchg gives no guarantee that
+  another engine answers the same.
+
+**What a search can cost.** Repeats in a row, such as `a*a*a*a*a*$`, make a backtracking
+engine try every split of the text. On 256 characters that miss, Python `re` and Node need
+about one second for four such repeats and about one minute for five. Each consumer has a
+different guarantee:
+
+- xchg searches each example with its own matcher in `governs.py`. It advances the set of
+  all reached positions through the pattern at once, so it never tries a split again. The
+  number of steps is at most the length of the pattern times the length of the example.
+  Ingest, `check`, `convert`, and `verify` therefore cannot be held by a pattern. Python's
+  `re` runs only the fixed expressions of the grammar.
+- A hook runtime with a backtracking engine, such as Python or JavaScript, gets the limits in
+  the table. They bound how fast the number of splits grows with the length of the line: at
+  most as a power of 13, one for each variable quantifier and one for the start of the
+  match. That is not a time limit: six repeats need an estimated 40 minutes on 256
+  characters. Such a hook must limit the length of each line that it searches, and must stop a
+  search that takes too long. xchg applies neither to it.
+- A runtime with a linear engine, such as Go RE2, needs neither.
+- The Pkl schema searches with Java's engine, which backtracks. Limit the time of the `pkl`
+  process for a document from an author whom you do not trust. Its own `--timeout` does not
+  interrupt a search.
+
 **Normal form.** `check` applies the same-host round trip to any tree, in memory. It
 compares the two typed marketplaces whole, so a fact added to one component kind is
 covered as soon as a host ingests it. The law is about the IR: it does not compare
@@ -168,6 +276,132 @@ host resolves a name that two plugins register is unverified natively, so `check
 color, or default prompt and writes it to `extensions.codex`. xchg emits it and
 derives nothing. The source graph, evidence checks, and adapter text stay in
 Slopsentral.
+
+## What each host accepts
+
+The table has every set of states that the policy files of one skill can be in, with the
+policy that ingest reads from it or the code that it rejects with. The first column is the
+`invocation` in `skill.json`. The next two are the keys in the `SKILL.md` frontmatter. An
+`agents/openai.yaml` without a policy allows implicit invocation. A test writes the table, so
+it changes only with the behavior.
+
+One decision needs its reason. On Codex, a `skill.json` that says `MODEL_ONLY` is accepted
+beside a `SKILL.md` that says nothing, with an `agents/openai.yaml` that allows implicit
+invocation or with none. The other hosts reject the same files, because there an absent
+`user-invocable` means that the user may start the skill. Codex has no way to state that
+the user may not, so nothing in such a tree contradicts the file. A rejection would refuse a
+tree for a fact that its host cannot express, and `UNSUPPORTED` reports the loss instead.
+
+| `skill.json` | `disable-model-invocation` | `user-invocable` | `agents/openai.yaml` | Claude, Copilot, Amp, Pi | Codex |
+| --- | --- | --- | --- | --- | --- |
+| no file | absent | absent | no file | IMPLICIT | IMPLICIT |
+| no file | absent | absent | allows | IMPLICIT | IMPLICIT |
+| no file | absent | absent | forbids | CONFLICTING_POLICY | EXPLICIT_ONLY |
+| no file | absent | false | no file | MODEL_ONLY | IMPLICIT |
+| no file | absent | false | allows | MODEL_ONLY | IMPLICIT |
+| no file | absent | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| no file | absent | true | no file | IMPLICIT | IMPLICIT |
+| no file | absent | true | allows | IMPLICIT | IMPLICIT |
+| no file | absent | true | forbids | CONFLICTING_POLICY | EXPLICIT_ONLY |
+| no file | false | absent | no file | IMPLICIT | IMPLICIT |
+| no file | false | absent | allows | IMPLICIT | IMPLICIT |
+| no file | false | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| no file | false | false | no file | MODEL_ONLY | IMPLICIT |
+| no file | false | false | allows | MODEL_ONLY | IMPLICIT |
+| no file | false | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| no file | false | true | no file | IMPLICIT | IMPLICIT |
+| no file | false | true | allows | IMPLICIT | IMPLICIT |
+| no file | false | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| no file | true | absent | no file | EXPLICIT_ONLY | IMPLICIT |
+| no file | true | absent | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| no file | true | absent | forbids | EXPLICIT_ONLY | EXPLICIT_ONLY |
+| no file | true | false | no file | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| no file | true | false | allows | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| no file | true | false | forbids | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| no file | true | true | no file | EXPLICIT_ONLY | IMPLICIT |
+| no file | true | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| no file | true | true | forbids | EXPLICIT_ONLY | EXPLICIT_ONLY |
+| IMPLICIT | absent | absent | no file | IMPLICIT | IMPLICIT |
+| IMPLICIT | absent | absent | allows | IMPLICIT | IMPLICIT |
+| IMPLICIT | absent | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | absent | false | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | absent | false | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | absent | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | absent | true | no file | IMPLICIT | IMPLICIT |
+| IMPLICIT | absent | true | allows | IMPLICIT | IMPLICIT |
+| IMPLICIT | absent | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | false | absent | no file | IMPLICIT | IMPLICIT |
+| IMPLICIT | false | absent | allows | IMPLICIT | IMPLICIT |
+| IMPLICIT | false | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | false | false | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | false | false | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | false | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | false | true | no file | IMPLICIT | IMPLICIT |
+| IMPLICIT | false | true | allows | IMPLICIT | IMPLICIT |
+| IMPLICIT | false | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | true | absent | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | true | absent | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | true | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | true | false | no file | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| IMPLICIT | true | false | allows | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| IMPLICIT | true | false | forbids | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| IMPLICIT | true | true | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | true | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | true | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | absent | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | absent | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | absent | forbids | CONFLICTING_POLICY | EXPLICIT_ONLY |
+| EXPLICIT_ONLY | absent | false | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | false | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | true | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | true | forbids | CONFLICTING_POLICY | EXPLICIT_ONLY |
+| EXPLICIT_ONLY | false | absent | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | absent | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | false | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | false | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | true | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | true | absent | no file | EXPLICIT_ONLY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | true | absent | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | true | absent | forbids | EXPLICIT_ONLY | EXPLICIT_ONLY |
+| EXPLICIT_ONLY | true | false | no file | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| EXPLICIT_ONLY | true | false | allows | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| EXPLICIT_ONLY | true | false | forbids | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| EXPLICIT_ONLY | true | true | no file | EXPLICIT_ONLY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | true | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | true | true | forbids | EXPLICIT_ONLY | EXPLICIT_ONLY |
+| MODEL_ONLY | absent | absent | no file | CONFLICTING_POLICY | MODEL_ONLY |
+| MODEL_ONLY | absent | absent | allows | CONFLICTING_POLICY | MODEL_ONLY |
+| MODEL_ONLY | absent | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | absent | false | no file | MODEL_ONLY | MODEL_ONLY |
+| MODEL_ONLY | absent | false | allows | MODEL_ONLY | MODEL_ONLY |
+| MODEL_ONLY | absent | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | absent | true | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | absent | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | absent | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | false | absent | no file | CONFLICTING_POLICY | MODEL_ONLY |
+| MODEL_ONLY | false | absent | allows | CONFLICTING_POLICY | MODEL_ONLY |
+| MODEL_ONLY | false | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | false | false | no file | MODEL_ONLY | MODEL_ONLY |
+| MODEL_ONLY | false | false | allows | MODEL_ONLY | MODEL_ONLY |
+| MODEL_ONLY | false | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | false | true | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | false | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | false | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | true | absent | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | true | absent | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | true | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | true | false | no file | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| MODEL_ONLY | true | false | allows | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| MODEL_ONLY | true | false | forbids | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| MODEL_ONLY | true | true | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | true | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | true | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
 
 ## Pkl as the IR contract
 
@@ -264,6 +498,9 @@ edited tree on purpose, delete its lock.
   policy in a test here. For Amp and Pi, it is also unverified that the host reads
   `disable-model-invocation` and `user-invocable` from the frontmatter at all. The
   policy covers skills only; the invocation of commands and agents is not modeled.
+- **Governed actions.** xchg carries them and enforces nothing. No hook here reads
+  `skill.json`, and no native host has loaded a skill directory that holds one. A tool that
+  already uses the name `skill.json` for another format conflicts: ingest rejects the file.
 - **Hook semantics.** Event names pass through without validation, so Claude's
   `SessionStart` reaches Copilot unchanged and Copilot's `sessionStart` reaches
   Claude unchanged. Slopsentral publishes Claude-style names to Copilot today. The

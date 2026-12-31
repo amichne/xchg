@@ -1,0 +1,17 @@
+{
+  "name": "tools",
+  "owner": {
+    "name": "Example"
+  },
+  "metadata": {
+    "pluginRoot": ".github/plugin"
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": "release-kit",
+      "version": "1.0.0",
+      "description": "Release helpers."
+    }
+  ]
+}

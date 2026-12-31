@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "skills/context",
+    "detail": "The target registers this skill, but the source does not; the claude files state its invocation policy as MODEL_ONLY"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "skills/context",
+    "detail": "Copilot plugins here do not register INSTRUCTION components"
+  }
+]

@@ -39,7 +39,8 @@
           "kind": "SKILL",
           "name": "handoff",
           "path": "skills/handoff",
-          "invocation": "IMPLICIT"
+          "invocation": "IMPLICIT",
+          "governs": []
         },
         {
           "kind": "AGENT",

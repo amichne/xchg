@@ -1,0 +1,26 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "amp",
+  "marketplace": "tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "path": ".amp/plugins/release-kit",
+      "files": {
+        "index.js": "sha256:a423f22fd2f33096984392b5785ac2daedf3ed73d274a6da6d1527d6d51e3924",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0",
+        "skills/context/SKILL.md": "sha256:7fb0e03cf296065249c2a68fbdb7ac6a876efdcab5e5d6024ab870ef7cea46c0",
+        "skills/context/skill.json": "sha256:4f1ec122f629594676be533e22c77f2053b962569c8e8eb9e1238b1070b1dbac",
+        "skills/deploy/SKILL.md": "sha256:100a394beda4f3b49224bb964175d2c21c370d8b5b09374c016a849f81059c0a",
+        "skills/deploy/skill.json": "sha256:8afc025858f524b06e0bfed1fed2255ef37214d7b740286537b3d1bedc471cde",
+        "skills/kotlin/SKILL.md": "sha256:54d644d4f1ad5eb2a503005c0eb7a78ad5b8bc2f0b3f6ee5fb8ec2009432adb2",
+        "skills/kotlin/skill.json": "sha256:bda525eccc6236a75685f31477b216e777e46b5e4d0886c8e0ead15aca8d3787",
+        "skills/notes/SKILL.md": "sha256:e7f924d77212efa53900e2ecad2d35f9430bbc875f6b61725e487cfb58f95b8e",
+        "skills/notes/skill.json": "sha256:a27476ea4e50f9db647c52ecaf5e1e2e0d4cb50a05118960852fb106bb4db62d",
+        "skills/review/SKILL.md": "sha256:db21d399123bc68ee0b97bdf4618ce15f70ed9c5d715d17963e2290d40f12cb4"
+      },
+      "executables": []
+    }
+  ]
+}

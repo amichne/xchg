@@ -1,0 +1,12 @@
+{
+  "type": "SKILL_FACTS",
+  "schemaVersion": 1,
+  "invocation": "IMPLICIT",
+  "governs": [
+    {
+      "action": "COMMAND",
+      "pattern": "git\\S+push",
+      "example": "git\u00a0push"
+    }
+  ]
+}

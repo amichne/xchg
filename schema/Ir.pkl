@@ -23,6 +23,106 @@ typealias NonEmpty = String(!isEmpty)
 /// Who may start a skill: the user or the model, only the user, or only the model.
 typealias Invocation = "IMPLICIT" | "EXPLICIT_ONLY" | "MODEL_ONLY"
 
+/// What an agent is about to do: change a file, or run a shell command.
+typealias Action = "EDIT" | "COMMAND"
+
+local const count = #"(?:0|[1-9][0-9]{0,2})"#
+local const char = #"[ -#%-',\-/->@-Z_-z~]"#
+local const escape = #"\\[\\^$.|?*+()\[\]{}/nrtdDwWsS]"#
+local const member =
+  #"(?:[ -%'-,.-Z_-{}]|&(?!&)|\|(?!\|)|~(?!~)|\\[\\^$.|?*+()\[\]{}/nrt-])"#
+local const charClass = #"\[\^?(?:-?(?:\\[dDwWsS]|\#(member)(?:-\#(member))?)+-?|-)\]"#
+local const atom = #"(?:\#(char)|\#(escape)|\.|\#(charClass))"#
+local const repeat = #"(?:[*+?]\??|\{\#(count)(?:,\#(count)?)?\}\??)?"#
+
+/// One token: an atom and its repeat, an opening, a closing and its repeat, a bar, or an
+/// assertion.
+const hidden token: Regex =
+  Regex(#"(\#(atom))(\#(repeat))|(\((?:\?:)?)|(\))(\?\??)?|(\|)|([$^]|\\b)"#)
+
+/// The tokens of the regular expressions that Python, JavaScript, Go, and Pkl search alike.
+/// `docs/evaluation.md` describes the subset; `conformance/patterns.json` samples it.
+const hidden portable: Regex = Regex(#"(?:\(\?i\))?(?:\#(token.pattern))*"#)
+
+const hidden unbounded: Regex = Regex(#"(?:[*+]|\{\#(count),\})\??"#)
+const hidden variable: Regex =
+  Regex(#"(?:\?|\{(\#(count)),(?!\1\})\#(count)\})\??"#)
+
+/// The most of each construct in one pattern. Each makes a backtracking engine try more
+/// splits of one text. A fixed count such as `{3}` is free.
+const hidden limits: Map<String, Int> =
+  Map(
+    "unbounded repeats",
+    6,
+    "other variable quantifiers",
+    6,
+    "groups with alternatives",
+    4,
+    "alternation bars",
+    12,
+  )
+
+/// How many of each construct in `limits` a pattern of the portable subset has.
+const function cost(pattern: String): Map<String, Int> =
+  let (tokens = token.findMatchesIn(pattern).map((t) -> t.groups))
+    let (repeats = tokens.flatMap((t) -> List(t[2], t[5])).filterNonNull().map((r) -> r.value))
+      let (
+        outline =
+          tokens
+            .map((t) ->
+              if (t[3] != null) "(" else if (t[4] != null) ")" else if (t[6] != null) "|" else ""
+            )
+            .join("")
+      )
+        Map(
+          "unbounded repeats",
+          repeats.count((r) -> r.matches(unbounded)),
+          "other variable quantifiers",
+          repeats.count((r) -> r.matches(variable)),
+          "groups with alternatives",
+          withoutPlainGroups(outline).chars.count((c) -> c == "("),
+          "alternation bars",
+          outline.chars.count((c) -> c == "|"),
+        )
+
+/// Drop each group that holds no bar, from the inside out.
+local const function withoutPlainGroups(outline: String): String =
+  let (shorter = outline.replaceAll(Regex(#"\([^()|]*\)"#), ""))
+    if (shorter == outline) outline else withoutPlainGroups(shorter)
+
+/// The most characters that a pattern or an example may have.
+const hidden longest: Int = 256
+
+/// A regular expression in the portable subset, searched anywhere in a path or a command.
+typealias Pattern =
+  String(
+    !isEmpty
+      && length <= longest
+      && matches(portable)
+      && isRegex
+      && cost(this).every((construct, n) -> n <= limits[construct])
+  )
+
+/// The matcher for a portable pattern. Pkl gives `\w`, `\d`, `\s`, `\b`, and case their
+/// Unicode meaning; the flags restore the ASCII meaning that the subset has.
+const function search(pattern: String): Regex = Regex("(?-Uu)" + pattern)
+
+/// One line of printable ASCII, the text on which every engine gives the same answer.
+const hidden printable: Regex = Regex("[ -~]*")
+
+/// An action that a skill governs, with one line of text that proves the pattern.
+class GovernedAction {
+  action: Action
+  /// Searched against the edited path for EDIT, and against the shell command for COMMAND.
+  pattern: Pattern
+  example: String(
+    !isEmpty
+      && length <= longest
+      && matches(printable)
+      && contains(search(pattern))
+  )
+}
+
 class Person {
   name: NonEmpty
   email: NonEmpty?
@@ -61,6 +161,9 @@ abstract class Placed {
 class Skill extends Placed {
   kind: "SKILL"
   invocation: Invocation
+  /// The edits and commands that the skill has the procedure for. A `List` has no default,
+  /// so a document must state an empty one.
+  governs: List<GovernedAction>
 }
 
 class Agent extends Placed {

@@ -39,7 +39,9 @@ def test_python_codec_round_trips_valid_ir(document: Path) -> None:
 def test_pkl_schema_accepts_valid_ir_without_changing_it(document: Path) -> None:
     result = pkl_check(document)
     assert result.returncode == 0, result.stderr
-    assert without_empty(json.loads(result.stdout)) == json.loads(document.read_bytes())
+    assert without_empty(json.loads(result.stdout)) == without_empty(
+        json.loads(document.read_bytes())
+    )
 
 
 def test_every_invalid_fixture_names_an_expected_code() -> None:

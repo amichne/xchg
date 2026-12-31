@@ -1,0 +1,8 @@
+[
+  {
+    "plugin": "release-kit",
+    "code": "UNSUPPORTED",
+    "subject": "skills/context",
+    "detail": "MODEL_ONLY became IMPLICIT: the target cannot turn off user invocation"
+  }
+]

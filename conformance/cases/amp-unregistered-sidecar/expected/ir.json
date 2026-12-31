@@ -1,0 +1,26 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "amp",
+  "name": "example-tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".amp/plugins/release-kit"
+      },
+      "version": "1.0.0",
+      "description": "Release procedures",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        }
+      ]
+    }
+  ]
+}

@@ -14,7 +14,6 @@ from support import (
     INGEST_CASES,
     PROJECTION_REJECTED_CASES,
     REJECTED_CASES,
-    UPDATE,
     case_spec,
     check_rejection,
     ir_document,
@@ -25,7 +24,9 @@ from support import (
 )
 
 from xchg import invocation, ir
+from xchg.findings import Code, Finding
 from xchg.hosts import HOSTS, amp, claude, codex, copilot, pi
+from xchg.hosts.base import skill_at
 from xchg.jsonvalue import Rejected, dumps
 from xchg.normal import check
 from xchg.paths import Memory, read_entry, read_tree
@@ -36,6 +37,8 @@ if TYPE_CHECKING:
 
     from xchg.paths import File
 
+MANIFESTS = {"marketplace.json", "plugin.json", "package.json"}
+"""The files that a host module writes itself. xchg formats them, so only their values stay."""
 PROJECTIONS = [(case, target) for case in CASES for target in case_spec(case)[1]]
 
 
@@ -43,18 +46,18 @@ def _ids(value: object) -> str:
     return value if isinstance(value, str) else getattr(value, "name", str(value))
 
 
-def _golden(path: Path, actual: bytes) -> bytes:
-    if UPDATE:
+def _golden(path: Path, actual: bytes, *, update: bool) -> bytes:
+    if update:
         path.parent.mkdir(parents=True, exist_ok=True)
         _ = path.write_bytes(actual)
     return path.read_bytes()
 
 
 @pytest.mark.parametrize("case", INGEST_CASES, ids=lambda c: c.name)
-def test_ingest_matches_golden_ir(case: Path) -> None:
+def test_ingest_matches_golden_ir(case: Path, *, update: bool) -> None:
     origin, _ = case_spec(case)
     actual = dumps(ir.encode(HOSTS[origin].ingest(case / "input")))
-    assert actual == _golden(case / "expected/ir.json", actual)
+    assert actual == _golden(case / "expected/ir.json", actual, update=update)
 
 
 @pytest.mark.parametrize("case", REJECTED_CASES, ids=lambda c: c.name)
@@ -66,10 +69,10 @@ def test_ingest_rejects_with_the_expected_code(case: Path) -> None:
 
 
 @pytest.mark.parametrize("case", INGEST_CASES, ids=lambda c: c.name)
-def test_check_matches_golden_outcome(case: Path) -> None:
+def test_check_matches_golden_outcome(case: Path, *, update: bool) -> None:
     origin, _ = case_spec(case)
     actual = dumps(check(HOSTS[origin], case / "input").to_json())
-    assert actual == _golden(case / "expected/check.json", actual)
+    assert actual == _golden(case / "expected/check.json", actual, update=update)
 
 
 @pytest.mark.parametrize("case", CHECK_REJECTED_CASES, ids=lambda c: c.name)
@@ -93,17 +96,19 @@ def test_projection_rejects_with_the_expected_code(case: Path, target: str) -> N
 
 
 @pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
-def test_projection_matches_golden_tree(case: Path, target: str, tmp_path: Path) -> None:
+def test_projection_matches_golden_tree(
+    case: Path, target: str, tmp_path: Path, *, update: bool
+) -> None:
     projection = HOSTS[target].project(market(case), case / "input")
     findings = dumps([f.to_json() for f in projection.findings])
     expected = case / "expected" / target
-    if UPDATE:
+    if update:
         shutil.rmtree(expected, ignore_errors=True)
         expected.parent.mkdir(exist_ok=True)
         publish(projection.files, expected)
     publish(projection.files, tmp_path / "out")
     assert tree(tmp_path / "out") == tree(expected)
-    assert findings == _golden(case / f"expected/{target}.findings.json", findings)
+    assert findings == _golden(case / f"expected/{target}.findings.json", findings, update=update)
 
 
 @pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
@@ -124,7 +129,8 @@ def stored(root: Path, plugin: ir.Plugin) -> dict[str, File]:
         case ir.ComposedSource():
             return {
                 f"{placed.path}/{key}" if key else placed.path: file
-                for placed in plugin.files
+                for placed in (*plugin.components, *plugin.files)
+                if placed.source is not None
                 for key, file in read_entry(root, placed.source).items()
             }
         case ir.RemoteSource():
@@ -156,18 +162,34 @@ def unregistered_skills(case: Path, target: str) -> list[tuple[ir.Plugin, ir.Ski
 
 @pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
 def test_the_projection_ingests_on_its_target(case: Path, target: str) -> None:
-    """A skill that only the target registers keeps the policy that its origin states."""
+    """A skill that only the target registers keeps the facts that its origin states."""
     source = market(case)
     findings = HOSTS[target].project(source, case / "input").findings
+    encoding = HOSTS[target].convention.invocation
     for origin, skill in unregistered_skills(case, target):
-        stated = invocation.read(
-            stored(case / "input", origin),
-            skill.path,
-            HOSTS[source.origin].convention.invocation,
-            origin.name,
-        )
-        assert skill.invocation is invocation.nearest(HOSTS[target].convention.invocation, stated)
+        files = stored(case / "input", origin)
+        stated = skill_at(files, skill.path, HOSTS[source.origin].convention, origin.name)
+        # Only a sidecar can keep a policy that the target's own encoding cannot state.
+        kept = f"{skill.path}/{invocation.SIDECAR_FILE}" in files
+        policy = stated.invocation
+        assert skill.invocation is (policy if kept else invocation.nearest(encoding, policy))
+        assert skill.governs == stated.governs
         assert any(f.plugin == origin.name and f.subject.startswith(skill.path) for f in findings)
+
+
+def unapplied(host: str, source: ir.Marketplace) -> tuple[Finding, ...]:
+    """The one loss that a same-host projection can report: Codex cannot apply MODEL_ONLY."""
+    return tuple(
+        Finding(
+            plugin.name,
+            Code.UNSUPPORTED,
+            skill.path,
+            "MODEL_ONLY became IMPLICIT: the target cannot turn off user invocation",
+        )
+        for plugin in source.plugins
+        for skill in plugin.of(ir.Skill)
+        if host == "codex" and skill.invocation is ir.Invocation.MODEL_ONLY
+    )
 
 
 @pytest.mark.parametrize("case", INGEST_CASES, ids=lambda c: c.name)
@@ -178,6 +200,8 @@ def test_projecting_to_the_origin_host_round_trips(case: Path, tmp_path: Path) -
     projection = host.project(ingested, case / "input")
     publish(projection.files, tmp_path / "out")
 
+    stated = [f for f in projection.findings if f.code is not Code.REFERENCE_ONLY]
+    assert tuple(stated) == unapplied(origin, ingested)
     checked = json.loads((case / "expected/check.json").read_bytes())["findings"]
     assert [f.to_json() for f in projection.findings] == [
         finding for finding in checked if finding["code"] != "DUPLICATE_NAME"
@@ -187,7 +211,7 @@ def test_projecting_to_the_origin_host_round_trips(case: Path, tmp_path: Path) -
     assert output.keys() == source.keys() | {host.convention.lock_path(ingested.name)}
     for path, (data, executable) in source.items():
         assert output[path][1] == executable, path
-        if path.endswith(".json"):
+        if path.rpartition("/")[2] in MANIFESTS:
             assert json.loads(output[path][0]) == json.loads(data), path
         else:
             assert output[path][0] == data, path
@@ -261,14 +285,15 @@ def test_reprojecting_a_locked_projection_is_byte_identical(
 ) -> None:
     first = HOSTS[target].project(market(case), case / "input")
     publish(first.files, tmp_path / "first")
-    again = HOSTS[target].project(HOSTS[target].ingest(tmp_path / "first"), tmp_path / "first")
+    ingested = HOSTS[target].ingest(tmp_path / "first")
+    again = HOSTS[target].project(ingested, tmp_path / "first")
     lock = HOSTS[target].convention.lock_path(market(case).name)
 
     assert {k: v for k, v in again.files.items() if k != lock} == {
         k: v for k, v in first.files.items() if k != lock
     }
     assert _without_sources(again.files[lock].data) == _without_sources(first.files[lock].data)
-    assert again.findings == ()
+    assert again.findings == unapplied(target, ingested)
 
 
 def _without_sources(data: bytes) -> object:

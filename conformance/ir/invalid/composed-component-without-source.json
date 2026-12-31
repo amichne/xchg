@@ -14,7 +14,8 @@
           "kind": "SKILL",
           "name": "plan",
           "path": "skills/plan",
-          "invocation": "IMPLICIT"
+          "invocation": "IMPLICIT",
+          "governs": []
         }
       ]
     }

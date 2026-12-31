@@ -413,7 +413,7 @@ def test_the_ir_decides_the_policy_of_a_composed_skill(target: str, tmp_path: Pa
     source.parent.mkdir(parents=True)
     _ = source.write_text(SILENT)
     composed = Skill(
-        "deploy", "skills/deploy", "source/deploy", invocation=Invocation.EXPLICIT_ONLY
+        "deploy", "skills/deploy", "source/deploy", invocation=Invocation.EXPLICIT_ONLY, governs=()
     )
     plugin = Plugin("kit", ComposedSource(), version="1.0.0", components=(composed,))
     projection = HOSTS[target].project(Marketplace(target, "tools", (plugin,)), tmp_path)
@@ -454,7 +454,7 @@ def test_a_sibling_of_a_registered_skill_keeps_its_policy(target: str, tmp_path:
         path = tmp_path / f"kit/skills/{name}/SKILL.md"
         path.parent.mkdir(parents=True)
         _ = path.write_text(document)
-    deploy = Skill("deploy", "skills/deploy", invocation=Invocation.IMPLICIT)
+    deploy = Skill("deploy", "skills/deploy", invocation=Invocation.IMPLICIT, governs=())
     plugin = Plugin("kit", LocalSource("kit"), version="1.0.0", components=(deploy,))
     projection = HOSTS[target].project(Marketplace("pi", "tools", (plugin,)), tmp_path)
     policies = invocations(HOSTS[target].ingest(Memory(projection.files)))
@@ -500,7 +500,7 @@ def with_kept_skills(
     return HOSTS[target].project(Marketplace(origin, "tools", (plugin,)), root)
 
 
-DEPLOY = Skill("deploy", "skills/deploy", invocation=Invocation.IMPLICIT)
+DEPLOY = Skill("deploy", "skills/deploy", invocation=Invocation.IMPLICIT, governs=())
 
 
 @pytest.mark.parametrize("components", [(), (DEPLOY,)], ids=["no component", "a component"])
@@ -539,7 +539,7 @@ MANIFESTS = {
 
 @pytest.mark.parametrize(
     "components",
-    [(), (DEPLOY,), (Skill("x", "abilities/x", invocation=Invocation.IMPLICIT),)],
+    [(), (DEPLOY,), (Skill("x", "abilities/x", invocation=Invocation.IMPLICIT, governs=()),)],
     ids=["no component", "a component", "a component below the value"],
 )
 @pytest.mark.parametrize(
