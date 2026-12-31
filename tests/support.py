@@ -44,15 +44,22 @@ def market(case: Path) -> Marketplace:
     return HOSTS[origin].ingest(case / "input")
 
 
+def check_rejection(case: Path) -> str | None:
+    """The code `check` must reject this case with; its ingest succeeds."""
+    code = json.loads((case / "case.json").read_bytes()).get("checkRejects")
+    return code if isinstance(code, str) else None
+
+
 def rejection(case: Path) -> str | None:
     """The code an ingest of this case must reject with, or None for an accepted case."""
     code = json.loads((case / "case.json").read_bytes()).get("rejects")
     return code if isinstance(code, str) else None
 
 
-CASES = [case for case in ALL_CASES if rejection(case) is None]
+CASES = [c for c in ALL_CASES if rejection(c) is None and check_rejection(c) is None]
 INGEST_CASES = [case for case in CASES if ir_document(case) is None]
 IR_CASES = [case for case in CASES if ir_document(case) is not None]
+CHECK_REJECTED_CASES = [case for case in ALL_CASES if check_rejection(case) is not None]
 REJECTED_CASES = [case for case in ALL_CASES if rejection(case) is not None]
 
 

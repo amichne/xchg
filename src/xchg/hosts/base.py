@@ -32,6 +32,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
+    from xchg.paths import Root
+
 
 @dataclass(frozen=True, slots=True)
 class Convention:
@@ -120,7 +122,7 @@ class Host(Protocol):
     @property
     def convention(self) -> Convention: ...
 
-    def ingest(self, root: Path) -> Marketplace: ...
+    def ingest(self, root: Root) -> Marketplace: ...
 
     def project(self, market: Marketplace, root: Path) -> Projection: ...
 
@@ -279,7 +281,7 @@ def _compose(plugin: Plugin, root: Path) -> dict[str, File]:
     return tree
 
 
-def locked(root: Path, convention: Convention, market: Marketplace) -> Marketplace:
+def locked(root: Root, convention: Convention, market: Marketplace) -> Marketplace:
     """Verify the tree's lock, if any, and carry its provenance into the IR."""
     path = convention.lock_path(market.name)
     return replace(market, provenance=lock.verify(root, path, convention.name, market))

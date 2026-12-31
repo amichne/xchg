@@ -27,6 +27,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | Cross-host losses are reported | Golden `<host>.findings.json` per case |
 | Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept the valid documents and reject every document in `conformance/ir/invalid` |
 | A skill's invocation policy survives every host pair, or the loss is a finding | `test_projection_writes_the_policy_in_the_target_encoding` over the `*-invocation` cases |
+| `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-not-normal` case rejects with `NOT_NORMAL` |
 | Output is never partial or replacing | CLI tests for existing, nested, symlinked, and missing-component inputs |
 | Every projection is locked, and drift is rejected | `xchg-lock.json` in every golden tree; the `codex-lock-drift` case rejects with `LOCK_MISMATCH` |
 | Provenance passes through unchanged | The `codex-locked` case carries `provenance` from its input lock to the IR and to both projections |
@@ -81,7 +82,7 @@ keywords, and components. Everything else is kept verbatim under
 cross-host projection reports each one as `DROPPED`, unless an IR field already
 holds the same value.
 
-**Findings, not silence.** Each projection returns findings with one of six codes:
+**Findings, not silence.** Each projection returns findings with one of seven codes:
 
 | Code | Meaning |
 | --- | --- |
@@ -91,6 +92,7 @@ holds the same value.
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
 | `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, or a skill's invocation policy |
 | `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex; the nearest one was written |
+| `DUPLICATE_NAME` | Two plugins register a skill under the same name; only `check` reports it |
 
 **One type per component kind.** Every component has a name, a path, and, in a
 composed plugin, a source. Anything else is a fact of one kind and a required field on
@@ -113,6 +115,13 @@ file in place, so the two must agree:
 
 The runtime has no YAML parser. `blockyaml.py` reads top-level `key: value` lines and
 rejects a document with `UNDECIDABLE_POLICY` when a line could hide a key.
+
+**Normal form.** `check` applies the same-host round trip to any tree, in memory. It
+compares the two typed marketplaces whole, so a fact added to one component kind is
+covered as soon as a host ingests it. The law is about the IR: it does not compare
+payload bytes or JSON formatting, and it does not show that a host loads the tree. How a
+host resolves a name that two plugins register is unverified natively, so `check` reports
+`DUPLICATE_NAME` and does not reject it.
 
 **Slopsentral's policy becomes input.** Slopsentral computes a Codex category, brand
 color, or default prompt and writes it to `extensions.codex`. xchg emits it and

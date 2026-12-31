@@ -17,9 +17,8 @@ from xchg.paths import canonical, read_optional, read_tree
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
 
-    from xchg.paths import File
+    from xchg.paths import File, Root
 
 TYPE = "XCHG_LOCK"
 SCHEMA_VERSION = 1
@@ -69,11 +68,11 @@ def build(
     return result
 
 
-def present(root: Path, path: str) -> bool:
+def present(root: Root, path: str) -> bool:
     return read_optional(root, path) is not None
 
 
-def verify(root: Path, path: str, host: str, market: Marketplace) -> Provenance | None:
+def verify(root: Root, path: str, host: str, market: Marketplace) -> Provenance | None:
     """Check an ingested tree against its lock, if it has one, and return the locked provenance.
 
     A tree without a lock has no provenance. A lock that disagrees with the tree in
@@ -104,7 +103,7 @@ def verify(root: Path, path: str, host: str, market: Marketplace) -> Provenance 
     return None if stated is None else provenance(stated, path + ".provenance")
 
 
-def _verify_plugin(root: Path, item: Json, where: str, local: dict[str, str]) -> str:
+def _verify_plugin(root: Root, item: Json, where: str, local: dict[str, str]) -> str:
     """Check one locked plugin directory against the tree and return the plugin's name."""
     entry = exact(obj(item, where), {"name", "path", "files", "executables", "sources"}, where)
     for target, origin in obj(entry.get("sources", {}), where + ".sources").items():

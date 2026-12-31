@@ -23,6 +23,8 @@ class Code(StrEnum):
     """A payload file's bytes were changed to follow target conventions."""
     UNSUPPORTED = "UNSUPPORTED"
     """The target cannot apply a component's policy; the nearest policy was written."""
+    DUPLICATE_NAME = "DUPLICATE_NAME"
+    """Two plugins of one marketplace register a skill under the same name."""
 
 
 @dataclass(frozen=True, slots=True, order=True)

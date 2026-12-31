@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
 from support import ROOT
 
 from xchg import invocation, ir
 from xchg.hosts import HOSTS
+from xchg.hosts.base import Projection
+from xchg.hosts.claude import Claude
 from xchg.invocation import Encoding
 from xchg.ir import ComposedSource, Invocation, Marketplace, Plugin, Skill
 from xchg.jsonvalue import Rejected, array, obj, text
+from xchg.normal import check
 from xchg.paths import File
 from xchg.publish import publish
 
@@ -72,6 +75,26 @@ def test_projection_writes_the_policy_in_the_target_encoding(
     else:
         assert unsupported == []
     assert invocations(HOSTS[target].ingest(tmp_path / "out")) == expected
+
+
+class Forgetful(Claude):
+    """A host whose projection loses a policy, as a defect in a new per-kind fact would."""
+
+    @override
+    def project(self, market: Marketplace, root: Path) -> Projection:
+        projection = super().project(market, root)
+        path = "plugins/release-kit/skills/deploy/SKILL.md"
+        files = {k: f for k, f in projection.files.items() if not k.endswith("xchg-lock.json")}
+        return Projection({**files, path: File(SILENT.encode(), 0o644)}, projection.findings)
+
+
+def test_check_rejects_a_projection_that_loses_a_policy() -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = check(Forgetful(), CASES / "claude-invocation/input")
+    assert outcome.value.code == "NOT_NORMAL"
+    assert outcome.value.message.endswith(
+        'ir.plugins[0].components[1].invocation: "EXPLICIT_ONLY" -> "IMPLICIT"'
+    )
 
 
 def skill(frontmatter: str, openai: str | None = None) -> dict[str, File]:

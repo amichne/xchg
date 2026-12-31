@@ -24,6 +24,7 @@ dependencies.
 
 ```sh
 bin/xchg ingest  --from claude --source ./market > market.ir.json
+bin/xchg check   --from claude --source ./market
 bin/xchg project --to codex --ir market.ir.json --source ./market --out /tmp/codex
 bin/xchg convert --from claude --to codex --source ./market --out /tmp/codex
 ```
@@ -39,6 +40,17 @@ existing directory.
  "out": "/tmp/codex", "findings": [
    {"plugin": "formatter", "code": "OMITTED", "subject": "source",
     "detail": "A claude remote source has no Codex equivalent"}]}
+```
+
+`check` proves that a tree is in normal form and writes nothing. It ingests the tree,
+projects it to the same host in memory, ingests that projection, and requires an
+identical IR. A difference rejects with `NOT_NORMAL` and names the first changed value.
+A skill name that two plugins register is a finding:
+
+```json
+{"type": "CHECKED", "host": "amp", "marketplace": "workshop", "plugins": 2, "findings": [
+  {"plugin": "", "code": "DUPLICATE_NAME", "subject": "plan",
+   "detail": "Skill registered by craft and craft-lite"}]}
 ```
 
 A rejection prints `{"type": "REJECTED", "code": ..., "message": ...}` to stderr and
@@ -76,6 +88,7 @@ loads them.
 | `OMITTED` | A whole plugin is absent |
 | `REWRITTEN` | Payload bytes changed, such as a root variable or a skill's invocation policy |
 | `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
+| `DUPLICATE_NAME` | `check` only: two plugins register a skill under the same name |
 
 A same-host projection produces no findings.
 
@@ -111,7 +124,8 @@ policy is not certain:
   validates a lock file the same way.
 - [`conformance/`](conformance) holds the executable specification. Each case has
   native input trees, plus either the golden IR, projections, and findings, or the
-  code its ingest must reject with (`"rejects"` in `case.json`). There are also IR
+  code that its ingest (`"rejects"` in `case.json`) or its `check` (`"checkRejects"`)
+  must reject with. There are also IR
   and lock documents that every implementation must accept or reject.
 - [`docs/evaluation.md`](docs/evaluation.md) explains the design, the decision to use
   Pkl, the gaps in v0, and the path to a Go implementation.

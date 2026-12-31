@@ -9,10 +9,12 @@ from typing import TYPE_CHECKING
 import pytest
 from support import (
     CASES,
+    CHECK_REJECTED_CASES,
     INGEST_CASES,
     REJECTED_CASES,
     UPDATE,
     case_spec,
+    check_rejection,
     market,
     rejection,
     tree,
@@ -21,6 +23,8 @@ from support import (
 from xchg import ir
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, dumps
+from xchg.normal import check
+from xchg.paths import Memory
 from xchg.publish import publish
 
 if TYPE_CHECKING:
@@ -55,6 +59,22 @@ def test_ingest_rejects_with_the_expected_code(case: Path) -> None:
     assert outcome.value.code == rejection(case)
 
 
+@pytest.mark.parametrize("case", INGEST_CASES, ids=lambda c: c.name)
+def test_check_matches_golden_outcome(case: Path) -> None:
+    origin, _ = case_spec(case)
+    actual = dumps(check(HOSTS[origin], case / "input").to_json())
+    assert actual == _golden(case / "expected/check.json", actual)
+
+
+@pytest.mark.parametrize("case", CHECK_REJECTED_CASES, ids=lambda c: c.name)
+def test_check_rejects_with_the_expected_code(case: Path) -> None:
+    origin, _ = case_spec(case)
+    _ = HOSTS[origin].ingest(case / "input")
+    with pytest.raises(Rejected) as outcome:
+        _ = check(HOSTS[origin], case / "input")
+    assert outcome.value.code == check_rejection(case)
+
+
 @pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
 def test_projection_matches_golden_tree(case: Path, target: str, tmp_path: Path) -> None:
     projection = HOSTS[target].project(market(case), case / "input")
@@ -67,6 +87,16 @@ def test_projection_matches_golden_tree(case: Path, target: str, tmp_path: Path)
     publish(projection.files, tmp_path / "out")
     assert tree(tmp_path / "out") == tree(expected)
     assert findings == _golden(case / f"expected/{target}.findings.json", findings)
+
+
+@pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
+def test_a_tree_in_memory_ingests_like_the_same_tree_on_disk(
+    case: Path, target: str, tmp_path: Path
+) -> None:
+    projection = HOSTS[target].project(market(case), case / "input")
+    publish(projection.files, tmp_path / "out")
+    in_memory = HOSTS[target].ingest(Memory(projection.files))
+    assert in_memory == HOSTS[target].ingest(tmp_path / "out")
 
 
 @pytest.mark.parametrize("case", INGEST_CASES, ids=lambda c: c.name)

@@ -56,6 +56,8 @@ from xchg.paths import read_required, read_tree, relative
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from xchg.paths import Root
+
 TREE = ".agents/plugins"
 CATALOG = TREE + "/marketplace.json"
 MANIFEST = ".codex-plugin/plugin.json"
@@ -68,7 +70,7 @@ class Codex:
     def convention(self) -> Convention:
         return CODEX
 
-    def ingest(self, root: Path) -> Marketplace:
+    def ingest(self, root: Root) -> Marketplace:
         raw = obj(load(read_required(root, CATALOG), CATALOG), CATALOG)
         extras = without(raw, {"name", "plugins"})
         market = Marketplace(
@@ -84,7 +86,7 @@ class Codex:
         )
         return locked(root, CODEX, market)
 
-    def _plugin(self, root: Path, entry: JsonObject) -> Plugin:
+    def _plugin(self, root: Root, entry: JsonObject) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
         extension: JsonObject = {}
         entry_extras = without(entry, {"name", "source"})

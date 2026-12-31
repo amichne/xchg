@@ -283,6 +283,34 @@ def test_verify_requires_a_lock(tmp_path: Path) -> None:
     assert rejection(result) == "MISSING_LOCK"
 
 
+def test_check_reports_a_skill_name_that_two_plugins_register(tmp_path: Path) -> None:
+    source = ROOT / "conformance/cases/amp-basic/input"
+    result = run("check", "--from", "amp", "--source", source, cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "type": "CHECKED",
+        "host": "amp",
+        "marketplace": "workshop",
+        "plugins": 2,
+        "findings": [
+            {
+                "plugin": "",
+                "code": "DUPLICATE_NAME",
+                "subject": "plan",
+                "detail": "Skill registered by craft and craft-lite",
+            }
+        ],
+    }
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_check_rejects_a_tree_that_projection_would_change(tmp_path: Path) -> None:
+    source = ROOT / "conformance/cases/claude-not-normal/input"
+    result = run("check", "--from", "claude", "--source", source, cwd=tmp_path)
+    assert rejection(result) == "NOT_NORMAL"
+    assert "ir.plugins[0].source.path" in result.stderr
+
+
 def test_invalid_catalog_json_is_rejected(tmp_path: Path) -> None:
     catalog = tmp_path / ".claude-plugin/marketplace.json"
     catalog.parent.mkdir()

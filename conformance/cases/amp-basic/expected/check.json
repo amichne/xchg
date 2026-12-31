@@ -1,0 +1,14 @@
+{
+  "type": "CHECKED",
+  "host": "amp",
+  "marketplace": "workshop",
+  "plugins": 2,
+  "findings": [
+    {
+      "plugin": "",
+      "code": "DUPLICATE_NAME",
+      "subject": "plan",
+      "detail": "Skill registered by craft and craft-lite"
+    }
+  ]
+}

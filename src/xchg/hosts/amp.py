@@ -60,6 +60,8 @@ from xchg.paths import File, read_required, read_tree, relative
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from xchg.paths import Root
+
 TREE = ".amp/plugins"
 CATALOG = TREE + "/marketplace.json"
 ENTRYPOINT = "index.js"
@@ -170,7 +172,7 @@ class Amp:
     def convention(self) -> Convention:
         return AMP
 
-    def ingest(self, root: Path) -> Marketplace:
+    def ingest(self, root: Root) -> Marketplace:
         raw = obj(load(read_required(root, CATALOG), CATALOG), CATALOG)
         extras = without(raw, {"name", "plugins"})
         market = Marketplace(
@@ -186,7 +188,7 @@ class Amp:
         )
         return locked(root, AMP, market)
 
-    def _plugin(self, root: Path, entry: JsonObject) -> Plugin:
+    def _plugin(self, root: Root, entry: JsonObject) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
         path = TREE + "/" + relative(text(entry.get("path"), f"{name}.path"))
         extension: JsonObject = {}

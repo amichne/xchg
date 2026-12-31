@@ -1,21 +1,39 @@
-"""Relative-path admission and symlink-free reads beneath a root directory."""
+"""Relative-path admission and symlink-free reads beneath a directory or a tree in memory."""
 
 from __future__ import annotations
 
 import stat
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from xchg.jsonvalue import Rejected
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Mapping
 
 
 @dataclass(frozen=True, slots=True)
 class File:
     data: bytes
     mode: int
+
+
+@dataclass(frozen=True, slots=True)
+class Memory:
+    """A complete projected tree that is not on disk, keyed by its safe relative paths."""
+
+    files: Mapping[str, File]
+
+    def below(self, rel: str) -> dict[str, File]:
+        """The files below a directory, in the order that a walk of a disk visits them."""
+        prefix = rel + "/"
+        keys = sorted((k for k in self.files if k.startswith(prefix)), key=lambda k: k.split("/"))
+        return {key.removeprefix(prefix): self.files[key] for key in keys}
+
+
+type Root = Path | Memory
+"""Where an ingest reads a marketplace from."""
 
 
 def relative(path: str) -> str:
@@ -49,7 +67,16 @@ def _admit(root: Path, rel: str) -> Path:
     return current
 
 
-def read_optional(root: Path, rel: str) -> bytes | None:
+def read_optional(root: Root, rel: str) -> bytes | None:
+    match root:
+        case Path():
+            return _read_disk(root, rel)
+        case Memory():
+            file = root.files.get(relative(rel))
+            return None if file is None else file.data
+
+
+def _read_disk(root: Path, rel: str) -> bytes | None:
     path = _admit(root, relative(rel))
     if not path.exists():
         return None
@@ -58,7 +85,7 @@ def read_optional(root: Path, rel: str) -> bytes | None:
     return path.read_bytes()
 
 
-def read_required(root: Path, rel: str) -> bytes:
+def read_required(root: Root, rel: str) -> bytes:
     data = read_optional(root, rel)
     if data is None:
         raise Rejected("MISSING_FILE", f"{rel!r} does not exist")
@@ -76,8 +103,32 @@ def read_entry(root: Path, rel: str) -> dict[str, File]:
     return read_tree(root, rel)
 
 
-def read_tree(root: Path, rel: str) -> dict[str, File]:
+def holders(root: Root, parent: str, name: str) -> list[str]:
+    """The directories directly below `parent` that hold a file called `name`."""
+    match root:
+        case Path():
+            folder = root / parent
+            if folder.is_symlink() or not folder.is_dir():
+                return []
+            return sorted(p.name for p in folder.iterdir() if (p / name).is_file())
+        case Memory():
+            parts = (key.split("/") for key in root.below(parent))
+            return [directory for directory, *rest in parts if rest == [name]]
+
+
+def read_tree(root: Root, rel: str) -> dict[str, File]:
     """Read every regular file below `rel`, keyed by its path relative to `rel`."""
+    match root:
+        case Path():
+            return _walk_disk(root, rel)
+        case Memory():
+            files = root.below(relative(rel))
+            if not files:
+                raise Rejected("MISSING_FILE", f"Plugin directory {rel!r} does not exist")
+            return files
+
+
+def _walk_disk(root: Path, rel: str) -> dict[str, File]:
     base = _admit(root, relative(rel))
     if not base.is_dir():
         raise Rejected("MISSING_FILE", f"Plugin directory {rel!r} does not exist")

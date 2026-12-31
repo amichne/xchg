@@ -58,7 +58,7 @@ from xchg.paths import read_optional, read_required, read_tree, relative
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from xchg.paths import File
+    from xchg.paths import File, Root
 
 CATALOG = ".claude-plugin/marketplace.json"
 MANIFEST = ".claude-plugin/plugin.json"
@@ -71,7 +71,7 @@ class Claude:
     def convention(self) -> Convention:
         return CLAUDE
 
-    def ingest(self, root: Path) -> Marketplace:
+    def ingest(self, root: Root) -> Marketplace:
         raw = obj(load(read_required(root, CATALOG), CATALOG), CATALOG)
         metadata = raw.get("metadata")
         metadata = metadata if isinstance(metadata, dict) else {}
@@ -98,7 +98,7 @@ class Claude:
         )
         return locked(root, CLAUDE, market)
 
-    def _plugin(self, root: Path, entry: JsonObject, plugin_root: str | None) -> Plugin:
+    def _plugin(self, root: Root, entry: JsonObject, plugin_root: str | None) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
         extension: JsonObject = {}
         entry_extras = without(entry, {"name", "source"})

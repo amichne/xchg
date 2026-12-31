@@ -65,12 +65,13 @@ from xchg.jsonvalue import (
     texts,
     without,
 )
-from xchg.paths import File, read_required, read_tree, relative
+from xchg.paths import File, holders, read_required, read_tree, relative
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from xchg.hookformat import Drop
+    from xchg.paths import Root
 
 CATALOG = "marketplace.json"
 PACKAGE = "package.json"
@@ -206,13 +207,8 @@ class Pi:
     def convention(self) -> Convention:
         return PI
 
-    def ingest(self, root: Path) -> Marketplace:
-        folder = root / ".pi"
-        candidates = (
-            sorted(p.name for p in folder.iterdir() if (p / CATALOG).is_file())
-            if folder.is_dir() and not folder.is_symlink()
-            else []
-        )
+    def ingest(self, root: Root) -> Marketplace:
+        candidates = holders(root, ".pi", CATALOG)
         if len(candidates) != 1:
             raise Rejected(
                 "MISSING_FILE", "Expected exactly one .pi/<marketplace>/marketplace.json"
@@ -247,7 +243,7 @@ class Pi:
         )
         return locked(root, PI, market)
 
-    def _plugin(self, root: Path, base: str, market: str, entry: JsonObject) -> Plugin:
+    def _plugin(self, root: Root, base: str, market: str, entry: JsonObject) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
         path = base + "/" + relative(text(entry.get("path"), f"{name}.path"))
         files = read_tree(root, path)
