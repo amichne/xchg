@@ -76,13 +76,14 @@ records every placement under `sources`, so a projected file can be traced to it
 authored origin. Ingest never produces a composed plugin: a projected tree is its
 own source.
 
-**Component paths.** A component names a file or a directory. A projection that only copies
-or references a directory keeps it. One that must read the component's text rejects a
-directory with `INVALID_SHAPE`, for example a hook file that changes format or an agent
-that becomes a Pi prompt. A component inside a path that its origin host owns, such as a
-Claude hook file under `.claude-plugin/`, also rejects with `INVALID_SHAPE`, on every
-target. Projection regenerates that directory and does not copy it, so the file would be
-lost.
+**Component paths.** A component names a file or a directory. A projection that only
+copies or references a directory keeps it. One that must read the component's text rejects
+a directory with `INVALID_SHAPE`, for example a hook file that changes format or an agent
+that becomes a Pi prompt. So does an instruction directory on Amp or Pi, because the
+generated entrypoint reads each instruction as a file, unless a loader or a runtime reads
+it instead. A component inside a path that its origin host owns, such as a Claude hook
+file under `.claude-plugin/`, also rejects with `INVALID_SHAPE`, on every target.
+Projection regenerates that directory and does not copy it, so the file would be lost.
 
 **Shared fields plus host extensions.** Fields every host spells the same way are
 first-class: name, version, description, author, homepage, repository, license,

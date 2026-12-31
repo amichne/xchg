@@ -7,25 +7,47 @@ from typing import TYPE_CHECKING
 import pytest
 
 from xchg.hosts import HOSTS
-from xchg.ir import Agent, Command, Component, Hooks, LocalSource, Marketplace, Mcp, Plugin
+from xchg.ir import (
+    Agent,
+    Command,
+    Component,
+    Hooks,
+    Instruction,
+    LocalSource,
+    Marketplace,
+    Mcp,
+    Plugin,
+)
 from xchg.jsonvalue import Rejected
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from xchg.hosts.base import Projection
+    from xchg.jsonvalue import JsonObject
 
 NO_HOOKS = '{"hooks": {}}'
 
 
 def project(
-    root: Path, origin: str, target: str, files: dict[str, str], *components: Component
+    root: Path,
+    origin: str,
+    target: str,
+    files: dict[str, str],
+    *components: Component,
+    extensions: JsonObject | None = None,
 ) -> Projection:
     for name, data in files.items():
         path = root / "kit" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         _ = path.write_text(data)
-    plugin = Plugin("kit", LocalSource("kit"), version="1.0.0", components=components)
+    plugin = Plugin(
+        "kit",
+        LocalSource("kit"),
+        version="1.0.0",
+        components=components,
+        extensions=extensions or {},
+    )
     return HOSTS[target].project(Marketplace(origin, "tools", (plugin,)), root)
 
 
@@ -51,6 +73,9 @@ def test_a_directory_that_a_projection_only_copies_is_kept(
         ("codex", "copilot", (Hooks("x", "parts/x"),)),
         ("copilot", "claude", (Hooks("x", "parts/x"),)),
         ("claude", "codex", (Mcp("x", "parts/x"),)),
+        ("pi", "pi", (Instruction("x", "parts/x"),)),
+        ("amp", "amp", (Instruction("x", "parts/x"),)),
+        ("claude", "pi", (Instruction("x", "parts/x"),)),
     ],
 )
 def test_a_directory_that_a_projection_must_read_is_rejected(
@@ -61,6 +86,27 @@ def test_a_directory_that_a_projection_must_read_is_rejected(
         _ = project(tmp_path, origin, target, files, *components)
     assert outcome.value.code == "INVALID_SHAPE"
     assert outcome.value.message == "kit: parts/x is not a file"
+
+
+@pytest.mark.parametrize(
+    ("target", "option"),
+    [
+        ("claude", None),
+        ("codex", None),
+        ("copilot", None),
+        ("amp", "instructionLoader"),
+        ("pi", "runtime"),
+    ],
+)
+def test_an_instruction_directory_that_no_generated_code_reads_is_kept(
+    target: str, option: str | None, tmp_path: Path
+) -> None:
+    """A loader or a runtime reads the instructions itself, so it may accept a directory."""
+    extensions: JsonObject = {target: {"entrypoint": {option: "load.js"}}} if option else {}
+    files = {"parts/x/a.md": "Read me.", "load.js": ""}
+    instruction = Instruction("x", "parts/x")
+    projection = project(tmp_path, target, target, files, instruction, extensions=extensions)
+    assert [path for path in projection.files if path.endswith("parts/x/a.md")]
 
 
 @pytest.mark.parametrize("target", HOSTS)
