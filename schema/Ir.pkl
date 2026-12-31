@@ -142,9 +142,11 @@ class Plugin {
   license: NonEmpty?
   keywords: Listing<NonEmpty>
   /// A COMPOSED plugin's components all name a source; any other plugin's never do.
+  /// Two skills never share a path: one directory has one invocation policy.
   components: Listing<Component>(
     if (source is ComposedSource) toList().every((c) -> c.source != null)
-    else toList().every((c) -> c.source == null)
+    else toList().every((c) -> c.source == null),
+    toList().filterIsInstance(Skill).isDistinctBy((s) -> s.path)
   )
   files: Listing<FileRef>(isEmpty || source is ComposedSource)
   /// Host-owned values keyed by host, then by section, kept for lossless return.

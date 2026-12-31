@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import shutil
 from typing import TYPE_CHECKING, override
 
 import pytest
@@ -12,10 +14,10 @@ from xchg.hosts import HOSTS
 from xchg.hosts.base import Projection
 from xchg.hosts.claude import Claude
 from xchg.invocation import Encoding
-from xchg.ir import ComposedSource, Invocation, Marketplace, Plugin, Skill
+from xchg.ir import ComposedSource, Invocation, LocalSource, Marketplace, Plugin, Skill
 from xchg.jsonvalue import Rejected, array, obj, text
 from xchg.normal import check
-from xchg.paths import File
+from xchg.paths import File, Memory
 from xchg.publish import publish
 
 if TYPE_CHECKING:
@@ -138,8 +140,15 @@ FRONTMATTER_SHAPES = {
         "---\nname: deploy\n---\ndisable-model-invocation: true\n",
         Invocation.IMPLICIT,
     ),
-    "wrapped quoted value": (
-        '---\ndescription: "Deploy: the\n  release"\ndisable-model-invocation: true\n---\n',
+    "quotes that a plain value or a block scalar holds as text": (
+        "---\ndescription: Say\n  'deploy' or \"release\n  *now*\nwhen: >-\n"
+        '  note: "Use\n  &a\ntools:\n- |\n  !x "\ndisable-model-invocation: true\n---\n',
+        Invocation.EXPLICIT_ONLY,
+    ),
+    "values that close on their line": (
+        "---\ndescription: \"Say \\\"go\\\": now\" # it's\nmetadata:\n  'a': 'it''s'\n"
+        "  list:\n  - {k: \"]\", 'l': [Bash(git add:*), \"b\"]}\n  wrapped: [a,\n    'b']\n"
+        "disable-model-invocation: true\n---\n",
         Invocation.EXPLICIT_ONLY,
     ),
 }
@@ -170,6 +179,40 @@ UNDECIDABLE_FRONTMATTER = {
     "merge key": "---\n<<: *defaults\n---\n",
     "escaped key": '---\n"disable\\x2dmodel-invocation": true\n---\n',
     "inside an open quote": '---\ndescription: "a\ndisable-model-invocation: true\nb"\n---\n',
+    "wrapped quoted value": (
+        '---\ndescription: "Deploy: the\n  release"\ndisable-model-invocation: true\n---\n'
+    ),
+    **{
+        f"{name} hides a key": f"---\n{opening}\ndisable-model-invocation: true\n{closing}\n---\n"
+        for name, opening, closing in (
+            ("nested double quote", 'metadata:\n  note: "Use', 'name: deploy"'),
+            ("nested single quote", "metadata:\n  note: 'Use", "name: deploy'"),
+            ("quote after a tag", 'description: !!str "Use', 'name: deploy"'),
+            ("quote on its own line", 'metadata:\n  "Use', 'name: deploy"'),
+            ("quote in a list", 'metadata:\n  - "Use', 'name: deploy"'),
+            ("quote in a list at the margin", 'metadata:\n- a: "Use', 'name: deploy"'),
+            ("quote in a nested list", 'metadata:\n  - - "Use', 'name: deploy"'),
+            ("quote after a quoted key", 'metadata:\n  "a": "Use', 'name: deploy"'),
+            ("quote below a comment", 'metadata: # all\n  a: "Use', 'name: deploy"'),
+            ("quote after a block scalar", 'metadata:\n  a: |\n    b\n  c: "Use', 'name: deploy"'),
+            ("quote after a plain value", 'metadata:\n  a: b\n  "c": "Use', 'name: deploy"'),
+            ("quote in a flow list", "tools: ['],", "name: ']"),
+            ("quote in a nested flow list", 'metadata:\n  tools: [a, "Use', 'name: deploy"]'),
+            ("quote in a flow mapping", 'metadata: {a: "Use}', 'name: deploy"}'),
+            ("nested flow list", "metadata:\n  tools: [a,", "name: b]"),
+        )
+    },
+    **{
+        f"{name} {shape}": f"---\n{opening}\n---\n"
+        for name, mark in (("tag", "!!str a"), ("anchor", "&a b"), ("alias", "*a"))
+        for shape, opening in (
+            ("at the top", f"description: {mark}"),
+            ("in a nested key", f"metadata:\n  note: {mark}"),
+            ("on its own line", f"metadata:\n  {mark}"),
+            ("in a list", f"metadata:\n  - {mark}"),
+            ("in a flow list", f"tools: [a, {mark}]"),
+        )
+    },
     "indented mapping": "---\n  disable-model-invocation: true\n---\n",
     "unclosed": "---\ndisable-model-invocation: true\n",
     "byte order mark": "\ufeff" + DISABLED,
@@ -183,6 +226,9 @@ UNDECIDABLE_OPENAI = {
     "uneven indent": "policy:\n    products: []\n  allow_implicit_invocation: false\n",
     "tab indent": "policy:\n\tallow_implicit_invocation: false\n",
     "document marker": "---\n" + FORBID,
+    "quote in the interface": 'interface:\n  note: "Use\n' + FORBID + 'name: deploy"\n',
+    "tag in the interface": 'interface:\n  note: !!str "Use\n' + FORBID + 'name: deploy"\n',
+    "alias in the policy": "policy:\n  allow_implicit_invocation: false\n  products: *all\n",
 }
 
 
@@ -237,12 +283,31 @@ def test_a_written_policy_reads_back_once(
     assert invocation.write(written, "skills/deploy", encoding, wanted, "kit") == {}
 
 
-def test_writing_a_policy_changes_only_its_own_line() -> None:
-    document = "---\r\nname: deploy\r\nuser-invocable: true # all\r\n---\r\nDeploy.\r\n"
-    changed = invocation.write(
-        skill(document), "skills/deploy", Encoding.FRONTMATTER, Invocation.MODEL_ONLY, "kit"
-    )
-    assert changed == skill(document.replace("true #", "false #"))
+@pytest.mark.parametrize(
+    ("line", "wanted", "changed"),
+    [
+        ("user-invocable: true # all", Invocation.MODEL_ONLY, "user-invocable: false # all"),
+        ("user-invocable:  false  # law", Invocation.IMPLICIT, "user-invocable:  true  # law"),
+        (
+            "disable-model-invocation: true  # legal requires this",
+            Invocation.IMPLICIT,
+            "disable-model-invocation: false  # legal requires this",
+        ),
+        (
+            '"disable-model-invocation": true',
+            Invocation.IMPLICIT,
+            '"disable-model-invocation": false',
+        ),
+        ("description: Deploy", Invocation.IMPLICIT, "description: Deploy"),
+    ],
+)
+def test_writing_a_policy_changes_only_its_own_value(
+    line: str, wanted: Invocation, changed: str
+) -> None:
+    document = f"---\r\nname: deploy\r\n{line}\r\n---\r\nDeploy.\r\n"
+    files = skill(document)
+    written = invocation.write(files, "skills/deploy", Encoding.FRONTMATTER, wanted, "kit")
+    assert {**files, **written} == skill(document.replace(line, changed))
 
 
 @pytest.mark.parametrize(
@@ -295,3 +360,57 @@ def test_the_ir_decides_the_policy_of_a_composed_skill(target: str, tmp_path: Pa
     publish(projection.files, tmp_path / "out")
     assert [f.code.value for f in projection.findings if "policy as" in f.detail] == ["REWRITTEN"]
     assert invocations(HOSTS[target].ingest(tmp_path / "out")) == {"deploy": EXPLICIT_ONLY}
+
+
+def unregistered(root: Path, document: str) -> Marketplace:
+    """A Codex plugin that registers no skills but stores one where Claude looks for it."""
+    for name, data in {
+        ".codex-plugin/plugin.json": '{"name": "kit"}',
+        "skills/legacy/SKILL.md": document,
+        "skills/legacy/agents/openai.yaml": FORBID,
+    }.items():
+        path = root / "kit" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _ = path.write_text(data)
+    return Marketplace("codex", "tools", (Plugin("kit", LocalSource("kit")),))
+
+
+def test_an_uncertain_policy_stops_only_a_target_that_would_register_the_skill(
+    tmp_path: Path,
+) -> None:
+    market = unregistered(tmp_path, "---\ndisable-model-invocation: yes\n---\n")
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["claude"].project(market, tmp_path)
+    assert outcome.value.code == "UNDECIDABLE_POLICY"
+    assert "skills/legacy/SKILL.md" in outcome.value.message
+    for target in ("codex", "copilot", "amp", "pi"):
+        findings = HOSTS[target].project(market, tmp_path).findings
+        assert not [f for f in findings if "legacy" in f.subject], target
+
+
+@pytest.mark.parametrize("target", ["codex", "copilot"])
+def test_a_sibling_of_a_registered_skill_keeps_its_policy(target: str, tmp_path: Path) -> None:
+    for name, document in (("deploy", SILENT), ("legacy", DISABLED)):
+        path = tmp_path / f"kit/skills/{name}/SKILL.md"
+        path.parent.mkdir(parents=True)
+        _ = path.write_text(document)
+    deploy = Skill("deploy", "skills/deploy", invocation=Invocation.IMPLICIT, governs=())
+    plugin = Plugin("kit", LocalSource("kit"), version="1.0.0", components=(deploy,))
+    projection = HOSTS[target].project(Marketplace("pi", "tools", (plugin,)), tmp_path)
+    policies = invocations(HOSTS[target].ingest(Memory(projection.files)))
+    assert policies == {"deploy": IMPLICIT, "legacy": EXPLICIT_ONLY}
+    assert ("DERIVED", "skills/legacy") in [(f.code.value, f.subject) for f in projection.findings]
+
+
+def test_ingest_rejects_a_skill_that_its_host_registers_twice(tmp_path: Path) -> None:
+    """Ingest never returns a marketplace whose IR document would not decode."""
+    source = tmp_path / "market"
+    _ = shutil.copytree(CASES / "pi-basic/input", source)
+    manifest = source / ".pi/workshop/craft-lite/package.json"
+    package = json.loads(manifest.read_bytes())
+    package["pi"]["skills"] *= 2
+    _ = manifest.write_text(json.dumps(package))
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["pi"].ingest(source)
+    assert outcome.value.code == "DUPLICATE_SKILL"
+    assert outcome.value.message == "craft-lite: two SKILL components share the path 'skills/plan'"

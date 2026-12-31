@@ -12,7 +12,10 @@ if TYPE_CHECKING:
 
 class Code(StrEnum):
     DERIVED = "DERIVED"
-    """A required target field was synthesized, or a skill's sidecar was written from the IR."""
+    """A required target field was synthesized, or a skill's sidecar was written from the IR.
+
+    A skill that only the target registers is one: its policy comes from the origin's files.
+    """
     DROPPED = "DROPPED"
     """A value has no slot on the target host and is absent from the output."""
     REFERENCE_ONLY = "REFERENCE_ONLY"

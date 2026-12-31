@@ -62,6 +62,7 @@ if TYPE_CHECKING:
 
 CATALOG = ".claude-plugin/marketplace.json"
 MANIFEST = ".claude-plugin/plugin.json"
+SKILLS = "skills"
 DEFAULT_HOOKS = "hooks/hooks.json"
 DEFAULT_MCP = ".mcp.json"
 
@@ -137,7 +138,7 @@ class Claude:
             consumed.add("mcpServers")
             mcp = relative(str(manifest["mcpServers"]))
         components: list[Component] = [
-            *skills_in(files, "skills", CLAUDE, name),
+            *skills_in(files, SKILLS, CLAUDE, name),
             *(
                 Agent(key.removeprefix("agents/").removesuffix(".md"), key)
                 for key in files
@@ -210,7 +211,7 @@ class Claude:
             return entry
 
         prefix = "plugins/" + plugin.name + "/"
-        files = build.payload(market, plugin, root)
+        files = build.payload(market, plugin, root, scanned=SKILLS)
         registration = self._registration(build, plugin, files)
         for key, file in files.items():
             build.add(prefix + key, file)
@@ -265,7 +266,7 @@ def _unregistered_reason(component: Component) -> str | None:
     path = component.path
     match component:
         case Skill():
-            found = path == "skills/" + component.name
+            found = path == SKILLS + "/" + component.name
         case Agent():
             found = path.startswith("agents/") and path.count("/") == 1 and path.endswith(".md")
         case Command():

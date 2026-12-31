@@ -4,6 +4,7 @@
   "local-component-with-source.json": "INVALID_SHAPE",
   "local-plugin-with-files.json": "INVALID_SHAPE",
   "duplicate-plugin.json": "DUPLICATE_PLUGIN",
+  "duplicate-skill-path.json": "DUPLICATE_SKILL",
   "empty-provenance.json": "INVALID_SHAPE",
   "parent-path.json": "UNSAFE_PATH",
   "unknown-field.json": "UNKNOWN_FIELD",
@@ -24,5 +25,13 @@
   "unknown-governed-field.json": "UNKNOWN_FIELD",
   "lookahead-pattern.json": "INVALID_PATTERN",
   "example-mismatch.json": "EXAMPLE_MISMATCH",
-  "example-line-break.json": "EXAMPLE_MISMATCH"
+  "example-line-break.json": "EXAMPLE_MISMATCH",
+  "non-finite-number.json": "NON_FINITE_NUMBER",
+  "null-components.json": "INVALID_SHAPE",
+  "null-keywords.json": "INVALID_SHAPE",
+  "null-files.json": "INVALID_SHAPE",
+  "null-plugin-extensions.json": "INVALID_SHAPE",
+  "null-extensions.json": "INVALID_SHAPE",
+  "fractional-version.json": "UNSUPPORTED_IR",
+  "missing-type.json": "UNSUPPORTED_IR"
 }

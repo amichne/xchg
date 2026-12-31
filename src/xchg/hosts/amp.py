@@ -53,6 +53,7 @@ from xchg.jsonvalue import (
     load,
     obj,
     text,
+    texts,
     without,
 )
 from xchg.paths import File, read_required, read_tree, relative
@@ -196,7 +197,7 @@ class Amp:
         if entry_extras:
             extension["entry"] = entry_extras
         files = read_tree(root, path)
-        package = obj(load(read_required(root, path + "/" + PACKAGE), PACKAGE), PACKAGE)
+        package = obj(load(read_required(root, path + "/" + PACKAGE), f"{path}/{PACKAGE}"), PACKAGE)
         version = package.get("version")
         package_extras = without(package, {"type", "version"})
         if package_extras:
@@ -205,10 +206,12 @@ class Amp:
         parts = _PARTS.search(script.decode("utf-8", errors="strict"))
         if parts is None:
             raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: index.js is not a generated entry")
-        description = str(json.loads(parts["description"]))
-        instructions = [str(p) for p in json.loads(parts["instructions"])]
-        skills = [str(p) for p in json.loads(parts["skills"])]
-        guidance = None if parts["guidance"] is None else str(json.loads(parts["guidance"]))
+        where = f"{path}/{ENTRYPOINT}"
+        description = str(load(parts["description"].encode(), where))
+        instructions = list(texts(load(parts["instructions"].encode(), where), where))
+        skills = list(texts(load(parts["skills"].encode(), where), where))
+        stated = parts["guidance"]
+        guidance = None if stated is None else str(load(stated.encode(), where))
         found = _LOADER_IMPORT.search(script.decode("utf-8"))
         loader = None if found is None else relative(found["loader"])
         if entrypoint(name, description, instructions, skills, Options(guidance, loader)) != script:
@@ -276,7 +279,7 @@ class Amp:
         if entry_extras is not None:
             entry.update(without(entry_extras, {"name", "path"}))
         root_path = TREE + "/" + plugin.name
-        files = build.payload(market, plugin, root)
+        files = build.payload(market, plugin, root, scanned=None)
         for key, file in files.items():
             build.add(root_path + "/" + key, file)
         package: JsonObject = {"type": "module"}

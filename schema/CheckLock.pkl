@@ -29,6 +29,7 @@ function lock(raw: Dynamic): Lock.Lock = (
     List("type", "schemaVersion", "host", "marketplace", "provenance", "plugins"),
   ).toTyped(Lock.Lock)
 ) {
+  type = raw.type
   provenance =
     if (raw.getPropertyOrNull("provenance") == null) null
     else Check.checked(raw.provenance, List("sourceDigest", "generatedAt")).toTyped(Ir.Provenance)

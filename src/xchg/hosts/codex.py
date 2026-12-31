@@ -7,7 +7,7 @@ other component kinds are copied as reference material.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from xchg.findings import Code
 from xchg.hosts.base import (
@@ -21,6 +21,7 @@ from xchg.hosts.base import (
     plugin_from,
     redundant_fields,
     section,
+    shared_directory,
     skills_in,
     title,
 )
@@ -99,7 +100,9 @@ class Codex:
             )
         path = relative(text(source.get("path"), f"{name}.source.path"))
         files = read_tree(root, path)
-        manifest = obj(load(read_required(root, path + "/" + MANIFEST), MANIFEST), MANIFEST)
+        manifest = obj(
+            load(read_required(root, path + "/" + MANIFEST), f"{path}/{MANIFEST}"), MANIFEST
+        )
         if manifest.get("name") != name:
             raise Rejected("NAME_MISMATCH", f"{name}: plugin.json names another plugin")
         shared = common(manifest)
@@ -180,7 +183,8 @@ class Codex:
             build.note(plugin.name, Code.DERIVED, "entry.policy", "Codex default policy")
             build.note(plugin.name, Code.DERIVED, "entry.category", DEFAULT_CATEGORY)
 
-        files = build.payload(market, plugin, root)
+        scanned = shared_directory(plugin.of(Skill), "skills")
+        files = build.payload(market, plugin, root, scanned=scanned)
         for key, file in files.items():
             build.add(root_path + "/" + key, file)
         build.place(plugin, root_path)
@@ -198,19 +202,17 @@ class Codex:
     def _registration(self, build: Builder, plugin: Plugin) -> JsonObject:
         result: JsonObject = {}
         skills = plugin.of(Skill)
-        directories = sorted({s.path.rpartition("/")[0] for s in skills})
-        if directories:
-            chosen = "skills" if "skills" in directories else directories[0]
-            if chosen:
-                result["skills"] = "./" + chosen + "/"
-            for skill in skills:
-                if skill.path != chosen + "/" + skill.name:
-                    build.note(
-                        plugin.name,
-                        Code.REFERENCE_ONLY,
-                        skill.path,
-                        "Codex registers one skills directory per plugin",
-                    )
+        chosen = shared_directory(skills, "skills")
+        if chosen is not None:
+            result["skills"] = "./" + chosen + "/"
+        for skill in skills:
+            if chosen is None or skill.path != chosen + "/" + skill.name:
+                build.note(
+                    plugin.name,
+                    Code.REFERENCE_ONLY,
+                    skill.path,
+                    "Codex registers one skills directory per plugin",
+                )
         hooks = plugin.of(Hooks)
         if hooks:
             result["hooks"] = ["./" + h.path for h in hooks]
@@ -219,18 +221,21 @@ class Codex:
             raise Rejected("INVALID_SHAPE", f"{plugin.name}: Codex accepts one MCP file")
         if mcp:
             result["mcpServers"] = "./" + mcp[0].path
-        for component in (
-            *plugin.of(Agent),
-            *plugin.of(Command),
-            *plugin.of(Instruction),
-        ):
-            build.note(
-                plugin.name,
-                Code.REFERENCE_ONLY,
-                component.path,
-                f"Codex plugins do not register {component.kind.value} components",
-            )
+        for component in plugin.components:
+            reason = _unregistered_reason(component)
+            if reason is not None:
+                build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
         return result
+
+
+def _unregistered_reason(component: Component) -> str | None:
+    """Why Codex never registers this kind, or None for a kind that the manifest can name."""
+    match component:
+        case Skill() | Hooks() | Mcp():
+            return None
+        case Agent() | Command() | Instruction():
+            return f"Codex plugins do not register {component.kind.value} components"
+    assert_never(component)
 
 
 def _interface(

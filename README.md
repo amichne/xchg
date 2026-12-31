@@ -56,6 +56,9 @@ A skill name that two plugins register is a finding:
 A rejection prints `{"type": "REJECTED", "code": ..., "message": ...}` to stderr and
 exits 1, leaving no output behind. Usage errors exit 2.
 
+Every JSON file that xchg reads must hold only finite numbers. `NaN`, `Infinity`, and a
+number too large for a double reject with `NON_FINITE_NUMBER` and name the file.
+
 ## Locks
 
 Every projection writes `xchg-lock.json` beside the host catalog. The lock
@@ -82,15 +85,18 @@ loads them.
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field, or a skill's `skill.json`, was synthesized |
+| `DERIVED` | A required target field, or a skill's `skill.json`, was synthesized, or only the target registers a skill |
 | `DROPPED` | A value has no slot on the target |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them |
 | `OMITTED` | A whole plugin is absent |
 | `REWRITTEN` | Payload bytes changed, such as a root variable, a skill's invocation policy, or its `skill.json` |
 | `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
-| `DUPLICATE_NAME` | `check` only: two plugins register a skill under the same name |
+| `DUPLICATE_NAME` | `check` only: two plugins with components register a skill under the same name |
 
 A same-host projection produces no findings.
+
+`DUPLICATE_NAME` covers only plugins whose components the IR lists. xchg does not fetch a
+`REMOTE` plugin, so it cannot see the skill names inside one.
 
 ## Skill invocation
 
@@ -103,7 +109,7 @@ cannot hold the field.
 
 | `invocation` | Claude, Copilot, Amp, Pi: `SKILL.md` frontmatter | Codex: `agents/openai.yaml` |
 | --- | --- | --- |
-| `IMPLICIT`: the user or the model | neither key below | no `policy`, or `allow_implicit_invocation: true` |
+| `IMPLICIT`: the user or the model | neither key below, or its opposite value | no `policy`, or `allow_implicit_invocation: true` |
 | `EXPLICIT_ONLY`: only the user | `disable-model-invocation: true` | `policy.allow_implicit_invocation: false` |
 | `MODEL_ONLY`: only the model | `user-invocable: false` | none; written as `IMPLICIT` with an `UNSUPPORTED` finding |
 
@@ -114,7 +120,10 @@ policy is not certain:
 | --- | --- |
 | `CONFLICTING_POLICY` | `SKILL.md` and `agents/openai.yaml` are both present and disagree, or [`skill.json`](#skill-facts) disagrees with the file that the host reads |
 | `UNINVOCABLE_SKILL` | The frontmatter stops both the user and the model |
-| `UNDECIDABLE_POLICY` | xchg cannot read the file's YAML without a guess, such as a quoted boolean or a flow mapping |
+| `UNDECIDABLE_POLICY` | xchg cannot read the file's YAML without a guess, such as a quoted boolean, or a quote that does not close on its line |
+
+The two files must agree, so every host reads both. An `agents/openai.yaml` that xchg
+cannot decide rejects the ingest from Claude, Copilot, Amp, and Pi as well as from Codex.
 
 ## Skill facts
 

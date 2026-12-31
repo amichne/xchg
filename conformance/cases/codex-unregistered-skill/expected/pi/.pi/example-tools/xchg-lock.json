@@ -1,0 +1,29 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "ops-kit",
+      "path": ".pi/example-tools/ops-kit",
+      "files": {
+        "abilities/restart/SKILL.md": "sha256:622915045c957ded35d3d50320691a4cecd0c65b92c6e99a869e88ab9981e1e7",
+        "package.json": "sha256:6cd2fe63daf5305990dfafb77bfbf0312b3cbd1b79141b8c2814f03fd42311a8",
+        "skills/legacy/SKILL.md": "sha256:8c0725fa7abb45ade88d5b8d190c2b273583147937f9a06eb170d5248cfc306a",
+        "skills/legacy/agents/openai.yaml": "sha256:a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+      },
+      "executables": []
+    },
+    {
+      "name": "release-kit",
+      "path": ".pi/example-tools/release-kit",
+      "files": {
+        "package.json": "sha256:640122f6fab7444a52ee6dd1aa46a61b2e255010b27c11d8f2092214a7135a47",
+        "skills/legacy/SKILL.md": "sha256:8c0725fa7abb45ade88d5b8d190c2b273583147937f9a06eb170d5248cfc306a",
+        "skills/legacy/agents/openai.yaml": "sha256:a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+      },
+      "executables": []
+    }
+  ]
+}

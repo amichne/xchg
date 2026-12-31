@@ -251,7 +251,7 @@ def _with_frontmatter(document: _Frontmatter, wanted: Invocation) -> list[str]:
             if value != default:
                 added.append(f"{key}: {literal(value=value)}{eol}")
         elif flag.value != value:
-            lines[flag.line] = "" if value == default else replaced(lines[flag.line], value=value)
+            lines[flag.line] = replaced(lines[flag.line], value=value)
     if document.end is not None:
         return [*lines[: document.end], *added, *lines[document.end :]]
     return [_DELIMITER + eol, *added, _DELIMITER + eol, *lines] if added else lines

@@ -1,0 +1,16 @@
+{
+  "name": "example-tools-pi-ops-kit",
+  "version": "1.0.0",
+  "description": "Operate a service.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./abilities/restart"
+    ],
+    "prompts": [],
+    "extensions": []
+  }
+}

@@ -9,7 +9,7 @@ Copilot's hook format. MCP files and commands are copied as reference material.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from xchg import hookformat
 from xchg.findings import Code
@@ -26,6 +26,7 @@ from xchg.hosts.base import (
     plugin_from,
     redundant_fields,
     section,
+    shared_directory,
     skills_in,
 )
 from xchg.ir import (
@@ -119,7 +120,9 @@ class Copilot:
             spec = plugin_root.rstrip("/") + "/" + spec
         path = relative(spec)
         files = read_tree(root, path)
-        manifest = obj(load(read_required(root, path + "/" + MANIFEST), MANIFEST), MANIFEST)
+        manifest = obj(
+            load(read_required(root, path + "/" + MANIFEST), f"{path}/{MANIFEST}"), MANIFEST
+        )
         if manifest.get("name") != name:
             raise Rejected("NAME_MISMATCH", f"{name}: plugin.json names another plugin")
         shared = common(manifest)
@@ -185,7 +188,8 @@ class Copilot:
             entry.update(without(manifest_fields(plugin), {"name"}))
 
         root_path = TREE + "/" + plugin.name
-        files = build.payload(market, plugin, root)
+        scanned = shared_directory(plugin.of(Skill), "skills")
+        files = build.payload(market, plugin, root, scanned=scanned)
         registration = self._registration(build, market, plugin, files)
         for key, file in files.items():
             build.add(root_path + "/" + key, file)
@@ -206,17 +210,10 @@ class Copilot:
         hooks = self._hooks(build, market, plugin, files)
         if hooks is not None:
             result["hooks"] = hooks
-        for component in (
-            *plugin.of(Command),
-            *plugin.of(Mcp),
-            *plugin.of(Instruction),
-        ):
-            build.note(
-                plugin.name,
-                Code.REFERENCE_ONLY,
-                component.path,
-                f"Copilot plugins here do not register {component.kind.value} components",
-            )
+        for component in plugin.components:
+            reason = _unregistered_reason(component)
+            if reason is not None:
+                build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
         return result
 
     def _directories(
@@ -226,14 +223,11 @@ class Copilot:
         result: JsonObject = {}
         for kind, field in ((Skill, "skills"), (Agent, "agents")):
             members = plugin.of(kind)
-            if not members:
-                continue
-            parents = sorted({c.path.rpartition("/")[0] for c in members})
-            chosen = field if field in parents else parents[0]
-            if chosen:
+            chosen = shared_directory(members, field)
+            if chosen is not None:
                 result[field] = "./" + chosen
             for component in members:
-                if not chosen or component.path.rpartition("/")[0] != chosen:
+                if chosen is None or component.path.rpartition("/")[0] != chosen:
                     build.note(
                         plugin.name,
                         Code.REFERENCE_ONLY,
@@ -289,6 +283,16 @@ class Copilot:
                 agent.path,
                 "Removed the model field; its value names another host's models",
             )
+
+
+def _unregistered_reason(component: Component) -> str | None:
+    """Why Copilot never registers this kind, or None for a kind that the manifest can name."""
+    match component:
+        case Skill() | Agent() | Hooks():
+            return None
+        case Command() | Mcp() | Instruction():
+            return f"Copilot plugins here do not register {component.kind.value} components"
+    assert_never(component)
 
 
 def _components(

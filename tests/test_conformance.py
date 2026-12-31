@@ -20,11 +20,11 @@ from support import (
     tree,
 )
 
-from xchg import ir
+from xchg import invocation, ir
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, dumps
 from xchg.normal import check
-from xchg.paths import Memory
+from xchg.paths import Memory, read_tree
 from xchg.publish import publish
 
 if TYPE_CHECKING:
@@ -97,6 +97,35 @@ def test_a_tree_in_memory_ingests_like_the_same_tree_on_disk(
     publish(projection.files, tmp_path / "out")
     in_memory = HOSTS[target].ingest(Memory(projection.files))
     assert in_memory == HOSTS[target].ingest(tmp_path / "out")
+
+
+@pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
+def test_the_projection_ingests_on_its_target(case: Path, target: str) -> None:
+    """A skill that only the target registers keeps the policy that its origin states."""
+    source = market(case)
+    projection = HOSTS[target].project(source, case / "input")
+    projected = HOSTS[target].ingest(Memory(projection.files))
+
+    encoding = HOSTS[target].convention.invocation
+    origins = {plugin.name: plugin for plugin in source.plugins}
+    for plugin in projected.plugins:
+        origin = origins[plugin.name]
+        registered = {skill.path for skill in origin.of(ir.Skill)}
+        for skill in plugin.of(ir.Skill):
+            if skill.path in registered:
+                continue
+            assert isinstance(origin.source, ir.LocalSource)
+            stated = invocation.read(
+                read_tree(case / "input", origin.source.path),
+                skill.path,
+                HOSTS[source.origin].convention.invocation,
+                plugin.name,
+            )
+            assert skill.invocation is invocation.nearest(encoding, stated)
+            assert any(
+                f.plugin == plugin.name and f.subject.startswith(skill.path)
+                for f in projection.findings
+            )
 
 
 @pytest.mark.parametrize("case", INGEST_CASES, ids=lambda c: c.name)

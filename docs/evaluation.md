@@ -29,6 +29,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | Python and the Pkl schema agree on `skill.json` and on its patterns | `test_skill_facts_contract.py`: both read every document in `conformance/skill-facts` and every row of `conformance/patterns.json` the same way |
 | A skill's invocation policy survives every host pair, or the loss is a finding | `test_projection_writes_the_policy_in_the_target_encoding` over the `*-invocation` cases |
 | The actions a skill governs survive every host pair, with its policy | `test_a_projection_ingests_to_the_same_facts` over the `*-governs` cases |
+| A projection ingests on its target | `test_the_projection_ingests_on_its_target` over every case and target |
 | `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-not-normal` case rejects with `NOT_NORMAL` |
 | Output is never partial or replacing | CLI tests for existing, nested, symlinked, and missing-component inputs |
 | Every projection is locked, and drift is rejected | `xchg-lock.json` in every golden tree; the `codex-lock-drift` case rejects with `LOCK_MISMATCH` |
@@ -88,7 +89,7 @@ holds the same value.
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field was synthesized, such as a Claude owner or a Codex interface, or a skill's `skill.json` was written |
+| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, or the policy of a skill that only the target registers; or a skill's `skill.json` was written |
 | `DROPPED` | A value has no slot on the target |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
@@ -114,9 +115,20 @@ file in place, so the two must agree:
   conflict there, and frontmatter without an `openai.yaml` has no effect.
 - The files are compared on model invocation only, because `openai.yaml` cannot say
   anything about the user.
+- Every host reads both files at ingest, because the encodings must agree. An
+  `agents/openai.yaml` that xchg cannot decide therefore rejects with
+  `UNDECIDABLE_POLICY` on every host, not only on Codex.
+
+Claude, Codex, and Copilot find skills by scanning a directory, so a target can register
+a skill that the origin only stored. The IR holds no component for it. Projection reads
+its policy from the origin's encoding, writes it in the target's, and reports the skill as
+`DERIVED`. If the origin's files leave that policy uncertain, projection rejects with the
+code that ingest would use. A skill that the target does not scan is copied unchanged.
 
 The runtime has no YAML parser. `blockyaml.py` reads top-level `key: value` lines and
-rejects a document with `UNDECIDABLE_POLICY` when a line could hide a key.
+rejects a document with `UNDECIDABLE_POLICY` when a line could hide a key. A quote that
+does not close on its own line rejects at every nesting level, and so does a tag, an
+anchor, or an alias. This includes a quoted description that YAML allows to wrap.
 
 **Skill facts.** A skill's facts also have one encoding that belongs to no host:
 `skill.json` beside `SKILL.md`, defined by `schema/SkillFacts.pkl`. A tool that runs in an
@@ -176,7 +188,8 @@ compares the two typed marketplaces whole, so a fact added to one component kind
 covered as soon as a host ingests it. The law is about the IR: it does not compare
 payload bytes or JSON formatting, and it does not show that a host loads the tree. How a
 host resolves a name that two plugins register is unverified natively, so `check` reports
-`DUPLICATE_NAME` and does not reject it.
+`DUPLICATE_NAME` and does not reject it. The finding covers only plugins with components: a
+`REMOTE` plugin has none, so a skill name that it shares goes unreported.
 
 **Slopsentral's policy becomes input.** Slopsentral computes a Codex category, brand
 color, or default prompt and writes it to `extensions.codex`. xchg emits it and
