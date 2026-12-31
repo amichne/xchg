@@ -248,6 +248,29 @@ def test_a_sidecar_under_a_carried_skills_path_is_neither_read_nor_written(
         assert files[path.relative_to(source).as_posix()].data == path.read_bytes()
 
 
+@pytest.mark.parametrize(
+    "document", [sidecar("EXPLICIT_ONLY", governs=[PUSH]), "{"], ids=["valid", "not JSON"]
+)
+@pytest.mark.parametrize("host", ORIGINS)
+def test_a_sidecar_below_a_skills_string_without_a_direct_skill_is_neither_read_nor_written(
+    host: str, document: str, tmp_path: Path
+) -> None:
+    """Codex and Copilot scan only one level down, and Claude does not scan the string."""
+    plugin = with_skills_value(host, "./abilities/", tmp_path)
+    nested = plugin / "abilities/group/deploy"
+    nested.mkdir(parents=True)
+    _ = (nested / "SKILL.md").write_text(POLICY["EXPLICIT_ONLY"])
+    _ = (nested / "skill.json").write_text(document)
+    source = tmp_path / "market"
+
+    checked = check(HOSTS[host], source)
+    assert checked.to_json()["type"] == "CHECKED"
+    assert not [f for f in checked.findings if "abilities" in f.subject]
+    files = HOSTS[host].project(checked.market, source).files
+    for path in (nested / "SKILL.md", nested / "skill.json"):
+        assert files[path.relative_to(source).as_posix()].data == path.read_bytes()
+
+
 def test_claude_still_reads_the_sidecars_that_it_scans_beside_a_carried_value(
     tmp_path: Path,
 ) -> None:
