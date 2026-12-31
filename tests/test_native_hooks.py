@@ -17,24 +17,21 @@ from xchg.hookbinding import (
     PromptSubmit,
     Seconds,
     SessionSource,
-    SessionSources,
     SessionStart,
     Status,
     Stop,
     Tool,
-    in_order,
 )
 from xchg.hosts import HOSTS
-from xchg.jsonvalue import Rejected, load
+from xchg.jsonvalue import Rejected, array, load, obj
 from xchg.nativehooks import (
     EvidenceKind,
     Feature,
+    Field,
     HookHost,
-    Name,
     NameTable,
-    NoRow,
-    Spellings,
     Unmodeled,
+    Variable,
     cited_rows,
     names,
     parse,
@@ -42,6 +39,7 @@ from xchg.nativehooks import (
 
 if TYPE_CHECKING:
     from xchg.jsonvalue import Json, JsonObject
+    from xchg.nativehooks import Meaning
 
 NAMES = (ROOT / "conformance/hooks/native-names.json").read_bytes()
 EDIT = "Edit|Write|MultiEdit|NotebookEdit|apply_patch"
@@ -50,6 +48,7 @@ EVERY = EverySource()
 STARTUP = OnlySources(frozenset({SessionSource.STARTUP}), "test")
 FOUR = OnlySources(frozenset(SessionSource) - {SessionSource.FORK}, "test")
 TRUE = Command("true", "test")
+CLAUDE, CODEX, COPILOT = HookHost
 
 
 def grouped(event: str, *hooks: JsonObject, **group: Json) -> bytes:
@@ -67,57 +66,30 @@ def flat(event: str, **fields: Json) -> bytes:
     return json.dumps({"version": 1, "hooks": {event: [entry]}}).encode()
 
 
-def stated_sources(sources: SessionSources) -> JsonObject:
-    match sources:
-        case EverySource():
-            return {"type": "EVERY"}
-        case OnlySources():
-            return {"type": "ONLY", "names": [source.value for source in in_order(sources)]}
-
-
-def rows_of[Native: str | None](
-    names: Spellings[Name[Native]], key: str, **fields: Json
-) -> list[JsonObject]:
-    """The rows of one meaning: the spelling that `render` writes, and then the others."""
-    return [
-        {**fields, key: name.native, "written": name is names.written, "evidence": name.evidence}
-        for name in names.all
+@pytest.mark.parametrize("table", NameTable)
+def test_python_states_exactly_the_rows_that_have_evidence(table: NameTable) -> None:
+    rows = cited_rows(load(NAMES, "names"), "names")[table]
+    cited = [(row.host, row.name, row.evidence.kind) for row in rows]
+    assert cited == [
+        (host, name, kind)
+        for host in HookHost
+        for name, kind in names(host).rows()
+        if table_of(name.meaning) is table
     ]
 
 
-def table_rows(host: HookHost) -> dict[NameTable, list[JsonObject]]:
-    """What Python states for a host, in the form of the data file and with the evidence kinds."""
-    table = names(host)
-    return {
-        NameTable.ROOTS: rows_of(table.root, "variable"),
-        NameTable.EVENTS: [
-            row
-            for event in Event
-            for row in rows_of(table.event(event), "native", event=event.value)
-        ],
-        NameTable.TOOLS: [
-            row
-            for before in table.pre_tool.all
-            for tool in Tool
-            if not isinstance(found := before.tool(tool), NoRow)
-            for row in rows_of(found, "matcher", native=before.event.native, tool=tool.value)
-        ],
-        NameTable.SOURCES: [
-            row
-            for group in table.sources
-            for row in rows_of(group.matchers, "matcher", sources=stated_sources(group.sources))
-        ],
-        NameTable.STATUS: []
-        if isinstance(table.status, NoRow)
-        else [{"field": table.status.native, "evidence": table.status.evidence}],
-    }
-
-
-@pytest.mark.parametrize("table", NameTable)
-def test_python_states_exactly_the_rows_that_have_evidence(table: NameTable) -> None:
-    cited = cited_rows(load(NAMES, "names"), "names")[table]
-    rows = [(row.host, {**row.fields, "evidence": row.evidence.kind.value}) for row in cited]
-    assert rows == [(host, row) for host in HookHost for row in table_rows(host)[table]]
+def table_of(meaning: Meaning) -> NameTable:
+    match meaning:
+        case Variable():
+            return NameTable.ROOTS
+        case Event():
+            return NameTable.EVENTS
+        case Tool():
+            return NameTable.TOOLS
+        case EverySource() | OnlySources():
+            return NameTable.SOURCES
+        case Field():
+            return NameTable.STATUS
 
 
 FILE: JsonObject = {"type": "FILE", "repository": "xchg", "source": "a.json"}
@@ -129,20 +101,83 @@ PAGE: JsonObject = {
 }
 
 
+def edited(table: NameTable, spelled: JsonObject, change: JsonObject) -> JsonObject:
+    """The real table, with other fields in the one row that has the stated ones."""
+    document = obj(load(NAMES, "names"), "names")
+    rows = [obj(row, "row") for row in array(document[table], "rows")]
+    (found,) = [row for row in rows if spelled.items() <= row.items()]
+    listed: list[Json] = [{**row, **change} if row is found else row for row in rows]
+    return {**document, table.value: listed}
+
+
+BARE: JsonObject = {"host": "claude", "written": True, "evidence": FILE}
+"""What every row has, and nothing that it states."""
+STOP: JsonObject = {"host": "claude", "native": "Stop"}
+
+
 def names_document(evidence: Json, **fields: Json) -> Json:
-    """A table with one event row."""
-    row: Json = {"host": "claude", "event": "STOP", "native": "Stop", "evidence": evidence}
-    empty: JsonObject = {table.value: [] for table in NameTable}
-    shared: JsonObject = {"type": "HOOK_NATIVE_NAMES", "schemaVersion": 2, **empty}
-    return {**shared, "events": [row], **fields}
+    """The real table, with other evidence in one event row."""
+    return {**edited(NameTable.EVENTS, STOP, {"evidence": evidence}), **fields}
 
 
 @pytest.mark.parametrize(
     ("evidence", "kind"), [(FILE, EvidenceKind.FILE), (PAGE, EvidenceKind.DOCUMENTATION)]
 )
 def test_a_row_has_evidence_of_one_of_two_kinds(evidence: Json, kind: EvidenceKind) -> None:
-    (row,) = cited_rows(names_document(evidence), "names")[NameTable.EVENTS]
+    rows = cited_rows(names_document(evidence), "names")[NameTable.EVENTS]
+    (row,) = [row for row in rows if (row.host, row.name.native) == (CLAUDE, "Stop")]
     assert row.evidence.kind is kind
+
+
+COPILOT_BASH: JsonObject = {"host": "copilot", "native": "preToolUse"}
+COPILOT_CLAUDE_BASH: JsonObject = {"host": "copilot", "native": "PreToolUse", "tool": "SHELL"}
+COPILOT_EDIT: JsonObject = {"host": "copilot", "tool": "FILE_EDIT"}
+WRITTEN: JsonObject = {"written": True}
+READ_ONLY: JsonObject = {"written": False}
+
+
+@pytest.mark.parametrize(
+    ("document", "stated"),
+    [
+        (edited(NameTable.TOOLS, COPILOT_CLAUDE_BASH, WRITTEN), "two written rows for SHELL"),
+        (edited(NameTable.TOOLS, COPILOT_EDIT, WRITTEN), "but render writes nothing"),
+        (edited(NameTable.TOOLS, COPILOT_BASH, READ_ONLY), "writes SHELL on copilot as nothing"),
+        (edited(NameTable.TOOLS, COPILOT_BASH, {"matcher": "sh"}), "('preToolUse', 'sh')"),
+        (edited(NameTable.TOOLS, COPILOT_BASH, {"native": "PreToolUse"}), "writes SHELL"),
+        (
+            edited(NameTable.EVENTS, {"host": "copilot", "native": "Stop"}, WRITTEN),
+            "two written rows for STOP",
+        ),
+        (edited(NameTable.EVENTS, STOP, {"native": "Halt"}), "writes STOP on claude"),
+        (
+            edited(NameTable.ROOTS, {"variable": "COPILOT_PLUGIN_ROOT"}, WRITTEN),
+            "two written rows for ROOT",
+        ),
+        (
+            edited(NameTable.SOURCES, {"host": "codex", "matcher": "*"}, WRITTEN),
+            "two written rows for every session source",
+        ),
+        (
+            edited(NameTable.SOURCES, {"host": "codex", "matcher": "startup|resume"}, READ_ONLY),
+            "the session sources STARTUP, RESUME on codex as nothing",
+        ),
+        (
+            edited(NameTable.STATUS, {"host": "codex"}, READ_ONLY),
+            "writes STATUS on codex as nothing",
+        ),
+        (
+            edited(NameTable.SOURCES, {"matcher": "startup|resume"}, {"host": "claude"}),
+            "on claude as (None, 'startup|resume'), but render writes nothing",
+        ),
+    ],
+)
+def test_a_table_whose_written_rows_are_not_those_of_render_rejects(
+    document: Json, stated: str
+) -> None:
+    with pytest.raises(Rejected) as rejection:
+        _ = cited_rows(document, "names")
+    assert rejection.value.code == "WRITTEN_NAME_CONFLICT"
+    assert stated in rejection.value.message
 
 
 @pytest.mark.parametrize(
@@ -165,6 +200,15 @@ def test_a_row_has_evidence_of_one_of_two_kinds(evidence: Json, kind: EvidenceKi
         (names_document({**PAGE, "retrieved": "2026-02-30"}), "INVALID_SHAPE"),
         (names_document({**PAGE, "retrieved": "20261231"}), "INVALID_SHAPE"),
         (names_document({**PAGE, "retrieved": None}), "INVALID_SHAPE"),
+        (edited(NameTable.EVENTS, STOP, {"written": None}), "INVALID_SHAPE"),
+        (edited(NameTable.EVENTS, STOP, {"written": 1}), "INVALID_SHAPE"),
+        (edited(NameTable.EVENTS, STOP, {"matcher": "x"}), "UNKNOWN_FIELD"),
+        (edited(NameTable.EVENTS, STOP, {"event": "HALT"}), "INVALID_SHAPE"),
+        (edited(NameTable.TOOLS, COPILOT_BASH, {"tool": "Bash"}), "INVALID_SHAPE"),
+        (
+            names_document(PAGE, sources=[{**BARE, "sources": {"type": "EVERY"}}]),
+            "INVALID_SHAPE",
+        ),
     ],
 )
 def test_a_table_of_another_shape_rejects(document: Json, code: str) -> None:
@@ -176,15 +220,8 @@ def test_a_table_of_another_shape_rejects(document: Json, code: str) -> None:
 @pytest.mark.parametrize("host", HookHost)
 def test_one_native_name_has_one_meaning(host: HookHost) -> None:
     """A matcher of a tool belongs to one spelling of its event, so both together are the name."""
-    rows = table_rows(host)
-    for table, keys in (
-        (NameTable.ROOTS, ("variable",)),
-        (NameTable.EVENTS, ("native",)),
-        (NameTable.TOOLS, ("native", "matcher")),
-        (NameTable.SOURCES, ("matcher",)),
-    ):
-        native = [tuple(row[key] for key in keys) for row in rows[table]]
-        assert len(native) == len(set(native))
+    spelled = [(table_of(name.meaning), name.spelling) for name, _ in names(host).rows()]
+    assert len(spelled) == len(set(spelled))
 
 
 @pytest.mark.parametrize("host", HookHost)
@@ -252,7 +289,6 @@ def test_a_matcher_that_lists_sources_leaves_out_every_other_one() -> None:
     assert entry == SessionStart(sources=FOUR, command=TRUE, timeout=None, status=None)
 
 
-CLAUDE, CODEX, COPILOT = HookHost
 BOUND = {"timeout": None, "status": None}
 
 

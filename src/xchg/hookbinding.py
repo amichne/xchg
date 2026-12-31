@@ -293,7 +293,7 @@ def _decoded(value: Json, where: str) -> Binding:
         case Event.SESSION_START:
             _ = exact(raw, _SHARED | {"sources"}, where)
             return SessionStart(
-                sources=_sources(raw.get("sources"), f"{where}.sources"),
+                sources=decode_sources(raw.get("sources"), f"{where}.sources"),
                 command=_command(raw, where),
                 timeout=_timeout(raw, where),
                 status=_status(raw, where),
@@ -322,7 +322,7 @@ def _decoded(value: Json, where: str) -> Binding:
             )
 
 
-def _sources(value: Json, where: str) -> SessionSources:
+def decode_sources(value: Json, where: str) -> SessionSources:
     raw = obj(value, where)
     match member(SourcesType, raw.get("type"), f"{where}.type"):
         case SourcesType.EVERY:

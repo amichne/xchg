@@ -18,7 +18,7 @@ from support import ROOT, case_spec
 
 from xchg.hookbinding import Event
 from xchg.hookformat import Format
-from xchg.jsonvalue import Rejected, array, load, obj, string
+from xchg.jsonvalue import Rejected, array, load, obj
 from xchg.nativehooks import (
     CitedRow,
     Documentation,
@@ -144,16 +144,7 @@ def documents(host: HookHost, name: str | None, evidence: Documentation) -> bool
     )
 
 
-NAME_KEYS = {
-    NameTable.ROOTS: "variable",
-    NameTable.EVENTS: "native",
-    NameTable.TOOLS: "matcher",
-    NameTable.SOURCES: "matcher",
-    NameTable.STATUS: "field",
-}
-
-
-def check_file(table: NameTable, row: CitedRow, name: str | None, cited: FileEvidence) -> bool:
+def check_file(table: NameTable, row: CitedRow, cited: FileEvidence) -> bool:
     """Whether the cited file is here. When it is, it must be an input that states the name."""
     match cited.repository:
         case Repository.XCHG:
@@ -161,9 +152,8 @@ def check_file(table: NameTable, row: CitedRow, name: str | None, cited: FileEvi
             assert (conformance, cases, tree) == ("conformance", "cases", "input"), cited
             assert case_spec(ROOT / conformance / cases / case)[0] == row.host, cited
             text = (ROOT / cited.source).read_text()
-            assert shows(table, row.host, name, cited.source, text), (table, name, cited)
-            if table is NameTable.TOOLS:  # Its matcher belongs to one spelling of the event.
-                event = string(row.fields["native"], "native")
+            assert shows(table, row.host, row.name.native, cited.source, text), row
+            if (event := row.name.event) is not None:
                 assert shows(NameTable.EVENTS, row.host, event, cited.source, text), cited
             return True
         case Repository.SLOPSENTRAL | Repository.KAST:
@@ -176,13 +166,11 @@ def test_every_row_has_evidence_as_far_as_this_repository_can_check() -> None:
     opened = 0
     for table, rows in cited_rows(load(path.read_bytes(), path.name), path.name).items():
         for row in rows:
-            value = row.fields[NAME_KEYS[table]]
-            name = None if value is None else string(value, "name")
             match row.evidence:
                 case FileEvidence():
-                    opened += check_file(table, row, name, row.evidence)
+                    opened += check_file(table, row, row.evidence)
                 case Documentation():
-                    assert documents(row.host, name, row.evidence), row
+                    assert documents(row.host, row.name.native, row.evidence), row
     assert opened
 
 

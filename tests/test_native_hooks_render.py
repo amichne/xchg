@@ -8,6 +8,7 @@ from random import Random
 from typing import TYPE_CHECKING
 
 import pytest
+from support import ROOT
 
 from xchg.hookbinding import (
     Command,
@@ -24,7 +25,8 @@ from xchg.hookbinding import (
     Stop,
     Tool,
 )
-from xchg.jsonvalue import dumps
+from xchg.hookformat import Format
+from xchg.jsonvalue import dumps, load
 from xchg.nativehooks import (
     Field,
     HookHost,
@@ -32,6 +34,8 @@ from xchg.nativehooks import (
     NoRow,
     Row,
     SplitEvent,
+    Variable,
+    cited_rows,
     names,
     parse,
     render,
@@ -39,6 +43,7 @@ from xchg.nativehooks import (
 
 if TYPE_CHECKING:
     from xchg.jsonvalue import JsonObject
+    from xchg.nativehooks import Meaning
 
 type Binding = SessionStart | PromptSubmit | PreTool | Stop
 
@@ -160,6 +165,91 @@ def test_a_codex_session_matcher_is_written_back_byte_for_byte(matcher: str | No
 def test_copilot_has_no_file_for_a_list_of_sources(sources: SessionSources) -> None:
     binding = SessionStart(sources=sources, command=COMMANDS[0], timeout=None, status=None)
     assert render(HookHost.COPILOT, [binding]) == MissingRows(HookHost.COPILOT, (sources,))
+
+
+MEANINGS: tuple[Meaning, ...] = (*Variable, *Event, *Tool, *SOURCES, *Field)
+
+
+def needing(meaning: Meaning) -> Binding:
+    """A binding that needs a name for one neutral value, and else only names of every host."""
+    true = COMMANDS[0]
+    match meaning:
+        case Variable():
+            return Stop(command=Command("${XCHG_PLUGIN_ROOT}", "sample"), timeout=None, status=None)
+        case Field():
+            return Stop(command=true, timeout=None, status=Status("x", "sample"))
+        case Tool():
+            return PreTool(tool=meaning, command=true, timeout=None, status=None)
+        case EverySource() | OnlySources():
+            return SessionStart(sources=meaning, command=true, timeout=None, status=None)
+        case Event():
+            stated = (b for b in BINDINGS[meaning] if b.timeout is None and b.status is None)
+            return next(b for b in stated if not isinstance(b, PreTool) or b.tool is Tool.SHELL)
+
+
+def rendered(host: HookHost, meaning: Meaning) -> tuple[str | None, str | None] | None:
+    """How a file from `render` spells a neutral value, or None when `render` refuses it."""
+    data = render(host, [needing(meaning)])
+    if not isinstance(data, bytes):
+        return None
+    ((event, (entry,)),) = json.loads(data)["hooks"].items()
+    match names(host).form:
+        case Format.CLAUDE:
+            (run,) = entry["hooks"]
+            command = run["command"]
+        case Format.COPILOT:
+            run, command = entry, entry["bash"]
+    match meaning:
+        case Variable():
+            return None, command.removeprefix("${").removesuffix("}")
+        case Event():
+            return None, event
+        case Tool():
+            return event, entry["matcher"]
+        case EverySource() | OnlySources():
+            return None, entry.get("matcher")
+        case Field():
+            (field,) = [key for key, value in run.items() if value == "x"]
+            return None, field
+
+
+def test_a_value_has_one_written_row_exactly_where_render_writes_it() -> None:
+    data = (ROOT / "conformance/hooks/native-names.json").read_bytes()
+    rows = [row for table in cited_rows(load(data, "names"), "names").values() for row in table]
+    for host, meaning in product(HookHost, MEANINGS):
+        spelled = rendered(host, meaning)
+        written = [
+            row.name.spelling
+            for row in rows
+            if row.host is host and row.name.meaning == meaning and row.name.written
+        ]
+        assert written == ([] if spelled is None else [spelled]), (host, meaning)
+
+
+NO_SOURCE_FILTER = [
+    OnlySources(frozenset({source}), "sample")
+    for source in (
+        SessionSource.STARTUP,
+        SessionSource.RESUME,
+        SessionSource.CLEAR,
+        SessionSource.COMPACT,
+        SessionSource.FORK,
+    )
+]
+"""Each source by name, so that a new one is not refused here without a decision."""
+REFUSED: dict[HookHost, set[Meaning]] = {
+    HookHost.CLAUDE: set(),
+    HookHost.CODEX: set(),
+    HookHost.COPILOT: {Tool.FILE_EDIT, Field.STATUS, *NO_SOURCE_FILTER},
+}
+"""What each host has no written row for, besides a list of several session sources."""
+
+
+@pytest.mark.parametrize("host", HookHost)
+def test_every_neutral_value_has_a_decision_for_every_host(host: HookHost) -> None:
+    """A new neutral value fails here until it gets a written row or stands in `REFUSED`."""
+    single = [m for m in MEANINGS if not isinstance(m, OnlySources) or len(m.members) == 1]
+    assert {meaning for meaning in single if rendered(host, meaning) is None} == REFUSED[host]
 
 
 WRITTEN = {

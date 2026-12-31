@@ -598,13 +598,24 @@ The pages of a vendor are a closed list:
 Projections pass event names and matchers through unread, so generated output, or a test of
 it, is never evidence for its host. The hook file of another host is no evidence either.
 
-`parse` reads every spelling that has a row, and `render` writes the one that is `written`. A
-spelling with `FILE` evidence is preferred for that. Where a host has two spellings, a file that
-uses the other one is therefore not written back as it was:
+`parse` reads every spelling that has a row. Each row also states `written`, which has one
+meaning: a host has exactly one written row for each neutral value that `render` can write there,
+and `render` uses that row. A neutral value that `render` refuses has no written row, and every
+other row is read-only. A written matcher of a tool always belongs to the written spelling of its
+event. `cited_rows` enforces this: a table with two written rows for one value of a host, or with
+written rows other than those that `render` uses, rejects with `WRITTEN_NAME_CONFLICT`. A test
+compares the written rows with the output of `render` for every host and every neutral value,
+which includes each of the 31 sets of session sources.
+
+A spelling with `FILE` evidence is preferred as the written one. Where a host has two spellings, a
+file that uses the other one is therefore not written back as it was:
 
 - Copilot documents each event in camelCase and in PascalCase, and `render` writes camelCase.
   The two differ in more than the name: the payload that a hook reads has camelCase fields under
-  one and snake_case fields under the other. A binding does not hold the payload format.
+  one and snake_case fields under the other. A binding does not hold the payload format, so
+  the PascalCase rows are read-only for now. A later version will let `render` choose the
+  spelling by the payload that a hook expects, and will then define `written` for each payload
+  format.
 - Codex documents that it also sets `CLAUDE_PLUGIN_ROOT`, and the changelog of Copilot CLI
   lists `PLUGIN_ROOT`, `COPILOT_PLUGIN_ROOT`, and `CLAUDE_PLUGIN_ROOT`. `render` writes
   `PLUGIN_ROOT` for both.

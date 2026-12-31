@@ -30,13 +30,15 @@ from xchg.hookbinding import (
     Status,
     Stop,
     Tool,
+    decode_sources,
     expands_root,
+    in_order,
 )
 from xchg.hookformat import Format, timeout
-from xchg.jsonvalue import Rejected, array, dumps, exact, load, member, obj, string, text, without
+from xchg.jsonvalue import Rejected, array, dumps, exact, load, member, obj, string, text
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Iterator, Sequence
 
     from xchg.hookbinding import Binding, SessionSources
     from xchg.jsonvalue import Json, JsonObject
@@ -94,12 +96,46 @@ class NameTable(StrEnum):
     STATUS = "status"
 
 
+class Variable(Enum):
+    ROOT = "root"
+
+
+class Field(Enum):
+    STATUS = "status"
+
+
+type Row = Tool | SessionSources | Field
+"""What a neutral value needs a row for. Every host has a name for every `Event`."""
+type Meaning = Variable | Event | Row
+"""Each neutral value that a host can have a name for."""
+
+
+@dataclass(frozen=True, slots=True)
+class NameRow:
+    """One spelling of a host.
+
+    `written` has one definition: a host has exactly one written row for each neutral value that
+    `render` can write there, and `render` uses that row. A value that `render` refuses has no
+    written row. Every other row is read-only.
+    """
+
+    meaning: Meaning
+    event: str | None
+    """The spelling of the event that a tool's matcher belongs to. None on every other row."""
+    native: str | None
+    written: bool
+
+    @property
+    def spelling(self) -> tuple[str | None, str | None]:
+        return self.event, self.native
+
+
 @dataclass(frozen=True, slots=True)
 class CitedRow:
     """A row of `native-names.json`: what it states about a host, and the evidence."""
 
     host: HookHost
-    fields: JsonObject
+    name: NameRow
     evidence: Evidence
 
 
@@ -108,29 +144,105 @@ NAMES_VERSION = 2
 
 
 def cited_rows(value: Json, where: str) -> dict[NameTable, tuple[CitedRow, ...]]:
-    """The rows of a `native-names.json` document. Nothing else reads its evidence."""
+    """The rows of a `native-names.json` document. Nothing else reads its evidence.
+
+    A document whose written rows are not the ones that `render` uses rejects.
+    """
     raw = exact(obj(value, where), {"type", "schemaVersion", *NameTable}, where)
     version = raw.get("schemaVersion")
     if raw.get("type") != NAMES_TYPE or type(version) is not int or version != NAMES_VERSION:
         raise Rejected(
             "UNSUPPORTED_NATIVE_NAMES", f"{where} is not {NAMES_TYPE} schemaVersion {NAMES_VERSION}"
         )
-    return {
+    tables = {
         table: tuple(
-            _cited(item, f"{where}.{table}[{i}]")
+            _cited(table, item, f"{where}.{table}[{i}]")
             for i, item in enumerate(array(raw.get(table), f"{where}.{table}"))
         )
         for table in NameTable
     }
+    for host in HookHost:
+        rows = [row.name for table in tables.values() for row in table if row.host is host]
+        _check_written(host, rows, where)
+    return tables
 
 
-def _cited(value: Json, where: str) -> CitedRow:
+def _check_written(host: HookHost, rows: Iterable[NameRow], where: str) -> None:
+    """Refuse a table that breaks the definition of `NameRow.written`."""
+    written: dict[Meaning, NameRow] = {}
+    for row in rows:
+        if row.written and written.setdefault(row.meaning, row) is not row:
+            raise Rejected(
+                "WRITTEN_NAME_CONFLICT",
+                f"{where} has two written rows for {_shown(row.meaning)} on {host}",
+            )
+    rendered = {row.meaning: row for row, _ in names(host).rows() if row.written}
+    for meaning in (*written, *rendered):
+        stated, used = written.get(meaning), rendered.get(meaning)
+        if stated is None or used is None or stated.spelling != used.spelling:
+            raise Rejected(
+                "WRITTEN_NAME_CONFLICT",
+                f"{where} writes {_shown(meaning)} on {host} as {_spelled(stated)}, "
+                f"but render writes {_spelled(used)}",
+            )
+
+
+def _spelled(row: NameRow | None) -> str:
+    return "nothing" if row is None else repr(row.spelling)
+
+
+def _shown(meaning: Meaning) -> str:
+    match meaning:
+        case EverySource():
+            return "every session source"
+        case OnlySources():
+            return f"the session sources {', '.join(in_order(meaning))}"
+        case Variable() | Event() | Tool() | Field():
+            return meaning.name
+
+
+def _cited(table: NameTable, value: Json, where: str) -> CitedRow:
     raw = obj(value, where)
     return CitedRow(
         member(HookHost, raw.get("host"), f"{where}.host"),
-        without(raw, {"host", "evidence"}),
+        _name_row(table, raw, where),
         _evidence(raw.get("evidence"), f"{where}.evidence"),
     )
+
+
+def _name_row(table: NameTable, raw: JsonObject, where: str) -> NameRow:
+    def fields(*names: str) -> None:
+        expected = {"host", "written", "evidence", *names}
+        if missing := sorted(expected - set(exact(raw, expected, where))):
+            raise Rejected("INVALID_SHAPE", f"{where} has no field {missing[0]!r}")
+
+    def named(key: str) -> str:
+        return text(raw.get(key), f"{where}.{key}")
+
+    written = raw.get("written")
+    if not isinstance(written, bool):
+        raise Rejected("INVALID_SHAPE", f"{where}.written must be true or false")
+    match table:
+        case NameTable.ROOTS:
+            fields("variable")
+            return NameRow(Variable.ROOT, None, named("variable"), written)
+        case NameTable.EVENTS:
+            fields("event", "native")
+            event = member(Event, raw.get("event"), f"{where}.event")
+            return NameRow(event, None, named("native"), written)
+        case NameTable.TOOLS:
+            fields("native", "tool", "matcher")
+            tool = member(Tool, raw.get("tool"), f"{where}.tool")
+            return NameRow(tool, named("native"), named("matcher"), written)
+        case NameTable.SOURCES:
+            fields("sources", "matcher")
+            stated = raw.get("matcher")
+            matcher = None if stated is None else string(stated, f"{where}.matcher")
+            sources = decode_sources(raw.get("sources"), f"{where}.sources")
+            return NameRow(sources, None, matcher, written)
+        case NameTable.STATUS:
+            fields("field")
+            return NameRow(Field.STATUS, None, named("field"), written)
 
 
 def _evidence(value: Json, where: str) -> Evidence:
@@ -201,11 +313,8 @@ class Spellings[Spelling]:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class PreToolNames:
-    """One spelling of the event before a tool call, with the matchers that it gives a meaning.
-
-    Copilot has two spellings of the event, and each one matches other names of the tools.
-    """
+class WrittenTools:
+    """The spelling of the event before a tool call that `render` writes, with its matchers."""
 
     event: Name[str]
     file_edit: Spellings[Name[str]] | NoRow
@@ -217,6 +326,50 @@ class PreToolNames:
                 return self.file_edit
             case Tool.SHELL:
                 return self.shell
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReadTools:
+    """A spelling of the event that `parse` only reads, so none of its matchers is written."""
+
+    event: Name[str]
+    file_edit: tuple[Name[str], ...]
+    shell: tuple[Name[str], ...]
+
+    def tool(self, tool: Tool) -> tuple[Name[str], ...]:
+        match tool:
+            case Tool.FILE_EDIT:
+                return self.file_edit
+            case Tool.SHELL:
+                return self.shell
+
+
+@dataclass(frozen=True, slots=True)
+class PreToolNames:
+    """Each spelling of the event before a tool call, with the matchers that it gives a meaning.
+
+    Copilot has two spellings of the event, and each one matches other names of the tools.
+    """
+
+    written: WrittenTools
+    also_read: tuple[ReadTools, ...] = ()
+
+    @property
+    def event(self) -> Spellings[Name[str]]:
+        return Spellings(self.written.event, tuple(names.event for names in self.also_read))
+
+    def rows(self) -> Iterator[tuple[NameRow, EvidenceKind]]:
+        for tool in Tool:
+            found = self.written.tool(tool)
+            if not isinstance(found, NoRow):
+                yield from _rows(tool, found, self.written.event.native)
+        for names in self.also_read:
+            for tool in Tool:
+                for name in names.tool(tool):
+                    yield (
+                        NameRow(tool, names.event.native, name.native, written=False),
+                        name.evidence,
+                    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,7 +387,7 @@ class Names:
     status: Name[str] | NoRow
     session_start: Spellings[Name[str]]
     prompt_submit: Spellings[Name[str]]
-    pre_tool: Spellings[PreToolNames]
+    pre_tool: PreToolNames
     stop: Spellings[Name[str]]
     sources: tuple[SourcesRow, ...]
 
@@ -245,26 +398,29 @@ class Names:
             case Event.PROMPT_SUBMIT:
                 return self.prompt_submit
             case Event.PRE_TOOL:
-                other = tuple(names.event for names in self.pre_tool.also_read)
-                return Spellings(self.pre_tool.written.event, other)
+                return self.pre_tool.event
             case Event.STOP:
                 return self.stop
 
     def event_of(self, native: str) -> Event | None:
         return next((event for event in Event if _reads(self.event(event), native)), None)
 
+    def rows(self) -> Iterator[tuple[NameRow, EvidenceKind]]:
+        """Every spelling of the host, in the order of `native-names.json`."""
+        yield from _rows(Variable.ROOT, self.root)
+        for event in Event:
+            yield from _rows(event, self.event(event))
+        yield from self.pre_tool.rows()
+        for row in self.sources:
+            yield from _rows(row.sources, row.matchers)
+        if not isinstance(self.status, NoRow):
+            yield from _rows(Field.STATUS, Spellings(self.status))
+
     def tool_of(self, native_event: str, matcher: str | None) -> Tool | None:
         """The tool that a matcher means under one spelling of the event."""
-        return next(
-            (
-                tool
-                for names in self.pre_tool.all
-                if names.event.native == native_event
-                for tool in Tool
-                if not isinstance(found := names.tool(tool), NoRow) and _reads(found, matcher)
-            ),
-            None,
-        )
+        meanings = {row.spelling: row.meaning for row, _ in self.pre_tool.rows()}
+        meaning = meanings.get((native_event, matcher))
+        return meaning if isinstance(meaning, Tool) else None
 
     def sources_of(self, matcher: str | None) -> SessionSources | None:
         """The sources that a native matcher means, or None when no row has it."""
@@ -278,6 +434,16 @@ class Names:
 
 def _reads(names: Spellings[Name[str]] | Spellings[Name[str | None]], native: str | None) -> bool:
     return any(name.native == native for name in names.all)
+
+
+def _rows(
+    meaning: Meaning,
+    names: Spellings[Name[str]] | Spellings[Name[str | None]],
+    event: str | None = None,
+) -> Iterator[tuple[NameRow, EvidenceKind]]:
+    yield NameRow(meaning, event, names.written.native, written=True), names.written.evidence
+    for name in names.also_read:
+        yield NameRow(meaning, event, name.native, written=False), name.evidence
 
 
 def _only(*sources: SessionSource) -> OnlySources:
@@ -309,8 +475,8 @@ _CLAUDE = Names(
     status=_file("statusMessage"),
     session_start=Spellings(_file("SessionStart")),
     prompt_submit=Spellings(_documented("UserPromptSubmit")),
-    pre_tool=Spellings(
-        PreToolNames(
+    pre_tool=PreToolNames(
+        WrittenTools(
             event=_documented("PreToolUse"),
             file_edit=Spellings(_documented("Edit|Write"), (_documented("Edit, Write"),)),
             shell=Spellings(_documented("Bash"), (_documented("^Bash$"),)),
@@ -332,8 +498,8 @@ _CODEX = Names(
     status=_file("statusMessage"),
     session_start=Spellings(_file("SessionStart")),
     prompt_submit=Spellings(_file("UserPromptSubmit")),
-    pre_tool=Spellings(
-        PreToolNames(
+    pre_tool=PreToolNames(
+        WrittenTools(
             event=_file("PreToolUse"),
             file_edit=Spellings(
                 _file("Edit|Write|MultiEdit|NotebookEdit|apply_patch"),
@@ -375,15 +541,15 @@ _COPILOT = Names(
     status=NoRow.NO_ROW,
     session_start=Spellings(_file("sessionStart"), (_documented("SessionStart"),)),
     prompt_submit=Spellings(_documented("userPromptSubmitted"), (_documented("UserPromptSubmit"),)),
-    pre_tool=Spellings(
-        PreToolNames(
+    pre_tool=PreToolNames(
+        WrittenTools(
             event=_file("preToolUse"), file_edit=NoRow.NO_ROW, shell=Spellings(_file("bash"))
         ),
         (
-            PreToolNames(
+            ReadTools(  # noqa: S604 - `shell` is a tool here, and nothing runs.
                 event=_documented("PreToolUse"),
-                file_edit=Spellings(_documented("Edit|Write")),
-                shell=Spellings(_documented("Bash")),
+                file_edit=(_documented("Edit|Write"),),
+                shell=(_documented("Bash"),),
             ),
         ),
     ),
@@ -648,14 +814,6 @@ def _bound(event: str, matcher: str | None, run: _Run, place: _Place, table: Nam
                 if matcher is None
                 else unmatched
             )
-
-
-class Field(Enum):
-    STATUS = "status"
-
-
-type Row = Tool | SessionSources | Field
-"""What a neutral value needs a row for. Every host has a name for every `Event`."""
 
 
 @dataclass(frozen=True, slots=True)

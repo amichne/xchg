@@ -426,7 +426,7 @@
       "native": "PreToolUse",
       "tool": "FILE_EDIT",
       "matcher": "Edit|Write",
-      "written": true,
+      "written": false,
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
@@ -439,7 +439,7 @@
       "native": "PreToolUse",
       "tool": "SHELL",
       "matcher": "Bash",
-      "written": true,
+      "written": false,
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
@@ -793,6 +793,7 @@
     {
       "host": "claude",
       "field": "statusMessage",
+      "written": true,
       "evidence": {
         "type": "FILE",
         "repository": "slopsentral",
@@ -802,6 +803,7 @@
     {
       "host": "codex",
       "field": "statusMessage",
+      "written": true,
       "evidence": {
         "type": "FILE",
         "repository": "slopsentral",
