@@ -136,7 +136,7 @@ def test_a_claude_file_reads_as_a_binding() -> None:
     assert parse(HookHost.CLAUDE, data) == (
         SessionStart(
             sources=STARTUP,
-            command=Command('"${XCHG_PLUGIN_ROOT}/a" "${XCHG_PLUGIN_ROOT}"', "test"),
+            command=Command('"${XCHG_PLUGIN_ROOT}/a" "$XCHG_PLUGIN_ROOT"', "test"),
             timeout=Seconds(10, "test"),
             status=Status("Loading", "test"),
         ),
@@ -157,7 +157,7 @@ def test_codex_entries_keep_the_order_of_the_file() -> None:
         Stop(command=Command("a", "test"), **shared),
         Stop(command=Command("b", "test"), **shared),
         Unmodeled(Feature.UNKNOWN_EVENT, "PostToolUse[0]"),
-        PromptSubmit(command=Command("${XCHG_PLUGIN_ROOT}/c", "test"), **shared),
+        PromptSubmit(command=Command("$XCHG_PLUGIN_ROOT/c", "test"), **shared),
         PreTool(tool=Tool.FILE_EDIT, command=Command("d", "test"), **shared),
     )
 
@@ -256,6 +256,7 @@ UNMODELED = [
             (CLAUDE, "SessionStart", "${CLAUDE_PLUGIN_ROOT%/}/a"),
             (CODEX, "Stop", "${CLAUDE_PLUGIN_ROOT}/a"),
             (CODEX, "Stop", "${XCHG_PLUGIN_ROOT}/a"),
+            (CODEX, "Stop", "$XCHG_PLUGIN_ROOT/a"),
             (CODEX, "Stop", "echo $$PLUGIN_ROOT"),
             (CODEX, "Stop", "echo '$PLUGIN_ROOT'"),
             (CODEX, "Stop", "echo '${PLUGIN_ROOT}'"),

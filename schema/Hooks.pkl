@@ -4,8 +4,9 @@
 @ModuleInfo { minPklVersion = "0.32.0" }
 module xchg.Hooks
 
-/// The plugin's directory in a command, in place of every host's own variable.
-const hidden root: String = "${XCHG_PLUGIN_ROOT}"
+/// The variable for the plugin's directory in a command, in place of every host's own one. A
+/// command keeps the braces that its author wrote or left out.
+const hidden root: String = #"(?:\$\{XCHG_PLUGIN_ROOT\}|\$XCHG_PLUGIN_ROOT)"#
 
 /// The part that the names of all root variables share.
 const hidden rootName: String = "PLUGIN_ROOT"
@@ -18,8 +19,8 @@ const hidden quoting: Regex = Regex(#"[\\'"\n]"#)
 /// path, with or without double quotes. No other character is legal in such a command, so nothing
 /// in it can assign the variable, quote it as text, or start another command.
 const hidden word: String =
-  #"(?:[A-Za-z0-9_./-]+|\$\{XCHG_PLUGIN_ROOT\}|\$\{XCHG_PLUGIN_ROOT\}/[A-Za-z0-9_./-]*"#
-  + #"|"\$\{XCHG_PLUGIN_ROOT\}"|"\$\{XCHG_PLUGIN_ROOT\}/[A-Za-z0-9_./-]*")"#
+  #"(?:[A-Za-z0-9_./-]+|\#(root)|\#(root)/[A-Za-z0-9_./-]*"#
+  + #"|"\#(root)"|"\#(root)/[A-Za-z0-9_./-]*")"#
 
 /// A whole command in which a shell surely puts the plugin's directory in place of `root`.
 const hidden rooted: Regex = Regex("\(word)(?: \(word))*")
@@ -41,7 +42,7 @@ typealias Command =
   String(
     !isEmpty
       && (!namesRoot(this)
-        || (matches(rooted) && !namesRoot(replaceAll(root, " "))))
+        || (matches(rooted) && !namesRoot(replaceAll(Regex(root), " "))))
   )
 
 typealias Seconds = Int(isBetween(1, maxSeconds))

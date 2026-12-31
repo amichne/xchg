@@ -73,7 +73,7 @@ def test_pkl_and_python_state_the_same_rules(tmp_path: Path) -> None:
     result = pkl_eval(probe, "-f", "json")
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
-        "root": hookbinding.ROOT,
+        "root": hookbinding.Part.ROOT.value,
         "rootName": hookbinding.ROOT_NAME,
         "quoting": hookbinding.QUOTING.pattern,
         "rooted": hookbinding.ROOTED.pattern,
