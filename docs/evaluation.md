@@ -995,14 +995,13 @@ These rules decide an outcome:
   `sh -c '$CLAUDE_PROJECT_DIR/a'` passes the name to a program that reads it, and Claude's plugin
   reference says that `${...}` references resolve anywhere in a command. A name that is only text,
   as in `echo NAME`, counts too, and so does the end of another name, as in `$MY_NAME`. That can
-  report a change where there is none. Two kinds of pattern are still missed and give `Same`. One
-  puts a letter, digit, or underscore after the name: `grep 'CLAUDE_PROJECT_DIR_*='` matches the
-  variable. The other spells only part of a name: `env | grep CLAUDE_PLUGIN_OPTION` lacks the last
-  underscore of the tabled prefix, and `grep CLAUDE_PROJECT` lacks the end of the name. The search
-  goes from left to right, takes the longest name at each place, and does not search it again, so
-  `$CLAUDE_PLUGIN_DATA` holds no `PLUGIN_DATA`. A template counts with spaces inside its braces and
-  before any character, so a Copilot command with `{{project_dir}}` is `Changed` for Claude and
-  Codex.
+  report a change where there is none. The search finds the exact spelling of a name, in the same
+  case, with no letter, digit, or underscore after it. A pattern that matches the variable in
+  another way is missed and can give `Same`. Examples are `grep 'CLAUDE_PROJECT_DIR_*='`, `grep
+  CLAUDE_PROJECT`, and `grep -i claude_project_dir`. The search goes from left to right, takes the
+  longest name at each place, and does not search it again, so `$CLAUDE_PLUGIN_DATA` holds no
+  `PLUGIN_DATA`. A template counts with spaces inside its braces and before any character, so a
+  Copilot command with `{{project_dir}}` is `Changed` for Claude and Codex.
 - A variable without a row passes as the user's own, whatever its prefix is: `$CLAUDE_FOO` is
   `Same`. No page that was read reserves a prefix for its host.
 - A file that is translated to its own host is judged by the report of `parse`. `Exact` and
@@ -1029,9 +1028,9 @@ byte. No Pkl schema describes `case.json`. The translator has these limits:
   sources and no evidence from a native host that ran a hook.
 - A variable that is documented on both hosts can have another value on each one.
 - A name that the command computes when it runs is not found, as with `"${KIND}_DIR"`, and neither
-  is one that only a program or script which the command starts reads. A pattern that puts a
-  letter, digit, or underscore after a name, or that spells only part of a name, is not found
-  either. Then `Same` can be wrong.
+  is one that only a program or script which the command starts reads. A pattern that matches a
+  variable in another way than by the exact spelling of its name, as in the examples above, is not
+  found either. Then `Same` can be wrong.
 - A file of a shape that `parse` rejects gives no outcomes, and one malformed entry is enough, such
   as a command hook without a command.
 - When a JSON object has the same key twice, the reader keeps only the last one. The entries under
@@ -1135,8 +1134,11 @@ The files that reject are not in these totals.
 ### Parts that a translation can leave out
 
 When the target has no row for one part of a hook, `translate` keeps the hook without that part and
-names the difference. It drops a hook only when its command cannot run as written. The list of such
-parts is closed, and `optional_part` in `src/xchg/hooktranslate.py` decides it for every kind of row:
+names the difference, if that part is on a closed list. The list has two parts: named session
+sources and a status message. A hook is kept when every row that it lacks is for a part on the list.
+Any other missing row drops the hook. An entry that `parse` could not model and an entry that would
+split an event are dropped too. `optional_part` in `src/xchg/hooktranslate.py` decides for every
+kind of row whether its part is on the list:
 
 | Missing row | The hook | Difference |
 | --- | --- | --- |

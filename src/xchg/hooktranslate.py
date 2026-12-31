@@ -127,8 +127,8 @@ class SameHooks(Enum):
 class SourcesWidened:
     """The written hook runs on every session source, so it runs more often than the one read.
 
-    The target has no matcher for the sources. The hook also runs on a source that a host adds
-    later.
+    The names table has no row for these sources on the target. The hook also runs on a source that
+    a host adds later.
     """
 
     read: OnlySources
@@ -137,7 +137,7 @@ class SourcesWidened:
 
 @dataclass(frozen=True, slots=True)
 class StatusNotWritten:
-    """The target has no field for a status message, so it does not show this one."""
+    """The names table has no row for a status message on the target, so the hook has none there."""
 
     status: Status
 

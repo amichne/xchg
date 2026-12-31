@@ -15,6 +15,7 @@ from test_native_hooks_render import BINDINGS, KEYS, TABLE, missing, of_row, sma
 
 from xchg.hookbinding import (
     Command,
+    Event,
     EverySource,
     Extent,
     HostVariable,
@@ -24,6 +25,7 @@ from xchg.hookbinding import (
     Scope,
     SessionSource,
     SessionStart,
+    Status,
     Tool,
     named_in,
 )
@@ -66,6 +68,7 @@ from xchg.nativehooks import (
     NoTool,
     Rendered,
     Respelled,
+    SplitEvent,
     ToolWithPayload,
     Unmodeled,
     Writer,
@@ -461,6 +464,18 @@ def test_a_binding_is_placed_unless_a_needed_part_has_no_row(host: HookHost) -> 
     assert one_of_each[host] in both
 
 
+def test_a_binding_without_its_status_can_still_split_an_event() -> None:
+    """The first refusal names the status, and the second one the event that the file has left."""
+    writer = Writer(COPILOT)
+    for position, event in enumerate((Event.STOP, Event.PROMPT_SUBMIT)):
+        assert isinstance(place(writer, position, BINDINGS[event, SNAKE][0]), Held)
+    before = writer.data()
+    last = replace(BINDINGS[Event.STOP, SNAKE][0], status=Status("Loading", "test"))
+    assert writer.add(2, last) == MissingRows(COPILOT, (Field.STATUS,))
+    assert place(writer, 2, last) == SplitEvent(COPILOT, Event.STOP, SNAKE)
+    assert writer.data() == before
+
+
 @pytest.mark.parametrize(("source", "target"), PAIRS)
 def test_a_file_without_entries_gives_no_file(source: HookHost, target: HookHost) -> None:
     assert translate(source, target, written_file(source, [])) == NothingKept(())
@@ -780,6 +795,14 @@ def test_a_tabled_name_inside_a_longer_one_does_not_count() -> None:
 @pytest.mark.parametrize("use", NO_USES)
 def test_a_name_that_goes_on_does_not_count(use: str) -> None:
     assert variables(CLAUDE, CODEX, use.replace("NAME", "CLAUDE_PROJECT_DIR")) == []
+
+
+@pytest.mark.parametrize(
+    "pattern", ["'CLAUDE_PROJECT_DIR_*='", "CLAUDE_PROJECT", "-i claude_project_dir"]
+)
+def test_a_pattern_without_the_exact_name_is_missed(pattern: str) -> None:
+    """A documented limit: each pattern matches the variable, and the search does not find it."""
+    assert variables(CLAUDE, CODEX, f"env | grep {pattern}") == []
 
 
 @pytest.mark.parametrize(
