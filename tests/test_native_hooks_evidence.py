@@ -135,12 +135,21 @@ def quoted(name: str, quotation: str) -> bool:
     return re.search(f"(?<!{part}){token}(?!{part})", quotation) is not None
 
 
+def plain(url: str) -> bool:
+    """Whether a URL names its page as it is written.
+
+    A client resolves a dot segment, also one with `%2e`, and can so reach another repository.
+    No page that a row cites needs percent-encoding, so none is legal on any host.
+    """
+    return ".." not in url and "%" not in url
+
+
 def documents(host: HookHost, name: str | None, evidence: Documentation) -> bool:
     """Whether a quotation can be evidence of a name. No page states an absent matcher as one."""
     return (
         name is not None
         and evidence.url.startswith(pages(host))
-        and ".." not in evidence.url
+        and plain(evidence.url)
         and quoted(name, evidence.quotation)
         and evidence.retrieved <= TODAY
     )
@@ -203,6 +212,11 @@ NOT_DOCUMENTED = [
     (HookHost.CLAUDE, "Stop", page("`Stop`", "https://learn.chatgpt.com/docs/hooks.md")),
     (HookHost.COPILOT, "Stop", page("`Stop`", "https://raw.githubusercontent.com/other/docs/")),
     (HookHost.COPILOT, "Stop", page("`Stop`", f"{HOOKS_REFERENCE}/../../../other/a.md")),
+    *(
+        (HookHost.COPILOT, "Stop", page("`Stop`", f"{HOOKS_REFERENCE}/{path}"))
+        for path in ("%2e%2e/%2e%2e/%2E%2E/other/a.md", ".%2e/a.md", "%2e/a.md", "a%2Fb.md")
+    ),
+    (HookHost.CLAUDE, "Stop", page("`Stop`", "https://code.claude.com/docs/%2e%2e/a.md")),
     (
         HookHost.CLAUDE,
         "Stop",
