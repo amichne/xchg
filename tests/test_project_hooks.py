@@ -707,7 +707,7 @@ def test_a_field_of_a_shared_file_is_kept_under_its_rewritten_name(
     assert registered(projection, target) == [expected]
 
 
-@pytest.mark.parametrize("value", ["./style", "style/", "./other/../style", ["./other", "./style"]])
+@pytest.mark.parametrize("value", ["./style", "./style/", "./a/../style", ["./other", "./style"]])
 @pytest.mark.parametrize("target", [HookHost.CLAUDE, HookHost.CODEX])
 def test_a_hook_file_in_a_directory_that_a_value_for_the_target_names_is_not_removed(
     target: HookHost, value: Json, tmp_path: Path
@@ -719,14 +719,18 @@ def test_a_hook_file_in_a_directory_that_a_value_for_the_target_names_is_not_rem
     assert registered(projection, target) == []
 
 
-def test_a_skills_directory_that_the_target_scans_keeps_its_hook_file(tmp_path: Path) -> None:
+@pytest.mark.parametrize("value", ["./style", "style"])
+def test_a_skills_directory_that_the_target_scans_keeps_its_hook_file(
+    value: str, tmp_path: Path
+) -> None:
+    """A host reads `skills` as a path, so it needs no `./`."""
     source = kit(tmp_path, HookHost.CLAUDE, {"style/h.json": UNKNOWN}, "style/h.json")
-    source = with_values(source, HookHost.CODEX, skills="./style")
+    source = with_values(source, HookHost.CODEX, skills=value)
     projection = HOSTS["codex"].project(source, tmp_path)
     assert json.loads(files(projection, HookHost.CODEX, "kit")["style/h.json"]) == {"hooks": {}}
 
 
-@pytest.mark.parametrize("value", ["./sty", "./styles", "./style/h", "../style", "/style"])
+@pytest.mark.parametrize("value", ["./sty", "./styles", "./style/h", "../style", "/style", "style"])
 def test_a_value_that_names_no_directory_of_the_hook_file_does_not_keep_it(
     value: str, tmp_path: Path
 ) -> None:
@@ -778,3 +782,15 @@ def test_no_finding_reports_the_root_variable_of_a_hook_that_a_shared_file_loses
         "hooks": {},
     }
     assert [code for code, *_ in of_hooks(projection, "kit.json")] == ["DROPPED"]
+
+
+@pytest.mark.parametrize("value", ["hooks", ["safety", "hooks"]])
+def test_a_word_for_the_target_is_no_directory(value: Json, tmp_path: Path) -> None:
+    """Claude would load an empty `hooks/hooks.json` by its location."""
+    path = "hooks/hooks.json"
+    source = kit(tmp_path, HookHost.CODEX, {path: UNKNOWN}, path)
+    (plugin,) = source.plugins
+    extensions: JsonObject = {**plugin.extensions, "claude": {"entry": {"category": value}}}
+    source = replace(source, plugins=(replace(plugin, extensions=extensions),))
+    projection = HOSTS["claude"].project(source, tmp_path)
+    assert path not in files(projection, HookHost.CLAUDE, "kit")

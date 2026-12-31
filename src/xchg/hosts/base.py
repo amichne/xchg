@@ -706,8 +706,8 @@ class Builder:
     def _shared(self, plugin: Plugin, path: str) -> bool:
         """Whether something else than a hook component names a file, or a directory that holds it.
 
-        That is another component, or a value that the IR keeps for the manifest or the entry of
-        the target. Such a value has any spelling, and a word is also the name of a directory.
+        That is another component, or a path that the IR keeps for the manifest or the entry of
+        the target.
         """
         components = [
             PluginPath.of_key(component.path)
@@ -720,9 +720,9 @@ class Builder:
         values = [
             _named_path(item)
             for fields in kept
-            for value in without(fields or {}, {"hooks"}).values()
+            for key, value in without(fields or {}, {"hooks"}).items()
             for item in (value if isinstance(value, list) else [value])
-            if isinstance(item, str)
+            if isinstance(item, str) and (key in PATH_FIELDS or item.startswith("./"))
         ]
         file = PluginPath.of_key(path)
         return any(named is not None and file.within(named) for named in (*components, *values))
@@ -1102,6 +1102,13 @@ def carried_skills(plugin: Plugin, host: Convention) -> CarriedSkills:
             )
         paths.append(path)
     return CarriedSkills(host, tuple(paths))
+
+
+PATH_FIELDS = frozenset({"skills", "agents", "mcpServers"})
+"""The manifest fields, besides `hooks`, that a host module reads as a path in any spelling.
+
+In another field only a string that starts with `./` is a path, so a category is none.
+"""
 
 
 def _named_path(spelling: str) -> PluginPath | None:

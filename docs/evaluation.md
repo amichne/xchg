@@ -1181,16 +1181,16 @@ it. When the hook files become one document and no entry is kept, no document is
 then registers no hook.
 
 A hook file can have a second use: another component names it or a directory that holds it, or a
-value that the IR keeps for the target does. One file can be the hook file and the MCP file of a
-Claude plugin, for example. A kept `skills` value of `./style` holds `style/h.json`. The value can
-have any spelling of the path, so a kept word such as `style` holds the file too. Only a string, or
-a string in a list, directly in the `manifest` or `entry` section counts. A projection never removes
-such a file. It writes the translated `hooks` into it, or an empty object when the target can hold
-no hook. Every other field stays, and no finding calls it dropped. In the names and values of these
-fields the root variable gets the target's spelling, with the same `REWRITTEN` finding as in a
-command. This is the same for every reason why the file has a second use. The file is registered as
-a hook file only when a hook is kept. No page that was read says whether a host accepts such other
-fields in a hook file.
+path that the IR keeps for the target does. One file can be the hook file and the MCP file of a
+Claude plugin, for example. A kept `skills` value of `./style` holds `style/h.json`. A kept value is
+a path in the fields `skills`, `agents`, and `mcpServers`, and in another field when it starts with
+`./`. So a category such as `hooks` holds no file. Only a string, or a string in a list, directly in
+the `manifest` or `entry` section counts. A projection never removes such a file. It writes the
+translated `hooks` into it, or an empty object when the target can hold no hook. Every other field
+stays, and no finding calls it dropped. In the names and values of these fields the root variable
+gets the target's spelling, with the same `REWRITTEN` finding as in a command. This is the same for
+every reason why the file has a second use. The file is registered as a hook file only when a hook
+is kept. No page that was read says whether a host accepts such other fields in a hook file.
 
 The IR can keep a `hooks` value for the target in the `manifest` or `entry` section of `extensions`.
 `register_hooks` in `src/xchg/hosts/base.py` decides which hook files are written, and it checks

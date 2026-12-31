@@ -156,7 +156,7 @@ The subject is the file and the entry, and the detail names the reason or each d
 
 When the target can hold no hook of a plugin, its manifest names no hook file. A hook file that
 would be translated at its own path is then absent. It stays, without its hooks, when another
-component or a value for the target names the file or a directory that holds it.
+component or a path for the target names the file or a directory that holds it.
 Copilot gets no `hooks.json`, and the source hook files stay in the plugin as files that it does not
 register. Claude keeps the source files in the same way when a plugin has several, except one at
 `hooks/hooks.json`, which Claude would load by its location. A registered hook file that xchg cannot
