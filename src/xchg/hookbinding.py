@@ -186,7 +186,8 @@ class HostVariable:
 
         The word counts wherever it stands, as in `$NAME`, `${NAME:-x}`, and `printenv NAME`,
         and in quotes, because the program that gets the text can read the variable. A name that
-        is only text counts too, since nothing in the command tells the two apart.
+        is only text counts too, since nothing in the command tells the two apart. The letters
+        of an escape such as `\\b` before a name are no part of it.
         """
         spelled = _GAP.join(self.spelling)
         match self.extent:
@@ -194,9 +195,9 @@ class HostVariable:
                 word = spelled
             case Extent.PREFIX:
                 word = f"{spelled}(?:{_GAP}[A-Za-z0-9_])*"
-        whole = f"(?<![A-Za-z0-9_]){word}(?![A-Za-z0-9_])"
-        found = re.finditer(whole, command)
-        return frozenset(QUOTING.sub("", match[0]) for match in found)
+        before = r"(?:(?<![A-Za-z0-9_])|\\[A-Za-z0-9_]*?)"
+        found = re.finditer(f"{before}({word})(?![A-Za-z0-9_])", command)
+        return frozenset(QUOTING.sub("", match[1]) for match in found)
 
 
 def _exactly(value: object, kind: type[object], where: str) -> None:

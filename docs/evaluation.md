@@ -950,10 +950,10 @@ These rules decide an outcome:
 - A command that names a variable of the table `environment`, from whichever host, is `Changed`
   unless the target has a row for that name. The name counts wherever it stands as a whole word,
   so `$NAME`, `${NAME:-x}`, `printenv NAME`, and `env | grep NAME` all count. So does a name
-  that a shell joins from parts. Quotes make no difference: `sh -c '$CLAUDE_PROJECT_DIR/a'` passes
-  the name to a program that reads it, and Claude's plugin reference says that `${...}` references
-  resolve anywhere in a command. A name that is only text, as in `echo NAME`, counts too. That
-  can report a change where there is none, but never `Same` for a name that the text holds.
+  that a shell joins from parts, and one after an escape, as in `grep '\bNAME='`. Quotes make no
+  difference: `sh -c '$CLAUDE_PROJECT_DIR/a'` passes the name to a program that reads it, and
+  Claude's plugin reference says that `${...}` references resolve anywhere in a command. A name
+  that is only text, as in `echo NAME`, counts too. That can report a change where there is none, but never `Same` for a name that the text holds.
 - A variable without a row passes as the user's own, whatever its prefix is: `$CLAUDE_FOO` is
   `Same`. No page that was read reserves a prefix for its host.
 - A file that is translated to its own host is judged by the report of `parse`. `Exact` and
