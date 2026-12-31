@@ -10,12 +10,13 @@ from dataclasses import dataclass
 from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
-from xchg.hookbinding import EverySource, OnlySources, Payload, encode_sources
+from xchg.hookbinding import EverySource, OnlySources, Payload, Scope, encode_sources
 from xchg.nativehooks import (
     Coverage,
     Exact,
     Field,
     MissingRows,
+    NoRow,
     NoTool,
     Placed,
     Respelled,
@@ -33,7 +34,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from xchg.jsonvalue import JsonObject
-    from xchg.nativehooks import CoverageNote, Entry, HookHost, Read, Refused, Row
+    from xchg.nativehooks import CoverageNote, Entry, HookHost, Names, Read, Refused, Row
 
 
 class SameTools(Enum):
@@ -62,8 +63,28 @@ class NotDocumented:
     variable: str
 
 
+@dataclass(frozen=True, slots=True)
+class NarrowerScope:
+    """The target sets the host variable of a command only for hooks that may not be this one.
+
+    A hook file does not tell whose hooks it holds, so nothing proves that this is one of them.
+    """
+
+    variable: str
+    read: Scope
+    """The scope on the source host, or `EVERY_HOOK` when its vendor does not name the variable."""
+    written: Scope
+    """The scope on the target host."""
+
+    def __post_init__(self) -> None:
+        if self.written.covers(self.read):
+            raise ValueError(f"{self.written} is no narrower scope than {self.read}")
+
+
+type VariableDifference = NotDocumented | NarrowerScope
 type Differences = (
-    tuple[NotProven, *tuple[NotDocumented, ...]] | tuple[NotDocumented, *tuple[NotDocumented, ...]]
+    tuple[NotProven, *tuple[VariableDifference, ...]]
+    | tuple[VariableDifference, *tuple[VariableDifference, ...]]
 )
 """Everything that is not proven the same: at least one part, and the tools at most once."""
 
@@ -182,7 +203,7 @@ def translate(source: HookHost, target: HookHost, data: bytes) -> Translation:
     """
     writer = Writer(target)
     outcomes = tuple(
-        _outcome(position, entry, writer, target, onto_itself=source is target)
+        _outcome(position, entry, writer, source, target)
         for position, entry in enumerate(parse(source, data))
     )
     dropped = tuple(found for found in outcomes if isinstance(found, Dropped))
@@ -192,7 +213,7 @@ def translate(source: HookHost, target: HookHost, data: bytes) -> Translation:
 
 
 def _outcome(
-    position: int, entry: Entry, writer: Writer, target: HookHost, *, onto_itself: bool
+    position: int, entry: Entry, writer: Writer, source: HookHost, target: HookHost
 ) -> Outcome:
     match entry:
         case Unmodeled():
@@ -202,38 +223,44 @@ def _outcome(
                 case MissingRows() | SplitEvent() as refused:
                     return Dropped(position, NotWritten(entry, refused))
                 case Placed(notes=notes):
-                    if onto_itself:
+                    if source is target:
                         return _kept(position, entry, _rewritten(entry, notes), ())
-                    missing = _not_documented(entry, target)
-                    return _kept(position, entry, _carried(entry, notes), missing)
+                    variables = _variables(entry, names(source), names(target))
+                    return _kept(position, entry, _carried(entry, notes), variables)
 
 
 def _kept(
-    position: int, read: Read, tools: SameTools | NotProven, missing: tuple[NotDocumented, ...]
+    position: int,
+    read: Read,
+    tools: SameTools | NotProven,
+    variables: tuple[VariableDifference, ...],
 ) -> Kept:
     """The only place that decides between `Same` and `Changed`."""
     match tools:
         case NotProven():
-            return Changed(position, read, (tools, *missing))
+            return Changed(position, read, (tools, *variables))
         case SameTools():
-            if not missing:
+            if not variables:
                 return Same(position, read)
-            first, *others = missing
+            first, *others = variables
             return Changed(position, read, (first, *others))
 
 
-def _not_documented(read: Read, target: HookHost) -> tuple[NotDocumented, ...]:
-    """Each host variable of the command that the target is not documented to set.
+def _variables(read: Read, source: Names, target: Names) -> tuple[VariableDifference, ...]:
+    """Each host variable of the command that the target is not documented to set for this hook.
 
-    It counts whichever host sets it. A variable that neither of the two sets has no value that
-    the table knows on either one, so nothing proves that the command means the same.
+    A name counts whichever host sets it. When the source host has no row for it, any hook can
+    be the one that reads it, so the target must set it for every hook.
     """
-    table = names(target)
-    return tuple(
-        NotDocumented(name)
-        for name in host_variables(read.binding.command)
-        if not table.documents(name)
-    )
+    found: list[VariableDifference] = []
+    for name in host_variables(read.binding.command):
+        stated, written = source.scope_of(name), target.scope_of(name)
+        needed = Scope.EVERY_HOOK if isinstance(stated, NoRow) else stated
+        if isinstance(written, NoRow):
+            found.append(NotDocumented(name))
+        elif not written.covers(needed):
+            found.append(NarrowerScope(name, needed, written))
+    return tuple(found)
 
 
 def _rewritten(read: Read, notes: tuple[CoverageNote, ...]) -> SameTools | NotProven:
@@ -273,6 +300,7 @@ class OutcomeCode(StrEnum):
 class DifferenceCode(StrEnum):
     TOOLS_NOT_PROVEN = "TOOLS_NOT_PROVEN"
     VARIABLE_NOT_DOCUMENTED = "VARIABLE_NOT_DOCUMENTED"
+    VARIABLE_NARROWER_SCOPE = "VARIABLE_NARROWER_SCOPE"
 
 
 class ReasonCode(StrEnum):
@@ -319,7 +347,7 @@ def _encoded(found: Outcome) -> JsonObject:
             }
 
 
-def _encoded_difference(difference: NotProven | NotDocumented) -> JsonObject:
+def _encoded_difference(difference: NotProven | VariableDifference) -> JsonObject:
     match difference:
         case NotProven(read=read, written=written):
             return {
@@ -329,6 +357,13 @@ def _encoded_difference(difference: NotProven | NotDocumented) -> JsonObject:
             }
         case NotDocumented(variable=variable):
             return {"type": DifferenceCode.VARIABLE_NOT_DOCUMENTED.value, "variable": variable}
+        case NarrowerScope(variable=variable, read=before, written=after):
+            return {
+                "type": DifferenceCode.VARIABLE_NARROWER_SCOPE.value,
+                "variable": variable,
+                "read": before.value,
+                "written": after.value,
+            }
 
 
 def _encoded_reason(reason: Unmodeled | NotWritten) -> JsonObject:

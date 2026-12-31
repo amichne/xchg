@@ -1,0 +1,42 @@
+{
+  "source": "claude",
+  "target": "copilot",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "SAME"
+    },
+    {
+      "position": 1,
+      "outcome": "SAME"
+    },
+    {
+      "position": 2,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "NARROWER",
+          "written": "EXACT"
+        },
+        {
+          "type": "VARIABLE_NOT_DOCUMENTED",
+          "variable": "CLAUDE_EFFORT"
+        },
+        {
+          "type": "VARIABLE_NARROWER_SCOPE",
+          "variable": "CLAUDE_PROJECT_DIR",
+          "read": "EVERY_HOOK",
+          "written": "PLUGIN_HOOKS"
+        },
+        {
+          "type": "VARIABLE_NARROWER_SCOPE",
+          "variable": "COPILOT_PLUGIN_DATA",
+          "read": "EVERY_HOOK",
+          "written": "PLUGIN_HOOKS"
+        }
+      ]
+    }
+  ]
+}

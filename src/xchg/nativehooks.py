@@ -27,6 +27,7 @@ from xchg.hookbinding import (
     PreTool,
     PromptSubmit,
     Root,
+    Scope,
     Seconds,
     SessionSource,
     SessionStart,
@@ -252,15 +253,16 @@ def _check_repeated(rows: tuple[CitedVariable, ...], where: str) -> None:
 
 
 def _cited_variable(value: Json, where: str) -> CitedVariable:
-    raw = exact(obj(value, where), {"host", "variable", "extent", "evidence"}, where)
+    raw = exact(obj(value, where), {"host", "variable", "extent", "scope", "evidence"}, where)
     evidence = _evidence(raw.get("evidence"), f"{where}.evidence")
     if isinstance(evidence, FileEvidence):
         raise Rejected("INVALID_SHAPE", f"{where}.evidence must be a page of the vendor")
     spelling = text(raw.get("variable"), f"{where}.variable")
     extent = member(Extent, raw.get("extent"), f"{where}.extent")
+    scope = member(Scope, raw.get("scope"), f"{where}.scope")
     return CitedVariable(
         member(HookHost, raw.get("host"), f"{where}.host"),
-        HostVariable(spelling, extent, f"{where}.variable"),
+        HostVariable(spelling, extent, scope, f"{where}.variable"),
         evidence,
     )
 
@@ -601,9 +603,10 @@ class Names:
     environment: tuple[HostVariable, ...]
     """What the vendor says that the host sets for hook commands, besides the root variables."""
 
-    def documents(self, name: str) -> bool:
-        """Whether the vendor says that the host sets an environment variable of this name."""
-        return any(variable.includes(name) for variable in self.environment)
+    def scope_of(self, name: str) -> Scope | NoRow:
+        """For which hooks the vendor says that the host sets an environment variable."""
+        found = (variable.scope for variable in self.environment if variable.includes(name))
+        return next(found, NoRow.NO_ROW)
 
     def events(self, payload: Payload) -> EventNames | NoRow:
         """The spellings of the events under which the host sends a payload."""
@@ -704,8 +707,8 @@ def _tool(name: Name[str], coverage: Coverage) -> ToolName:
     return ToolName(name.native, name.evidence, coverage)
 
 
-def _variables(*spellings: str) -> tuple[HostVariable, ...]:
-    return tuple(HostVariable(spelling, Extent.NAME, "names") for spelling in spellings)
+def _set_for(scope: Scope, *spellings: str) -> tuple[HostVariable, ...]:
+    return tuple(HostVariable(spelling, Extent.NAME, scope, "names") for spelling in spellings)
 
 
 _EVERY = SourcesRow(EverySource(), Spellings(_file(None), (_documented("*"), _documented(""))))
@@ -747,15 +750,13 @@ _CLAUDE = Names(
         SourcesRow(_FORK, Spellings(_documented("fork"))),
     ),
     environment=(
-        *_variables(
-            "CLAUDE_PROJECT_DIR",
-            "CLAUDE_PLUGIN_DATA",
-            "CLAUDE_ENV_FILE",
-            "CLAUDE_EFFORT",
-            "CLAUDE_CODE_REMOTE",
-            "CLAUDE_CODE_BRIDGE_SESSION_ID",
-        ),
-        HostVariable("CLAUDE_PLUGIN_OPTION_", Extent.PREFIX, "names"),
+        *_set_for(Scope.EVERY_HOOK, "CLAUDE_PROJECT_DIR"),
+        *_set_for(Scope.PLUGIN_HOOKS, "CLAUDE_PLUGIN_DATA"),
+        *_set_for(Scope.SESSION_START, "CLAUDE_ENV_FILE"),
+        *_set_for(Scope.TOOL_CONTEXT, "CLAUDE_EFFORT"),
+        *_set_for(Scope.REMOTE_WEB, "CLAUDE_CODE_REMOTE"),
+        *_set_for(Scope.REMOTE_CONTROL, "CLAUDE_CODE_BRIDGE_SESSION_ID"),
+        HostVariable("CLAUDE_PLUGIN_OPTION_", Extent.PREFIX, Scope.PLUGIN_HOOKS, "names"),
     ),
 )
 _CODEX = Names(
@@ -799,7 +800,7 @@ _CODEX = Names(
         SourcesRow(_COMPACT, Spellings(_documented("compact"), (_documented("^compact$"),))),
         SourcesRow(_FORK, Spellings(_documented("fork"))),
     ),
-    environment=_variables("PLUGIN_DATA", "CLAUDE_PLUGIN_DATA"),
+    environment=_set_for(Scope.PLUGIN_HOOKS, "PLUGIN_DATA", "CLAUDE_PLUGIN_DATA"),
 )
 _COPILOT = Names(
     form=Format.COPILOT,
@@ -825,15 +826,17 @@ _COPILOT = Names(
         shell=Spellings(_tool(_file("bash"), Coverage.NARROWER)),
     ),
     sources=(SourcesRow(EverySource(), Spellings(_file(None))),),
-    environment=_variables(
-        "COPILOT_PLUGIN_DATA",
-        "CLAUDE_PLUGIN_DATA",
-        "CLAUDE_PROJECT_DIR",
-        "COPILOT_HOOK_DIR",
-        "COPILOT_HOOK_DEPTH",
-        "GITHUB_COPILOT_API_TOKEN",
-        "GITHUB_COPILOT_GIT_TOKEN",
-        "COPILOT_AGENT_PROMPT",
+    environment=(
+        *_set_for(
+            Scope.PLUGIN_HOOKS, "COPILOT_PLUGIN_DATA", "CLAUDE_PLUGIN_DATA", "CLAUDE_PROJECT_DIR"
+        ),
+        *_set_for(Scope.EVERY_HOOK, "COPILOT_HOOK_DIR", "COPILOT_HOOK_DEPTH"),
+        *_set_for(
+            Scope.CLOUD_AGENT,
+            "GITHUB_COPILOT_API_TOKEN",
+            "GITHUB_COPILOT_GIT_TOKEN",
+            "COPILOT_AGENT_PROMPT",
+        ),
     ),
 )
 

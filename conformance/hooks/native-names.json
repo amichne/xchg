@@ -847,6 +847,7 @@
       "host": "claude",
       "variable": "CLAUDE_PROJECT_DIR",
       "extent": "NAME",
+      "scope": "EVERY_HOOK",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://code.claude.com/docs/en/hooks.md",
@@ -858,6 +859,7 @@
       "host": "claude",
       "variable": "CLAUDE_PLUGIN_DATA",
       "extent": "NAME",
+      "scope": "PLUGIN_HOOKS",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://code.claude.com/docs/en/hooks.md",
@@ -869,6 +871,7 @@
       "host": "claude",
       "variable": "CLAUDE_ENV_FILE",
       "extent": "NAME",
+      "scope": "SESSION_START",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://code.claude.com/docs/en/hooks.md",
@@ -880,10 +883,11 @@
       "host": "claude",
       "variable": "CLAUDE_EFFORT",
       "extent": "NAME",
+      "scope": "TOOL_CONTEXT",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://code.claude.com/docs/en/hooks.md",
-        "quotation": "`$CLAUDE_EFFORT` holds the same level.",
+        "quotation": "Present for `PreToolUse`, `PostToolUse`, `Stop`, `SubagentStop`, and other events with a tool-use context, on models with effort. If the model doesn't support your level, `level` is the level that ran. A level you changed can show here before it [starts](https://code.claude.com/docs/en/model-config.md#when-a-new-effort-level-starts). `$CLAUDE_EFFORT` holds the same level.",
         "retrieved": "2026-12-31"
       }
     },
@@ -891,6 +895,7 @@
       "host": "claude",
       "variable": "CLAUDE_CODE_REMOTE",
       "extent": "NAME",
+      "scope": "REMOTE_WEB",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://code.claude.com/docs/en/hooks.md",
@@ -902,10 +907,11 @@
       "host": "claude",
       "variable": "CLAUDE_CODE_BRIDGE_SESSION_ID",
       "extent": "NAME",
+      "scope": "REMOTE_CONTROL",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://code.claude.com/docs/en/hooks.md",
-        "quotation": "Claude Code v2.1.199 and later sets [`$CLAUDE_CODE_BRIDGE_SESSION_ID`](https://code.claude.com/docs/en/env-vars)",
+        "quotation": "Claude Code v2.1.199 and later sets [`$CLAUDE_CODE_BRIDGE_SESSION_ID`](https://code.claude.com/docs/en/env-vars) to the [Remote Control](https://code.claude.com/docs/en/remote-control.md) session ID while the local session has an active Remote Control connection.",
         "retrieved": "2026-12-31"
       }
     },
@@ -913,10 +919,11 @@
       "host": "claude",
       "variable": "CLAUDE_PLUGIN_OPTION_",
       "extent": "PREFIX",
+      "scope": "PLUGIN_HOOKS",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://code.claude.com/docs/en/hooks.md",
-        "quotation": "To use an option value from a shell-form hook, read the `$CLAUDE_PLUGIN_OPTION_<KEY>` environment variable",
+        "quotation": "A shell-form plugin hook whose `command` references `${user_config.*}` fails with an [error](https://code.claude.com/docs/en/errors.md#plugin-command-references-user-config) instead of running. To use an option value from a shell-form hook, read the `$CLAUDE_PLUGIN_OPTION_<KEY>` environment variable",
         "retrieved": "2026-12-31"
       }
     },
@@ -924,10 +931,11 @@
       "host": "codex",
       "variable": "PLUGIN_DATA",
       "extent": "NAME",
+      "scope": "PLUGIN_HOOKS",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://learn.chatgpt.com/docs/hooks.md",
-        "quotation": "- `PLUGIN_DATA` is a Codex-specific extension that points to the plugin's",
+        "quotation": "Plugin hook commands receive these environment variables:\n\n- `PLUGIN_ROOT` is a Codex-specific extension that points to the installed\n  plugin root.\n- `PLUGIN_DATA` is a Codex-specific extension that points to the plugin's\n  writable data directory.",
         "retrieved": "2026-12-31"
       }
     },
@@ -935,10 +943,11 @@
       "host": "codex",
       "variable": "CLAUDE_PLUGIN_DATA",
       "extent": "NAME",
+      "scope": "PLUGIN_HOOKS",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://learn.chatgpt.com/docs/hooks.md",
-        "quotation": "- Codex also sets `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA` for",
+        "quotation": "- Codex also sets `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA` for\n  compatibility with existing plugin hooks.",
         "retrieved": "2026-12-31"
       }
     },
@@ -946,6 +955,7 @@
       "host": "copilot",
       "variable": "COPILOT_PLUGIN_DATA",
       "extent": "NAME",
+      "scope": "PLUGIN_HOOKS",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
@@ -957,6 +967,7 @@
       "host": "copilot",
       "variable": "CLAUDE_PLUGIN_DATA",
       "extent": "NAME",
+      "scope": "PLUGIN_HOOKS",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/copilot-cli/49a60cb4d6059c23a7b1d78e3a436dda4abc21b3/changelog.md",
@@ -968,6 +979,7 @@
       "host": "copilot",
       "variable": "CLAUDE_PROJECT_DIR",
       "extent": "NAME",
+      "scope": "PLUGIN_HOOKS",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/copilot-cli/49a60cb4d6059c23a7b1d78e3a436dda4abc21b3/changelog.md",
@@ -979,6 +991,7 @@
       "host": "copilot",
       "variable": "COPILOT_HOOK_DIR",
       "extent": "NAME",
+      "scope": "EVERY_HOOK",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/copilot-cli/49a60cb4d6059c23a7b1d78e3a436dda4abc21b3/changelog.md",
@@ -990,6 +1003,7 @@
       "host": "copilot",
       "variable": "COPILOT_HOOK_DEPTH",
       "extent": "NAME",
+      "scope": "EVERY_HOOK",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/copilot-cli/49a60cb4d6059c23a7b1d78e3a436dda4abc21b3/changelog.md",
@@ -1001,6 +1015,7 @@
       "host": "copilot",
       "variable": "GITHUB_COPILOT_API_TOKEN",
       "extent": "NAME",
+      "scope": "CLOUD_AGENT",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
@@ -1012,6 +1027,7 @@
       "host": "copilot",
       "variable": "GITHUB_COPILOT_GIT_TOKEN",
       "extent": "NAME",
+      "scope": "CLOUD_AGENT",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
@@ -1023,6 +1039,7 @@
       "host": "copilot",
       "variable": "COPILOT_AGENT_PROMPT",
       "extent": "NAME",
+      "scope": "CLOUD_AGENT",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",

@@ -5,7 +5,15 @@
   "outcomes": [
     {
       "position": 0,
-      "outcome": "SAME"
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "VARIABLE_NARROWER_SCOPE",
+          "variable": "CLAUDE_PROJECT_DIR",
+          "read": "EVERY_HOOK",
+          "written": "PLUGIN_HOOKS"
+        }
+      ]
     }
   ]
 }

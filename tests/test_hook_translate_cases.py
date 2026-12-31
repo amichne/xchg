@@ -70,12 +70,13 @@ def test_the_cases_cover_every_decision() -> None:
     assert {coded(outcome, "outcome") for outcome in outcomes} == set(OutcomeCode)
     assert {coded(reason) for reason in reasons} == set(ReasonCode) - {ReasonCode.SPLIT_EVENT}
     assert {coded(row) for row in rows} == set(RowCode)
-    tools, variable = DifferenceCode.TOOLS_NOT_PROVEN, DifferenceCode.VARIABLE_NOT_DOCUMENTED
-    assert {frozenset(map(coded, change)) for change in changes} == {
-        frozenset({tools}),
-        frozenset({variable}),
-        frozenset({tools, variable}),
-    }
+    assert {coded(each) for change in changes for each in change} == set(DifferenceCode)
+    tools, *variables = DifferenceCode
+    kinds = {frozenset(map(coded, change)) for change in changes}
+    assert frozenset({tools}) in kinds
+    for code in variables:
+        assert frozenset({code}) in kinds
+        assert any({tools, code} <= kind for kind in kinds)
     reached = {
         (coded(each, "read"), coded(each, "written"))
         for change in changes

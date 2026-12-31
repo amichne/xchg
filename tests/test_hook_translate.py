@@ -19,6 +19,7 @@ from xchg.hookbinding import (
     OnlySources,
     Payload,
     PreTool,
+    Scope,
     SessionSource,
     SessionStart,
     Tool,
@@ -26,6 +27,7 @@ from xchg.hookbinding import (
 from xchg.hooktranslate import (
     Changed,
     Dropped,
+    NarrowerScope,
     NotDocumented,
     NothingKept,
     NotProven,
@@ -410,11 +412,14 @@ def test_the_documentation_shows_the_example_and_both_files() -> None:
 def test_the_documentation_lists_the_variables_of_each_host() -> None:
     page = (ROOT / "docs/evaluation.md").read_text(encoding="utf-8")
     for host in HookHost:
-        listed = ", ".join(
-            f"`{variable.spelling}{'<KEY>' if variable.extent is Extent.PREFIX else ''}`"
-            for variable in names(host).environment
-        )
-        assert f"| {host.value.capitalize()} | {listed} |\n" in page
+        for scope in Scope:
+            listed = ", ".join(
+                f"`{variable.spelling}{'<KEY>' if variable.extent is Extent.PREFIX else ''}`"
+                for variable in names(host).environment
+                if variable.scope is scope
+            )
+            row = f"| {host.value.capitalize()} | `{scope.value}` | {listed} |\n"
+            assert (row in page) is bool(listed), row
 
 
 PROJECT_CHECK = '"$CLAUDE_PROJECT_DIR"/.claude/hooks/check.sh'
@@ -427,6 +432,13 @@ VARIABLES = sorted(
     }
 )
 """Each tabled variable of any host, and one member of each family."""
+SAME_ELSEWHERE = {
+    "CLAUDE_PLUGIN_DATA": DISTINCT,
+    "CLAUDE_PROJECT_DIR": [(CODEX, CLAUDE), (COPILOT, CLAUDE)],
+    "COPILOT_HOOK_DIR": [(CLAUDE, COPILOT), (CODEX, COPILOT)],
+    "COPILOT_HOOK_DEPTH": [(CLAUDE, COPILOT), (CODEX, COPILOT)],
+}
+"""Where another host is documented to set a variable for each hook that can read it."""
 
 
 def one(host: HookHost, command: str) -> bytes:
@@ -446,9 +458,9 @@ def variables(source: HookHost, target: HookHost, command: str) -> list[str]:
         case Same():
             return []
         case Changed(differences=differences):
-            listed = [each.variable for each in differences if isinstance(each, NotDocumented)]
+            listed = [each for each in differences if not isinstance(each, NotProven)]
             assert len(listed) == len(differences)
-            return listed
+            return [each.variable for each in listed]
         case Dropped():
             raise AssertionError(found)
 
@@ -457,16 +469,53 @@ def test_a_variable_that_only_the_source_documents_is_never_the_same() -> None:
     assert variables(CLAUDE, CODEX, PROJECT_CHECK) == ["CLAUDE_PROJECT_DIR"]
 
 
+def test_a_variable_for_plugin_hooks_only_is_not_the_same_as_one_for_every_hook() -> None:
+    assert variables(CLAUDE, COPILOT, PROJECT_CHECK) == ["CLAUDE_PROJECT_DIR"]
+
+
 @pytest.mark.parametrize(("source", "target"), DISTINCT)
 @pytest.mark.parametrize("variable", VARIABLES)
-def test_a_tabled_variable_is_the_same_exactly_where_the_target_documents_it(
+def test_a_tabled_variable_is_the_same_only_where_the_target_sets_it_for_the_same_hooks(
     source: HookHost, target: HookHost, variable: str
 ) -> None:
-    documented = any(
-        variable == row.spelling or (row.extent is Extent.PREFIX and row.spelling in variable)
-        for row in names(target).environment
+    proven = (source, target) in SAME_ELSEWHERE.get(variable, ())
+    assert variables(source, target, f'"${variable}/a"') == ([] if proven else [variable])
+
+
+@pytest.mark.parametrize(("scope", "other"), tuple(product(Scope, Scope)))
+def test_a_scope_covers_only_itself_unless_it_is_every_hook(scope: Scope, other: Scope) -> None:
+    covers = scope is Scope.EVERY_HOOK or scope is other
+    assert scope.covers(other) is covers
+    if covers:
+        with pytest.raises(ValueError, match="no narrower scope"):
+            _ = NarrowerScope("A", other, scope)
+    else:
+        assert NarrowerScope("A", other, scope).written is scope
+
+
+def differences(source: HookHost, target: HookHost, variable: str) -> tuple[object, ...]:
+    (found,) = outcomes_of(translate(source, target, one(source, f"${variable}/a")))
+    return found.differences if isinstance(found, Changed) else ()
+
+
+def test_a_narrower_scope_and_a_missing_row_are_told_apart() -> None:
+    project, data, every = "CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_DATA", Scope.EVERY_HOOK
+    narrower = (NarrowerScope(project, every, Scope.PLUGIN_HOOKS),)
+    assert differences(CLAUDE, COPILOT, project) == narrower
+    assert differences(CLAUDE, CODEX, project) == (NotDocumented(project),)
+    assert differences(CLAUDE, COPILOT, data) == differences(CLAUDE, CODEX, data) == ()
+
+
+def test_a_variable_without_a_row_on_the_source_must_be_set_for_every_hook() -> None:
+    """Codex names no project directory, and Claude does not name `PLUGIN_DATA`."""
+    project, every = "CLAUDE_PROJECT_DIR", Scope.EVERY_HOOK
+    assert differences(CODEX, CLAUDE, project) == ()
+    assert differences(CODEX, COPILOT, project) == (
+        NarrowerScope(project, every, Scope.PLUGIN_HOOKS),
     )
-    assert variables(source, target, f'"${variable}/a"') == ([] if documented else [variable])
+    assert differences(CLAUDE, CODEX, "PLUGIN_DATA") == (
+        NarrowerScope("PLUGIN_DATA", every, Scope.PLUGIN_HOOKS),
+    )
 
 
 @pytest.mark.parametrize("host", HookHost)
@@ -558,13 +607,13 @@ def test_a_change_names_the_tools_and_each_variable() -> None:
     )
 
 
-def test_the_data_variable_of_codex_is_only_documented_there() -> None:
+def test_the_data_variable_of_codex_is_never_the_same_elsewhere() -> None:
     assert variables(CODEX, CLAUDE, "$PLUGIN_DATA/a") == ["PLUGIN_DATA"]
     assert variables(CODEX, COPILOT, "$PLUGIN_DATA/a") == ["PLUGIN_DATA"]
-    assert variables(CLAUDE, CODEX, "$PLUGIN_DATA/a") == []
+    assert variables(CLAUDE, CODEX, "$PLUGIN_DATA/a") == ["PLUGIN_DATA"]
 
 
-def test_no_generated_command_with_an_undocumented_variable_is_the_same() -> None:
+def test_no_generated_command_with_an_unproven_variable_is_the_same() -> None:
     random = Random(FIXED)  # noqa: S311 - a fixed seed gives every run the same commands.
     shapes: tuple[Callable[[str], str], ...] = (
         lambda name: f"${name}",
@@ -592,10 +641,12 @@ def test_no_generated_command_with_an_undocumented_variable_is_the_same() -> Non
             stated: JsonObject = {"matcher": matcher} if matcher else {}
             entry = {"type": "command", "bash": command, **stated}
         (found,) = outcomes_of(translate(source, target, written_file(source, [(event, entry)])))
-        missing = sorted(name for name in used if not names(target).documents(name))
+        missing = sorted(
+            name for name in used if (source, target) not in SAME_ELSEWHERE.get(name, ())
+        )
         assert not isinstance(found, Dropped)
-        differences = found.differences if isinstance(found, Changed) else ()
-        listed = [each.variable for each in differences if isinstance(each, NotDocumented)]
+        stated_differences = found.differences if isinstance(found, Changed) else ()
+        listed = [each.variable for each in stated_differences if not isinstance(each, NotProven)]
         assert listed == missing, command
         seen[isinstance(found, Same)] += 1
     assert all(seen.values())

@@ -157,6 +157,39 @@ class Extent(StrEnum):
     """Each one that starts with it."""
 
 
+class Scope(StrEnum):
+    """For which hooks a vendor's page says that the host sets a variable."""
+
+    EVERY_HOOK = "EVERY_HOOK"
+    PLUGIN_HOOKS = "PLUGIN_HOOKS"
+    """The hooks that a plugin brings, and so not those of a repository or a user."""
+    SESSION_START = "SESSION_START"
+    """The hooks of that event."""
+    TOOL_CONTEXT = "TOOL_CONTEXT"
+    """The hooks of the events that have a tool-use context."""
+    REMOTE_WEB = "REMOTE_WEB"
+    """The hooks of a session in a remote web environment."""
+    REMOTE_CONTROL = "REMOTE_CONTROL"
+    """The hooks of a local session while a Remote Control connection is active."""
+    CLOUD_AGENT = "CLOUD_AGENT"
+    """The hooks of a job of the cloud agent."""
+
+    def covers(self, other: Scope) -> bool:
+        """Whether a variable of this scope is set for every hook of the other scope."""
+        match self:
+            case Scope.EVERY_HOOK:
+                return True
+            case (
+                Scope.PLUGIN_HOOKS
+                | Scope.SESSION_START
+                | Scope.TOOL_CONTEXT
+                | Scope.REMOTE_WEB
+                | Scope.REMOTE_CONTROL
+                | Scope.CLOUD_AGENT
+            ):
+                return other is self
+
+
 VARIABLE = re.compile("[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -166,11 +199,13 @@ class HostVariable:
 
     spelling: str
     extent: Extent
+    scope: Scope
     where: InitVar[str]
 
     def __post_init__(self, where: str) -> None:
         _exactly(self.spelling, str, where)
         _exactly(self.extent, Extent, where)
+        _exactly(self.scope, Scope, where)
         if not VARIABLE.fullmatch(self.spelling):
             raise Rejected("INVALID_SHAPE", f"{where} must be the name of a variable")
 

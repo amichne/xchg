@@ -108,7 +108,7 @@ def test_python_states_exactly_the_variables_that_have_evidence() -> None:
 def test_a_root_variable_is_rewritten_and_never_only_compared() -> None:
     roots = {name.native for host in HookHost for name in names(host).root.all}
     for host in HookHost:
-        assert not any(map(names(host).documents, roots))
+        assert {names(host).scope_of(root) for root in roots} == {NoRow.NO_ROW}
 
 
 def table_of(meaning: Meaning) -> NameTable:
@@ -145,9 +145,16 @@ def edited(table: NameTable, spelled: JsonObject, change: JsonObject) -> JsonObj
 
 BARE: JsonObject = {"host": "claude", "written": True, "evidence": FILE}
 """What every row has, and nothing that it states."""
-SET: JsonObject = {"host": "claude", "variable": "A", "extent": "NAME", "evidence": PAGE}
+SET: JsonObject = {
+    "host": "claude",
+    "variable": "A",
+    "extent": "NAME",
+    "scope": "EVERY_HOOK",
+    "evidence": PAGE,
+}
 """A variable that a host sets."""
 AB: JsonObject = {**SET, "variable": "AB"}
+UNSCOPED: JsonObject = {field: value for field, value in SET.items() if field != "scope"}
 STOP: JsonObject = {"host": "claude", "native": "Stop"}
 
 
@@ -259,6 +266,8 @@ def test_a_table_whose_written_rows_are_not_those_of_render_rejects(
         (names_document(FILE, environment=[AB, {**SET, "extent": "PREFIX"}]), "INVALID_SHAPE"),
         (names_document(FILE, environment=[{**SET, "extent": "ANY"}]), "INVALID_SHAPE"),
         (names_document(FILE, environment=[{**SET, "host": "amp"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "scope": "SOME"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[UNSCOPED]), "INVALID_SHAPE"),
         (names_document(FILE, environment=[{**SET, "written": False}]), "UNKNOWN_FIELD"),
         (names_document(None), "INVALID_SHAPE"),
         (names_document({**FILE, "type": "HEARSAY"}), "INVALID_SHAPE"),

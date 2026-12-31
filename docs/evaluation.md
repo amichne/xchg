@@ -613,19 +613,29 @@ The pages of a vendor are a closed list:
 The table `environment` has the environment variables that a vendor says its host sets for hook
 commands, besides the root variables:
 
-| Host | Variables |
-| --- | --- |
-| Claude | `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_DATA`, `CLAUDE_ENV_FILE`, `CLAUDE_EFFORT`, `CLAUDE_CODE_REMOTE`, `CLAUDE_CODE_BRIDGE_SESSION_ID`, `CLAUDE_PLUGIN_OPTION_<KEY>` |
-| Codex | `PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA` |
-| Copilot | `COPILOT_PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA`, `CLAUDE_PROJECT_DIR`, `COPILOT_HOOK_DIR`, `COPILOT_HOOK_DEPTH`, `GITHUB_COPILOT_API_TOKEN`, `GITHUB_COPILOT_GIT_TOKEN`, `COPILOT_AGENT_PROMPT` |
+| Host | Scope | Variables |
+| --- | --- | --- |
+| Claude | `EVERY_HOOK` | `CLAUDE_PROJECT_DIR` |
+| Claude | `PLUGIN_HOOKS` | `CLAUDE_PLUGIN_DATA`, `CLAUDE_PLUGIN_OPTION_<KEY>` |
+| Claude | `SESSION_START` | `CLAUDE_ENV_FILE` |
+| Claude | `TOOL_CONTEXT` | `CLAUDE_EFFORT` |
+| Claude | `REMOTE_WEB` | `CLAUDE_CODE_REMOTE` |
+| Claude | `REMOTE_CONTROL` | `CLAUDE_CODE_BRIDGE_SESSION_ID` |
+| Codex | `PLUGIN_HOOKS` | `PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA` |
+| Copilot | `EVERY_HOOK` | `COPILOT_HOOK_DIR`, `COPILOT_HOOK_DEPTH` |
+| Copilot | `PLUGIN_HOOKS` | `COPILOT_PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA`, `CLAUDE_PROJECT_DIR` |
+| Copilot | `CLOUD_AGENT` | `GITHUB_COPILOT_API_TOKEN`, `GITHUB_COPILOT_GIT_TOKEN`, `COPILOT_AGENT_PROMPT` |
 
 Such a row has no `written`, because a variable has no neutral value here and `render` keeps it as
 its author wrote it. Its evidence is always `DOCUMENTATION`: a file can show only that someone
 reads a variable. Its `extent` is `NAME` for one variable, or `PREFIX` for each name that starts
-with the text, which only `CLAUDE_PLUGIN_OPTION_` needs. The table answers one question: whether
-the vendor says that the host sets this name. It does not state where the variable is set.
-Claude sets `CLAUDE_ENV_FILE` for a session start but not for a stop, the `PLUGIN_DATA` names
-belong to plugin hooks, and Copilot sets the last three of its row in the cloud agent only.
+with the text, which only `CLAUDE_PLUGIN_OPTION_` needs. A host has one row for each name.
+
+The `scope` of a row states for which hooks the vendor says that the host sets the variable. Where
+a page leaves that open, the row has the narrower scope. `PLUGIN_HOOKS` are the hooks that a
+plugin brings, `SESSION_START` and `TOOL_CONTEXT` those of some events, and `REMOTE_WEB`,
+`REMOTE_CONTROL`, and `CLOUD_AGENT` those of some sessions. `EVERY_HOOK` covers every scope, and
+each other scope covers only itself.
 
 Projections pass event names and matchers through unread, so generated output, or a test of
 it, is never evidence for its host. The hook file of another host is no evidence either.
@@ -807,17 +817,19 @@ position. One entry that the target cannot hold does not stop the others:
 | Outcome | Meaning |
 | --- | --- |
 | `Same` | The target file holds the entry, and the table states no difference in its meaning |
-| `Changed` | The target file holds the entry, but its hook can do something else there; `differences` has at least one of the two below |
+| `Changed` | The target file holds the entry, but its hook can do something else there; `differences` has at least one of those below |
 | `Dropped` with `Unmodeled` | `parse` found no binding for the entry, and the reason names the feature |
 | `Dropped` with `NotWritten` | The target cannot hold the binding, and the reason has the whole refusal, such as each missing row |
 
 | Difference | Meaning |
 | --- | --- |
 | `NotProven` | The hook can start for other tools; it has the coverage that was read and the one that was written |
-| `NotDocumented` | The command names a host variable, and no page says that the target sets it; there is one for each variable, by name |
+| `NotDocumented` | The command names a host variable, and no page says that the target sets it |
+| `NarrowerScope` | The command names a host variable that the target sets for fewer hooks; it has the scope on the source and the one on the target |
 
-One `Changed` can have both. The result is `Translated`, with the bytes and all outcomes, or
-`NothingKept`, with the dropped entries and no bytes. A caller writes no file for `NothingKept`. A source file without entries
+One `Changed` can have `NotProven` and one of the other two for each variable, by name. The result
+is `Translated`, with the bytes and all outcomes, or `NothingKept`, with the dropped entries and no
+bytes. A caller writes no file for `NothingKept`. A source file without entries
 gives `NothingKept` too. Neither one constructs with a position that is left out or repeated.
 
 This Claude file has an entry of each kind:
@@ -937,8 +949,9 @@ The command of this Claude entry names a variable that Claude sets for its hooks
 
 For Codex it is `Changed` with `NotDocumented` `CLAUDE_PROJECT_DIR`. No page of Codex names that
 variable, and where it is not set the command runs `/.claude/hooks/check.sh`. The file holds the
-command as its author wrote it. For Copilot the entry is `Same`, because the changelog of Copilot
-CLI says that plugin hooks receive the variable.
+command as its author wrote it. For Copilot it is `Changed` with `NarrowerScope`, `EVERY_HOOK` to
+`PLUGIN_HOOKS`: the changelog of Copilot CLI says only that plugin hooks receive the variable, and
+Claude sets it for every hook. A hook file does not tell whether it belongs to a plugin.
 
 These rules decide an outcome:
 
@@ -948,17 +961,22 @@ These rules decide an outcome:
   matchers match the same tools. `NARROWER` on both sides does not, because each one can leave out
   another tool. An entry without a tool has no coverage to compare.
 - A command that names a variable of the table `environment`, from whichever host, is `Changed`
-  unless the target has a row for that name. The name counts wherever it stands as a whole word,
-  so `$NAME`, `${NAME:-x}`, `printenv NAME`, and `env | grep NAME` all count. So does a name
-  that a shell joins from parts, and one after an escape, as in `grep '\bNAME='`. Quotes make no
-  difference: `sh -c '$CLAUDE_PROJECT_DIR/a'` passes the name to a program that reads it, and
-  Claude's plugin reference says that `${...}` references resolve anywhere in a command. A name
-  that is only text, as in `echo NAME`, counts too. That can report a change where there is none, but never `Same` for a name that the text holds.
+  unless the target has a row for that name whose scope covers the scope on the source. A source
+  without a row for the name counts as `EVERY_HOOK`, because any hook can then be the one that
+  reads it. So `CLAUDE_PLUGIN_DATA` is `Same` on each host, where both rows have `PLUGIN_HOOKS`.
+- The name of a variable counts wherever it stands in the command as a whole word, so `$NAME`,
+  `${NAME:-x}`, `printenv NAME`, and `env | grep NAME` all count. So does a name that a shell joins
+  from parts, and one after an escape, as in `grep '\bNAME='`. Quotes make no difference: `sh -c
+  '$CLAUDE_PROJECT_DIR/a'` passes the name to a program that reads it, and Claude's plugin reference
+  says that `${...}` references resolve anywhere in a command. A name that is only text, as in `echo
+  NAME`, counts too. That can report a change where there is none, but it misses no name that the
+  text holds.
 - A variable without a row passes as the user's own, whatever its prefix is: `$CLAUDE_FOO` is
   `Same`. No page that was read reserves a prefix for its host.
 - A file that is translated to its own host is judged by the report of `parse`. `Exact` and
   `SpellingOnly` become `Same`, whatever their coverage and their variables are. `Respelled`
-  becomes `Changed`, because the written matcher can match other tools: Codex `^Bash$` is written as `Bash`.
+  becomes `Changed`, because the written matcher can match other tools: Codex `^Bash$` is written as
+  `Bash`.
 - The kept entries never change their order. An entry that would reopen an event which the target
   file has left is dropped with `SplitEvent`. No file leads to that today, because a file states
   each spelling of an event once, and each payload has its own spelling of an event.
@@ -973,8 +991,9 @@ byte. No Pkl schema describes `case.json`. The translator has these limits:
   layout and the written spelling of each name.
 - `Same` speaks of what the table states. It does not prove that an absent timeout means the same
   default on both hosts, that a variable without a row has a value on the target, or that the
-  command itself does the same there. The table has no coverage for session sources and no
-  evidence from a native host that ran a hook.
+  command itself does the same there. For a variable with a row it proves that the target is
+  documented to set it for each hook for which the source is. The table has no coverage for session
+  sources and no evidence from a native host that ran a hook.
 - A variable that is documented on both hosts can have another value on each one.
 - A name that the command computes when it runs is not found, as with `"${KIND}_DIR"`, and neither
   is one that only a program or script which the command starts reads. Then `Same` can be wrong.
