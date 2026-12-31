@@ -1,24 +1,33 @@
 {
   "type": "HOOK_NATIVE_NAMES",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "roots": [
     {
       "host": "claude",
       "variable": "CLAUDE_PLUGIN_ROOT",
-      "repository": "xchg",
-      "source": "conformance/cases/claude-basic/input/plugins/review-kit/hooks/hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "xchg",
+        "source": "conformance/cases/claude-basic/input/plugins/review-kit/hooks/hooks.json"
+      }
     },
     {
       "host": "codex",
       "variable": "PLUGIN_ROOT",
-      "repository": "xchg",
-      "source": "conformance/cases/codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "xchg",
+        "source": "conformance/cases/codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json"
+      }
     },
     {
       "host": "copilot",
       "variable": "PLUGIN_ROOT",
-      "repository": "xchg",
-      "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "xchg",
+        "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+      }
     }
   ],
   "events": [
@@ -26,50 +35,71 @@
       "host": "claude",
       "event": "SESSION_START",
       "native": "SessionStart",
-      "repository": "xchg",
-      "source": "conformance/cases/claude-basic/input/plugins/review-kit/hooks/hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "xchg",
+        "source": "conformance/cases/claude-basic/input/plugins/review-kit/hooks/hooks.json"
+      }
     },
     {
       "host": "codex",
       "event": "SESSION_START",
       "native": "SessionStart",
-      "repository": "xchg",
-      "source": "conformance/cases/codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "xchg",
+        "source": "conformance/cases/codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json"
+      }
     },
     {
       "host": "codex",
       "event": "PROMPT_SUBMIT",
       "native": "UserPromptSubmit",
-      "repository": "xchg",
-      "source": "conformance/cases/composed-basic/input/source/hooks/scope.hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "xchg",
+        "source": "conformance/cases/composed-basic/input/source/hooks/scope.hooks.json"
+      }
     },
     {
       "host": "codex",
       "event": "PRE_TOOL",
       "native": "PreToolUse",
-      "repository": "slopsentral",
-      "source": "source/hooks/codex/generated-edit-guard.hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "slopsentral",
+        "source": "source/hooks/codex/generated-edit-guard.hooks.json"
+      }
     },
     {
       "host": "codex",
       "event": "STOP",
       "native": "Stop",
-      "repository": "slopsentral",
-      "source": "source/hooks/codex/gradle-check-green.hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "slopsentral",
+        "source": "source/hooks/codex/gradle-check-green.hooks.json"
+      }
     },
     {
       "host": "copilot",
       "event": "SESSION_START",
       "native": "sessionStart",
-      "repository": "xchg",
-      "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "xchg",
+        "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+      }
     },
     {
       "host": "copilot",
       "event": "PRE_TOOL",
       "native": "preToolUse",
-      "repository": "xchg",
-      "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "xchg",
+        "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+      }
     }
   ],
   "tools": [
@@ -77,15 +107,21 @@
       "host": "codex",
       "tool": "FILE_EDIT",
       "matcher": "Edit|Write|MultiEdit|NotebookEdit|apply_patch",
-      "repository": "slopsentral",
-      "source": "source/hooks/codex/generated-edit-guard.hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "slopsentral",
+        "source": "source/hooks/codex/generated-edit-guard.hooks.json"
+      }
     },
     {
       "host": "copilot",
       "tool": "SHELL",
       "matcher": "bash",
-      "repository": "xchg",
-      "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "xchg",
+        "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+      }
     }
   ],
   "sources": [
@@ -99,8 +135,11 @@
       ],
       "matcher": null,
       "written": true,
-      "repository": "kast",
-      "source": "agent-tools/hooks/hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "kast",
+        "source": "agent-tools/hooks/hooks.json"
+      }
     },
     {
       "host": "claude",
@@ -109,8 +148,11 @@
       ],
       "matcher": "startup",
       "written": true,
-      "repository": "xchg",
-      "source": "conformance/cases/claude-basic/input/plugins/review-kit/hooks/hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "xchg",
+        "source": "conformance/cases/claude-basic/input/plugins/review-kit/hooks/hooks.json"
+      }
     },
     {
       "host": "codex",
@@ -122,8 +164,11 @@
       ],
       "matcher": null,
       "written": true,
-      "repository": "xchg",
-      "source": "conformance/cases/codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "xchg",
+        "source": "conformance/cases/codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json"
+      }
     },
     {
       "host": "codex",
@@ -135,8 +180,11 @@
       ],
       "matcher": "^(startup|resume|clear|compact)$",
       "written": false,
-      "repository": "slopsentral",
-      "source": "source/hooks/codex/agent-conduct-context.hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "slopsentral",
+        "source": "source/hooks/codex/agent-conduct-context.hooks.json"
+      }
     },
     {
       "host": "copilot",
@@ -148,22 +196,31 @@
       ],
       "matcher": null,
       "written": true,
-      "repository": "xchg",
-      "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "xchg",
+        "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+      }
     }
   ],
   "status": [
     {
       "host": "claude",
       "field": "statusMessage",
-      "repository": "slopsentral",
-      "source": "tools/xchg_ir.py"
+      "evidence": {
+        "type": "FILE",
+        "repository": "slopsentral",
+        "source": "tools/xchg_ir.py"
+      }
     },
     {
       "host": "codex",
       "field": "statusMessage",
-      "repository": "slopsentral",
-      "source": "source/hooks/codex/agent-conduct-context.hooks.json"
+      "evidence": {
+        "type": "FILE",
+        "repository": "slopsentral",
+        "source": "source/hooks/codex/agent-conduct-context.hooks.json"
+      }
     }
   ]
 }

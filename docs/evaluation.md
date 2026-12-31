@@ -560,14 +560,33 @@ first word of a command to see the arguments that it gets. No test here has run 
 native host.
 
 What each host calls an event, a tool, or a set of sources is in
-`conformance/hooks/native-names.json`. Each row has a `repository` (`xchg`, `slopsentral`,
-or `kast`) and a `source` in it: a hook file that someone wrote for that host, or a
-generator that writes the literal name for that host. That is evidence that someone uses
-the name. No native host has run a rendered file. A hook file must hold the name at its place: as
-the key of an event that has entries, as the matcher of an entry of the right event, as the
-expanded variable in a command, or as a field of a hook. A generator must hold it as a whole
-string literal. The tests here open the sources of `xchg` rows only; nothing here checks the
-rows of the other two repositories.
+`conformance/hooks/native-names.json`, schema version 2. No Pkl schema describes that file;
+`cited_rows` in `src/xchg/nativehooks.py` is its only reader and rejects version 1 with
+`UNSUPPORTED_NATIVE_NAMES`. Each row has an `evidence` of one of two kinds:
+
+- `FILE`: a `repository` (`xchg`, `slopsentral`, or `kast`) and a `source` in it, which is a
+  hook file that someone wrote for that host, or a generator that writes the literal name for
+  that host. That is evidence that someone uses the name. A hook file must hold the name at its
+  place: as the key of an event that has entries, as the matcher of an entry of the right event,
+  as the expanded variable in a command, or as a field of a hook. A generator must hold it as a
+  whole string literal. The tests here open the sources of `xchg` rows only; nothing here checks
+  the rows of the other two repositories.
+- `DOCUMENTATION`: the `url` of a page of the vendor, a `quotation` from it that holds the name,
+  and the day it was `retrieved`. That is evidence that the vendor states the name.
+
+No test in this repository can prove a documentation row, because no test uses the network and a
+page can change. The tests check only that the page belongs to the vendor, that the quotation
+holds the name as a whole token, and that the day is not in the future. No native host has run
+any of these names, or a rendered file. `names` gives each name with its kind of evidence, so a
+caller can tell a name that someone uses from one that is only documented.
+
+The pages of a vendor are a closed list:
+
+| Host | Pages |
+| --- | --- |
+| Claude | `https://code.claude.com/docs/` |
+| Codex | `https://learn.chatgpt.com/docs/`, `https://developers.openai.com/` |
+| Copilot | `github/docs` and `github/copilot-cli` under `https://raw.githubusercontent.com/` |
 
 Projections pass event names and matchers through unread, so generated output, or a test of
 it, is never evidence for its host. The hook file of another host is no evidence either.

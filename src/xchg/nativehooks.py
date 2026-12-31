@@ -1,15 +1,17 @@
 """Read a host's hook file as bindings, and write bindings as a host's hook file.
 
 What a host calls each event, tool, and session source is data in `names`. Each row has its
-evidence in `conformance/hooks/native-names.json`. A name without a row is reported as
-unmodeled and never guessed.
+evidence in `conformance/hooks/native-names.json`, which `cited_rows` reads, and `names` says
+which kind of evidence that is. A name without a row is reported as unmodeled and never guessed.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from enum import Enum, StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
+from urllib.parse import urlsplit
 
 from xchg.hookbinding import (
     MAX_SECONDS,
@@ -30,7 +32,7 @@ from xchg.hookbinding import (
     expands_root,
 )
 from xchg.hookformat import Format, timeout
-from xchg.jsonvalue import Rejected, array, dumps, load, obj, string, text
+from xchg.jsonvalue import Rejected, array, dumps, exact, load, member, obj, string, text, without
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -47,6 +49,130 @@ class HookHost(StrEnum):
     COPILOT = "copilot"
 
 
+class EvidenceKind(StrEnum):
+    """What a native name rests on. No kind says that a native host ran it."""
+
+    FILE = "FILE"
+    """Someone wrote the name in a file for the host."""
+    DOCUMENTATION = "DOCUMENTATION"
+    """The host's vendor documents the name."""
+
+
+class Repository(StrEnum):
+    XCHG = "xchg"
+    SLOPSENTRAL = "slopsentral"
+    KAST = "kast"
+
+
+@dataclass(frozen=True, slots=True)
+class FileEvidence:
+    kind: ClassVar[EvidenceKind] = EvidenceKind.FILE
+    repository: Repository
+    source: str
+
+
+@dataclass(frozen=True, slots=True)
+class Documentation:
+    kind: ClassVar[EvidenceKind] = EvidenceKind.DOCUMENTATION
+    url: str
+    quotation: str
+    """The exact text of the page that holds the name."""
+    retrieved: date
+
+
+type Evidence = FileEvidence | Documentation
+
+
+class NameTable(StrEnum):
+    """A table of `native-names.json`."""
+
+    ROOTS = "roots"
+    EVENTS = "events"
+    TOOLS = "tools"
+    SOURCES = "sources"
+    STATUS = "status"
+
+
+@dataclass(frozen=True, slots=True)
+class CitedRow:
+    """A row of `native-names.json`: what it states about a host, and the evidence."""
+
+    host: HookHost
+    fields: JsonObject
+    evidence: Evidence
+
+
+NAMES_TYPE = "HOOK_NATIVE_NAMES"
+NAMES_VERSION = 2
+
+
+def cited_rows(value: Json, where: str) -> dict[NameTable, tuple[CitedRow, ...]]:
+    """The rows of a `native-names.json` document. Nothing else reads its evidence."""
+    raw = exact(obj(value, where), {"type", "schemaVersion", *NameTable}, where)
+    version = raw.get("schemaVersion")
+    if raw.get("type") != NAMES_TYPE or type(version) is not int or version != NAMES_VERSION:
+        raise Rejected(
+            "UNSUPPORTED_NATIVE_NAMES", f"{where} is not {NAMES_TYPE} schemaVersion {NAMES_VERSION}"
+        )
+    return {
+        table: tuple(
+            _cited(item, f"{where}.{table}[{i}]")
+            for i, item in enumerate(array(raw.get(table), f"{where}.{table}"))
+        )
+        for table in NameTable
+    }
+
+
+def _cited(value: Json, where: str) -> CitedRow:
+    raw = obj(value, where)
+    return CitedRow(
+        member(HookHost, raw.get("host"), f"{where}.host"),
+        without(raw, {"host", "evidence"}),
+        _evidence(raw.get("evidence"), f"{where}.evidence"),
+    )
+
+
+def _evidence(value: Json, where: str) -> Evidence:
+    raw = obj(value, where)
+    match member(EvidenceKind, raw.get("type"), f"{where}.type"):
+        case EvidenceKind.FILE:
+            _ = exact(raw, {"type", "repository", "source"}, where)
+            return FileEvidence(
+                member(Repository, raw.get("repository"), f"{where}.repository"),
+                text(raw.get("source"), f"{where}.source"),
+            )
+        case EvidenceKind.DOCUMENTATION:
+            _ = exact(raw, {"type", "url", "quotation", "retrieved"}, where)
+            return Documentation(
+                _page(raw.get("url"), f"{where}.url"),
+                text(raw.get("quotation"), f"{where}.quotation"),
+                _day(raw.get("retrieved"), f"{where}.retrieved"),
+            )
+
+
+def _page(value: Json, where: str) -> str:
+    url = text(value, where)
+    try:
+        parts = urlsplit(url)
+    except ValueError as error:
+        raise Rejected("INVALID_SHAPE", f"{where} is not a URL") from error
+    if parts.scheme != "https" or not parts.netloc:
+        raise Rejected("INVALID_SHAPE", f"{where} must be an https URL")
+    return url
+
+
+def _day(value: Json, where: str) -> date:
+    stated = text(value, where)
+    try:
+        day = date.fromisoformat(stated)
+    except ValueError as error:
+        raise Rejected("INVALID_SHAPE", f"{where} is not a date") from error
+    # `fromisoformat` also reads other forms, such as 20261231.
+    if day.isoformat() != stated:
+        raise Rejected("INVALID_SHAPE", f"{where} must have the form YYYY-MM-DD")
+    return day
+
+
 class NoRow(Enum):
     """No evidence states what the host calls this."""
 
@@ -54,28 +180,36 @@ class NoRow(Enum):
 
 
 @dataclass(frozen=True, slots=True)
+class Name[Native: str | None]:
+    """What a host calls something, and the kind of evidence that states it."""
+
+    native: Native
+    evidence: EvidenceKind
+
+
+@dataclass(frozen=True, slots=True)
 class SourcesRow:
     """The matchers that mean one set of session sources. None is an entry without a matcher."""
 
     sources: SessionSources
-    written: str | None
-    also_read: tuple[str, ...]
+    written: Name[str | None]
+    also_read: tuple[Name[str | None], ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Names:
     form: Format
-    root: str
-    status: str | NoRow
-    session_start: str | NoRow
-    prompt_submit: str | NoRow
-    pre_tool: str | NoRow
-    stop: str | NoRow
-    file_edit_tool: str | NoRow
-    shell_tool: str | NoRow
+    root: Name[str]
+    status: Name[str] | NoRow
+    session_start: Name[str] | NoRow
+    prompt_submit: Name[str] | NoRow
+    pre_tool: Name[str] | NoRow
+    stop: Name[str] | NoRow
+    file_edit_tool: Name[str] | NoRow
+    shell_tool: Name[str] | NoRow
     sources: tuple[SourcesRow, ...]
 
-    def event(self, event: Event) -> str | NoRow:
+    def event(self, event: Event) -> Name[str] | NoRow:
         match event:
             case Event.SESSION_START:
                 return self.session_start
@@ -86,7 +220,7 @@ class Names:
             case Event.STOP:
                 return self.stop
 
-    def tool(self, tool: Tool) -> str | NoRow:
+    def tool(self, tool: Tool) -> Name[str] | NoRow:
         match tool:
             case Tool.FILE_EDIT:
                 return self.file_edit_tool
@@ -95,10 +229,17 @@ class Names:
 
     def sources_of(self, matcher: str | None) -> SessionSources | None:
         """The sources that a native matcher means, or None when no row has it."""
-        rows = (row for row in self.sources if matcher in (row.written, *row.also_read))
-        return next((row.sources for row in rows), None)
+        return next(
+            (
+                row.sources
+                for row in self.sources
+                for name in (row.written, *row.also_read)
+                if name.native == matcher
+            ),
+            None,
+        )
 
-    def matcher_of(self, sources: SessionSources) -> str | NoRow | None:
+    def matcher_of(self, sources: SessionSources) -> Name[str | None] | NoRow:
         """The matcher to write for a set of sources. None is an entry without a matcher."""
         written = (row.written for row in self.sources if row.sources == sources)
         return next(written, NoRow.NO_ROW)
@@ -107,44 +248,49 @@ class Names:
 _EVERY = SessionSources(frozenset(SessionSource), "every source")
 _STARTUP = SessionSources(frozenset({SessionSource.STARTUP}), "startup")
 
+
+def _file[Native: str | None](native: Native) -> Name[Native]:
+    return Name(native, EvidenceKind.FILE)
+
+
 _CLAUDE = Names(
     form=Format.CLAUDE,
-    root="CLAUDE_PLUGIN_ROOT",
-    status="statusMessage",
-    session_start="SessionStart",
+    root=_file("CLAUDE_PLUGIN_ROOT"),
+    status=_file("statusMessage"),
+    session_start=_file("SessionStart"),
     prompt_submit=NoRow.NO_ROW,
     pre_tool=NoRow.NO_ROW,
     stop=NoRow.NO_ROW,
     file_edit_tool=NoRow.NO_ROW,
     shell_tool=NoRow.NO_ROW,
     sources=(
-        SourcesRow(_EVERY, None, ()),
-        SourcesRow(_STARTUP, "startup", ()),
+        SourcesRow(_EVERY, _file(None), ()),
+        SourcesRow(_STARTUP, _file("startup"), ()),
     ),
 )
 _CODEX = Names(
     form=Format.CLAUDE,
-    root="PLUGIN_ROOT",
-    status="statusMessage",
-    session_start="SessionStart",
-    prompt_submit="UserPromptSubmit",
-    pre_tool="PreToolUse",
-    stop="Stop",
-    file_edit_tool="Edit|Write|MultiEdit|NotebookEdit|apply_patch",
+    root=_file("PLUGIN_ROOT"),
+    status=_file("statusMessage"),
+    session_start=_file("SessionStart"),
+    prompt_submit=_file("UserPromptSubmit"),
+    pre_tool=_file("PreToolUse"),
+    stop=_file("Stop"),
+    file_edit_tool=_file("Edit|Write|MultiEdit|NotebookEdit|apply_patch"),
     shell_tool=NoRow.NO_ROW,
-    sources=(SourcesRow(_EVERY, None, ("^(startup|resume|clear|compact)$",)),),
+    sources=(SourcesRow(_EVERY, _file(None), (_file("^(startup|resume|clear|compact)$"),)),),
 )
 _COPILOT = Names(
     form=Format.COPILOT,
-    root="PLUGIN_ROOT",
+    root=_file("PLUGIN_ROOT"),
     status=NoRow.NO_ROW,
-    session_start="sessionStart",
+    session_start=_file("sessionStart"),
     prompt_submit=NoRow.NO_ROW,
-    pre_tool="preToolUse",
+    pre_tool=_file("preToolUse"),
     stop=NoRow.NO_ROW,
     file_edit_tool=NoRow.NO_ROW,
-    shell_tool="bash",
-    sources=(SourcesRow(_EVERY, None, ()),),
+    shell_tool=_file("bash"),
+    sources=(SourcesRow(_EVERY, _file(None), ()),),
 )
 
 
@@ -314,8 +460,9 @@ def _run(raw: JsonObject, place: _Place, table: Names, fields: _Fields) -> _Run 
     known = {fields.command, fields.timeout, *fields.others}
     status: Status | Unmodeled | None = None
     if not isinstance(table.status, NoRow):
-        known.add(table.status)
-        status = _status(raw, place.under(f".{table.status}"), table.status)
+        field = table.status.native
+        known.add(field)
+        status = _status(raw, place.under(f".{field}"), field)
     at = place.under(f".{fields.command}")
     command = _command(text(raw.get(fields.command), at.full), at, table)
     seconds = _seconds(raw, place.under(f".{fields.timeout}"), fields.timeout)
@@ -339,7 +486,7 @@ def _renamed(text: str, before: str, after: str) -> str:
 
 
 def _command(value: str, place: _Place, table: Names) -> Command | Unmodeled:
-    neutral = _renamed(value, table.root, NEUTRAL_NAME)
+    neutral = _renamed(value, table.root.native, NEUTRAL_NAME)
     # The neutral variable has no value on a host, so a file that holds it does not mean the root.
     if NEUTRAL_NAME in value or not expands_root(neutral):
         return Unmodeled(Feature.ROOT_VARIABLE, place.spot)
@@ -368,9 +515,13 @@ def _status(raw: JsonObject, place: _Place, field: str) -> Status | Unmodeled | 
     return Status(value, place.full)
 
 
+def _is(name: Name[str] | NoRow, native: str | None) -> bool:
+    return not isinstance(name, NoRow) and name.native == native
+
+
 def _bound(event: str, matcher: str | None, run: _Run, place: _Place, table: Names) -> Entry:
     """The binding that the host's table gives an entry."""
-    known = next((neutral for neutral in Event if table.event(neutral) == event), None)
+    known = next((kind for kind in Event if _is(table.event(kind), event)), None)
     unmatched = Unmodeled(Feature.MATCHER, place.under(".matcher").spot)
     command, seconds, status = run.command, run.timeout, run.status
     match known:
@@ -384,7 +535,7 @@ def _bound(event: str, matcher: str | None, run: _Run, place: _Place, table: Nam
                 else SessionStart(sources=sources, command=command, timeout=seconds, status=status)
             )
         case Event.PRE_TOOL:
-            tool = next((kind for kind in Tool if table.tool(kind) == matcher), None)
+            tool = next((kind for kind in Tool if _is(table.tool(kind), matcher)), None)
             return (
                 unmatched
                 if tool is None
@@ -474,16 +625,20 @@ def _stated(binding: Binding, table: Names) -> _Stated | tuple[Row, ...]:
     event = table.event(binding.event)
     if isinstance(event, NoRow):
         missing.append(binding.event)
-    matcher = None
+    matcher: Name[str] | Name[str | None] | None = None
     match binding:
         case SessionStart():
-            matcher = table.matcher_of(binding.sources)
-            if isinstance(matcher, NoRow):
+            found = table.matcher_of(binding.sources)
+            if isinstance(found, NoRow):
                 missing.append(binding.sources)
+            else:
+                matcher = found
         case PreTool():
-            matcher = table.tool(binding.tool)
-            if isinstance(matcher, NoRow):
+            found = table.tool(binding.tool)
+            if isinstance(found, NoRow):
                 missing.append(binding.tool)
+            else:
+                matcher = found
         case PromptSubmit() | Stop():
             pass
     status = None
@@ -491,12 +646,13 @@ def _stated(binding: Binding, table: Names) -> _Stated | tuple[Row, ...]:
         if isinstance(table.status, NoRow):
             missing.append(Field.STATUS)
         else:
-            status = (table.status, binding.status.text)
-    if isinstance(event, NoRow) or isinstance(matcher, NoRow) or missing:
+            status = (table.status.native, binding.status.text)
+    if isinstance(event, NoRow) or missing:
         return tuple(missing)
-    command = _renamed(binding.command.text, NEUTRAL_NAME, table.root)
+    command = _renamed(binding.command.text, NEUTRAL_NAME, table.root.native)
     seconds = None if binding.timeout is None else binding.timeout.count
-    return _Stated(event, matcher, command, seconds, status)
+    native = None if matcher is None else matcher.native
+    return _Stated(event.native, native, command, seconds, status)
 
 
 def _native(stated: _Stated, form: Format) -> JsonObject:

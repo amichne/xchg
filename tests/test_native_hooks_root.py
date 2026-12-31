@@ -122,7 +122,9 @@ def test_every_accepted_command_reads_back(host: HookHost) -> None:
 
 @pytest.mark.parametrize("host", HookHost)
 def test_a_file_of_accepted_commands_is_written_back_byte_for_byte(host: HookHost) -> None:
-    data = dumps(json.loads(native(host, [renamed(text, names(host).root) for text in ACCEPTED])))
+    data = dumps(
+        json.loads(native(host, [renamed(text, names(host).root.native) for text in ACCEPTED]))
+    )
     entries = parse(host, data)
     listed = [entry for entry in entries if not isinstance(entry, Unmodeled)]
     assert len(listed) == len(entries) == len(ACCEPTED)
@@ -160,7 +162,7 @@ def test_a_shell_runs_the_first_word_with_the_expanded_words(
     host: HookHost, tmp_path: Path
 ) -> None:
     """Each command runs alone, as a host runs it, and the program reports what it received."""
-    kit, single, name = tmp_path / "kit", tmp_path / "single", names(host).root
+    kit, single, name = tmp_path / "kit", tmp_path / "single", names(host).root.native
     paths = ("a.sh", "hooks/a-b_C.9")
     for program in (single, *(kit / path for path in paths)):
         program.parent.mkdir(parents=True, exist_ok=True)
@@ -259,7 +261,7 @@ def hidden() -> list[str]:
 
 def foreign(host: HookHost, text: str) -> list[str]:
     """The command with the variable of another host, or the neutral one, in place of its own."""
-    return [renamed(text, name) for name in ROOT_NAMES if name != names(host).root]
+    return [renamed(text, name) for name in ROOT_NAMES if name != names(host).root.native]
 
 
 def test_the_shared_name_is_part_of_every_root_variable() -> None:
@@ -270,7 +272,7 @@ def test_the_shared_name_is_part_of_every_root_variable() -> None:
 
 @pytest.mark.parametrize("host", HookHost)
 def test_no_mutation_of_an_accepted_command_reads_as_a_binding(host: HookHost) -> None:
-    name = names(host).root
+    name = names(host).root.native
     mutations = [
         mutation
         for text in (renamed(accepted, name) for accepted in SHORT)
@@ -336,5 +338,5 @@ def test_every_command_of_the_cases_reads_as_a_binding() -> None:
     assert listed
     for text in listed:
         host = HookHost.CLAUDE if "CLAUDE_PLUGIN_ROOT" in text else HookHost.CODEX
-        neutral = renamed(text, NEUTRAL_NAME, own=names(host).root)
+        neutral = renamed(text, NEUTRAL_NAME, own=names(host).root.native)
         assert parse(host, native(host, [text])) == bindings([neutral])

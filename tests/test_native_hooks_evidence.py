@@ -6,6 +6,7 @@ import ast
 import json
 import re
 from collections import Counter
+from datetime import date
 from enum import StrEnum
 from itertools import takewhile
 from pathlib import PurePosixPath
@@ -16,11 +17,21 @@ from support import ROOT, case_spec
 
 from xchg.hookbinding import Event
 from xchg.hookformat import Format
-from xchg.jsonvalue import Rejected, array, load, obj
-from xchg.nativehooks import HookHost, Unmodeled, names, parse
+from xchg.jsonvalue import Rejected, array, load, obj, string
+from xchg.nativehooks import (
+    Documentation,
+    FileEvidence,
+    HookHost,
+    NameTable,
+    NoRow,
+    Repository,
+    Unmodeled,
+    cited_rows,
+    names,
+    parse,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
     from pathlib import Path
 
     from xchg.jsonvalue import Json, JsonObject
@@ -29,50 +40,40 @@ CASES = ROOT / "conformance/cases"
 HEADER = "| File | Entries | Bindings | Unmodeled |\n| --- | --- | --- | --- |\n"
 
 
-class Table(StrEnum):
-    """A table of `native-names.json`, which decides where a file must hold the name."""
-
-    ROOTS = "roots"
-    EVENTS = "events"
-    TOOLS = "tools"
-    SOURCES = "sources"
-    STATUS = "status"
-
-
-class Kind(StrEnum):
+class Suffix(StrEnum):
     """A file that can be evidence, by its suffix. Another suffix is not a member."""
 
     HOOK_FILE = ".json"
     GENERATOR = ".py"
 
 
-def shows(table: Table, host: HookHost, name: str | None, source: str, text: str) -> bool:
+def shows(table: NameTable, host: HookHost, name: str | None, source: str, text: str) -> bool:
     """Whether a cited file states a native name. None is an entry without a matcher."""
-    match Kind(PurePosixPath(source).suffix):
-        case Kind.HOOK_FILE:
+    match Suffix(PurePosixPath(source).suffix):
+        case Suffix.HOOK_FILE:
             return hook_file_shows(table, host, name, obj(load(text.encode(), source), source))
-        case Kind.GENERATOR:
+        case Suffix.GENERATOR:
             constants = (
                 node for node in ast.walk(ast.parse(text)) if isinstance(node, ast.Constant)
             )
             return name in {node.value for node in constants if isinstance(node.value, str)}
 
 
-def hook_file_shows(table: Table, host: HookHost, name: str | None, raw: JsonObject) -> bool:
+def hook_file_shows(table: NameTable, host: HookHost, name: str | None, raw: JsonObject) -> bool:
     hooks = {event: groups(items) for event, items in obj(raw.get("hooks"), "hooks").items()}
     runs = [run for entries in hooks.values() for entry in entries for run in started(entry, host)]
     match table:
-        case Table.ROOTS:
+        case NameTable.ROOTS:
             variable = re.compile(rf"\$\{{{name}\}}|\${name}(?![A-Za-z0-9_])")
             stated = [run[field] for run in runs for field in ("command", "bash") if field in run]
             return any(isinstance(text, str) and variable.search(text) for text in stated)
-        case Table.EVENTS:
+        case NameTable.EVENTS:
             return any(event == name and entries for event, entries in hooks.items())
-        case Table.TOOLS:
+        case NameTable.TOOLS:
             return name in matchers(hooks, host, Event.PRE_TOOL)
-        case Table.SOURCES:
+        case NameTable.SOURCES:
             return name in matchers(hooks, host, Event.SESSION_START)
-        case Table.STATUS:
+        case NameTable.STATUS:
             return any(field == name for run in runs for field in run)
 
 
@@ -91,32 +92,141 @@ def started(entry: JsonObject, host: HookHost) -> list[JsonObject]:
 
 def matchers(hooks: dict[str, list[JsonObject]], host: HookHost, event: Event) -> list[Json]:
     """The matcher of each entry of an event, or None for an entry without one."""
-    native = names(host).event(event)
+    name = names(host).event(event)
+    native = None if isinstance(name, NoRow) else name.native
     entries = [entry for key, listed in hooks.items() if key == native for entry in listed]
     assert all(entry.get("matcher", "") is not None for entry in entries), "a null matcher"
     return [entry.get("matcher") for entry in entries]
 
 
-def rows_of(repository: str) -> Iterable[tuple[Table, HookHost, str | None, str]]:
-    """Each row of a repository: its table, host, native name, and cited file."""
-    tables = json.loads((ROOT / "conformance/hooks/native-names.json").read_bytes())
-    for table in Table:
-        for row in tables[table.value]:
-            if row["repository"] == repository:
-                keys = ("variable", "native", "matcher", "field")
-                name = next(row[key] for key in keys if key in row)
-                yield table, HookHost(row["host"]), name, row["source"]
+TODAY = date(2026, 12, 31)
+"""The latest day on which a row can be retrieved. Whoever retrieves one later raises it."""
 
 
-def test_a_row_of_this_repository_cites_an_input_that_states_the_name_for_its_host() -> None:
+def pages(host: HookHost) -> tuple[str, ...]:
+    """Where a host's vendor publishes its documentation: a site, or a repository of the vendor.
+
+    `raw.githubusercontent.com` serves the files of anyone, so its repositories are listed.
+    """
+    match host:
+        case HookHost.CLAUDE:
+            return ("https://code.claude.com/docs/",)
+        case HookHost.CODEX:
+            return ("https://learn.chatgpt.com/docs/", "https://developers.openai.com/")
+        case HookHost.COPILOT:
+            return (
+                "https://raw.githubusercontent.com/github/docs/",
+                "https://raw.githubusercontent.com/github/copilot-cli/",
+            )
+
+
+def quoted(name: str, quotation: str) -> bool:
+    """Whether a quotation holds a name as a whole token.
+
+    No character beside it can belong to a longer name or matcher. The empty matcher is `""`.
+    """
+    part = r"[\w|^$.*()\[\]\\-]"
+    token = re.escape(name or '""')
+    return re.search(f"(?<!{part}){token}(?!{part})", quotation) is not None
+
+
+def documents(host: HookHost, name: str | None, evidence: Documentation) -> bool:
+    """Whether a quotation can be evidence of a name. No page states an absent matcher as one."""
+    return (
+        name is not None
+        and evidence.url.startswith(pages(host))
+        and ".." not in evidence.url
+        and quoted(name, evidence.quotation)
+        and evidence.retrieved <= TODAY
+    )
+
+
+NAME_KEYS = {
+    NameTable.ROOTS: "variable",
+    NameTable.EVENTS: "native",
+    NameTable.TOOLS: "matcher",
+    NameTable.SOURCES: "matcher",
+    NameTable.STATUS: "field",
+}
+
+
+def check_file(table: NameTable, host: HookHost, name: str | None, cited: FileEvidence) -> bool:
+    """Whether the cited file is here. When it is, it must be an input that states the name."""
+    match cited.repository:
+        case Repository.XCHG:
+            conformance, cases, case, tree, *_ = cited.source.split("/")
+            assert (conformance, cases, tree) == ("conformance", "cases", "input"), cited
+            assert case_spec(ROOT / conformance / cases / case)[0] == host, cited
+            text = (ROOT / cited.source).read_text()
+            assert shows(table, host, name, cited.source, text), (table, name, cited)
+            return True
+        case Repository.SLOPSENTRAL | Repository.KAST:
+            return False
+
+
+def test_every_row_has_evidence_as_far_as_this_repository_can_check() -> None:
     """A projection passes event names through, so a golden proves no name of its host."""
-    rows = list(rows_of("xchg"))
-    assert rows
-    for table, host, name, source in rows:
-        conformance, cases, case, tree, *_ = source.split("/")
-        assert (conformance, cases, tree) == ("conformance", "cases", "input"), source
-        assert case_spec(ROOT / conformance / cases / case)[0] == host.value, source
-        assert shows(table, host, name, source, (ROOT / source).read_text()), (table, name, source)
+    path = ROOT / "conformance/hooks/native-names.json"
+    opened = 0
+    for table, rows in cited_rows(load(path.read_bytes(), path.name), path.name).items():
+        for row in rows:
+            value = row.fields[NAME_KEYS[table]]
+            name = None if value is None else string(value, "name")
+            match row.evidence:
+                case FileEvidence():
+                    opened += check_file(table, row.host, name, row.evidence)
+                case Documentation():
+                    assert documents(row.host, name, row.evidence), row
+    assert opened
+
+
+def page(quotation: str, url: str = "https://code.claude.com/docs/en/hooks.md") -> Documentation:
+    return Documentation(url, quotation, TODAY)
+
+
+HOOKS_REFERENCE = "https://raw.githubusercontent.com/github/docs/main/hooks.md"
+DOCUMENTED = [
+    (HookHost.CLAUDE, "Stop", page("| `Stop` | When Claude finishes responding |")),
+    (HookHost.CLAUDE, "Edit|Write", page("* `Edit|Write` and `Edit, Write` each match")),
+    (HookHost.CLAUDE, "", page('| `"*"`, `""`, or omitted | Match all')),
+    (HookHost.CLAUDE, "CLAUDE_PLUGIN_ROOT", page("such as ${CLAUDE_PLUGIN_ROOT}")),
+    (HookHost.CODEX, "Bash", page("Match as `Bash`.", "https://learn.chatgpt.com/docs/hooks.md")),
+    (HookHost.COPILOT, "Stop", page("### `agentStop` / `Stop`", HOOKS_REFERENCE)),
+]
+NOT_DOCUMENTED = [
+    (HookHost.CLAUDE, None, page("or omitted")),
+    (HookHost.CLAUDE, "Stop", page("| `SubagentStop` | When a subagent finishes |")),
+    (HookHost.CLAUDE, "Stop", page("| `StopFailure` | When the turn ends |")),
+    (HookHost.CLAUDE, "Edit", page("* `Edit|Write` matches either tool")),
+    (HookHost.CLAUDE, "Edit|Write", page("| `Edit\\|Write` |")),
+    (HookHost.CLAUDE, "Bash", page("`^Bash$` and `Bash.*` and `Bash(npm test)`")),
+    (HookHost.CLAUDE, "*", page("`**`")),
+    (HookHost.CLAUDE, "", page("nothing here")),
+    (HookHost.CLAUDE, "PLUGIN_ROOT", page("${CLAUDE_PLUGIN_ROOT}")),
+    (HookHost.CLAUDE, "Stop", page("`Stop`", "https://code.claude.com.example.org/docs/")),
+    (HookHost.CLAUDE, "Stop", page("`Stop`", "https://learn.chatgpt.com/docs/hooks.md")),
+    (HookHost.COPILOT, "Stop", page("`Stop`", "https://raw.githubusercontent.com/other/docs/")),
+    (HookHost.COPILOT, "Stop", page("`Stop`", f"{HOOKS_REFERENCE}/../../../other/a.md")),
+    (
+        HookHost.CLAUDE,
+        "Stop",
+        Documentation("https://code.claude.com/docs/en/hooks.md", "`Stop`", date(2027, 1, 1)),
+    ),
+]
+
+
+@pytest.mark.parametrize(("host", "name", "evidence"), DOCUMENTED)
+def test_a_vendor_page_that_quotes_the_whole_name_is_evidence(
+    host: HookHost, name: str | None, evidence: Documentation
+) -> None:
+    assert documents(host, name, evidence)
+
+
+@pytest.mark.parametrize(("host", "name", "evidence"), NOT_DOCUMENTED)
+def test_another_page_name_or_day_is_no_evidence(
+    host: HookHost, name: str | None, evidence: Documentation
+) -> None:
+    assert not documents(host, name, evidence)
 
 
 def grouped(
@@ -134,47 +244,65 @@ def flat(event: str, **fields: str) -> str:
 
 CODEX, COPILOT = HookHost.CODEX, HookHost.COPILOT
 EVIDENCE = [
-    (Table.EVENTS, CODEX, "Stop", "a.json", grouped("Stop")),
-    (Table.EVENTS, COPILOT, "preToolUse", "a.json", flat("preToolUse")),
-    (Table.TOOLS, CODEX, "Edit|Write", "a.json", grouped("PreToolUse", matcher="Edit|Write")),
-    (Table.TOOLS, COPILOT, "bash", "a.json", flat("preToolUse", matcher="bash")),
-    (Table.SOURCES, CODEX, "startup", "a.json", grouped("SessionStart", matcher="startup")),
-    (Table.SOURCES, COPILOT, None, "a.json", flat("sessionStart")),
-    (Table.ROOTS, CODEX, "PLUGIN_ROOT", "a.json", grouped("Stop", '"$PLUGIN_ROOT/a"')),
-    (Table.ROOTS, COPILOT, "PLUGIN_ROOT", "a.json", flat("preToolUse", bash="${PLUGIN_ROOT}/a")),
-    (Table.STATUS, CODEX, "statusMessage", "a.json", grouped("Stop", field="statusMessage")),
-    (Table.STATUS, CODEX, "statusMessage", "a.py", "for key in ('timeout', 'statusMessage'): ..."),
+    (NameTable.EVENTS, CODEX, "Stop", "a.json", grouped("Stop")),
+    (NameTable.EVENTS, COPILOT, "preToolUse", "a.json", flat("preToolUse")),
+    (NameTable.TOOLS, CODEX, "Edit|Write", "a.json", grouped("PreToolUse", matcher="Edit|Write")),
+    (NameTable.TOOLS, COPILOT, "bash", "a.json", flat("preToolUse", matcher="bash")),
+    (NameTable.SOURCES, CODEX, "startup", "a.json", grouped("SessionStart", matcher="startup")),
+    (NameTable.SOURCES, COPILOT, None, "a.json", flat("sessionStart")),
+    (NameTable.ROOTS, CODEX, "PLUGIN_ROOT", "a.json", grouped("Stop", '"$PLUGIN_ROOT/a"')),
+    (
+        NameTable.ROOTS,
+        COPILOT,
+        "PLUGIN_ROOT",
+        "a.json",
+        flat("preToolUse", bash="${PLUGIN_ROOT}/a"),
+    ),
+    (NameTable.STATUS, CODEX, "statusMessage", "a.json", grouped("Stop", field="statusMessage")),
+    (
+        NameTable.STATUS,
+        CODEX,
+        "statusMessage",
+        "a.py",
+        "for key in ('timeout', 'statusMessage'): ...",
+    ),
 ]
 NO_EVIDENCE = [
-    (Table.EVENTS, CODEX, "Stop", "a.json", grouped("SubagentStop")),
-    (Table.EVENTS, CODEX, "Stop", "a.json", grouped("PreToolUse", "echo Stop", matcher="Stop")),
-    (Table.EVENTS, CODEX, "Stop", "a.json", '{"description": "Stop", "hooks": {"Stop": []}}'),
-    (Table.EVENTS, CODEX, "Stop", "a.py", "# Stop\nevents = 'SubagentStop', 'Stop it'; Stop = 1"),
-    (Table.TOOLS, CODEX, "Edit", "a.json", grouped("PreToolUse", matcher="Edit|Write")),
-    (Table.TOOLS, CODEX, "Edit", "a.json", grouped("PostToolUse", matcher="Edit")),
-    (Table.TOOLS, COPILOT, "bash", "a.json", flat("preToolUse", bash="true")),
-    (Table.SOURCES, CODEX, "startup", "a.json", grouped("SessionStart", matcher="^startup$")),
-    (Table.SOURCES, CODEX, "startup", "a.json", grouped("Stop", matcher="startup")),
-    (Table.SOURCES, CODEX, None, "a.json", grouped("SessionStart", matcher="startup")),
-    (Table.SOURCES, CODEX, None, "a.py", "matcher = None"),
-    (Table.ROOTS, CODEX, "PLUGIN_ROOT", "a.json", grouped("Stop", '"$CLAUDE_PLUGIN_ROOT/a"')),
-    (Table.ROOTS, CODEX, "PLUGIN_ROOT", "a.json", grouped("Stop", '"$PLUGIN_ROOT_X/a"')),
-    (Table.ROOTS, CODEX, "PLUGIN_ROOT", "a.json", grouped("Stop", "printenv PLUGIN_ROOT")),
-    (Table.STATUS, CODEX, "statusMessage", "a.json", grouped("Stop", "echo statusMessage")),
-    (Table.STATUS, CODEX, "statusMessage", "a.json", grouped("statusMessage")),
+    (NameTable.EVENTS, CODEX, "Stop", "a.json", grouped("SubagentStop")),
+    (NameTable.EVENTS, CODEX, "Stop", "a.json", grouped("PreToolUse", "echo Stop", matcher="Stop")),
+    (NameTable.EVENTS, CODEX, "Stop", "a.json", '{"description": "Stop", "hooks": {"Stop": []}}'),
+    (
+        NameTable.EVENTS,
+        CODEX,
+        "Stop",
+        "a.py",
+        "# Stop\nevents = 'SubagentStop', 'Stop it'; Stop = 1",
+    ),
+    (NameTable.TOOLS, CODEX, "Edit", "a.json", grouped("PreToolUse", matcher="Edit|Write")),
+    (NameTable.TOOLS, CODEX, "Edit", "a.json", grouped("PostToolUse", matcher="Edit")),
+    (NameTable.TOOLS, COPILOT, "bash", "a.json", flat("preToolUse", bash="true")),
+    (NameTable.SOURCES, CODEX, "startup", "a.json", grouped("SessionStart", matcher="^startup$")),
+    (NameTable.SOURCES, CODEX, "startup", "a.json", grouped("Stop", matcher="startup")),
+    (NameTable.SOURCES, CODEX, None, "a.json", grouped("SessionStart", matcher="startup")),
+    (NameTable.SOURCES, CODEX, None, "a.py", "matcher = None"),
+    (NameTable.ROOTS, CODEX, "PLUGIN_ROOT", "a.json", grouped("Stop", '"$CLAUDE_PLUGIN_ROOT/a"')),
+    (NameTable.ROOTS, CODEX, "PLUGIN_ROOT", "a.json", grouped("Stop", '"$PLUGIN_ROOT_X/a"')),
+    (NameTable.ROOTS, CODEX, "PLUGIN_ROOT", "a.json", grouped("Stop", "printenv PLUGIN_ROOT")),
+    (NameTable.STATUS, CODEX, "statusMessage", "a.json", grouped("Stop", "echo statusMessage")),
+    (NameTable.STATUS, CODEX, "statusMessage", "a.json", grouped("statusMessage")),
 ]
 
 
 @pytest.mark.parametrize(("table", "host", "name", "source", "text"), EVIDENCE)
 def test_a_name_at_its_place_is_evidence(
-    table: Table, host: HookHost, name: str | None, source: str, text: str
+    table: NameTable, host: HookHost, name: str | None, source: str, text: str
 ) -> None:
     assert shows(table, host, name, source, text)
 
 
 @pytest.mark.parametrize(("table", "host", "name", "source", "text"), NO_EVIDENCE)
 def test_a_name_in_another_place_or_word_is_no_evidence(
-    table: Table, host: HookHost, name: str | None, source: str, text: str
+    table: NameTable, host: HookHost, name: str | None, source: str, text: str
 ) -> None:
     assert not shows(table, host, name, source, text)
 

@@ -23,14 +23,24 @@ from xchg.hookbinding import (
     in_order,
 )
 from xchg.hosts import HOSTS
-from xchg.jsonvalue import Rejected
-from xchg.nativehooks import Feature, HookHost, NoRow, Unmodeled, names, parse
+from xchg.jsonvalue import Rejected, load
+from xchg.nativehooks import (
+    EvidenceKind,
+    Feature,
+    HookHost,
+    Name,
+    NameTable,
+    NoRow,
+    Unmodeled,
+    cited_rows,
+    names,
+    parse,
+)
 
 if TYPE_CHECKING:
     from xchg.jsonvalue import Json, JsonObject
 
-NAMES = json.loads((ROOT / "conformance/hooks/native-names.json").read_bytes())
-TABLES = ("roots", "events", "tools", "sources", "status")
+NAMES = (ROOT / "conformance/hooks/native-names.json").read_bytes()
 EDIT = "Edit|Write|MultiEdit|NotebookEdit|apply_patch"
 EVERY_BY_NAME = "^(startup|resume|clear|compact)$"
 EVERY = SessionSources(frozenset(SessionSource), "test")
@@ -53,61 +63,114 @@ def flat(event: str, **fields: Json) -> bytes:
     return json.dumps({"version": 1, "hooks": {event: [entry]}}).encode()
 
 
-def table_rows(host: HookHost) -> dict[str, list[JsonObject]]:
-    """What Python states for a host, in the form of the data file and without its evidence."""
+def stated(name: Name[str] | Name[str | None], key: str, **fields: Json) -> JsonObject:
+    return {**fields, key: name.native, "evidence": name.evidence.value}
+
+
+def table_rows(host: HookHost) -> dict[NameTable, list[JsonObject]]:
+    """What Python states for a host, in the form of the data file and with the evidence kinds."""
     table = names(host)
-    named: JsonObject = {"host": host.value}
     sources: list[JsonObject] = []
     for row in table.sources:
-        shared: JsonObject = {**named, "sources": [s.value for s in in_order(row.sources)]}
-        sources.append({**shared, "matcher": row.written, "written": True})
-        sources += [{**shared, "matcher": spelling, "written": False} for spelling in row.also_read]
+        members: list[Json] = [source.value for source in in_order(row.sources)]
+        sources.append(stated(row.written, "matcher", sources=members, written=True))
+        sources += [
+            stated(name, "matcher", sources=members, written=False) for name in row.also_read
+        ]
     return {
-        "roots": [{**named, "variable": table.root}],
-        "events": [
-            {**named, "event": event.value, "native": native}
+        NameTable.ROOTS: [stated(table.root, "variable")],
+        NameTable.EVENTS: [
+            stated(name, "native", event=event.value)
             for event in Event
-            if not isinstance(native := table.event(event), NoRow)
+            if not isinstance(name := table.event(event), NoRow)
         ],
-        "tools": [
-            {**named, "tool": tool.value, "matcher": native}
+        NameTable.TOOLS: [
+            stated(name, "matcher", tool=tool.value)
             for tool in Tool
-            if not isinstance(native := table.tool(tool), NoRow)
+            if not isinstance(name := table.tool(tool), NoRow)
         ],
-        "sources": sources,
-        "status": [] if isinstance(table.status, NoRow) else [{**named, "field": table.status}],
+        NameTable.SOURCES: sources,
+        NameTable.STATUS: []
+        if isinstance(table.status, NoRow)
+        else [stated(table.status, "field")],
     }
 
 
-@pytest.mark.parametrize("table", TABLES)
-def test_python_states_exactly_the_rows_that_have_evidence(table: str) -> None:
-    evidence = {"repository", "source"}
-    rows = [{k: v for k, v in row.items() if k not in evidence} for row in NAMES[table]]
-    assert rows == [row for host in HookHost for row in table_rows(host)[table]]
+@pytest.mark.parametrize("table", NameTable)
+def test_python_states_exactly_the_rows_that_have_evidence(table: NameTable) -> None:
+    cited = cited_rows(load(NAMES, "names"), "names")[table]
+    rows = [(row.host, {**row.fields, "evidence": row.evidence.kind.value}) for row in cited]
+    assert rows == [(host, row) for host in HookHost for row in table_rows(host)[table]]
 
 
-def test_the_data_file_has_no_table_that_python_lacks() -> None:
-    assert set(NAMES) == {"type", "schemaVersion", *TABLES}
+FILE: JsonObject = {"type": "FILE", "repository": "xchg", "source": "a.json"}
+PAGE: JsonObject = {
+    "type": "DOCUMENTATION",
+    "url": "https://code.claude.com/docs/en/hooks.md",
+    "quotation": "| `Stop` | When Claude finishes responding |",
+    "retrieved": "2026-12-31",
+}
 
 
-@pytest.mark.parametrize("table", TABLES)
-def test_every_row_names_its_repository_and_source(table: str) -> None:
-    for row in NAMES[table]:
-        assert row.get("repository") in {"xchg", "slopsentral", "kast"}, row
-        assert row.get("source"), row
+def names_document(evidence: Json, **fields: Json) -> Json:
+    """A table with one event row."""
+    row: Json = {"host": "claude", "event": "STOP", "native": "Stop", "evidence": evidence}
+    empty: JsonObject = {table.value: [] for table in NameTable}
+    shared: JsonObject = {"type": "HOOK_NATIVE_NAMES", "schemaVersion": 2, **empty}
+    return {**shared, "events": [row], **fields}
+
+
+@pytest.mark.parametrize(
+    ("evidence", "kind"), [(FILE, EvidenceKind.FILE), (PAGE, EvidenceKind.DOCUMENTATION)]
+)
+def test_a_row_has_evidence_of_one_of_two_kinds(evidence: Json, kind: EvidenceKind) -> None:
+    (row,) = cited_rows(names_document(evidence), "names")[NameTable.EVENTS]
+    assert row.evidence.kind is kind
+
+
+@pytest.mark.parametrize(
+    ("document", "code"),
+    [
+        (names_document(FILE, schemaVersion=1), "UNSUPPORTED_NATIVE_NAMES"),
+        (names_document(FILE, schemaVersion=True), "UNSUPPORTED_NATIVE_NAMES"),
+        (names_document(FILE, type="OTHER"), "UNSUPPORTED_NATIVE_NAMES"),
+        (names_document(FILE, other=[]), "UNKNOWN_FIELD"),
+        (names_document(FILE, roots=None), "INVALID_SHAPE"),
+        (names_document(None), "INVALID_SHAPE"),
+        (names_document({**FILE, "type": "HEARSAY"}), "INVALID_SHAPE"),
+        (names_document({**FILE, "repository": "other"}), "INVALID_SHAPE"),
+        (names_document({**FILE, "source": ""}), "INVALID_SHAPE"),
+        (names_document({**FILE, "url": PAGE["url"]}), "UNKNOWN_FIELD"),
+        (names_document({**PAGE, "source": "a.json"}), "UNKNOWN_FIELD"),
+        (names_document({**PAGE, "url": "http://code.claude.com/docs"}), "INVALID_SHAPE"),
+        (names_document({**PAGE, "url": "https://["}), "INVALID_SHAPE"),
+        (names_document({**PAGE, "quotation": ""}), "INVALID_SHAPE"),
+        (names_document({**PAGE, "retrieved": "2026-02-30"}), "INVALID_SHAPE"),
+        (names_document({**PAGE, "retrieved": "20261231"}), "INVALID_SHAPE"),
+        (names_document({**PAGE, "retrieved": None}), "INVALID_SHAPE"),
+    ],
+)
+def test_a_table_of_another_shape_rejects(document: Json, code: str) -> None:
+    with pytest.raises(Rejected) as rejection:
+        _ = cited_rows(document, "names")
+    assert rejection.value.code == code
 
 
 @pytest.mark.parametrize("host", HookHost)
 def test_one_native_name_has_one_meaning(host: HookHost) -> None:
     rows = table_rows(host)
-    for table, key in (("events", "native"), ("tools", "matcher"), ("sources", "matcher")):
+    for table, key in (
+        (NameTable.EVENTS, "native"),
+        (NameTable.TOOLS, "matcher"),
+        (NameTable.SOURCES, "matcher"),
+    ):
         native = [row[key] for row in rows[table]]
         assert len(native) == len(set(native))
 
 
 @pytest.mark.parametrize("host", HookHost)
 def test_a_root_variable_is_the_one_that_projections_write(host: HookHost) -> None:
-    assert names(host).root == HOSTS[host].convention.root_name
+    assert names(host).root.native == HOSTS[host].convention.root_name
 
 
 def test_a_claude_file_reads_as_a_binding() -> None:
