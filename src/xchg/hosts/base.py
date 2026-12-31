@@ -102,6 +102,11 @@ class Convention:
     invocation: Encoding
     """Where the host reads a skill's invocation policy."""
     entry_keys: EntryKeys
+    path_fields: frozenset[str]
+    """The manifest fields that the host reads as a path in the plugin, or as a list of paths.
+
+    docs/evaluation.md cites the page of the vendor for each one.
+    """
 
     @property
     def layout(self) -> Layout:
@@ -120,6 +125,9 @@ class Convention:
         return any(path.within(PluginPath.of_key(own)) for own in self.owned)
 
 
+UNCITED_PATH_FIELDS = frozenset({"agents", "mcpServers", "skills"})
+"""For Amp and Pi. No page that was read states their fields, and no projection asks for them."""
+
 CLAUDE = Convention(
     HostName.CLAUDE,
     (".claude-plugin",),
@@ -128,6 +136,21 @@ CLAUDE = Convention(
     HookHost.CLAUDE,
     Encoding.FRONTMATTER,
     EntryKeys(frozenset({"name", "source"})),
+    frozenset(
+        {
+            "agents",
+            "commands",
+            "hooks",
+            "lspServers",
+            "mcpServers",
+            "monitors",
+            "outputStyles",
+            "skills",
+            "themes",
+            "types",
+            "workflows",
+        }
+    ),
 )
 CODEX = Convention(
     HostName.CODEX,
@@ -137,6 +160,7 @@ CODEX = Convention(
     HookHost.CODEX,
     Encoding.OPENAI,
     EntryKeys(frozenset({"name", "source"}), frozenset({"source", "path"})),
+    frozenset({"apps", "hooks", "mcpServers", "onboardingSkill", "skills"}),
 )
 COPILOT = Convention(
     HostName.COPILOT,
@@ -146,6 +170,7 @@ COPILOT = Convention(
     HookHost.COPILOT,
     Encoding.FRONTMATTER,
     EntryKeys(frozenset({"name", "source"})),
+    frozenset({"agents", "commands", "extensions", "hooks", "lspServers", "mcpServers", "skills"}),
 )
 AMP = Convention(
     HostName.AMP,
@@ -155,6 +180,7 @@ AMP = Convention(
     NoHookFile.NO_HOOK_FILE,
     Encoding.FRONTMATTER,
     EntryKeys(frozenset({"name", "path"})),
+    UNCITED_PATH_FIELDS,
 )
 PI = Convention(
     HostName.PI,
@@ -164,6 +190,7 @@ PI = Convention(
     NoHookFile.NO_HOOK_FILE,
     Encoding.FRONTMATTER,
     EntryKeys(frozenset({"name", "path"})),
+    UNCITED_PATH_FIELDS,
 )
 CONVENTIONS: dict[str, Convention] = {c.name: c for c in (CLAUDE, CODEX, COPILOT, AMP, PI)}
 
@@ -760,7 +787,8 @@ class Builder:
         """Whether something else than a hook component names a file, or a directory that holds it.
 
         That is another component, or a path that the IR keeps for the manifest or the entry of
-        the target.
+        the target. A value is a path in a field that the target reads as one, in any spelling.
+        In another field only a string that starts with `./` is one, so a category is none.
         """
         components = [
             PluginPath.of_key(component.path)
@@ -775,7 +803,7 @@ class Builder:
             for fields in kept
             for key, value in without(fields or {}, {"hooks"}).items()
             for item in (value if isinstance(value, list) else [value])
-            if isinstance(item, str) and (key in PATH_FIELDS or item.startswith("./"))
+            if isinstance(item, str) and (key in self.target.path_fields or item.startswith("./"))
         ]
         file = PluginPath.of_key(path)
         return any(named is not None and file.within(named) for named in (*components, *values))
@@ -1181,13 +1209,6 @@ def carried_skills(plugin: Plugin, host: Convention) -> CarriedSkills:
             )
         paths.append(path)
     return CarriedSkills(host, tuple(paths))
-
-
-PATH_FIELDS = frozenset({"skills", "agents", "mcpServers"})
-"""The manifest fields, besides `hooks`, that a host module reads as a path in any spelling.
-
-In another field only a string that starts with `./` is a path, so a category is none.
-"""
 
 
 def _named_path(spelling: str) -> PluginPath | None:
