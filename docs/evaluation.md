@@ -131,7 +131,8 @@ The runtime has no YAML parser. `blockyaml.py` reads top-level `key: value` line
 rejects a document with `UNDECIDABLE_POLICY` unless every line stands alone. A quote or a
 flow collection (`[...]`, `{...}`) that does not close on its own line rejects at every
 nesting level, and so does a tag, an anchor, or an alias. This includes a quoted
-description or a list that YAML allows to wrap. Inside a flow collection, a quote in the
+description or a list that YAML allows to wrap. A tab in the space before a line rejects,
+even in a block scalar. Inside a flow collection, a quote in the
 middle of a plain value also rejects: `[don't]` is legal YAML, but `[a", "b]` leaves a
 string open that a line reader would see as closed.
 

@@ -124,7 +124,7 @@ policy is not certain:
 | --- | --- |
 | `CONFLICTING_POLICY` | `SKILL.md` and `agents/openai.yaml` are both present and disagree |
 | `UNINVOCABLE_SKILL` | The frontmatter stops both the user and the model |
-| `UNDECIDABLE_POLICY` | xchg cannot read the file's YAML without a guess, such as a quoted boolean, or a quote or bracket that does not close on its line |
+| `UNDECIDABLE_POLICY` | xchg cannot read the file's YAML without a guess, such as a quoted boolean, a tab as indentation, or a quote or bracket that does not close on its line |
 
 The two files must agree, so every host reads both. An `agents/openai.yaml` that xchg
 cannot decide rejects the ingest from Claude, Copilot, Amp, and Pi as well as from Codex.

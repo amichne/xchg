@@ -254,6 +254,21 @@ UNDECIDABLE_FRONTMATTER = {
             ("in a flow list", f"tools: [a, {mark}]"),
         )
     },
+    **{
+        f"tab {name}": f"---\n{lines}\n---\n"
+        for name, lines in (
+            ("before a key", "metadata:\n\tdisable-model-invocation: true"),
+            (
+                "before a key below a description",
+                "description: foo\nmetadata:\n\tdisable-model-invocation: true",
+            ),
+            ("after a space", "metadata:\n \tdisable-model-invocation: true"),
+            ("before a wrapped plain value", "description: foo\n\tbar"),
+            ("in a block scalar", "description: |\n  foo\n  \tbar"),
+            ("before a comment", "description: foo\n\t# bar"),
+            ("on a blank line", "description: foo\n\t"),
+        )
+    },
     "indented mapping": "---\n  disable-model-invocation: true\n---\n",
     "unclosed": "---\ndisable-model-invocation: true\n",
     "byte order mark": "\ufeff" + DISABLED,
@@ -266,6 +281,7 @@ UNDECIDABLE_OPENAI = {
     "two policies": FORBID + ALLOW,
     "uneven indent": "policy:\n    products: []\n  allow_implicit_invocation: false\n",
     "tab indent": "policy:\n\tallow_implicit_invocation: false\n",
+    "tab in the interface": "interface:\n\tallow_implicit_invocation: false\n",
     "document marker": "---\n" + FORBID,
     "quote in the interface": 'interface:\n  note: "Use\n' + FORBID + 'name: deploy"\n',
     "tag in the interface": 'interface:\n  note: !!str "Use\n' + FORBID + 'name: deploy"\n',
