@@ -37,6 +37,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-without-owner` case rejects with `NOT_NORMAL` |
 | A same-host projection keeps the plugin directory that the author chose | The `claude-authored-directory` and `codex-authored-directory` cases come back byte for byte; `test_places.py` covers every pair of hosts |
 | The authored directory changes nothing for another host | `codex-authored-directory` projects to Claude and Copilot exactly like the same plugin in the conventional Codex directory |
+| A stored file that only the target registers is a finding | `test_a_finding_names_each_component_that_only_the_target_registers` ingests the projection of every case on every host; `test_found_by_location.py` has one plugin for each host and kind that is found by location, like the `codex-stored-components` and `composed-stored-agent` cases |
 | Output is never partial or replacing | CLI tests for existing, nested, symlinked, and missing-component inputs |
 | Every projection is locked, and drift is rejected | `xchg-lock.json` in every golden tree; the `codex-lock-drift` case rejects with `LOCK_MISMATCH` |
 | Provenance passes through unchanged | The `codex-locked` case carries `provenance` from its input lock to the IR and to both projections |
@@ -121,6 +122,33 @@ it instead. A component inside a path that its origin host owns, such as a Claud
 file under `.claude-plugin/`, also rejects with `INVALID_SHAPE`, on every target.
 Projection regenerates that directory and does not copy it, so the file would be lost.
 
+**What a host finds by location.** A host registers a component in one of two ways: its
+manifest or entrypoint names the path, or the file is at a place where the host looks.
+`location` in `discovery.py` is the only table of those places. Every ingest finds its
+components through it, and a test compares the table with what each ingest finds in a plugin
+that holds a file at, beside, and below every place.
+
+| Host | Kind | Place |
+| --- | --- | --- |
+| Claude | `SKILL` | `skills/<name>/SKILL.md` |
+| Claude | `AGENT` | `agents/*.md` |
+| Claude | `COMMAND` | `commands/**/*.md` |
+| Claude | `HOOKS` | `hooks/hooks.json`, also when the manifest names another hook file |
+| Claude | `MCP` | `.mcp.json`, unless the manifest names another MCP file |
+| Codex, Copilot | `SKILL` | `<name>/SKILL.md` in the directory that the manifest names in `skills` |
+| Copilot | `AGENT` | `*.md` in the directory that the manifest names in `agents` |
+
+Amp and Pi find nothing by location. The table states what xchg's ingest does; no native
+host has confirmed it here.
+
+Projection therefore can turn on a file that the origin only stored, such as a hook or an MCP
+server. It asks the same table about the target manifest that it writes, and reports each such
+file as `DERIVED`, with the kind and the path as the subject. The files are copied, because
+the origin's author put them there, and they are not translated, because no component says
+which format they have: a stored Codex hook still uses `${PLUGIN_ROOT}` on Claude. A component
+that names a directory registers no file in it, so the files that the target finds there are
+reported too. A stored skill has its own finding; see the invocation policy below.
+
 **Shared fields plus host extensions.** Fields every host spells the same way are
 first-class: name, version, description, author, homepage, repository, license,
 keywords, and components. Everything else is kept verbatim under
@@ -132,7 +160,7 @@ holds the same value.
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, or the policy of a skill that only the target registers; or a skill's `skill.json` was written |
+| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, or the policy of a skill that only the target registers; only the target registers a stored file; or a skill's `skill.json` was written |
 | `DROPPED` | A value has no slot on the target |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
@@ -524,12 +552,13 @@ spelling of a set.
 
 Amp is outside this model because it registers no hook file, so its hooks stay
 `REFERENCE_ONLY`. Pi is outside it because a generated `native.ts` registers its hooks in
-code. Amp's 10 hook files and Pi's 8 hook files in the cases are therefore not in the table.
+code. Amp's 11 hook files and Pi's 9 hook files in the cases are therefore not in the table.
 
 This is what every other hook file under `conformance/cases` reads as, with the host whose
 tree holds it. A Copilot tree also carries its origin's hook files in the origin's shape.
 Copilot does not register those, and they reject. `ROOT_VARIABLE` marks a Claude tree that
-carries Amp's unregistered hook file with `$PLUGIN_ROOT`.
+carries a hook file which its Amp or Codex source does not register, with `PLUGIN_ROOT` as the
+variable.
 
 | File | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
@@ -558,6 +587,10 @@ carries Amp's unregistered hook file with `$PLUGIN_ROOT`.
 | `codex-locked/expected/claude/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-locked/expected/codex/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-locked/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
+| `codex-stored-components/expected/claude/plugins/release-kit/hooks/hooks.json` | 1 | 0 | `ROOT_VARIABLE` 1 |
+| `codex-stored-components/expected/codex/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
+| `codex-stored-components/expected/copilot/.github/plugin/release-kit/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
+| `codex-stored-components/input/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
 | `composed-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
 | `composed-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `composed-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol
 
 from xchg import hookformat, invocation, lock, skillfacts
+from xchg.discovery import HostName, Named, found
 from xchg.findings import Code, Finding
 from xchg.hookformat import Format
 from xchg.invocation import Encoding
@@ -43,7 +44,7 @@ from xchg.paths import (
 from xchg.skillfacts import SkillFacts
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
     from pathlib import Path
 
     from xchg.layout import Layout
@@ -54,7 +55,7 @@ if TYPE_CHECKING:
 class Convention:
     """What a host owns inside a plugin directory and how hook commands find it."""
 
-    name: str
+    name: HostName
     owned: tuple[str, ...]
     """Files or directories inside a plugin that the host generates, such as its manifest."""
     root_name: str
@@ -81,41 +82,41 @@ class Convention:
 
 
 CLAUDE = Convention(
-    "claude",
+    HostName.CLAUDE,
     (".claude-plugin",),
     "CLAUDE_PLUGIN_ROOT",
     Format.CLAUDE,
     Encoding.FRONTMATTER,
 )
 CODEX = Convention(
-    "codex",
+    HostName.CODEX,
     (".codex-plugin",),
     "PLUGIN_ROOT",
     Format.CLAUDE,
     Encoding.OPENAI,
 )
 COPILOT = Convention(
-    "copilot",
+    HostName.COPILOT,
     ("plugin.json",),
     "PLUGIN_ROOT",
     Format.COPILOT,
     Encoding.FRONTMATTER,
 )
 AMP = Convention(
-    "amp",
+    HostName.AMP,
     ("index.js", "package.json"),
     "PLUGIN_ROOT",
     Format.CLAUDE,
     Encoding.FRONTMATTER,
 )
 PI = Convention(
-    "pi",
+    HostName.PI,
     ("package.json", "native.ts"),
     "PLUGIN_ROOT",
     Format.CLAUDE,
     Encoding.FRONTMATTER,
 )
-CONVENTIONS = {c.name: c for c in (CLAUDE, CODEX, COPILOT, AMP, PI)}
+CONVENTIONS: dict[str, Convention] = {c.name: c for c in (CLAUDE, CODEX, COPILOT, AMP, PI)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,9 +304,9 @@ class Builder:
         if origin != self.target:
             self._rebase(plugin, origin, result)
             self._translate_hooks(plugin, origin, result)
-        found = self._found_by_target(plugin, origin, scanned, result)
+        stored = self._found_by_target(plugin, origin, scanned, result)
         own = origin == self.target and isinstance(plugin.source, LocalSource)
-        for skill in (*plugin.of(Skill), *found):
+        for skill in (*plugin.of(Skill), *stored):
             self._state_invocation(plugin, skill, result, own=own)
             self._state_facts(plugin, skill, result)
         return result
@@ -314,15 +315,13 @@ class Builder:
         self, plugin: Plugin, origin: Convention, scanned: str | None, result: dict[str, File]
     ) -> list[Skill]:
         """The skills that only the target registers, with the policy that the origin states."""
-        if scanned is None:
-            return []
         registered = {skill.path for skill in plugin.of(Skill)}
-        found = [
+        stored = [
             skill_at(result, path, origin, plugin.name)
-            for path in skill_paths(result, scanned)
+            for path in found(result, self.target.name, Kind.SKILL, Named(skills=scanned))
             if path not in registered
         ]
-        for skill in found:
+        for skill in stored:
             self.note(
                 plugin.name,
                 Code.DERIVED,
@@ -330,7 +329,26 @@ class Builder:
                 f"The target registers this skill, but the source does not; the {origin.name} "
                 f"files state its invocation policy as {skill.invocation.value}",
             )
-        return found
+        return stored
+
+    def report_found(self, plugin: Plugin, stored: Iterable[str], named: Named) -> None:
+        """Report each stored file that only the target registers, because of where it is.
+
+        `stored` is what `payload` returned, without the files that the host module writes.
+        `payload` itself reports the skills, because it also states their policy, so `named`
+        does not need their directory.
+        """
+        registered = {(component.kind, component.path) for component in plugin.components}
+        for kind in Kind:
+            for path in found(stored, self.target.name, kind, named):
+                if kind is not Kind.SKILL and (kind, path) not in registered:
+                    self.note(
+                        plugin.name,
+                        Code.DERIVED,
+                        f"{kind.value} {path}",
+                        "The target registers this file because of its location, but the source "
+                        f"has no {kind.value} component at this path",
+                    )
 
     def _state_invocation(
         self, plugin: Plugin, skill: Skill, result: dict[str, File], *, own: bool
@@ -607,9 +625,11 @@ def skill_at(files: Mapping[str, File], path: str, convention: Convention, plugi
 
 
 def skills_in(
-    files: Mapping[str, File], directory: str, convention: Convention, plugin: str
+    files: Mapping[str, File], named: Named, convention: Convention, plugin: str
 ) -> list[Skill]:
-    return [skill_at(files, path, convention, plugin) for path in skill_paths(files, directory)]
+    """Every skill that the host finds in the directory that it scans."""
+    paths = found(files, convention.name, Kind.SKILL, named)
+    return [skill_at(files, path, convention, plugin) for path in paths]
 
 
 def modeled(found: list[Skill], directory: str, host: Convention) -> bool:
@@ -619,17 +639,6 @@ def modeled(found: list[Skill], directory: str, host: Convention) -> bool:
     so that `carried_skills` can reject it by name.
     """
     return bool(found) and not host.owns(PluginPath.of_key(directory))
-
-
-def skill_paths(files: Mapping[str, File], directory: str) -> list[str]:
-    """The skill directories that a host finds directly below `directory`."""
-    found: list[str] = []
-    for key in files:
-        rest = key.removeprefix(directory + "/")
-        parts = rest.split("/")
-        if rest != key and len(parts) == 2 and parts[1] == "SKILL.md":  # noqa: PLR2004
-            found.append(directory + "/" + parts[0])
-    return found
 
 
 def shared_directory(members: tuple[Component, ...], default: str) -> str | None:

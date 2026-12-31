@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from xchg.discovery import CLAUDE_HOOKS, CLAUDE_MCP, CLAUDE_SKILLS, Named, component_at, found
 from xchg.findings import Code
 from xchg.hosts.base import (
     CLAUDE,
@@ -32,6 +33,7 @@ from xchg.ir import (
     Component,
     Hooks,
     Instruction,
+    Kind,
     LocalSource,
     Marketplace,
     Mcp,
@@ -63,9 +65,6 @@ if TYPE_CHECKING:
 
 CATALOG = CLAUDE.layout.catalog
 MANIFEST = ".claude-plugin/plugin.json"
-SKILLS = "skills"
-DEFAULT_HOOKS = "hooks/hooks.json"
-DEFAULT_MCP = ".mcp.json"
 
 
 class Claude:
@@ -129,29 +128,28 @@ class Claude:
                 raise Rejected("NAME_MISMATCH", f"{name}: plugin.json names another plugin")
             shared = common(manifest)
         consumed = {"name", *shared.consumed}
-        hooks = [DEFAULT_HOOKS] if DEFAULT_HOOKS in files else []
+        named = _named(manifest)
+        hooks = found(files, CLAUDE.name, Kind.HOOKS, named)
         if isinstance(manifest.get("hooks"), str):
             consumed.add("hooks")
             custom = relative(str(manifest["hooks"]))
             hooks += [] if custom in hooks else [custom]
-        mcp = DEFAULT_MCP if DEFAULT_MCP in files else None
-        if isinstance(manifest.get("mcpServers"), str):
+        mcp = found(files, CLAUDE.name, Kind.MCP, named)
+        if named.mcp is not None:
             consumed.add("mcpServers")
-            mcp = relative(str(manifest["mcpServers"]))
+            mcp.append(named.mcp)
         components: list[Component] = [
-            *skills_in(files, SKILLS, CLAUDE, name),
+            *skills_in(files, named, CLAUDE, name),
             *(
                 Agent(key.removeprefix("agents/").removesuffix(".md"), key)
-                for key in files
-                if key.startswith("agents/") and key.count("/") == 1 and key.endswith(".md")
+                for key in found(files, CLAUDE.name, Kind.AGENT, named)
             ),
             *(
                 Command(key.removeprefix("commands/").removesuffix(".md"), key)
-                for key in files
-                if key.startswith("commands/") and key.endswith(".md")
+                for key in found(files, CLAUDE.name, Kind.COMMAND, named)
             ),
             *(Hooks(h.rsplit("/", 1)[-1].removesuffix(".json"), h) for h in hooks),
-            *([] if mcp is None else [Mcp("mcp", mcp)]),
+            *(Mcp("mcp", path) for path in mcp),
         ]
         manifest_extras = without(manifest, consumed)
         if manifest_extras:
@@ -212,8 +210,9 @@ class Claude:
             return entry
 
         place = build.places[plugin.name]
-        skills = build.skills_scan(market, plugin, fixed=SKILLS)
+        skills = build.skills_scan(market, plugin, fixed=CLAUDE_SKILLS)
         files = build.payload(market, plugin, root, scanned=skills.directory)
+        stored = tuple(files)
         registration = self._registration(build, plugin, files)
         _unregistered(build, plugin, skills)
         for key, file in files.items():
@@ -221,6 +220,7 @@ class Claude:
 
         if CLAUDE.name in plugin.extensions and _manifestless(plugin):
             entry.update(registration)
+            build.report_found(plugin, stored, _named({}))
             return entry
         manifest = manifest_fields(plugin)
         manifest.update(registration)
@@ -228,30 +228,37 @@ class Claude:
         if manifest_extras is not None:
             manifest.update(without(manifest_extras, set(manifest)))
         build.put_json(place, MANIFEST, manifest)
+        build.report_found(plugin, stored, _named(manifest))
         return entry
 
     def _registration(self, build: Builder, plugin: Plugin, files: dict[str, File]) -> JsonObject:
         """Manifest fields for non-default component paths; may merge hook files in place."""
         registration: JsonObject = {}
         hooks = plugin.of(Hooks)
-        if len(hooks) == 1 and hooks[0].path != DEFAULT_HOOKS:
+        if len(hooks) == 1 and hooks[0].path != CLAUDE_HOOKS:
             registration["hooks"] = "./" + hooks[0].path
         elif len(hooks) > 1:
-            if DEFAULT_HOOKS in files and DEFAULT_HOOKS not in {h.path for h in hooks}:
-                raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {DEFAULT_HOOKS} is not a hook")
-            files[DEFAULT_HOOKS] = merge_hooks(files, hooks, plugin.name)
+            if CLAUDE_HOOKS in files and CLAUDE_HOOKS not in {h.path for h in hooks}:
+                raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {CLAUDE_HOOKS} is not a hook")
+            files[CLAUDE_HOOKS] = merge_hooks(files, hooks, plugin.name)
             build.note(
                 plugin.name,
                 Code.REWRITTEN,
-                DEFAULT_HOOKS,
+                CLAUDE_HOOKS,
                 f"Merged {len(hooks)} hook files into Claude's single hooks document",
             )
         mcp = plugin.of(Mcp)
         if len(mcp) > 1:
             raise Rejected("INVALID_SHAPE", f"{plugin.name}: Claude accepts one MCP file")
-        if mcp and mcp[0].path != DEFAULT_MCP:
+        if mcp and mcp[0].path != CLAUDE_MCP:
             registration["mcpServers"] = "./" + mcp[0].path
         return registration
+
+
+def _named(manifest: JsonObject) -> Named:
+    """What a manifest changes about where Claude looks."""
+    mcp = manifest.get("mcpServers")
+    return Named(mcp=relative(mcp) if isinstance(mcp, str) else None)
 
 
 def _unregistered(build: Builder, plugin: Plugin, skills: SkillsScan) -> None:
@@ -269,16 +276,15 @@ def _unregistered_reason(component: Component) -> str | None:
     path = component.path
     match component:
         case Skill():
-            found = path == SKILLS + "/" + component.name
-        case Agent():
-            found = path.startswith("agents/") and path.count("/") == 1 and path.endswith(".md")
-        case Command():
-            found = path.startswith("commands/") and path.endswith(".md")
+            at = component_at(CLAUDE.name, component.kind, path + "/SKILL.md", Named())
+            registered = at == path and path.endswith("/" + component.name)
+        case Agent() | Command():
+            registered = component_at(CLAUDE.name, component.kind, path, Named()) == path
         case Hooks() | Mcp():
-            found = True
+            registered = True
         case Instruction():
             return "Claude plugins do not register INSTRUCTION components"
-    return None if found else f"Claude does not discover a {component.kind.value} at this path"
+    return None if registered else f"Claude does not discover a {component.kind.value} at this path"
 
 
 def _manifestless(plugin: Plugin) -> bool:

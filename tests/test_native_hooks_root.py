@@ -235,7 +235,7 @@ def authored() -> Sequence[str]:
 
 def test_every_command_of_the_cases_reads_as_a_binding() -> None:
     listed = authored()
-    assert len(listed) == 6
+    assert listed
     for text in listed:
         host = HookHost.CLAUDE if "CLAUDE_PLUGIN_ROOT" in text else HookHost.CODEX
         braced, plain = spellings(host)

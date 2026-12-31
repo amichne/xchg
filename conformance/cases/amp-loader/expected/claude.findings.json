@@ -7,6 +7,12 @@
   },
   {
     "plugin": "craft",
+    "code": "DERIVED",
+    "subject": "AGENT agents/critic.md",
+    "detail": "The target registers this file because of its location, but the source has no AGENT component at this path"
+  },
+  {
+    "plugin": "craft",
     "code": "DROPPED",
     "subject": "amp.entrypoint.instructionLoader",
     "detail": "No claude field holds this amp value"

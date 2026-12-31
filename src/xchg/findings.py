@@ -15,6 +15,7 @@ class Code(StrEnum):
     """A required target field was synthesized, or a skill's sidecar was written from the IR.
 
     A skill that only the target registers is one: its policy comes from the origin's files.
+    So is any other stored file that the target registers because of its location.
     """
     DROPPED = "DROPPED"
     """A value has no slot on the target host and is absent from the output."""
