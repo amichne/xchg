@@ -580,11 +580,13 @@ first word of a command to see the arguments that it gets. No test here has run 
 native host.
 
 What each host calls an event, a tool, or a set of sources is in
-`conformance/hooks/native-names.json`, schema version 4. No Pkl schema describes that file;
+`conformance/hooks/native-names.json`, schema version 5. No Pkl schema describes that file;
 `cited_names` in `src/xchg/nativehooks.py` is its only reader and rejects every other version with
 `UNSUPPORTED_NATIVE_NAMES`. In version 2 a neutral value had one written row on a host, and since
 version 3 it has one for each payload. Version 4 adds the table `environment`, which a reader of
-version 3 rejects as an unknown field. Each row has an `evidence` of one of two kinds:
+version 3 rejects as an unknown field. Version 5 adds `sourceLists`, which states how a host
+[lists session sources](#lists-of-session-sources), and has no row for a set that such a list
+states. Each row has an `evidence` of one of two kinds:
 
 - `FILE`: a `repository` (`xchg`, `slopsentral`, or `kast`) and a `source` in it, which is a
   hook file that someone wrote for that host, or a generator that writes the literal name for
@@ -641,14 +643,16 @@ each other scope covers only itself.
 Projections pass event names and matchers through unread, so generated output, or a test of
 it, is never evidence for its host. The hook file of another host is no evidence either.
 
-`parse` reads every spelling that has a row. Each row also states `written`, which has one
-meaning: a host has exactly one written row for each neutral value and payload that `render` can
-write there, and `render` uses that row. What `render` refuses has no written row, and every other
-row is read-only. The payload of an event is in its row, and a matcher of a tool has the payload
-of the event that it belongs to. A row of a root variable, of session sources, or of a status
-serves every payload that the host sends. `cited_rows` enforces this: a table with two written
-rows for one value and payload of a host, or with written rows other than those that `render`
-uses, rejects with `WRITTEN_NAME_CONFLICT`. A test compares the written rows with the output of
+`parse` reads every spelling that has a row, and every list of session sources. Each row also states
+`written`, which has one meaning: a host has exactly one written row for each neutral value and
+payload that `render` can write there, and `render` uses that row. A set of several session sources
+can have no row, and then `render` writes it as a list. What `render` refuses has no written row,
+and every other row is read-only. The payload of an event is in its row, and a matcher of a tool has
+the payload of the event that it belongs to. A row of a root variable, of session sources, or of a
+status serves every payload that the host sends. `cited_rows` enforces this: a table with two
+written rows for one value and payload of a host, or with written rows other than those that
+`render` uses, rejects with `WRITTEN_NAME_CONFLICT`. So does a table with another form of a list
+than the one that `parse` and `render` use. A test compares the written rows with the output of
 `render` for every host, neutral value, and payload, which includes each of the 31 sets of session
 sources.
 
@@ -674,9 +678,9 @@ differences:
 
 A caller that takes the binding of a `Respelled` and ignores its differences drops a reported loss.
 The function `differences` computes them from the rows of the table and nothing else. A rewrite on
-the same host never changes the payload, and `render` refuses nothing that `parse` read there.
-These are all the read-only spellings, with what `differences` reports for each. "Covers" is the
-coverage of a tool's matcher before and after, which is explained below.
+the same host never changes the payload, and `render` refuses nothing that `parse` read there. These
+are all the read-only spellings that have a row, with what `differences` reports for each. "Covers"
+is the coverage of a tool's matcher before and after, which is explained below.
 
 | Host | Means | Read | Written as | Covers | Reported |
 | --- | --- | --- | --- | --- | --- |
@@ -711,9 +715,9 @@ These rewrites need more explanation:
   `PLUGIN_ROOT` for both.
 
 A matcher of a tool belongs to one spelling of its event, so its row states that spelling as
-`native`. A row holds an exact matcher string that is documented or used; no matcher is derived
-from the grammar of a host. Claude reads a list of exact names or an unanchored regular
-expression, Codex a regular expression, and Copilot a regular expression that must match the
+`native`. A row holds an exact matcher string that is documented or used. Only a list of session
+sources is derived from the grammar of a host. Claude reads a list of exact names or an unanchored
+regular expression, Codex a regular expression, and Copilot a regular expression that must match the
 whole name, in camelCase, or a Claude matcher under the PascalCase event.
 
 | Host | Event | Matcher | Means | Row | Covers |
@@ -802,14 +806,15 @@ matcher with the tool, so a file that `parse` read as `Exact` can get notes on t
 
 `render` refuses with `MissingRows`, which names every part of a binding that the host has no row
 for: the payload `CAMEL_CASE` on Claude and Codex, the tool together with its payload for
-`FILE_EDIT` with `CAMEL_CASE` on Copilot, a set of sources, or a status. One missing part hides no
-other: a session start with `CAMEL_CASE` for `STARTUP` and `RESUME` is refused on Claude with the
-payload and the set of sources, and on Codex, which has a matcher for the two, with the payload
-only. A matcher of a tool belongs to a spelling of its event, so a tool before whose call the host
-never sends the payload is named beside that payload. A file states each
-spelling of an event once, so entries of one spelling around another one do not fit into a file in
-their order. `render` refuses them with `SplitEvent`, which names the event and its payload. The
-two spellings of one event on Copilot are two keys, so a file can hold both.
+`FILE_EDIT` with `CAMEL_CASE` on Copilot, and there also a set of named sources or a status. One
+missing part hides no other: a file edit with `CAMEL_CASE` and a status is refused on Copilot with
+the tool and the status. A session start with `CAMEL_CASE` for `STARTUP` and `RESUME` is refused on
+Claude and Codex with the payload only, because both can list the two sources. A matcher of a tool
+belongs to a spelling of its event, so a tool before whose call the host never sends the payload is
+named beside that payload. A file states each spelling of an event once, so entries of one spelling
+around another one do not fit into a file in their order. `render` refuses them with `SplitEvent`,
+which names the event and its payload. The two spellings of one event on Copilot are two keys, so a
+file can hold both.
 
 `translate` in `src/xchg/hooktranslate.py` takes a source host, a target host, and the source file.
 It gives each entry that `parse` reads one outcome, in the order of the file and with its
@@ -1055,13 +1060,58 @@ These candidates are not confirmed, so they have no row:
 `docs.github.com` was not read. The rows for Copilot cite the source files of that site, and the
 changelog, each at a fixed commit.
 
-The matchers that mean a set of session sources differ per host.
+### Lists of session sources
 
-| Host | Every source | Named sources | Sets of names without a row |
+A matcher of Claude or Codex can list several session sources. The table has no row for each set.
+It has one row for each single source and, in `sourceLists`, the `form` of a list for each host:
+
+| Host | Form | Between two items | Example |
 | --- | --- | --- | --- |
-| Claude | no matcher; also reads `*` and an empty one | each source alone | the other 26 |
-| Codex | no matcher; also reads `*` and an empty one | each source alone, `startup\|resume`, `^(startup\|resume\|clear\|compact)$`, and all five | the other 23 |
-| Copilot | no matcher | none | all 31 |
+| Claude | `BAR_OR_COMMA` | `\|` or `,`, with any number of spaces on both sides | `startup, resume` |
+| Codex | `BAR` | `\|` | `startup\|resume` |
+| Copilot | no entry | no list | none |
+
+The evidence of a form is a list of quotations from the pages of the vendor:
+
+- Claude: a matcher of only letters, digits, `_`, `-`, spaces, `,`, and `|` is an "Exact string, or
+  list of exact strings separated by `\|` or `,` with optional surrounding whitespace". The page
+  names the values `startup`, `resume`, `clear`, `compact`, and `fork`. A space is the only
+  whitespace among those characters, so a list with a tab is unmodeled.
+- Codex: "The `matcher` field is a regex string that filters when hooks fire." Its examples are
+  `startup|resume` and `startup|resume|clear|compact|fork`. A comma or a space in a regular
+  expression stands for itself, so neither one separates two sources. The page does not say whether
+  the expression must match the whole source. No documented source contains the name of another one,
+  so the list means the same set of these five in both cases.
+
+An item is the written matcher of one source. `matcher_of` in `src/xchg/nativehooks.py` decides the
+one spelling that `render` writes for a set. A set with a row gets the written spelling of its row,
+which is `^(startup|resume|clear|compact)$` for those four sources on Codex, because a hook file
+shows it. Every other set gets its names with `|` between them, in the order `startup`, `resume`,
+`clear`, `compact`, `fork`. `parse` reads a list in one of three ways:
+
+| Matcher | Claude | Codex |
+| --- | --- | --- |
+| the written spelling | `Exact`: `startup\|resume` | `Exact`: `startup\|clear` |
+| another order, a repeated name, or another separator of the form | `SpellingOnly`: `startup, resume` | `SpellingOnly`: `clear\|startup` |
+| a list with any other item | `MATCHER`: `startup\|foo` | `MATCHER`: `startup, resume` |
+
+An unknown or empty item makes the whole matcher unmodeled, because the known names alone are
+another set. A space before the first item or after the last one does the same, since the page of
+Claude does not clearly allow it there. On Codex `startup|resume|clear|compact` reads as
+`SpellingOnly`, because the row of that set has the pattern.
+
+This is every matcher that means a set of session sources:
+
+| Host | Every source | Named sources |
+| --- | --- | --- |
+| Claude | no matcher; also reads `*` and an empty one | all 31 sets, as a list |
+| Codex | no matcher; also reads `*` and an empty one | all 31 sets, as a list; also reads `^compact$`, and has the pattern for the four sources |
+| Copilot | no matcher | none |
+
+A list of all five sources is `ONLY`, and an entry without a matcher is `EVERY`. No native host has
+run a hook with any of these lists.
+
+### Hook files in the cases
 
 Amp is outside this model because it registers no hook file, so its hooks stay
 `REFERENCE_ONLY`. Pi is outside it because a generated `native.ts` registers its hooks in
@@ -1152,8 +1202,9 @@ matcher, and could block all of them. A hook that runs on more session sources r
 more often. A command that must run only on `startup` needs a review on the target.
 
 A part with a row on the target is always written. So a translation to the same host leaves nothing
-out, and `startup` stays on Codex. Codex `startup|resume` has no row on Claude, so that hook runs on
-every source there. When a needed part has no row either, the hook is dropped and the reason names
+out. Claude and Codex have a matcher for every set of named sources, so a hook that goes from one to
+the other keeps its sources. Copilot has none, so there Claude `startup|resume` runs on every
+source. When a needed part has no row either, the hook is dropped and the reason names
 every missing part. No file leads to that today: only Copilot has a payload that another host never
 sends, and its files hold no session source and no status message.
 

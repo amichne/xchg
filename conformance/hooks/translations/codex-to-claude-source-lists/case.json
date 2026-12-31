@@ -1,0 +1,32 @@
+{
+  "source": "codex",
+  "target": "claude",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "SAME"
+    },
+    {
+      "position": 1,
+      "outcome": "SAME"
+    },
+    {
+      "position": 2,
+      "outcome": "SAME"
+    },
+    {
+      "position": 3,
+      "outcome": "SAME"
+    },
+    {
+      "position": 4,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "MATCHER",
+        "where": "SessionStart[4].matcher"
+      }
+    }
+  ]
+}

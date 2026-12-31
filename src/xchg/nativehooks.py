@@ -2,7 +2,8 @@
 
 What a host calls each event, tool, and session source is data in `names`. Each row has its
 evidence in `conformance/hooks/native-names.json`, which `cited_names` reads, and `names` says
-which kind of evidence that is. A name without a row is reported as unmodeled and never guessed.
+which kind of evidence that is. A list of session sources has a `ListForm` for each host in place
+of a row for each set. A name without a row is reported as unmodeled and never guessed.
 """
 
 from __future__ import annotations
@@ -130,6 +131,31 @@ class Coverage(StrEnum):
     """The vendor's page does not say enough to tell."""
 
 
+class ListForm(StrEnum):
+    """How a host states several session sources in one matcher.
+
+    An item is the written matcher of one source. An item that is no such matcher, also an empty
+    one, makes the whole matcher unmodeled, because the rest would be another set.
+    """
+
+    BAR = "BAR"
+    """`|` stands between two items, and nothing else does."""
+    BAR_OR_COMMA = "BAR_OR_COMMA"
+    """`|` or `,` stands between two items, with any number of spaces on both sides of it.
+
+    A space before the first item or after the last one belongs to that item.
+    """
+
+    def items(self, matcher: str) -> list[str]:
+        match self:
+            case ListForm.BAR:
+                return matcher.split("|")
+            case ListForm.BAR_OR_COMMA:
+                if matcher != matcher.strip(" "):
+                    return [matcher]
+                return [item.strip(" ") for item in matcher.replace(",", "|").split("|")]
+
+
 type Inexact = Literal[Coverage.NARROWER, Coverage.WIDER, Coverage.NOT_STATED]
 """Every coverage under which a hook can miss a call of its tool, or start for another one."""
 
@@ -179,7 +205,8 @@ class CitedRow:
 
 
 NAMES_TYPE = "HOOK_NATIVE_NAMES"
-NAMES_VERSION = 4
+NAMES_VERSION = 5
+SOURCE_LISTS = "sourceLists"
 ENVIRONMENT = "environment"
 
 
@@ -197,10 +224,20 @@ class CitedVariable:
 
 
 @dataclass(frozen=True, slots=True)
+class CitedList:
+    """The form in which a host lists session sources, and each text that says so."""
+
+    host: HookHost
+    form: ListForm
+    evidence: tuple[Documentation, *tuple[Documentation, ...]]
+
+
+@dataclass(frozen=True, slots=True)
 class CitedNames:
     """Everything that `native-names.json` states."""
 
     rows: dict[NameTable, tuple[CitedRow, ...]]
+    source_lists: tuple[CitedList, ...]
     environment: tuple[CitedVariable, ...]
 
 
@@ -214,7 +251,8 @@ def cited_names(value: Json, where: str) -> CitedNames:
 
     A document whose written rows are not the ones that `render` uses rejects.
     """
-    raw = exact(obj(value, where), {"type", "schemaVersion", *NameTable, ENVIRONMENT}, where)
+    fields = {"type", "schemaVersion", *NameTable, SOURCE_LISTS, ENVIRONMENT}
+    raw = exact(obj(value, where), fields, where)
     version = raw.get("schemaVersion")
     if raw.get("type") != NAMES_TYPE or type(version) is not int or version != NAMES_VERSION:
         raise Rejected(
@@ -230,13 +268,38 @@ def cited_names(value: Json, where: str) -> CitedNames:
     for host in HookHost:
         rows = [row.name for table in tables.values() for row in table if row.host is host]
         _check_written(host, rows, where)
+    listed = f"{where}.{SOURCE_LISTS}"
+    lists = tuple(
+        _cited_list(item, f"{listed}[{i}]")
+        for i, item in enumerate(array(raw.get(SOURCE_LISTS), listed))
+    )
+    _check_lists(lists, listed)
     listed = f"{where}.{ENVIRONMENT}"
     environment = tuple(
         _cited_variable(item, f"{listed}[{i}]")
         for i, item in enumerate(array(raw.get(ENVIRONMENT), listed))
     )
     _check_repeated(environment, listed)
-    return CitedNames(tables, environment)
+    return CitedNames(tables, lists, environment)
+
+
+def _check_lists(lists: tuple[CitedList, ...], where: str) -> None:
+    """Refuse a second form of a host, and any form that `parse` and `render` do not use."""
+    for host in HookHost:
+        stated = [listed.form for listed in lists if listed.host is host]
+        if len(stated) > 1:
+            raise Rejected("INVALID_SHAPE", f"{where} states {host} again")
+        named = names(host).named_sources
+        used = [] if isinstance(named, NoRow) else [named.form]
+        if stated != used:
+            raise Rejected(
+                "WRITTEN_NAME_CONFLICT",
+                f"{where} has {_forms(stated)} for {host}, but parse and render use {_forms(used)}",
+            )
+
+
+def _forms(forms: list[ListForm]) -> str:
+    return ", ".join(forms) or "nothing"
 
 
 def _check_repeated(rows: tuple[CitedVariable, ...], where: str) -> None:
@@ -253,11 +316,33 @@ def _check_repeated(rows: tuple[CitedVariable, ...], where: str) -> None:
                 )
 
 
+def _vendor_page(value: Json, where: str) -> Documentation:
+    evidence = _evidence(value, where)
+    if isinstance(evidence, FileEvidence):
+        raise Rejected("INVALID_SHAPE", f"{where} must be a page of the vendor")
+    return evidence
+
+
+def _cited_list(value: Json, where: str) -> CitedList:
+    raw = exact(obj(value, where), {"host", "form", "evidence"}, where)
+    listed = f"{where}.evidence"
+    pages = [
+        _vendor_page(item, f"{listed}[{i}]")
+        for i, item in enumerate(array(raw.get("evidence"), listed))
+    ]
+    if not pages:
+        raise Rejected("INVALID_SHAPE", f"{listed} must name a page of the vendor")
+    first, *others = pages
+    return CitedList(
+        member(HookHost, raw.get("host"), f"{where}.host"),
+        member(ListForm, raw.get("form"), f"{where}.form"),
+        (first, *others),
+    )
+
+
 def _cited_variable(value: Json, where: str) -> CitedVariable:
     raw = exact(obj(value, where), {"host", "variable", "extent", "scope", "evidence"}, where)
-    evidence = _evidence(raw.get("evidence"), f"{where}.evidence")
-    if isinstance(evidence, FileEvidence):
-        raise Rejected("INVALID_SHAPE", f"{where}.evidence must be a page of the vendor")
+    evidence = _vendor_page(raw.get("evidence"), f"{where}.evidence")
     spelling = text(raw.get("variable"), f"{where}.variable")
     extent = member(Extent, raw.get("extent"), f"{where}.extent")
     scope = member(Scope, raw.get("scope"), f"{where}.scope")
@@ -496,6 +581,46 @@ class SourcesRow:
     matchers: Spellings[Name[str | None]]
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class NamedSources:
+    """The matchers of each single source, and the form in which the host lists several."""
+
+    startup: Spellings[Name[str]]
+    resume: Spellings[Name[str]]
+    clear: Spellings[Name[str]]
+    compact: Spellings[Name[str]]
+    fork: Spellings[Name[str]]
+    form: ListForm
+
+    def source(self, source: SessionSource) -> Spellings[Name[str]]:
+        match source:
+            case SessionSource.STARTUP:
+                return self.startup
+            case SessionSource.RESUME:
+                return self.resume
+            case SessionSource.CLEAR:
+                return self.clear
+            case SessionSource.COMPACT:
+                return self.compact
+            case SessionSource.FORK:
+                return self.fork
+
+    def read(self, matcher: str) -> OnlySources | NoRow:
+        """The sources that a list names, or `NO_ROW` when an item is not a source."""
+        sources = {self.source(source).written.native: source for source in SessionSource}
+        items = self.form.items(matcher)
+        if not sources.keys() >= set(items):
+            return NoRow.NO_ROW
+        return _only(*(sources[item] for item in items))
+
+    def write(self, sources: OnlySources) -> Name[str]:
+        """The names in the order of `SessionSource`. Every form allows `|` between them."""
+        first, *others = [self.source(source).written for source in in_order(sources)]
+        if not others:
+            return first
+        return _documented("|".join(name.native for name in (first, *others)))
+
+
 @dataclass(frozen=True, slots=True)
 class RootRewrite:
     """A spelling of the root variable that `parse` reads, and the one that `render` writes."""
@@ -601,6 +726,8 @@ class Names:
     snake_case: EventNames
     camel_case: EventNames | NoRow
     sources: tuple[SourcesRow, ...]
+    """The matchers that are no single source and no list. They come before `named_sources`."""
+    named_sources: NamedSources | NoRow
     environment: tuple[HostVariable, ...]
     """What the vendor says that the host sets for hook commands, besides the root variables."""
 
@@ -618,14 +745,17 @@ class Names:
                 return self.camel_case
 
     def rewrites(self) -> Iterator[Rewrite]:
-        """What `render` does to each spelling that `parse` reads, besides the one of a status."""
+        """What `render` does to each spelling that `parse` reads, besides the one of a status.
+
+        A list of several sources is not among them, because no row states it.
+        """
         yield from self._roots()
         yield from self._events()
         yield from self._tools()
         yield from self._sources()
 
     def rows(self) -> Iterator[tuple[NameRow, EvidenceKind]]:
-        """Every spelling of the host, in the order of `native-names.json`."""
+        """Every spelling of the host that has a row, in the order of `native-names.json`."""
         yield from map(row_of, self.rewrites())
         if not isinstance(self.status, NoRow):
             yield (
@@ -660,6 +790,11 @@ class Names:
         for row in self.sources:
             written = row.matchers.written
             yield from (SourcesRewrite(row.sources, name, written) for name in row.matchers.all)
+        if not isinstance(self.named_sources, NoRow):
+            for source in SessionSource:
+                found = self.named_sources.source(source)
+                for name in found.all:
+                    yield SourcesRewrite(_only(source), name, found.written)
 
     def event_of(self, native: str) -> EventRewrite | None:
         return next((found for found in self._events() if found.read.native == native), None)
@@ -675,8 +810,16 @@ class Names:
         return next(found, None)
 
     def sources_of(self, matcher: str | None) -> SourcesRewrite | None:
-        """The sources that a native matcher means, or None when no row has it."""
-        return next((found for found in self._sources() if found.read.native == matcher), None)
+        """The sources that a native matcher means, or None when no row and no list has it."""
+        found = next((found for found in self._sources() if found.read.native == matcher), None)
+        if found is not None or matcher is None or isinstance(self.named_sources, NoRow):
+            return found
+        match self.named_sources.read(matcher):
+            case NoRow():
+                return None
+            case OnlySources() as sources:
+                written = self._named_matcher(sources, self.named_sources)
+                return SourcesRewrite(sources, _documented(matcher), written)
 
     def roots_in(self, command: str) -> tuple[RootRewrite, ...]:
         """Each spelling of the root variable that a command uses."""
@@ -688,8 +831,18 @@ class Names:
 
     def matcher_of(self, sources: SessionSources) -> Name[str | None] | NoRow:
         """The matcher to write for a set of sources. None is an entry without a matcher."""
-        written = (row.matchers.written for row in self.sources if row.sources == sources)
-        return next(written, NoRow.NO_ROW)
+        match sources:
+            case OnlySources() if not isinstance(self.named_sources, NoRow):
+                return self._named_matcher(sources, self.named_sources)
+            case EverySource() | OnlySources():
+                return next(self._written_for(sources), NoRow.NO_ROW)
+
+    def _named_matcher(self, sources: OnlySources, named: NamedSources) -> Name[str | None]:
+        """The one spelling that is written for a set: the one of its row, or else the list."""
+        return next(self._written_for(sources), named.write(sources))
+
+    def _written_for(self, sources: SessionSources) -> Iterator[Name[str | None]]:
+        return (row.matchers.written for row in self.sources if row.sources == sources)
 
 
 def _only(*sources: SessionSource) -> OnlySources:
@@ -713,11 +866,6 @@ def _set_for(scope: Scope, *spellings: str) -> tuple[HostVariable, ...]:
 
 
 _EVERY = SourcesRow(EverySource(), Spellings(_file(None), (_documented("*"), _documented(""))))
-_STARTUP = _only(SessionSource.STARTUP)
-_RESUME = _only(SessionSource.RESUME)
-_CLEAR = _only(SessionSource.CLEAR)
-_COMPACT = _only(SessionSource.COMPACT)
-_FORK = _only(SessionSource.FORK)
 _BEFORE_FORK = _only(
     SessionSource.STARTUP, SessionSource.RESUME, SessionSource.CLEAR, SessionSource.COMPACT
 )
@@ -742,13 +890,14 @@ _CLAUDE = Names(
         ),
     ),
     camel_case=NoRow.NO_ROW,
-    sources=(
-        _EVERY,
-        SourcesRow(_STARTUP, Spellings(_file("startup"))),
-        SourcesRow(_RESUME, Spellings(_documented("resume"))),
-        SourcesRow(_CLEAR, Spellings(_documented("clear"))),
-        SourcesRow(_COMPACT, Spellings(_documented("compact"))),
-        SourcesRow(_FORK, Spellings(_documented("fork"))),
+    sources=(_EVERY,),
+    named_sources=NamedSources(
+        startup=Spellings(_file("startup")),
+        resume=Spellings(_documented("resume")),
+        clear=Spellings(_documented("clear")),
+        compact=Spellings(_documented("compact")),
+        fork=Spellings(_documented("fork")),
+        form=ListForm.BAR_OR_COMMA,
     ),
     environment=(
         *_set_for(Scope.EVERY_HOOK, "CLAUDE_PROJECT_DIR"),
@@ -788,18 +937,14 @@ _CODEX = Names(
     sources=(
         _EVERY,
         SourcesRow(_BEFORE_FORK, Spellings(_file("^(startup|resume|clear|compact)$"))),
-        SourcesRow(
-            _only(*SessionSource), Spellings(_documented("startup|resume|clear|compact|fork"))
-        ),
-        SourcesRow(
-            _only(SessionSource.STARTUP, SessionSource.RESUME),
-            Spellings(_documented("startup|resume")),
-        ),
-        SourcesRow(_STARTUP, Spellings(_documented("startup"))),
-        SourcesRow(_RESUME, Spellings(_documented("resume"))),
-        SourcesRow(_CLEAR, Spellings(_documented("clear"))),
-        SourcesRow(_COMPACT, Spellings(_documented("compact"), (_documented("^compact$"),))),
-        SourcesRow(_FORK, Spellings(_documented("fork"))),
+    ),
+    named_sources=NamedSources(
+        startup=Spellings(_documented("startup")),
+        resume=Spellings(_documented("resume")),
+        clear=Spellings(_documented("clear")),
+        compact=Spellings(_documented("compact"), (_documented("^compact$"),)),
+        fork=Spellings(_documented("fork")),
+        form=ListForm.BAR,
     ),
     environment=_set_for(Scope.PLUGIN_HOOKS, "PLUGIN_DATA", "CLAUDE_PLUGIN_DATA"),
 )
@@ -827,6 +972,7 @@ _COPILOT = Names(
         shell=Spellings(_tool(_file("bash"), Coverage.NARROWER)),
     ),
     sources=(SourcesRow(EverySource(), Spellings(_file(None))),),
+    named_sources=NoRow.NO_ROW,
     environment=(
         *_set_for(
             Scope.PLUGIN_HOOKS, "COPILOT_PLUGIN_DATA", "CLAUDE_PLUGIN_DATA", "CLAUDE_PROJECT_DIR"
@@ -871,7 +1017,7 @@ class Feature(StrEnum):
     UNKNOWN_EVENT = "UNKNOWN_EVENT"
     """The host's table has no row for the event."""
     MATCHER = "MATCHER"
-    """The host's table has no row for the matcher, or for its absence, on this event."""
+    """The host's table has no row or list for the matcher, or for its absence, on this event."""
     EXTRA_FIELD = "EXTRA_FIELD"
     HOOK_TYPE = "HOOK_TYPE"
     """The hook is not a command."""

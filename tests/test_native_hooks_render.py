@@ -50,7 +50,7 @@ from xchg.nativehooks import (
     Unmodeled,
     Variable,
     Writer,
-    cited_rows,
+    cited_names,
     differences,
     names,
     parse,
@@ -167,7 +167,7 @@ def missing(host: HookHost, binding: Binding) -> tuple[Row, ...]:
         rows.append(binding.payload)
     match binding:
         case SessionStart():
-            if binding.sources not in [row.sources for row in table.sources]:
+            if isinstance(binding.sources, OnlySources) and table.named_sources is NoRow.NO_ROW:
                 rows.append(binding.sources)
         case PreTool():
             if isinstance(events, NoRow) or events.tool(binding.tool) is NoRow.NO_ROW:
@@ -325,8 +325,11 @@ def cited_payload(rows: Sequence[CitedRow], row: CitedRow) -> Payload | None:
 
 
 def test_a_value_and_a_payload_have_one_written_row_exactly_where_render_writes_them() -> None:
+    """A set of several sources without a row is written as the list of their written rows."""
     data = (ROOT / "conformance/hooks/native-names.json").read_bytes()
-    rows = [row for table in cited_rows(load(data, "names"), "names").values() for row in table]
+    cited = cited_names(load(data, "names"), "names")
+    rows = [row for table in cited.rows.values() for row in table]
+    lists = {listed.host for listed in cited.source_lists}
     sent = {(row.host, cited_payload(rows, row)) for row in rows}
     for host, meaning, payload in product(HookHost, MEANINGS, Payload):
         if (host, payload) not in sent:
@@ -342,6 +345,19 @@ def test_a_value_and_a_payload_have_one_written_row_exactly_where_render_writes_
             if (row.host, row.name.meaning, row.name.written) == (host, meaning, True)
             and cited_payload(rows, row) in (payload, None)
         ]
+        if isinstance(meaning, OnlySources) and host in lists and not written:
+            single = {
+                source: row.name.native
+                for row in rows
+                for source in SessionSource
+                if row.host is host and row.name.meaning == OnlySources(frozenset({source}), "x")
+                if row.name.written
+            }
+            names_in_order = [
+                single[source] for source in SessionSource if source in meaning.members
+            ]
+            assert len(names_in_order) > 1
+            written = [(None, "|".join(name or "" for name in names_in_order))]
         assert written == ([] if spelled is None else [spelled]), (host, meaning, payload)
 
 
@@ -602,7 +618,7 @@ def test_render_writes_the_spelling_of_each_event_that_sends_the_payload(
     ("binding", "others"),
     [
         (start(CAMEL), ()),
-        (start(CAMEL, SOURCES[-2]), (SOURCES[-2],)),
+        (start(CAMEL, SOURCES[-2]), ()),
         (prompt(CAMEL), ()),
         *((before(tool, CAMEL), (ToolWithPayload(tool, CAMEL),)) for tool in Tool),
     ],
@@ -615,11 +631,12 @@ def test_a_host_that_never_sends_the_payload_refuses_it_by_name(
 
 
 def test_a_missing_payload_hides_no_other_missing_part() -> None:
-    sources = OnlySources(frozenset({SessionSource.STARTUP, SessionSource.RESUME}), "sample")
-    binding = start(CAMEL, sources)
-    assert render(CLAUDE, [binding]) == MissingRows(CLAUDE, (CAMEL, sources))
-    # Codex has a matcher for the two sources, so there only the payload is missing.
-    assert render(CODEX, [binding]) == MissingRows(CODEX, (CAMEL,))
+    tool = ToolWithPayload(Tool.SHELL, CAMEL)
+    for host in (CLAUDE, CODEX):
+        assert render(host, [before(Tool.SHELL, CAMEL)]) == MissingRows(host, (CAMEL, tool))
+        # Both hosts can list the two sources, so there only the payload is missing.
+        sources = OnlySources(frozenset({SessionSource.STARTUP, SessionSource.RESUME}), "sample")
+        assert render(host, [start(CAMEL, sources)]) == MissingRows(host, (CAMEL,))
 
 
 def test_copilot_has_a_matcher_for_file_edits_under_one_payload_only() -> None:

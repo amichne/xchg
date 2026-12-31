@@ -6,18 +6,25 @@
         "hooks": [
           {
             "type": "command",
-            "command": "true",
-            "statusMessage": "Loading"
+            "command": "true"
           }
         ]
       },
       {
-        "matcher": "startup",
+        "matcher": "clear|fork",
         "hooks": [
           {
             "type": "command",
-            "command": "true",
-            "statusMessage": "Loading"
+            "command": "true"
+          }
+        ]
+      },
+      {
+        "matcher": "^(startup|resume|clear|compact)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "true"
           }
         ]
       }

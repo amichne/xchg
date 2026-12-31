@@ -1,6 +1,6 @@
 {
   "type": "HOOK_NATIVE_NAMES",
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "roots": [
     {
       "host": "claude",
@@ -670,45 +670,6 @@
       "sources": {
         "type": "ONLY",
         "names": [
-          "STARTUP",
-          "RESUME",
-          "CLEAR",
-          "COMPACT",
-          "FORK"
-        ]
-      },
-      "matcher": "startup|resume|clear|compact|fork",
-      "written": true,
-      "evidence": {
-        "type": "DOCUMENTATION",
-        "url": "https://learn.chatgpt.com/docs/hooks.md",
-        "quotation": "- `startup|resume|clear|compact|fork`",
-        "retrieved": "2026-12-31"
-      }
-    },
-    {
-      "host": "codex",
-      "sources": {
-        "type": "ONLY",
-        "names": [
-          "STARTUP",
-          "RESUME"
-        ]
-      },
-      "matcher": "startup|resume",
-      "written": true,
-      "evidence": {
-        "type": "DOCUMENTATION",
-        "url": "https://learn.chatgpt.com/docs/hooks.md",
-        "quotation": "\"matcher\": \"startup|resume\",",
-        "retrieved": "2026-12-31"
-      }
-    },
-    {
-      "host": "codex",
-      "sources": {
-        "type": "ONLY",
-        "names": [
           "STARTUP"
         ]
       },
@@ -818,6 +779,50 @@
         "repository": "xchg",
         "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
       }
+    }
+  ],
+  "sourceLists": [
+    {
+      "host": "claude",
+      "form": "BAR_OR_COMMA",
+      "evidence": [
+        {
+          "type": "DOCUMENTATION",
+          "url": "https://code.claude.com/docs/en/hooks.md",
+          "quotation": "| Only letters, digits, `_`, `-`, spaces, `,`, and `\\|` | Exact string, or list of exact strings separated by `\\|` or `,` with optional surrounding whitespace |",
+          "retrieved": "2026-12-31"
+        },
+        {
+          "type": "DOCUMENTATION",
+          "url": "https://code.claude.com/docs/en/hooks.md",
+          "quotation": "| `SessionStart` | how the session started | `startup`, `resume`, `clear`, `compact`, `fork` |",
+          "retrieved": "2026-12-31"
+        }
+      ]
+    },
+    {
+      "host": "codex",
+      "form": "BAR",
+      "evidence": [
+        {
+          "type": "DOCUMENTATION",
+          "url": "https://learn.chatgpt.com/docs/hooks.md",
+          "quotation": "The `matcher` field is a regex string that filters when hooks fire. Use `\"*\"`,",
+          "retrieved": "2026-12-31"
+        },
+        {
+          "type": "DOCUMENTATION",
+          "url": "https://learn.chatgpt.com/docs/hooks.md",
+          "quotation": "\"matcher\": \"startup|resume\",",
+          "retrieved": "2026-12-31"
+        },
+        {
+          "type": "DOCUMENTATION",
+          "url": "https://learn.chatgpt.com/docs/hooks.md",
+          "quotation": "- `startup|resume|clear|compact|fork`",
+          "retrieved": "2026-12-31"
+        }
+      ]
     }
   ],
   "status": [
