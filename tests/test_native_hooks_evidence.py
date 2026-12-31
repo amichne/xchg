@@ -26,6 +26,7 @@ from xchg.nativehooks import (
     FileEvidence,
     HookHost,
     NameTable,
+    OfTool,
     Repository,
     Unmodeled,
     Variable,
@@ -401,7 +402,7 @@ def spelled(name: NameRow) -> str:
 
 
 def covers(name: NameRow) -> str:
-    return "" if name.of_tool is None else code(name.of_tool.coverage.value)
+    return code(name.detail.coverage.value) if isinstance(name.detail, OfTool) else ""
 
 
 def test_the_document_lists_every_matcher_of_a_tool() -> None:

@@ -72,6 +72,7 @@
       "event": "SESSION_START",
       "native": "SessionStart",
       "written": true,
+      "payload": "SNAKE_CASE",
       "evidence": {
         "type": "FILE",
         "repository": "xchg",
@@ -83,6 +84,7 @@
       "event": "PROMPT_SUBMIT",
       "native": "UserPromptSubmit",
       "written": true,
+      "payload": "SNAKE_CASE",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://code.claude.com/docs/en/hooks.md",
@@ -95,6 +97,7 @@
       "event": "PRE_TOOL",
       "native": "PreToolUse",
       "written": true,
+      "payload": "SNAKE_CASE",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://code.claude.com/docs/en/hooks.md",
@@ -107,6 +110,7 @@
       "event": "STOP",
       "native": "Stop",
       "written": true,
+      "payload": "SNAKE_CASE",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://code.claude.com/docs/en/hooks.md",
@@ -119,6 +123,7 @@
       "event": "SESSION_START",
       "native": "SessionStart",
       "written": true,
+      "payload": "SNAKE_CASE",
       "evidence": {
         "type": "FILE",
         "repository": "xchg",
@@ -130,6 +135,7 @@
       "event": "PROMPT_SUBMIT",
       "native": "UserPromptSubmit",
       "written": true,
+      "payload": "SNAKE_CASE",
       "evidence": {
         "type": "FILE",
         "repository": "xchg",
@@ -141,6 +147,7 @@
       "event": "PRE_TOOL",
       "native": "PreToolUse",
       "written": true,
+      "payload": "SNAKE_CASE",
       "evidence": {
         "type": "FILE",
         "repository": "slopsentral",
@@ -152,6 +159,7 @@
       "event": "STOP",
       "native": "Stop",
       "written": true,
+      "payload": "SNAKE_CASE",
       "evidence": {
         "type": "FILE",
         "repository": "slopsentral",
@@ -163,6 +171,7 @@
       "event": "SESSION_START",
       "native": "sessionStart",
       "written": true,
+      "payload": "CAMEL_CASE",
       "evidence": {
         "type": "FILE",
         "repository": "xchg",
@@ -174,6 +183,7 @@
       "event": "SESSION_START",
       "native": "SessionStart",
       "written": false,
+      "payload": "SNAKE_CASE",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
@@ -186,6 +196,7 @@
       "event": "PROMPT_SUBMIT",
       "native": "userPromptSubmitted",
       "written": true,
+      "payload": "CAMEL_CASE",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
@@ -198,6 +209,7 @@
       "event": "PROMPT_SUBMIT",
       "native": "UserPromptSubmit",
       "written": false,
+      "payload": "SNAKE_CASE",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
@@ -210,6 +222,7 @@
       "event": "PRE_TOOL",
       "native": "preToolUse",
       "written": true,
+      "payload": "CAMEL_CASE",
       "evidence": {
         "type": "FILE",
         "repository": "xchg",
@@ -221,6 +234,7 @@
       "event": "PRE_TOOL",
       "native": "PreToolUse",
       "written": false,
+      "payload": "SNAKE_CASE",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
@@ -233,6 +247,7 @@
       "event": "STOP",
       "native": "agentStop",
       "written": true,
+      "payload": "CAMEL_CASE",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
@@ -245,6 +260,7 @@
       "event": "STOP",
       "native": "Stop",
       "written": false,
+      "payload": "SNAKE_CASE",
       "evidence": {
         "type": "DOCUMENTATION",
         "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",

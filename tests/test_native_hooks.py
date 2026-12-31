@@ -31,6 +31,7 @@ from xchg.nativehooks import (
     Field,
     HookHost,
     NameTable,
+    Payload,
     Spellings,
     Unmodeled,
     Variable,
@@ -227,6 +228,53 @@ def test_one_native_name_has_one_meaning(host: HookHost) -> None:
     """A matcher of a tool belongs to one spelling of its event, so both together are the name."""
     spelled = [(table_of(name.meaning), name.spelling) for name, _ in names(host).rows()]
     assert len(spelled) == len(set(spelled))
+
+
+def without(field: str) -> Json:
+    """The real table, with an event row that lacks one field."""
+    document = obj(load(NAMES, "names"), "names")
+    first, *rest = [obj(row, "row") for row in array(document["events"], "rows")]
+    return {**document, "events": [{k: v for k, v in first.items() if k != field}, *rest]}
+
+
+@pytest.mark.parametrize(
+    ("document", "code", "message"),
+    [
+        (without("payload"), "INVALID_SHAPE", "names.events[0] has no field 'payload'"),
+        (
+            edited(NameTable.EVENTS, STOP, {"payload": "KEBAB_CASE"}),
+            "INVALID_SHAPE",
+            "names.events[3].payload",
+        ),
+        (
+            edited(NameTable.EVENTS, STOP, {"payload": None}),
+            "INVALID_SHAPE",
+            "names.events[3].payload",
+        ),
+        (
+            edited(NameTable.TOOLS, COPILOT_BASH, {"payload": "CAMEL_CASE"}),
+            "UNKNOWN_FIELD",
+            "payload",
+        ),
+    ],
+)
+def test_an_event_row_and_no_other_states_its_payload(
+    document: Json, code: str, message: str
+) -> None:
+    with pytest.raises(Rejected) as rejection:
+        _ = cited_rows(document, "names")
+    assert rejection.value.code == code
+    assert message in rejection.value.message
+
+
+def test_a_lookup_of_an_event_gives_the_payload_of_each_spelling() -> None:
+    for host in (CLAUDE, CODEX):
+        stated = [name.payload for event in Event for name in names(host).event(event).all]
+        assert stated == [Payload.SNAKE_CASE] * len(Event)
+    for event in Event:
+        camel, pascal = names(COPILOT).event(event).all
+        assert (camel.native[0].islower(), camel.payload) == (True, Payload.CAMEL_CASE)
+        assert (pascal.native[0].isupper(), pascal.payload) == (True, Payload.SNAKE_CASE)
 
 
 def test_a_lookup_of_a_tool_gives_the_coverage_of_each_matcher() -> None:

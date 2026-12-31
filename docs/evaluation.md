@@ -708,6 +708,18 @@ here can prove them:
 - Copilot, `preToolUse`: the matcher must match the whole runtime name, so `bash` leaves out
   `powershell`.
 
+Each row of an event has a `payload`, which states how the host spells the fields of the JSON
+that it sends to a hook under that spelling. It is `SNAKE_CASE`, as in `session_id`, or
+`CAMEL_CASE`, as in `sessionId`. A row without it, or with another value, rejects. It rests on the
+vendor's page even where the name rests on a file:
+
+| Host | Spelling of the event | Payload | What the page says |
+| --- | --- | --- | --- |
+| Claude | every one | `SNAKE_CASE` | "Hook events receive these fields as JSON", with `session_id`, `transcript_path`, and `hook_event_name` |
+| Codex | every one | `SNAKE_CASE` | "Every command hook receives one JSON object on `stdin`", with the same three fields |
+| Copilot | camelCase | `CAMEL_CASE` | "Configure the event name in camelCase (for example, `sessionStart`). Fields use camelCase." |
+| Copilot | PascalCase | `SNAKE_CASE` | "Configure the event name in PascalCase (for example, `SessionStart`). Fields use snake_case" |
+
 These candidates are not confirmed, so they have no row:
 
 - A camelCase Copilot matcher for `FILE_EDIT`. The documentation lists the tool names `create`

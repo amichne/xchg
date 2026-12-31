@@ -110,6 +110,17 @@ type Meaning = Variable | Event | Row
 """Each neutral value that a host can have a name for."""
 
 
+class Payload(StrEnum):
+    """How a host spells the fields of the JSON that it sends to a hook, as `session_id`.
+
+    A command that reads one of the two finds no field of the other. A host can choose it by the
+    spelling of the event.
+    """
+
+    SNAKE_CASE = "SNAKE_CASE"
+    CAMEL_CASE = "CAMEL_CASE"
+
+
 class Coverage(StrEnum):
     """How the tools that a matcher matches relate to the tools of its neutral value.
 
@@ -145,14 +156,15 @@ class NameRow:
     """
 
     meaning: Meaning
-    of_tool: OfTool | None
-    """None on every row that is not the matcher of a tool."""
+    detail: Payload | OfTool | None
+    """The payload of an event, or what only the matcher of a tool has. Other rows have none."""
     native: str | None
     written: bool
 
     @property
     def event(self) -> str | None:
-        return None if self.of_tool is None else self.of_tool.event
+        """The spelling of the event that a matcher of a tool belongs to."""
+        return self.detail.event if isinstance(self.detail, OfTool) else None
 
     @property
     def spelling(self) -> tuple[str | None, str | None]:
@@ -256,9 +268,10 @@ def _name_row(table: NameTable, raw: JsonObject, where: str) -> NameRow:
             fields("variable")
             return NameRow(Variable.ROOT, None, named("variable"), written)
         case NameTable.EVENTS:
-            fields("event", "native")
+            fields("event", "native", "payload")
             event = member(Event, raw.get("event"), f"{where}.event")
-            return NameRow(event, None, named("native"), written)
+            payload = member(Payload, raw.get("payload"), f"{where}.payload")
+            return NameRow(event, payload, named("native"), written)
         case NameTable.TOOLS:
             fields("native", "tool", "matcher", "coverage")
             tool = member(Tool, raw.get("tool"), f"{where}.tool")
@@ -331,6 +344,13 @@ class Name[Native: str | None]:
 
 
 @dataclass(frozen=True, slots=True)
+class EventName(Name[str]):
+    """A spelling of an event, and the payload that the host sends under it."""
+
+    payload: Payload
+
+
+@dataclass(frozen=True, slots=True)
 class ToolName(Name[str]):
     """The matcher of a tool, and how much of the neutral value it covers."""
 
@@ -353,7 +373,7 @@ class Spellings[Spelling]:
 class WrittenTools:
     """The spelling of the event before a tool call that `render` writes, with its matchers."""
 
-    event: Name[str]
+    event: EventName
     file_edit: Spellings[ToolName] | NoRow
     shell: Spellings[ToolName] | NoRow
 
@@ -369,7 +389,7 @@ class WrittenTools:
 class ReadTools:
     """A spelling of the event that `parse` only reads, so none of its matchers is written."""
 
-    event: Name[str]
+    event: EventName
     file_edit: tuple[ToolName, ...]
     shell: tuple[ToolName, ...]
 
@@ -392,7 +412,7 @@ class PreToolNames:
     also_read: tuple[ReadTools, ...] = ()
 
     @property
-    def event(self) -> Spellings[Name[str]]:
+    def event(self) -> Spellings[EventName]:
         return Spellings(self.written.event, tuple(names.event for names in self.also_read))
 
     def rows(self) -> Iterator[tuple[NameRow, EvidenceKind]]:
@@ -410,7 +430,7 @@ class PreToolNames:
 
 
 def _tool_row(
-    tool: Tool, event: Name[str], name: ToolName, *, written: bool
+    tool: Tool, event: EventName, name: ToolName, *, written: bool
 ) -> tuple[NameRow, EvidenceKind]:
     return NameRow(tool, OfTool(event.native, name.coverage), name.native, written), name.evidence
 
@@ -428,13 +448,13 @@ class Names:
     form: Format
     root: Spellings[Name[str]]
     status: Name[str] | NoRow
-    session_start: Spellings[Name[str]]
-    prompt_submit: Spellings[Name[str]]
+    session_start: Spellings[EventName]
+    prompt_submit: Spellings[EventName]
     pre_tool: PreToolNames
-    stop: Spellings[Name[str]]
+    stop: Spellings[EventName]
     sources: tuple[SourcesRow, ...]
 
-    def event(self, event: Event) -> Spellings[Name[str]]:
+    def event(self, event: Event) -> Spellings[EventName]:
         match event:
             case Event.SESSION_START:
                 return self.session_start
@@ -452,7 +472,10 @@ class Names:
         """Every spelling of the host, in the order of `native-names.json`."""
         yield from _rows(Variable.ROOT, self.root)
         for event in Event:
-            yield from _rows(event, self.event(event))
+            spellings = self.event(event)
+            for name in spellings.all:
+                written = name is spellings.written
+                yield NameRow(event, name.payload, name.native, written), name.evidence
         yield from self.pre_tool.rows()
         for row in self.sources:
             yield from _rows(row.sources, row.matchers)
@@ -499,6 +522,10 @@ def _documented[Native: str | None](native: Native) -> Name[Native]:
     return Name(native, EvidenceKind.DOCUMENTATION)
 
 
+def _event(name: Name[str], payload: Payload) -> EventName:
+    return EventName(name.native, name.evidence, payload)
+
+
 def _tool(name: Name[str], coverage: Coverage) -> ToolName:
     return ToolName(name.native, name.evidence, coverage)
 
@@ -518,11 +545,11 @@ _CLAUDE = Names(
     form=Format.CLAUDE,
     root=Spellings(_file("CLAUDE_PLUGIN_ROOT")),
     status=_file("statusMessage"),
-    session_start=Spellings(_file("SessionStart")),
-    prompt_submit=Spellings(_documented("UserPromptSubmit")),
+    session_start=Spellings(_event(_file("SessionStart"), Payload.SNAKE_CASE)),
+    prompt_submit=Spellings(_event(_documented("UserPromptSubmit"), Payload.SNAKE_CASE)),
     pre_tool=PreToolNames(
         WrittenTools(
-            event=_documented("PreToolUse"),
+            event=_event(_documented("PreToolUse"), Payload.SNAKE_CASE),
             file_edit=Spellings(
                 _tool(_documented("Edit|Write"), Coverage.NARROWER),
                 (_tool(_documented("Edit, Write"), Coverage.NARROWER),),
@@ -533,7 +560,7 @@ _CLAUDE = Names(
             ),
         )
     ),
-    stop=Spellings(_documented("Stop")),
+    stop=Spellings(_event(_documented("Stop"), Payload.SNAKE_CASE)),
     sources=(
         _EVERY,
         SourcesRow(_STARTUP, Spellings(_file("startup"))),
@@ -547,11 +574,11 @@ _CODEX = Names(
     form=Format.CLAUDE,
     root=Spellings(_file("PLUGIN_ROOT"), (_documented("CLAUDE_PLUGIN_ROOT"),)),
     status=_file("statusMessage"),
-    session_start=Spellings(_file("SessionStart")),
-    prompt_submit=Spellings(_file("UserPromptSubmit")),
+    session_start=Spellings(_event(_file("SessionStart"), Payload.SNAKE_CASE)),
+    prompt_submit=Spellings(_event(_file("UserPromptSubmit"), Payload.SNAKE_CASE)),
     pre_tool=PreToolNames(
         WrittenTools(
-            event=_file("PreToolUse"),
+            event=_event(_file("PreToolUse"), Payload.SNAKE_CASE),
             file_edit=Spellings(
                 _tool(_file("Edit|Write|MultiEdit|NotebookEdit|apply_patch"), Coverage.NOT_STATED),
                 (
@@ -568,7 +595,7 @@ _CODEX = Names(
             ),
         )
     ),
-    stop=Spellings(_file("Stop")),
+    stop=Spellings(_event(_file("Stop"), Payload.SNAKE_CASE)),
     sources=(
         _EVERY,
         SourcesRow(_BEFORE_FORK, Spellings(_file("^(startup|resume|clear|compact)$"))),
@@ -593,23 +620,32 @@ _COPILOT = Names(
         (_documented("COPILOT_PLUGIN_ROOT"), _documented("CLAUDE_PLUGIN_ROOT")),
     ),
     status=NoRow.NO_ROW,
-    session_start=Spellings(_file("sessionStart"), (_documented("SessionStart"),)),
-    prompt_submit=Spellings(_documented("userPromptSubmitted"), (_documented("UserPromptSubmit"),)),
+    session_start=Spellings(
+        _event(_file("sessionStart"), Payload.CAMEL_CASE),
+        (_event(_documented("SessionStart"), Payload.SNAKE_CASE),),
+    ),
+    prompt_submit=Spellings(
+        _event(_documented("userPromptSubmitted"), Payload.CAMEL_CASE),
+        (_event(_documented("UserPromptSubmit"), Payload.SNAKE_CASE),),
+    ),
     pre_tool=PreToolNames(
         WrittenTools(
-            event=_file("preToolUse"),
+            event=_event(_file("preToolUse"), Payload.CAMEL_CASE),
             file_edit=NoRow.NO_ROW,
             shell=Spellings(_tool(_file("bash"), Coverage.NARROWER)),
         ),
         (
             ReadTools(  # noqa: S604 - `shell` is a tool here, and nothing runs.
-                event=_documented("PreToolUse"),
+                event=_event(_documented("PreToolUse"), Payload.SNAKE_CASE),
                 file_edit=(_tool(_documented("Edit|Write"), Coverage.EXACT),),
                 shell=(_tool(_documented("Bash"), Coverage.EXACT),),
             ),
         ),
     ),
-    stop=Spellings(_documented("agentStop"), (_documented("Stop"),)),
+    stop=Spellings(
+        _event(_documented("agentStop"), Payload.CAMEL_CASE),
+        (_event(_documented("Stop"), Payload.SNAKE_CASE),),
+    ),
     sources=(SourcesRow(EverySource(), Spellings(_file(None))),),
 )
 
