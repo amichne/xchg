@@ -1,0 +1,78 @@
+"""A component may name a directory; only a projection that must read its text needs a file."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from xchg.hosts import HOSTS
+from xchg.ir import Agent, Command, Component, Hooks, LocalSource, Marketplace, Mcp, Plugin
+from xchg.jsonvalue import Rejected
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from xchg.hosts.base import Projection
+
+NO_HOOKS = '{"hooks": {}}'
+
+
+def project(
+    root: Path, origin: str, target: str, files: dict[str, str], *components: Component
+) -> Projection:
+    for name, data in files.items():
+        path = root / "kit" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _ = path.write_text(data)
+    plugin = Plugin("kit", LocalSource("kit"), version="1.0.0", components=components)
+    return HOSTS[target].project(Marketplace(origin, "tools", (plugin,)), root)
+
+
+@pytest.mark.parametrize("host", ["claude", "codex", "copilot", "pi"])
+@pytest.mark.parametrize("component", [Hooks("x", "parts/x"), Mcp("x", "parts/x")])
+def test_a_directory_that_a_projection_only_copies_is_kept(
+    component: Component, host: str, tmp_path: Path
+) -> None:
+    projection = project(tmp_path, host, host, {"parts/x/a.json": NO_HOOKS}, component)
+    copies = [file.data for path, file in projection.files.items() if path.endswith("x/a.json")]
+    assert copies == [NO_HOOKS.encode()]
+    assert not [f for f in projection.findings if f.code.value not in {"DERIVED", "REFERENCE_ONLY"}]
+
+
+@pytest.mark.parametrize(
+    ("origin", "target", "components"),
+    [
+        ("claude", "copilot", (Agent("x", "parts/x"),)),
+        ("claude", "pi", (Agent("x", "parts/x"),)),
+        ("pi", "pi", (Agent("x", "parts/x"),)),
+        ("claude", "claude", (Hooks("h", "h.json"), Hooks("x", "parts/x"))),
+        ("claude", "codex", (Hooks("x", "parts/x"),)),
+        ("codex", "copilot", (Hooks("x", "parts/x"),)),
+        ("copilot", "claude", (Hooks("x", "parts/x"),)),
+        ("claude", "codex", (Mcp("x", "parts/x"),)),
+    ],
+)
+def test_a_directory_that_a_projection_must_read_is_rejected(
+    origin: str, target: str, components: tuple[Component, ...], tmp_path: Path
+) -> None:
+    files = {"parts/x/a.json": NO_HOOKS, "h.json": NO_HOOKS}
+    with pytest.raises(Rejected) as outcome:
+        _ = project(tmp_path, origin, target, files, *components)
+    assert outcome.value.code == "INVALID_SHAPE"
+    assert outcome.value.message == "kit: parts/x is not a file"
+
+
+@pytest.mark.parametrize("target", HOSTS)
+@pytest.mark.parametrize("kind", [Hooks, Command])
+def test_a_component_that_projection_would_lose_is_rejected(
+    kind: type[Hooks | Command], target: str, tmp_path: Path
+) -> None:
+    """The payload leaves out the origin's own directory, so the file would vanish."""
+    path = ".claude-plugin/h.json"
+    with pytest.raises(Rejected) as outcome:
+        _ = project(tmp_path, "claude", target, {path: NO_HOOKS}, kind("h", path))
+    assert outcome.value.code == "INVALID_SHAPE"
+    assert outcome.value.message == (
+        f"kit: {path} is in a path that claude owns, which projection does not copy"
+    )

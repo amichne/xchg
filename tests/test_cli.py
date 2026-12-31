@@ -415,10 +415,16 @@ def test_an_output_name_that_is_not_utf_8_is_rejected_before_writing(tmp_path: P
     assert refused("convert", source, tmp_path / "out\udcff")[0] == "UNSAFE_PATH"
 
 
-@pytest.mark.parametrize("target", ["copilot", "pi"])
-@pytest.mark.parametrize("path", ["agents", ".claude-plugin/plugin.json"])
+@pytest.mark.parametrize(
+    ("target", "path", "reason"),
+    [
+        ("pi", "agents", "is not a file"),
+        ("pi", ".claude-plugin/plugin.json", "is in a path that claude owns"),
+        ("copilot", ".claude-plugin/plugin.json", "is in a path that claude owns"),
+    ],
+)
 def test_a_component_file_that_the_payload_lacks_is_rejected(
-    path: str, target: str, tmp_path: Path
+    target: str, path: str, reason: str, tmp_path: Path
 ) -> None:
     """A directory, or a manifest that projection regenerates, is not an agent file."""
     source = claude_tree(tmp_path)
@@ -431,4 +437,4 @@ def test_a_component_file_that_the_payload_lacks_is_rejected(
     out = ("--source", source, "--out", tmp_path / "out")
     result = run("project", "--to", target, "--ir", document, *out, cwd=tmp_path)
     assert rejection(result) == "INVALID_SHAPE"
-    assert f"{path} is not a file" in result.stderr
+    assert f"{path} {reason}" in result.stderr

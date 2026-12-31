@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "release-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "commands/release",
+    "detail": "Copilot plugins here do not register COMMAND components"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "guidance",
+    "detail": "Copilot plugins here do not register INSTRUCTION components"
+  }
+]

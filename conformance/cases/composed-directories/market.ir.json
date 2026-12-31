@@ -1,0 +1,32 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "components": [
+        {
+          "kind": "COMMAND",
+          "name": "release",
+          "path": "commands/release",
+          "source": "source/commands/release"
+        },
+        {
+          "kind": "INSTRUCTION",
+          "name": "guidance",
+          "path": "guidance",
+          "source": "source/guidance"
+        }
+      ]
+    }
+  ]
+}

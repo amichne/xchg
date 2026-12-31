@@ -182,8 +182,12 @@ class Builder:
             raise Rejected("UNSUPPORTED_HOST", f"No conventions for origin {market.origin!r}")
         result = {key: file for key, file in tree.items() if not origin.owns(key)}
         for component in plugin.components:
-            if not isinstance(component, Skill) and component.path not in result:
-                raise Rejected("INVALID_SHAPE", f"{plugin.name}: {component.path} is not a file")
+            if origin.owns(component.path):
+                raise Rejected(
+                    "INVALID_SHAPE",
+                    f"{plugin.name}: {component.path} is in a path that {origin.name} owns, "
+                    "which projection does not copy",
+                )
         if origin != self.target:
             self._rebase(plugin, origin, result)
             self._translate_hooks(plugin, origin, result)
@@ -241,9 +245,9 @@ class Builder:
     def _rebase(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
         """Rewrite the origin's plugin-root variable in hook and MCP files."""
         for component in (*plugin.of(Hooks), *plugin.of(Mcp)):
+            file = component_file(result, component, plugin.name)
             if origin.root_name == self.target.root_name:
                 continue
-            file = result[component.path]
             before = utf8(file.data, f"{plugin.name}: {component.path}")
             after = origin.root_variable.sub(lambda _: self.target.root_token, before)
             if after != before:
@@ -279,7 +283,8 @@ class Builder:
         def drop(subject: str, detail: str) -> None:
             self.note(plugin.name, Code.DROPPED, subject, detail)
 
-        return hookformat.read(files[component.path].data, form, component.path, drop)
+        file = component_file(files, component, plugin.name)
+        return hookformat.read(file.data, form, component.path, drop)
 
     def dropped(self, owner: str, extensions: JsonObject, redundant: JsonObject) -> None:
         """Report each foreign-host extension value that the target cannot hold."""
@@ -485,12 +490,21 @@ def skills_directory(plugin: Plugin, target: Convention) -> str | None:
     return relative(kept) if isinstance(kept, str) else None
 
 
-def merge_hooks(files: dict[str, File], hooks: tuple[Hooks, ...]) -> File:
+def component_file(files: Mapping[str, File], component: Component, plugin: str) -> File:
+    """The one file of a component that a projection must read; a directory has no such file."""
+    file = files.get(component.path)
+    if file is None:
+        raise Rejected("INVALID_SHAPE", f"{plugin}: {component.path} is not a file")
+    return file
+
+
+def merge_hooks(files: dict[str, File], hooks: tuple[Hooks, ...], plugin: str) -> File:
     """Concatenate hook groups per event, in component order, into one hooks document."""
     events: dict[str, Json] = {}
     for component in hooks:
+        file = component_file(files, component, plugin)
         raw = exact(
-            obj(load(files[component.path].data, component.path), component.path),
+            obj(load(file.data, component.path), component.path),
             {"hooks"},
             component.path,
         )

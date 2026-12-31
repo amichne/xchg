@@ -32,6 +32,7 @@ from xchg.hosts.base import (
     Convention,
     Projection,
     common,
+    component_file,
     locked,
     plugin_from,
     redundant_fields,
@@ -104,7 +105,8 @@ def _hook_entries(
     """Flatten command hooks for the runtime; matchers and other events have no slot."""
     entries: list[Json] = []
     for component in hooks:
-        commands = hookformat.read(files[component.path].data, Format.CLAUDE, component.path, drop)
+        file = component_file(files, component, plugin)
+        commands = hookformat.read(file.data, Format.CLAUDE, component.path, drop)
         for command in commands:
             subject = f"{component.path}:{command.event}"
             if command.event not in EVENTS:
@@ -427,7 +429,10 @@ class Pi:
         for agent in plugin.of(Agent):
             target = f"prompts/{market.name}-{agent.name}.md"
             description, body = _agent(
-                utf8(files[agent.path].data, f"{plugin.name}: {agent.path}"),
+                utf8(
+                    component_file(files, agent, plugin.name).data,
+                    f"{plugin.name}: {agent.path}",
+                ),
                 f"{plugin.name}: {agent.path} description",
             )
             if description is None:

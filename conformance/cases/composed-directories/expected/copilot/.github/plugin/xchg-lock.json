@@ -1,0 +1,23 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "copilot",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "path": ".github/plugin/release-kit",
+      "files": {
+        "commands/release/publish.md": "sha256:d6fa6879637d3e3f4f68b73ceb3aa6fe404f855a705747266cab1270bec38714",
+        "commands/release/tag.md": "sha256:6e3837a3f34f3260614677e7cfa18b9caed8a04ccb414a4c49caec791afac8b2",
+        "guidance/style.md": "sha256:9f49db6a6eb18309e5901708a44b347aa61fe824dd4c6e65e3a1f3e8c75c1423",
+        "plugin.json": "sha256:b945fafda2b68db35b36dacd2091d1a512fc4740b23a148147fa204169e48bfe"
+      },
+      "executables": [],
+      "sources": {
+        "commands/release": "source/commands/release",
+        "guidance": "source/guidance"
+      }
+    }
+  ]
+}

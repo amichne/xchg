@@ -237,7 +237,7 @@ class Claude:
         elif len(hooks) > 1:
             if DEFAULT_HOOKS in files and DEFAULT_HOOKS not in {h.path for h in hooks}:
                 raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {DEFAULT_HOOKS} is not a hook")
-            files[DEFAULT_HOOKS] = merge_hooks(files, hooks)
+            files[DEFAULT_HOOKS] = merge_hooks(files, hooks, plugin.name)
             build.note(
                 plugin.name,
                 Code.REWRITTEN,
