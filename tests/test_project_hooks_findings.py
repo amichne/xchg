@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from itertools import product
+from itertools import permutations, product
 from typing import TYPE_CHECKING
 
 import pytest
@@ -232,22 +232,61 @@ def test_several_files_become_one_in_their_order_and_each_finding_names_its_file
     ]
 
 
-def test_a_file_that_reopens_an_event_loses_the_entry_and_reports_it() -> None:
+def test_a_second_file_that_names_an_earlier_event_loses_no_hook() -> None:
     first = file("a.json", {"SessionStart": [grouped("a")], "Stop": [grouped("b")]})
-    second = file("b.json", {"SessionStart": [grouped("c")], "Stop": [grouped("d")]})
+    second = file("b.json", {"SessionStart": [grouped("c")]})
     result = translate_files(CLAUDE, CODEX, [first, second])
+    assert reported(CLAUDE, CODEX, first, second) == []
     assert isinstance(result, FilesTranslated)
-    assert load(result.data, "written") == {
-        "hooks": {"SessionStart": [grouped("a")], "Stop": [grouped("b"), grouped("d")]}
-    }
-    assert reported(CLAUDE, CODEX, first, second) == [
-        (
-            "DROPPED",
-            "b.json:SessionStart[0]",
-            "SPLIT_EVENT SESSION_START SNAKE_CASE: an earlier file has hooks for this event and "
-            "then for another one, so the target file has no such entry",
-        )
+    written = obj(obj(load(result.data, "written"), "written")["hooks"], "hooks")
+    assert list(written.items()) == [
+        ("SessionStart", [grouped("a"), grouped("c")]),
+        ("Stop", [grouped("b")]),
     ]
+
+
+EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "Stop")
+ORDERS = [order for size in (1, 2, 3, 4) for order in permutations(EVENTS, size)]
+FULL = list(permutations(EVENTS))
+MERGES = [
+    *product(ORDERS, ORDERS),
+    *((EVENTS, second, third) for second, third in product(FULL, FULL)),
+]
+"""Two files with every choice and order of events, and three files with every event."""
+
+
+def numbered(number: int, order: tuple[str, ...]) -> SourceFile:
+    """A file with two hooks for each event, in this order of the events."""
+    hooks: JsonObject = {
+        event: [
+            grouped(f"run {number} {i}", "Bash" if event == "PreToolUse" else None)
+            for i in range(2)
+        ]
+        for event in order
+    }
+    return file(f"{number}.json", hooks)
+
+
+def kept(target: HookHost, *files: SourceFile) -> int:
+    """How many entries the one file for these files holds."""
+    outcomes = [
+        entry.outcome
+        for each in translate_files(CLAUDE, target, files).files
+        for entry in each.entries
+    ]
+    return len([outcome for outcome in outcomes if not isinstance(outcome, Dropped)])
+
+
+@pytest.mark.parametrize("target", [CODEX, COPILOT])
+def test_a_merge_keeps_every_entry_that_each_file_alone_keeps(target: HookHost) -> None:
+    alone = {
+        (number, order): kept(target, numbered(number, order))
+        for number in range(3)
+        for order in ORDERS
+    }
+    for orders in MERGES:
+        files = [numbered(number, order) for number, order in enumerate(orders)]
+        assert kept(target, *files) == sum(alone[key] for key in enumerate(orders)), orders
 
 
 ROOTS = {CLAUDE: "CLAUDE_PLUGIN_ROOT", CODEX: "PLUGIN_ROOT", COPILOT: "PLUGIN_ROOT"}

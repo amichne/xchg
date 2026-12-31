@@ -1017,9 +1017,9 @@ These rules decide an outcome:
   becomes `Changed`, because the written matcher can match other tools: Codex `^Bash$` is written as
   `Bash`.
 - The kept entries never change their order. An entry that would reopen an event which the target
-  file has left is dropped with `SplitEvent`. No single file leads to that today, because a file
-  states each spelling of an event once, and each payload has its own spelling of an event. Several
-  files that become one can lead to it; see [Projected hook files](#projected-hook-files).
+  file has left is dropped with `SplitEvent`. No file leads to that today, because a file states
+  each spelling of an event once, and each payload has its own spelling of an event. Several files
+  that become one do not lead to it either; see [Projected hook files](#projected-hook-files).
 
 The target file reads back as the kept bindings in their order, each without the parts that its
 differences name. Tests check this with generated
@@ -1119,8 +1119,10 @@ run a hook with any of these lists.
 
 A projection from one of Claude, Codex, and Copilot to another one translates every hook file that
 the source registers. `hook_route` in `src/xchg/hosts/base.py` decides which pairs of hosts do this.
-`translate_files` reads the bytes of the author. It gives the bindings of several files to one
-`Writer` in the order of the files, and keeps the outcomes of each file apart.
+`translate_files` reads the bytes of the author, and keeps the outcomes of each file apart. When
+several files become one, it groups their hooks by event. The events stand in the order in which the
+files first name them, and the hooks of one event in the order of the files. So no hook is lost
+because of another file.
 
 | Target | One hook file | Several hook files |
 | --- | --- | --- |
@@ -1155,8 +1157,6 @@ These limits apply:
 - A hook file that `parse` rejects as malformed fails the projection of the marketplace with the
   code of that rejection, and the message names the file. A Copilot file without `version` 1 is one.
   A projection to the same host copies such a file.
-- Two source files that become one can lose a hook. When the first file has `SessionStart` and then
-  `Stop`, a `SessionStart` of the second file is dropped with `SPLIT_EVENT`.
 - An entry with several commands is dropped as `UNMODELED` `SEVERAL_COMMANDS`, because a binding
   holds one command.
 - `Same` has no finding, although the translator writes its own layout and the target's spelling of

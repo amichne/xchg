@@ -48,9 +48,9 @@ from xchg.nativehooks import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
-    from xchg.hookbinding import Binding, SessionSources
+    from xchg.hookbinding import Binding, Event, SessionSources
     from xchg.jsonvalue import Json, JsonObject
     from xchg.nativehooks import CoverageNote, Entry, HookHost, Names, Read, Refused, Row
 
@@ -249,8 +249,9 @@ class NotWritten:
     """A binding that the target host's file cannot hold, with everything that `Writer` says.
 
     A `SplitEvent` drops the later entry, because the order of the kept ones never changes. No
-    single file leads to one today: `parse` gives the entries of one event together, and two
-    events of a host never have one spelling on another host. Several files in one can.
+    file leads to one today: `parse` gives the entries of one event together, and two events of
+    a host never have one spelling on another host. `translate_files` groups the entries of
+    several files by event, so a merge leads to none either.
     """
 
     read: Read
@@ -417,20 +418,14 @@ def translate(source: HookHost, target: HookHost, data: bytes) -> Translation:
     reason, and the others stay. Only a file that `parse` cannot read rejects.
     """
     writer = Writer(target)
-    outcomes = _outcomes(writer, source, target, data)
+    outcomes = tuple(
+        _outcome(position, entry, writer, source, target)
+        for position, entry in enumerate(parse(source, data))
+    )
     dropped = tuple(found for found in outcomes if isinstance(found, Dropped))
     if len(dropped) == len(outcomes):
         return NothingKept(dropped)
     return Translated(writer.data(), outcomes)
-
-
-def _outcomes(
-    writer: Writer, source: HookHost, target: HookHost, data: bytes
-) -> tuple[Outcome, ...]:
-    return tuple(
-        _outcome(position, entry, writer, source, target)
-        for position, entry in enumerate(parse(source, data))
-    )
 
 
 def _outcome(
@@ -700,23 +695,61 @@ def translate_files(
 ) -> FilesTranslated | NoFileKept:
     """The one file of the target host for several files of a source host.
 
-    One `Writer` gets the bindings of each file after those of the file before it. An entry that
-    would reopen an event which the target file has left is dropped with `SplitEvent`.
+    One `Writer` gets the entries grouped by event. The events come in the order in which the files
+    first name them. The entries of one event come in the order of the files, and then in the
+    order of their file. The order of two files means nothing across events, so no hook is lost
+    because of another file.
     """
     writer = Writer(target)
-    accounted = tuple(_accounted(writer, source, target, file) for file in files)
+    parsed = [_parsed(source, file) for file in files]
+    placed = {
+        (index, position): _outcome(position, entry, writer, source, target)
+        for index, position, entry in _by_event(parsed)
+    }
+    accounted = tuple(
+        _accounted(
+            source, target, file, tuple(placed[index, position] for position in range(len(entries)))
+        )
+        for index, (file, entries) in enumerate(zip(files, parsed, strict=True))
+    )
     if all(isinstance(entry.outcome, Dropped) for file in accounted for entry in file.entries):
         return NoFileKept(accounted)
     return FilesTranslated(writer.data(), accounted)
 
 
-def _accounted(
-    writer: Writer, source: HookHost, target: HookHost, file: SourceFile
-) -> FileOutcomes:
+def _parsed(source: HookHost, file: SourceFile) -> tuple[Entry, ...]:
     try:
-        outcomes = _outcomes(writer, source, target, file.data)
+        return parse(source, file.data)
     except Rejected as error:
         raise Rejected(error.code, f"{file.path}: {error.message}") from error
+
+
+def _by_event(files: Sequence[tuple[Entry, ...]]) -> Iterator[tuple[int, int, Entry]]:
+    """Each entry with the index of its file and its position there, grouped by event.
+
+    A host has one spelling of an event for each payload, so both make the group. An entry without
+    a binding goes into no target file, so its place among the others means nothing.
+    """
+    groups: dict[tuple[Event, Payload], list[tuple[int, int, Entry]]] = {}
+    for index, entries in enumerate(files):
+        for position, entry in enumerate(entries):
+            match entry:
+                case Unmodeled():
+                    yield index, position, entry
+                case (
+                    Exact(binding=binding)
+                    | SpellingOnly(binding=binding)
+                    | Respelled(binding=binding)
+                ):
+                    group = groups.setdefault((binding.event, binding.payload), [])
+                    group.append((index, position, entry))
+    for group in groups.values():
+        yield from group
+
+
+def _accounted(
+    source: HookHost, target: HookHost, file: SourceFile, outcomes: tuple[Outcome, ...]
+) -> FileOutcomes:
     items = _items(file)
     fields = len(outcomes) - len(items)
     entries = [
@@ -832,8 +865,8 @@ def _shown_refusal(refused: Refused) -> str:
             return f"{ReasonCode.MISSING_ROWS} {shown}: xchg knows no {host} form for this"
         case SplitEvent(event=event, payload=payload):
             return (
-                f"{ReasonCode.SPLIT_EVENT} {event} {payload}: an earlier file has hooks for this "
-                "event and then for another one"
+                f"{ReasonCode.SPLIT_EVENT} {event} {payload}: the hooks before this one are "
+                "for the same event and then for another one"
             )
 
 
