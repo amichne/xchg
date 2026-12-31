@@ -408,6 +408,87 @@ tree for a fact that its host cannot express, and `UNSUPPORTED` reports the loss
 | MODEL_ONLY | true | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
 | MODEL_ONLY | true | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
 
+## Hook bindings
+
+`src/xchg/hookbinding.py` models one hook registration without a host, and
+`schema/Hooks.pkl` is its contract. No projection uses it yet.
+
+| Event | What it adds |
+| --- | --- |
+| `SESSION_START` | `sources`: at least one of `STARTUP`, `RESUME`, `CLEAR`, `COMPACT`; all four mean every source |
+| `PROMPT_SUBMIT` | nothing |
+| `PRE_TOOL` | `tool`: `FILE_EDIT` or `SHELL` |
+| `STOP` | nothing |
+
+Every binding has a `command`, and can have a `timeout` in whole seconds and a `status` of
+one line. `${XCHG_PLUGIN_ROOT}` stands for the plugin's directory in a command.
+
+`src/xchg/nativehooks.py` reads and writes the hook files of Claude, Codex, and Copilot.
+`parse` gives each entry as a binding, or names the first feature that a binding cannot
+hold. `render` writes bindings back, or refuses and names what the host's table lacks.
+
+What each host calls an event, a tool, or a set of sources is in
+`conformance/hooks/native-names.json`. Each row has a `source`: a fixture here, or a file
+of a consumer repository, Slopsentral or Kast. That is evidence that someone uses the name.
+No native host has run a rendered file. Projections pass event names and matchers through
+unread, so a file under `expected/` is never evidence for its host. These rows are absent
+for that reason:
+
+- Claude has no name for `PROMPT_SUBMIT` or `STOP`.
+- Codex has no matcher for `SHELL`, or for one session source.
+- Copilot has no name for `PROMPT_SUBMIT` or `STOP`, no matcher for `FILE_EDIT` or for one
+  session source, and no status field. Slopsentral publishes `SessionStart`, `PreToolUse`,
+  and `Stop` to Copilot, carried from its Codex files. They read as `UNKNOWN_EVENT`, because
+  the authored Copilot files use `sessionStart` and `preToolUse`.
+
+Two spellings mean every session source: no matcher, which `render` writes, and
+`^(startup|resume|clear|compact)$`.
+
+Amp is outside this model because it registers no hook file, so its hooks stay
+`REFERENCE_ONLY`. Pi is outside it because a generated `native.ts` registers its hooks in
+code. Amp's 10 hook files and Pi's 8 hook files in the cases are therefore not in the table.
+
+This is what every other hook file under `conformance/cases` reads as, with the host whose
+tree holds it. A Copilot tree also carries its origin's hook files in the origin's shape.
+Copilot does not register those, and they reject. `ROOT_VARIABLE` marks a Claude tree that
+carries Amp's unregistered hook file with `$PLUGIN_ROOT`.
+
+| File | Entries | Bindings | Unmodeled |
+| --- | --- | --- | --- |
+| `amp-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 0 | `ROOT_VARIABLE` 1 |
+| `amp-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
+| `amp-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
+| `amp-loader/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 0 | `ROOT_VARIABLE` 1 |
+| `amp-loader/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
+| `amp-loader/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
+| `claude-basic/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
+| `claude-basic/expected/codex/.agents/plugins/review-kit/hooks/hooks.json` | 1 | 0 | `MATCHER` 1 |
+| `claude-basic/expected/copilot/.github/plugin/review-kit/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
+| `claude-basic/expected/copilot/.github/plugin/review-kit/hooks.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
+| `claude-basic/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
+| `codex-basic/expected/claude/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
+| `codex-basic/expected/codex/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
+| `codex-basic/expected/copilot/.github/plugin/notes/hooks/session.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
+| `codex-basic/expected/copilot/.github/plugin/notes/hooks.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
+| `codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
+| `codex-lock-drift/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
+| `codex-locked/expected/claude/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
+| `codex-locked/expected/codex/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
+| `codex-locked/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
+| `composed-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
+| `composed-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
+| `composed-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
+| `composed-basic/expected/copilot/.github/plugin/craft/hooks.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
+| `composed-basic/input/source/hooks/scope.hooks.json` | 1 | 1 | none |
+| `copilot-basic/expected/claude/plugins/pair/hooks.json` | 2 | 0 | `UNKNOWN_EVENT` 2 |
+| `copilot-basic/expected/codex/.agents/plugins/pair/hooks.json` | 2 | 0 | `UNKNOWN_EVENT` 2 |
+| `copilot-basic/expected/copilot/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
+| `copilot-basic/input/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
+| `pi-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
+| `pi-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
+| `pi-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
+| `pi-basic/expected/copilot/.github/plugin/craft/hooks.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
+
 ## Pkl as the IR contract
 
 **Decision:** `schema/Ir.pkl` is the language-neutral IR contract. It replaces a
