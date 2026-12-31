@@ -1192,9 +1192,16 @@ a hook is kept. No page that was read says whether a host accepts such other fie
 
 In the names and values of these other fields, the variable that the source host writes for the
 plugin root becomes the one of the target, with the same `REWRITTEN` finding as in a command. This
-is the same for every reason why the file has a second use. When it makes two names of one object
-equal, at any depth, the projection rejects with `OUTPUT_CONFLICT` and names both, because the file
-can hold only one of the two values.
+is the same for every reason why the file has a second use.
+
+The same rewrite applies to an MCP file, and to a source file that stays beside a merged document.
+It changes only the strings that name the variable, and every other byte of the file stays. When
+the rewrite makes two names of one object equal in any of these files, at any depth, the projection
+rejects with `OUTPUT_CONFLICT` and names both, because the file can hold only one of the two values.
+
+An MCP file that is no JSON document, such as one with comments, is rewritten as text, and nothing
+looks for equal names in it. A document that xchg refuses to read, for example because of its depth,
+rejects with the code of that refusal when it names the variable. Without the variable it is copied.
 
 The spelling `COPILOT_PLUGIN_ROOT` stays in these fields without a finding, as it does in an MCP
 file. The page that states this variable is about hook commands, so only a hook command with it is

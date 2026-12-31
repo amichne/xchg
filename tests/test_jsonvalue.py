@@ -36,6 +36,27 @@ def test_an_integer_too_long_to_read_is_rejected_by_name() -> None:
     assert outcome.value.code == "INVALID_JSON"
 
 
+@pytest.mark.parametrize(
+    "document",
+    [b'{"a": 1, "b": 0, "a": 2}', b'[{"b": {"a": 1, "a": 1}}]', rb'{"a": 1, "\u0061": 2}'],
+    ids=["top", "nested and equal", "escaped"],
+)
+def test_an_object_that_holds_one_name_twice_is_rejected_with_its_file(document: bytes) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = load(document, "kit/plugin.json")
+    assert (outcome.value.code, outcome.value.message) == (
+        "DUPLICATE_FIELD",
+        "kit/plugin.json holds the field 'a' twice in one object",
+    )
+
+
+def test_two_objects_can_hold_the_same_name() -> None:
+    assert load(b'[{"a": {"a": 1}}, {"a": 2, "A": 3}]', "a.json") == [
+        {"a": {"a": 1}},
+        {"a": 2, "A": 3},
+    ]
+
+
 def test_the_nearest_legal_documents_load() -> None:
     assert load(b'{"a": [1e308, -0.5, 7, "NaN"]}', "a.json") == {"a": [1e308, -0.5, 7, "NaN"]}
 
