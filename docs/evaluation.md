@@ -136,13 +136,16 @@ Codex and Copilot name that directory in the plugin manifest. It comes from the 
 components, or else from the `skills` value that the IR keeps for the host under
 `extensions.<host>.manifest`. Claude always scans `skills`. xchg models one skills
 directory per plugin; other registered paths are carried unread on the same host and
-rejected across hosts. A kept value that does not name that one directory, such as a list,
-returns to its own host unchanged with one `REFERENCE_ONLY` finding, because the same host
-reads the same bytes. From another origin it rejects with `INVALID_EXTENSION`, because the
-target would register skills whose policy nothing stated. No finding, `DUPLICATE_NAME`
-included, covers the skills under an unread path. The guarantee covers xchg's own ingest of
-the projected tree: that ingest registers only skills whose policy the projection stated.
-It does not cover what a native host loads, or a `skills` value that a catalog entry holds.
+rejected across hosts. A kept value that does not name that one directory returns to its
+own host unchanged, with one `REFERENCE_ONLY` finding, if it is a path or a list of paths
+and each one is the plugin directory or a safe relative path that projection copies:
+outside every path that the host owns, such as `.claude-plugin/`, and outside `.git`; any
+other value, null and an object included, rejects with `INVALID_EXTENSION`. From another
+origin it rejects with `INVALID_EXTENSION`, because the target would register skills whose
+policy nothing stated. No finding, `DUPLICATE_NAME` included, covers the skills under an
+unread path. The guarantee covers xchg's own ingest of the projected tree: that ingest
+registers only skills whose policy the projection stated. It does not cover what a native
+host loads, or a `skills` value that a catalog entry holds.
 
 The runtime has no YAML parser. `blockyaml.py` reads top-level `key: value` lines and
 rejects a document with `UNDECIDABLE_POLICY` unless every line stands alone. A quote or a
