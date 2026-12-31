@@ -766,9 +766,13 @@ takes the bytes and ignores the notes drops a reported loss. Events, sets of ses
 root variables have no coverage in the table, so no note speaks of them. A note compares the
 matcher with the tool, so a file that `parse` read as `Exact` can get notes on the same host too.
 
-`render` refuses with `MissingRows`, which names each part of a binding that the host has no row
+`render` refuses with `MissingRows`, which names every part of a binding that the host has no row
 for: the payload `CAMEL_CASE` on Claude and Codex, the tool together with its payload for
-`FILE_EDIT` with `CAMEL_CASE` on Copilot, a set of sources, or a status. A file states each
+`FILE_EDIT` with `CAMEL_CASE` on Copilot, a set of sources, or a status. One missing part hides no
+other: a session start with `CAMEL_CASE` for `STARTUP` and `RESUME` is refused on Claude with the
+payload and the set of sources, and on Codex, which has a matcher for the two, with the payload
+only. A matcher of a tool belongs to a spelling of its event, so a tool before whose call the host
+never sends the payload is named beside that payload. A file states each
 spelling of an event once, so entries of one spelling around another one do not fit into a file in
 their order. `render` refuses them with `SplitEvent`, which names the event and its payload. The
 two spellings of one event on Copilot are two keys, so a file can hold both.

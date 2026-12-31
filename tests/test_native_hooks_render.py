@@ -163,16 +163,15 @@ def missing(host: HookHost, binding: Binding) -> tuple[Row, ...]:
     events = table.events(binding.payload)
     if isinstance(events, NoRow):
         rows.append(binding.payload)
-    else:
-        match binding:
-            case SessionStart():
-                if binding.sources not in [row.sources for row in table.sources]:
-                    rows.append(binding.sources)
-            case PreTool():
-                if events.tool(binding.tool) is NoRow.NO_ROW:
-                    rows.append(ToolWithPayload(binding.tool, binding.payload))
-            case PromptSubmit() | Stop():
-                pass
+    match binding:
+        case SessionStart():
+            if binding.sources not in [row.sources for row in table.sources]:
+                rows.append(binding.sources)
+        case PreTool():
+            if isinstance(events, NoRow) or events.tool(binding.tool) is NoRow.NO_ROW:
+                rows.append(ToolWithPayload(binding.tool, binding.payload))
+        case PromptSubmit() | Stop():
+            pass
     if binding.status is not None and table.status is NoRow.NO_ROW:
         rows.append(Field.STATUS)
     return tuple(rows)
@@ -329,8 +328,10 @@ def test_a_value_and_a_payload_have_one_written_row_exactly_where_render_writes_
     sent = {(row.host, cited_payload(rows, row)) for row in rows}
     for host, meaning, payload in product(HookHost, MEANINGS, Payload):
         if (host, payload) not in sent:
-            refused = render(host, [needing(meaning, payload)])
-            assert refused == MissingRows(host, (payload,)), (host, meaning)
+            binding = needing(meaning, payload)
+            absent = missing(host, binding)
+            assert absent[0] is payload
+            assert render(host, [binding]) == MissingRows(host, absent), (host, meaning)
             continue
         spelled = rendered(host, meaning, payload)
         written = [
@@ -596,13 +597,27 @@ def test_render_writes_the_spelling_of_each_event_that_sends_the_payload(
 
 @pytest.mark.parametrize("host", [CLAUDE, CODEX])
 @pytest.mark.parametrize(
-    "binding",
-    [start(CAMEL), start(CAMEL, SOURCES[-2]), prompt(CAMEL), *(before(t, CAMEL) for t in Tool)],
+    ("binding", "others"),
+    [
+        (start(CAMEL), ()),
+        (start(CAMEL, SOURCES[-2]), (SOURCES[-2],)),
+        (prompt(CAMEL), ()),
+        *((before(tool, CAMEL), (ToolWithPayload(tool, CAMEL),)) for tool in Tool),
+    ],
 )
 def test_a_host_that_never_sends_the_payload_refuses_it_by_name(
-    host: HookHost, binding: Binding
+    host: HookHost, binding: Binding, others: tuple[Row, ...]
 ) -> None:
-    assert render(host, [stop(SNAKE), binding]) == MissingRows(host, (CAMEL,))
+    """The payload comes first, and each other part without a row stands beside it."""
+    assert render(host, [stop(SNAKE), binding]) == MissingRows(host, (CAMEL, *others))
+
+
+def test_a_missing_payload_hides_no_other_missing_part() -> None:
+    sources = OnlySources(frozenset({SessionSource.STARTUP, SessionSource.RESUME}), "sample")
+    binding = start(CAMEL, sources)
+    assert render(CLAUDE, [binding]) == MissingRows(CLAUDE, (CAMEL, sources))
+    # Codex has a matcher for the two sources, so there only the payload is missing.
+    assert render(CODEX, [binding]) == MissingRows(CODEX, (CAMEL,))
 
 
 def test_copilot_has_a_matcher_for_file_edits_under_one_payload_only() -> None:

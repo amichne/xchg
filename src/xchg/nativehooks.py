@@ -1074,10 +1074,10 @@ type Row = Payload | ToolWithPayload | SessionSources | Field
 
 @dataclass(frozen=True, slots=True)
 class MissingRows:
-    """The host's table has no name for a part of a binding.
+    """The host's table has no name for a part of a binding. Every such part is in `rows`.
 
-    A `Payload` among the rows means that the host sends it under no spelling of any event.
-    `render` then does not say whether the matcher of the binding is missing too.
+    A `Payload` among the rows means that the host sends it under no spelling of any event. A
+    matcher of a tool belongs to such a spelling, so a tool's own row is missing with it.
     """
 
     host: HookHost
@@ -1101,13 +1101,20 @@ type Refused = MissingRows | SplitEvent
 
 
 @dataclass(frozen=True, slots=True)
+class _Matcher:
+    """What an entry writes to filter its event. None is an entry without a matcher."""
+
+    native: str | None
+    covers: tuple[Tool, Coverage] | None
+    """The tool that the matcher is written for, and how much of it the matcher covers."""
+
+
+@dataclass(frozen=True, slots=True)
 class _Trigger:
     """What starts a hook, in a host's names."""
 
     event: str
-    matcher: str | None
-    covers: tuple[Tool, Coverage] | None
-    """The tool that the matcher is written for, and how much of it the matcher covers."""
+    matcher: _Matcher
 
 
 @dataclass(frozen=True, slots=True)
@@ -1164,7 +1171,7 @@ def render(host: HookHost, bindings: Sequence[Binding]) -> Rendered | Refused:
                 if event in entries and event != next(reversed(entries)):
                     split.append(SplitEvent(host, binding.event, binding.payload))
                 entries.setdefault(event, []).append(_native(stated, table.form))
-                notes += _notes(position, stated.trigger)
+                notes += _notes(position, stated.trigger.matcher)
             case tuple() as missing:
                 rows += [row for row in missing if row not in rows]
     if rows:
@@ -1180,10 +1187,10 @@ def render(host: HookHost, bindings: Sequence[Binding]) -> Rendered | Refused:
     return Rendered(data, tuple(notes))
 
 
-def _notes(position: int, trigger: _Trigger) -> tuple[CoverageNote, ...]:
-    if trigger.covers is None:
+def _notes(position: int, matcher: _Matcher) -> tuple[CoverageNote, ...]:
+    if matcher.covers is None:
         return ()
-    tool, coverage = trigger.covers
+    tool, coverage = matcher.covers
     match coverage:
         case Coverage.EXACT:
             return ()
@@ -1192,9 +1199,8 @@ def _notes(position: int, trigger: _Trigger) -> tuple[CoverageNote, ...]:
 
 
 def _stated(binding: Binding, table: Names) -> _Stated | tuple[Row, ...]:
-    events = table.events(binding.payload)
-    trigger = binding.payload if isinstance(events, NoRow) else _trigger(binding, events, table)
-    missing: list[Row] = [] if isinstance(trigger, _Trigger) else [trigger]
+    trigger = _trigger(binding, table)
+    missing: list[Row] = [] if isinstance(trigger, _Trigger) else [*trigger]
     status = None
     if binding.status is not None:
         if isinstance(table.status, NoRow):
@@ -1208,25 +1214,35 @@ def _stated(binding: Binding, table: Names) -> _Stated | tuple[Row, ...]:
     return _Stated(trigger, command, seconds, status)
 
 
-def _trigger(binding: Binding, events: EventNames, table: Names) -> _Trigger | Row:
-    """The spelling of the event with its matcher, or the row that the matcher lacks."""
-    native = events.event(binding.event).native
+def _trigger(binding: Binding, table: Names) -> _Trigger | tuple[Row, ...]:
+    """The spelling of the event with its matcher, or each of the two that has no row."""
+    events = table.events(binding.payload)
+    matcher = _matcher(binding, events, table)
+    if isinstance(events, NoRow):
+        return (binding.payload,) if isinstance(matcher, _Matcher) else (binding.payload, matcher)
+    if not isinstance(matcher, _Matcher):
+        return (matcher,)
+    return _Trigger(events.event(binding.event).native, matcher)
+
+
+def _matcher(binding: Binding, events: EventNames | NoRow, table: Names) -> _Matcher | Row:
+    """The matcher of a binding, or the row that it lacks."""
     match binding:
         case SessionStart(sources=sources):
             found = table.matcher_of(sources)
-            return sources if isinstance(found, NoRow) else _Trigger(native, found.native, None)
+            return sources if isinstance(found, NoRow) else _Matcher(found.native, None)
         case PreTool(tool=tool):
-            found = events.tool(tool)
+            found = events if isinstance(events, NoRow) else events.tool(tool)
             if isinstance(found, NoRow):
                 return ToolWithPayload(tool, binding.payload)
             written = found.written
-            return _Trigger(native, written.native, (tool, written.coverage))
+            return _Matcher(written.native, (tool, written.coverage))
         case PromptSubmit() | Stop():
-            return _Trigger(native, None, None)
+            return _Matcher(None, None)
 
 
 def _native(stated: _Stated, form: Format) -> JsonObject:
-    native = stated.trigger.matcher
+    native = stated.trigger.matcher.native
     matcher: JsonObject = {} if native is None else {"matcher": native}
     status: JsonObject = {} if stated.status is None else dict((stated.status,))
     match form:
