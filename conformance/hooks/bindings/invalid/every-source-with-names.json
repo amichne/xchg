@@ -1,0 +1,16 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 2,
+  "bindings": [
+    {
+      "event": "SESSION_START",
+      "sources": {
+        "type": "EVERY",
+        "names": [
+          "STARTUP"
+        ]
+      },
+      "command": "true"
+    }
+  ]
+}

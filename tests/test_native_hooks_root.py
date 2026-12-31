@@ -17,16 +17,15 @@ from xchg.hookbinding import (
     NEUTRAL_NAME,
     ROOT_NAME,
     Command,
+    EverySource,
     Part,
     Root,
-    SessionSource,
-    SessionSources,
     SessionStart,
     Word,
 )
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import dumps
-from xchg.nativehooks import Feature, HookHost, Unmodeled, names, parse, render
+from xchg.nativehooks import Exact, Feature, HookHost, Unmodeled, names, parse, render
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -41,7 +40,6 @@ CONTROLS = [chr(code) for code in (*range(32), 127)]
 EXCLUDED = [*PRINTABLE, *CONTROLS, "é", "\u0663", "\u00a0", "\u2028"]
 """No character here is legal. The space is absent, because it separates two words."""
 ROOT_NAMES = ("PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT", "XCHG_PLUGIN_ROOT")
-EVERY = SessionSources(frozenset(SessionSource), "test")
 
 
 def words(word: Word, run: str) -> list[str]:
@@ -88,7 +86,9 @@ def native(host: HookHost, texts: Iterable[str]) -> bytes:
 
 def bindings(texts: Iterable[str]) -> tuple[SessionStart, ...]:
     return tuple(
-        SessionStart(sources=EVERY, command=Command(text, "test"), timeout=None, status=None)
+        SessionStart(
+            sources=EverySource(), command=Command(text, "test"), timeout=None, status=None
+        )
         for text in texts
     )
 
@@ -117,14 +117,18 @@ def test_every_accepted_command_reads_back(host: HookHost) -> None:
     listed = bindings(ACCEPTED)
     written = render(host, listed)
     assert isinstance(written, bytes), written
-    assert parse(host, written) == listed
+    assert parse(host, written) == tuple(map(Exact, listed))
 
 
 @pytest.mark.parametrize("host", HookHost)
 def test_a_file_of_accepted_commands_is_written_back_byte_for_byte(host: HookHost) -> None:
-    data = dumps(json.loads(native(host, [renamed(text, names(host).root) for text in ACCEPTED])))
+    data = dumps(
+        json.loads(
+            native(host, [renamed(text, names(host).root.written.native) for text in ACCEPTED])
+        )
+    )
     entries = parse(host, data)
-    listed = [entry for entry in entries if not isinstance(entry, Unmodeled)]
+    listed = [entry.binding for entry in entries if isinstance(entry, Exact)]
     assert len(listed) == len(entries) == len(ACCEPTED)
     assert render(host, listed) == data
 
@@ -160,7 +164,7 @@ def test_a_shell_runs_the_first_word_with_the_expanded_words(
     host: HookHost, tmp_path: Path
 ) -> None:
     """Each command runs alone, as a host runs it, and the program reports what it received."""
-    kit, single, name = tmp_path / "kit", tmp_path / "single", names(host).root
+    kit, single, name = tmp_path / "kit", tmp_path / "single", names(host).root.written.native
     paths = ("a.sh", "hooks/a-b_C.9")
     for program in (single, *(kit / path for path in paths)):
         program.parent.mkdir(parents=True, exist_ok=True)
@@ -258,8 +262,9 @@ def hidden() -> list[str]:
 
 
 def foreign(host: HookHost, text: str) -> list[str]:
-    """The command with the variable of another host, or the neutral one, in place of its own."""
-    return [renamed(text, name) for name in ROOT_NAMES if name != names(host).root]
+    """The command with a variable that the host does not have, or with the neutral one."""
+    own = {name.native for name in names(host).root.all}
+    return [renamed(text, name) for name in ROOT_NAMES if name not in own]
 
 
 def test_the_shared_name_is_part_of_every_root_variable() -> None:
@@ -270,7 +275,7 @@ def test_the_shared_name_is_part_of_every_root_variable() -> None:
 
 @pytest.mark.parametrize("host", HookHost)
 def test_no_mutation_of_an_accepted_command_reads_as_a_binding(host: HookHost) -> None:
-    name = names(host).root
+    name = names(host).root.written.native
     mutations = [
         mutation
         for text in (renamed(accepted, name) for accepted in SHORT)
@@ -336,5 +341,5 @@ def test_every_command_of_the_cases_reads_as_a_binding() -> None:
     assert listed
     for text in listed:
         host = HookHost.CLAUDE if "CLAUDE_PLUGIN_ROOT" in text else HookHost.CODEX
-        neutral = renamed(text, NEUTRAL_NAME, own=names(host).root)
-        assert parse(host, native(host, [text])) == bindings([neutral])
+        neutral = renamed(text, NEUTRAL_NAME, own=names(host).root.written.native)
+        assert parse(host, native(host, [text])) == tuple(map(Exact, bindings([neutral])))

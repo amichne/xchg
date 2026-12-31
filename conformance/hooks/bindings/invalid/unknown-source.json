@@ -1,12 +1,15 @@
 {
   "type": "HOOK_BINDINGS",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "bindings": [
     {
       "event": "SESSION_START",
-      "sources": [
-        "FORK"
-      ],
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "OTHER"
+        ]
+      },
       "command": "true"
     }
   ]

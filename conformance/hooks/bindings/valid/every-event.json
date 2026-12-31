@@ -1,25 +1,39 @@
 {
   "type": "HOOK_BINDINGS",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "bindings": [
     {
       "event": "SESSION_START",
-      "sources": [
-        "STARTUP",
-        "RESUME",
-        "CLEAR",
-        "COMPACT"
-      ],
+      "sources": {
+        "type": "EVERY"
+      },
       "command": "python3 \"${XCHG_PLUGIN_ROOT}/hooks/context.py\"",
       "timeout": 10,
       "status": "Loading policy"
     },
     {
       "event": "SESSION_START",
-      "sources": [
-        "STARTUP",
-        "COMPACT"
-      ],
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "STARTUP",
+          "COMPACT"
+        ]
+      },
+      "command": "true"
+    },
+    {
+      "event": "SESSION_START",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "STARTUP",
+          "RESUME",
+          "CLEAR",
+          "COMPACT",
+          "FORK"
+        ]
+      },
       "command": "true"
     },
     {

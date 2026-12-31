@@ -1,4 +1,4 @@
-/// Hook registrations without a host, schema version 1.
+/// Hook registrations without a host, schema version 2.
 ///
 /// Each event is its own class, so a field that only one event has cannot be stated on another.
 @ModuleInfo { minPklVersion = "0.32.0" }
@@ -29,10 +29,24 @@ const hidden line: Regex = Regex(#"[^\x00-\x1f\x7f-\x9f\u2028\u2029]+"#)
 
 const hidden maxSeconds: Int = 2147483647
 
-/// Every reason that a session starts, in the order that a document lists them.
-const hidden sessionSources: List<SessionSource> = List("STARTUP", "RESUME", "CLEAR", "COMPACT")
+/// Each reason for a session's start that a host names today, in the order that a document lists
+/// them. A host can add one later.
+const hidden sessionSources: List<SessionSource> =
+  List("STARTUP", "RESUME", "CLEAR", "COMPACT", "FORK")
 
-typealias SessionSource = "STARTUP" | "RESUME" | "CLEAR" | "COMPACT"
+typealias SessionSource = "STARTUP" | "RESUME" | "CLEAR" | "COMPACT" | "FORK"
+
+/// No filter: every reason that a host has now, and each one that it adds later.
+class EverySource {
+  type: "EVERY"
+}
+
+/// At least one source by name, each once and in order. Even a list of all of them is not
+/// `EverySource`.
+class OnlySources {
+  type: "ONLY"
+  names: List<SessionSource>(!isEmpty && isDistinct && this == ordered(this))
+}
 
 /// What the tool call that a hook precedes does: change a file, or run a shell command.
 typealias Tool = "FILE_EDIT" | "SHELL"
@@ -59,8 +73,7 @@ abstract class Binding {
 
 class SessionStart extends Binding {
   event: "SESSION_START"
-  /// At least one source, each once and in order. All of them mean every source.
-  sources: List<SessionSource>(!isEmpty && isDistinct && this == ordered(this))
+  sources: EverySource | OnlySources
 }
 
 class PromptSubmit extends Binding {
@@ -78,7 +91,7 @@ class Stop extends Binding {
 
 class HookBindings {
   type: "HOOK_BINDINGS"
-  schemaVersion: Int(this == 1)
+  schemaVersion: Int(this == 2)
   /// A `List` has no default, so a document must state an empty one.
   bindings: List<Binding>
 }
