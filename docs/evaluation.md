@@ -30,6 +30,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | No pattern can hold an ingest | `test_pattern_cost.py`: patterns at every limit decode against 256 characters in a process with a time limit |
 | JavaScript and Go search the portable patterns like Python and Pkl | `tests/engines`: JavaScript reads every row of `conformance/patterns.json` and of a generated table, and Go every accepted row |
 | A skill's invocation policy survives every host pair, or the loss is a finding | `test_projection_writes_the_policy_in_the_target_encoding` over the `*-invocation` cases |
+| Every set of policy files has one stated result on each host | `test_policy_table.py` compares the table in [What each host accepts](#what-each-host-accepts) with ingest |
 | The actions a skill governs survive every host pair, with its policy | `test_a_projection_ingests_to_the_same_facts` over the `*-governs` cases |
 | A projection ingests on its target | `test_the_projection_ingests_on_its_target` over every case and target |
 | `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-not-normal` case rejects with `NOT_NORMAL` |
@@ -153,6 +154,7 @@ values reject at construction, so later code never checks a pattern or an exampl
   This includes frontmatter keys on Codex, which that host does not read: without the file
   they have no effect there, and with it a contradiction shows that one of them is wrong. A
   key that is absent from the frontmatter says nothing on Codex.
+- [What each host accepts](#what-each-host-accepts) lists the result for every set of files.
 - Projection leaves every encoding that is present in agreement. One tree is the exception:
   a Codex tree projected to Codex keeps frontmatter that Codex ignores as it is.
 - Codex can apply only the nearest policy to `MODEL_ONLY`, so it cannot contradict that
@@ -252,6 +254,132 @@ host resolves a name that two plugins register is unverified natively, so `check
 color, or default prompt and writes it to `extensions.codex`. xchg emits it and
 derives nothing. The source graph, evidence checks, and adapter text stay in
 Slopsentral.
+
+## What each host accepts
+
+The table has every set of states that the policy files of one skill can be in, with the
+policy that ingest reads from it or the code that it rejects with. The first column is the
+`invocation` in `skill.json`. The next two are the keys in the `SKILL.md` frontmatter. An
+`agents/openai.yaml` without a policy allows implicit invocation. A test writes the table, so
+it changes only with the behavior.
+
+One decision needs its reason. On Codex, a `skill.json` that says `MODEL_ONLY` is accepted
+beside a `SKILL.md` that says nothing, with an `agents/openai.yaml` that allows implicit
+invocation or with none. The other hosts reject the same files, because there an absent
+`user-invocable` means that the user may start the skill. Codex has no way to state that
+the user may not, so nothing in such a tree contradicts the file. A rejection would refuse a
+tree for a fact that its host cannot express, and `UNSUPPORTED` reports the loss instead.
+
+| `skill.json` | `disable-model-invocation` | `user-invocable` | `agents/openai.yaml` | Claude, Copilot, Amp, Pi | Codex |
+| --- | --- | --- | --- | --- | --- |
+| no file | absent | absent | no file | IMPLICIT | IMPLICIT |
+| no file | absent | absent | allows | IMPLICIT | IMPLICIT |
+| no file | absent | absent | forbids | CONFLICTING_POLICY | EXPLICIT_ONLY |
+| no file | absent | false | no file | MODEL_ONLY | IMPLICIT |
+| no file | absent | false | allows | MODEL_ONLY | IMPLICIT |
+| no file | absent | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| no file | absent | true | no file | IMPLICIT | IMPLICIT |
+| no file | absent | true | allows | IMPLICIT | IMPLICIT |
+| no file | absent | true | forbids | CONFLICTING_POLICY | EXPLICIT_ONLY |
+| no file | false | absent | no file | IMPLICIT | IMPLICIT |
+| no file | false | absent | allows | IMPLICIT | IMPLICIT |
+| no file | false | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| no file | false | false | no file | MODEL_ONLY | IMPLICIT |
+| no file | false | false | allows | MODEL_ONLY | IMPLICIT |
+| no file | false | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| no file | false | true | no file | IMPLICIT | IMPLICIT |
+| no file | false | true | allows | IMPLICIT | IMPLICIT |
+| no file | false | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| no file | true | absent | no file | EXPLICIT_ONLY | IMPLICIT |
+| no file | true | absent | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| no file | true | absent | forbids | EXPLICIT_ONLY | EXPLICIT_ONLY |
+| no file | true | false | no file | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| no file | true | false | allows | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| no file | true | false | forbids | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| no file | true | true | no file | EXPLICIT_ONLY | IMPLICIT |
+| no file | true | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| no file | true | true | forbids | EXPLICIT_ONLY | EXPLICIT_ONLY |
+| IMPLICIT | absent | absent | no file | IMPLICIT | IMPLICIT |
+| IMPLICIT | absent | absent | allows | IMPLICIT | IMPLICIT |
+| IMPLICIT | absent | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | absent | false | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | absent | false | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | absent | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | absent | true | no file | IMPLICIT | IMPLICIT |
+| IMPLICIT | absent | true | allows | IMPLICIT | IMPLICIT |
+| IMPLICIT | absent | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | false | absent | no file | IMPLICIT | IMPLICIT |
+| IMPLICIT | false | absent | allows | IMPLICIT | IMPLICIT |
+| IMPLICIT | false | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | false | false | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | false | false | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | false | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | false | true | no file | IMPLICIT | IMPLICIT |
+| IMPLICIT | false | true | allows | IMPLICIT | IMPLICIT |
+| IMPLICIT | false | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | true | absent | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | true | absent | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | true | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | true | false | no file | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| IMPLICIT | true | false | allows | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| IMPLICIT | true | false | forbids | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| IMPLICIT | true | true | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | true | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| IMPLICIT | true | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | absent | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | absent | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | absent | forbids | CONFLICTING_POLICY | EXPLICIT_ONLY |
+| EXPLICIT_ONLY | absent | false | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | false | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | true | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | absent | true | forbids | CONFLICTING_POLICY | EXPLICIT_ONLY |
+| EXPLICIT_ONLY | false | absent | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | absent | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | false | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | false | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | true | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | false | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | true | absent | no file | EXPLICIT_ONLY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | true | absent | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | true | absent | forbids | EXPLICIT_ONLY | EXPLICIT_ONLY |
+| EXPLICIT_ONLY | true | false | no file | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| EXPLICIT_ONLY | true | false | allows | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| EXPLICIT_ONLY | true | false | forbids | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| EXPLICIT_ONLY | true | true | no file | EXPLICIT_ONLY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | true | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| EXPLICIT_ONLY | true | true | forbids | EXPLICIT_ONLY | EXPLICIT_ONLY |
+| MODEL_ONLY | absent | absent | no file | CONFLICTING_POLICY | MODEL_ONLY |
+| MODEL_ONLY | absent | absent | allows | CONFLICTING_POLICY | MODEL_ONLY |
+| MODEL_ONLY | absent | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | absent | false | no file | MODEL_ONLY | MODEL_ONLY |
+| MODEL_ONLY | absent | false | allows | MODEL_ONLY | MODEL_ONLY |
+| MODEL_ONLY | absent | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | absent | true | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | absent | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | absent | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | false | absent | no file | CONFLICTING_POLICY | MODEL_ONLY |
+| MODEL_ONLY | false | absent | allows | CONFLICTING_POLICY | MODEL_ONLY |
+| MODEL_ONLY | false | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | false | false | no file | MODEL_ONLY | MODEL_ONLY |
+| MODEL_ONLY | false | false | allows | MODEL_ONLY | MODEL_ONLY |
+| MODEL_ONLY | false | false | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | false | true | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | false | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | false | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | true | absent | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | true | absent | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | true | absent | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | true | false | no file | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| MODEL_ONLY | true | false | allows | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| MODEL_ONLY | true | false | forbids | UNINVOCABLE_SKILL | UNINVOCABLE_SKILL |
+| MODEL_ONLY | true | true | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | true | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
+| MODEL_ONLY | true | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
 
 ## Pkl as the IR contract
 
