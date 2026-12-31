@@ -1,0 +1,5 @@
+interface:
+  display_name: "Deploy"
+  short_description: "Deploy the release"
+policy:
+  allow_implicit_invocation: false

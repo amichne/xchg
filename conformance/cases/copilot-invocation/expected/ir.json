@@ -1,0 +1,62 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "copilot",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "extensions": {
+    "copilot": {
+      "marketplace": {
+        "metadata": {
+          "pluginRoot": ".github/plugin"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".github/plugin/release-kit"
+      },
+      "version": "1.0.0",
+      "description": "Release a change.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "context",
+          "path": "skills/context",
+          "invocation": "MODEL_ONLY"
+        },
+        {
+          "kind": "SKILL",
+          "name": "deploy",
+          "path": "skills/deploy",
+          "invocation": "EXPLICIT_ONLY"
+        },
+        {
+          "kind": "SKILL",
+          "name": "notes",
+          "path": "skills/notes",
+          "invocation": "IMPLICIT"
+        },
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT"
+        }
+      ],
+      "extensions": {
+        "copilot": {
+          "entry": {
+            "version": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

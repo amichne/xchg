@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "origin": "amp",
   "name": "workshop",
   "plugins": [
@@ -16,7 +16,8 @@
         {
           "kind": "SKILL",
           "name": "plan",
-          "path": "skills/plan"
+          "path": "skills/plan",
+          "invocation": "IMPLICIT"
         },
         {
           "kind": "INSTRUCTION",
@@ -45,7 +46,8 @@
         {
           "kind": "SKILL",
           "name": "plan",
-          "path": "skills/plan"
+          "path": "skills/plan",
+          "invocation": "IMPLICIT"
         }
       ],
       "extensions": {

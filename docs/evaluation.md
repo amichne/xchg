@@ -25,7 +25,8 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | The IR projects to either host | Golden trees under `conformance/cases/*/expected/<host>/` |
 | A same-host projection is lossless | `test_projecting_to_the_origin_host_round_trips` re-ingests to an identical IR with no findings |
 | Cross-host losses are reported | Golden `<host>.findings.json` per case |
-| Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept valid documents and reject the same seven invalid ones |
+| Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept the valid documents and reject every document in `conformance/ir/invalid` |
+| A skill's invocation policy survives every host pair, or the loss is a finding | `test_projection_writes_the_policy_in_the_target_encoding` over the `*-invocation` cases |
 | Output is never partial or replacing | CLI tests for existing, nested, symlinked, and missing-component inputs |
 | Every projection is locked, and drift is rejected | `xchg-lock.json` in every golden tree; the `codex-lock-drift` case rejects with `LOCK_MISMATCH` |
 | Provenance passes through unchanged | The `codex-locked` case carries `provenance` from its input lock to the IR and to both projections |
@@ -80,7 +81,7 @@ keywords, and components. Everything else is kept verbatim under
 cross-host projection reports each one as `DROPPED`, unless an IR field already
 holds the same value.
 
-**Findings, not silence.** Each projection returns findings with one of five codes:
+**Findings, not silence.** Each projection returns findings with one of six codes:
 
 | Code | Meaning |
 | --- | --- |
@@ -88,7 +89,30 @@ holds the same value.
 | `DROPPED` | A value has no slot on the target |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
-| `REWRITTEN` | Payload bytes changed, such as a root variable or merged hook files |
+| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, or a skill's invocation policy |
+| `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex; the nearest one was written |
+
+**One type per component kind.** Every component has a name, a path, and, in a
+composed plugin, a source. Anything else is a fact of one kind and a required field on
+that kind's type, in `Ir.pkl` and in `ir.py`. `invocation` on `SKILL` is the first one.
+A document that omits it, or that gives it to another kind, does not decode. Schema
+version 2 introduced the field. Version 1 documents are rejected, because a reader
+cannot know which policy they left out.
+
+**Invocation policy.** Ingest parses the policy once from the file that the host reads:
+SKILL.md frontmatter, or `agents/openai.yaml` for Codex. Later steps use only the typed
+value. A skill directory can hold both files, and projection leaves the other host's
+file in place, so the two must agree:
+
+- Frontmatter hosts read an absent key as `IMPLICIT`. An `openai.yaml` that forbids
+  implicit invocation therefore conflicts with a `SKILL.md` that says nothing.
+- Codex does not read the frontmatter. A `SKILL.md` that says nothing does not
+  conflict there, and frontmatter without an `openai.yaml` has no effect.
+- The files are compared on model invocation only, because `openai.yaml` cannot say
+  anything about the user.
+
+The runtime has no YAML parser. `blockyaml.py` reads top-level `key: value` lines and
+rejects a document with `UNDECIDABLE_POLICY` when a line could hide a key.
 
 **Slopsentral's policy becomes input.** Slopsentral computes a Codex category, brand
 color, or default prompt and writes it to `extensions.codex`. xchg emits it and
@@ -186,6 +210,10 @@ edited tree on purpose, delete its lock.
     rejects with `UNSUPPORTED_ENTRYPOINT`.
   - Slopsentral's `capabilities.json` is Slopsentral's own declaration. It arrives
     as a composed file, not as xchg output.
+- **Invocation policy (unverified natively).** No native host has loaded a projected
+  policy in a test here. For Amp and Pi, it is also unverified that the host reads
+  `disable-model-invocation` and `user-invocable` from the frontmatter at all. The
+  policy covers skills only; the invocation of commands and agents is not modeled.
 - **Hook semantics.** Event names pass through without validation, so Claude's
   `SessionStart` reaches Copilot unchanged and Copilot's `sessionStart` reaches
   Claude unchanged. Slopsentral publishes Claude-style names to Copilot today. The

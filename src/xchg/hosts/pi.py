@@ -36,14 +36,20 @@ from xchg.hosts.base import (
     plugin_from,
     redundant_fields,
     section,
+    skill_at,
 )
 from xchg.ir import (
+    Agent,
+    Command,
     Component,
-    Kind,
+    Hooks,
+    Instruction,
     LocalSource,
     Marketplace,
+    Mcp,
     Plugin,
     RemoteSource,
+    Skill,
     person_json,
     unique,
 )
@@ -92,7 +98,7 @@ def _ignore(_subject: str, _detail: str) -> None:
 
 
 def _hook_entries(
-    plugin: str, hooks: list[Component], files: dict[str, File], drop: Drop
+    plugin: str, hooks: list[Hooks], files: dict[str, File], drop: Drop
 ) -> list[Json]:
     """Flatten command hooks for the runtime; matchers and other events have no slot."""
     entries: list[Json] = []
@@ -122,7 +128,7 @@ class Native:
 
     plugin: str
     instructions: list[str]
-    hooks: list[Component]
+    hooks: list[Hooks]
     runtime: str | None
 
 
@@ -256,13 +262,13 @@ class Pi:
         if has_native:
             script = read_required(root, path + "/" + ENTRYPOINT).decode("utf-8", errors="strict")
             instructions, hooks, runtime = _parse_native(name, script)
-        hook_components = [Component(Kind.HOOKS, h, f"hooks/{h}.hooks.json") for h in hooks]
+        hook_components = [Hooks(h, f"hooks/{h}.hooks.json") for h in hooks]
         if any(h.path not in files for h in hook_components):
             raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: native.ts names a missing hook")
-        components = [
-            *(Component(Kind.SKILL, s.rsplit("/", 1)[-1], s) for s in skills),
-            *(Component(Kind.COMMAND, _stem(p), p) for p in prompts),
-            *(Component(Kind.INSTRUCTION, _stem(p), relative(p)) for p in instructions),
+        components: list[Component] = [
+            *(skill_at(files, s, PI, name) for s in skills),
+            *(Command(_stem(p), p) for p in prompts),
+            *(Instruction(_stem(p), relative(p)) for p in instructions),
             *hook_components,
         ]
         regenerated = native(Native(name, instructions, hook_components, runtime), files)
@@ -373,11 +379,11 @@ class Pi:
         script = self._native(build, plugin, files, report=market.origin != PI.name)
         if script is not None:
             files[ENTRYPOINT] = File(script, 0o644)
-        for component in (*plugin.of(Kind.MCP),):
+        for component in (*plugin.of(Mcp),):
             build.note(
                 plugin.name, Code.REFERENCE_ONLY, component.path, "Pi packages do not register MCP"
             )
-        skills = [c.path for c in sorted(plugin.of(Kind.SKILL), key=lambda c: c.name)]
+        skills = [c.path for c in sorted(plugin.of(Skill), key=lambda c: c.name)]
         package = self._package(build, market, plugin)
         package["pi"] = _resources(skills, prompts, extension=script is not None)
         for key, file in files.items():
@@ -414,11 +420,11 @@ class Pi:
         self, build: Builder, market: Marketplace, plugin: Plugin, files: dict[str, File]
     ) -> list[str]:
         """Register commands as prompts and convert each agent into one."""
-        prompts = [c.path for c in plugin.of(Kind.COMMAND) if c.path.endswith(".md")]
-        for command in plugin.of(Kind.COMMAND):
+        prompts = [c.path for c in plugin.of(Command) if c.path.endswith(".md")]
+        for command in plugin.of(Command):
             if not command.path.endswith(".md"):
                 build.note(plugin.name, Code.REFERENCE_ONLY, command.path, "Pi prompts are .md")
-        for agent in plugin.of(Kind.AGENT):
+        for agent in plugin.of(Agent):
             target = f"prompts/{market.name}-{agent.name}.md"
             description, body = _agent(files[agent.path].data.decode("utf-8", errors="strict"))
             if description is None:
@@ -448,8 +454,8 @@ class Pi:
         runtime = relative(runtime) if isinstance(runtime, str) else None
         if runtime is not None and runtime not in files:
             raise Rejected("MISSING_COMPONENT", f"{plugin.name}: Pi runtime {runtime} is missing")
-        registered: list[Component] = []
-        for hook in plugin.of(Kind.HOOKS):
+        registered: list[Hooks] = []
+        for hook in plugin.of(Hooks):
             if runtime is not None and hook.path == f"hooks/{hook.name}.hooks.json":
                 registered.append(hook)
             else:
@@ -464,7 +470,7 @@ class Pi:
             if report:
                 build.note(plugin.name, Code.DROPPED, subject, detail)
 
-        instructions = [c.path for c in sorted(plugin.of(Kind.INSTRUCTION), key=lambda c: c.name)]
+        instructions = [c.path for c in sorted(plugin.of(Instruction), key=lambda c: c.name)]
         return native(Native(plugin.name, instructions, registered, runtime), files, drop=drop)
 
 

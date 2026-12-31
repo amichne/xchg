@@ -6,17 +6,21 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol
 
-from xchg import hookformat, lock
+from xchg import hookformat, invocation, lock
 from xchg.findings import Code, Finding
 from xchg.hookformat import Format
+from xchg.invocation import Encoding
 from xchg.ir import (
     Component,
     ComposedSource,
+    Hooks,
     Kind,
     LocalSource,
     Marketplace,
+    Mcp,
     Person,
     Plugin,
+    Skill,
     Source,
     person,
     person_json,
@@ -25,7 +29,7 @@ from xchg.jsonvalue import Json, JsonObject, Rejected, array, dumps, exact, load
 from xchg.paths import File, read_entry, read_tree
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Mapping
     from pathlib import Path
 
 
@@ -39,6 +43,8 @@ class Convention:
     root_name: str
     """The environment variable that hook and MCP commands use to find the plugin."""
     hooks: Format
+    invocation: Encoding
+    """Where the host reads a skill's invocation policy."""
     lock: str
     """Where projection writes the lock, beside the host catalog and outside every plugin.
 
@@ -66,19 +72,31 @@ CLAUDE = Convention(
     (".claude-plugin",),
     "CLAUDE_PLUGIN_ROOT",
     Format.CLAUDE,
+    Encoding.FRONTMATTER,
     ".claude-plugin/" + lock.FILE_NAME,
 )
 CODEX = Convention(
-    "codex", (".codex-plugin",), "PLUGIN_ROOT", Format.CLAUDE, ".agents/plugins/" + lock.FILE_NAME
+    "codex",
+    (".codex-plugin",),
+    "PLUGIN_ROOT",
+    Format.CLAUDE,
+    Encoding.OPENAI,
+    ".agents/plugins/" + lock.FILE_NAME,
 )
 COPILOT = Convention(
-    "copilot", ("plugin.json",), "PLUGIN_ROOT", Format.COPILOT, ".github/plugin/" + lock.FILE_NAME
+    "copilot",
+    ("plugin.json",),
+    "PLUGIN_ROOT",
+    Format.COPILOT,
+    Encoding.FRONTMATTER,
+    ".github/plugin/" + lock.FILE_NAME,
 )
 AMP = Convention(
     "amp",
     ("index.js", "package.json"),
     "PLUGIN_ROOT",
     Format.CLAUDE,
+    Encoding.FRONTMATTER,
     ".amp/plugins/" + lock.FILE_NAME,
 )
 PI = Convention(
@@ -86,6 +104,7 @@ PI = Convention(
     ("package.json", "native.ts"),
     "PLUGIN_ROOT",
     Format.CLAUDE,
+    Encoding.FRONTMATTER,
     ".pi/{name}/" + lock.FILE_NAME,
 )
 CONVENTIONS = {c.name: c for c in (CLAUDE, CODEX, COPILOT, AMP, PI)}
@@ -156,11 +175,35 @@ class Builder:
         if origin != self.target:
             self._rebase(plugin, origin, result)
             self._translate_hooks(plugin, origin, result)
+        self._state_invocations(plugin, result)
         return result
+
+    def _state_invocations(self, plugin: Plugin, result: dict[str, File]) -> None:
+        """Write each skill's policy where the target reads it; a tree that agrees is unchanged."""
+        encoding = self.target.invocation
+        for skill in plugin.of(Skill):
+            applied = invocation.nearest(encoding, skill.invocation)
+            if applied is not skill.invocation:
+                self.note(
+                    plugin.name,
+                    Code.UNSUPPORTED,
+                    skill.path,
+                    f"{skill.invocation.value} became {applied.value}: "
+                    "the target cannot turn off user invocation",
+                )
+            changed = invocation.write(result, skill.path, encoding, skill.invocation, plugin.name)
+            for path, file in changed.items():
+                result[path] = file
+                self.note(
+                    plugin.name,
+                    Code.REWRITTEN,
+                    path,
+                    f"States the skill's invocation policy as {applied.value}",
+                )
 
     def _rebase(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
         """Rewrite the origin's plugin-root variable in hook and MCP files."""
-        for component in (*plugin.of(Kind.HOOKS), *plugin.of(Kind.MCP)):
+        for component in (*plugin.of(Hooks), *plugin.of(Mcp)):
             if component.path not in result:
                 raise Rejected("INVALID_SHAPE", f"{plugin.name}: {component.path} is not a file")
             if origin.root_name == self.target.root_name:
@@ -181,7 +224,7 @@ class Builder:
     def _translate_hooks(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
         """Convert each hook file in place for Claude-format targets; Copilot merges its own."""
         if origin.hooks is not self.target.hooks and self.target.hooks is Format.CLAUDE:
-            for component in plugin.of(Kind.HOOKS):
+            for component in plugin.of(Hooks):
                 commands = self.hook_commands(plugin, component, result, origin.hooks)
                 result[component.path] = File(
                     hookformat.write(commands, Format.CLAUDE), result[component.path].mode
@@ -194,7 +237,7 @@ class Builder:
                 )
 
     def hook_commands(
-        self, plugin: Plugin, component: Component, files: dict[str, File], form: Format
+        self, plugin: Plugin, component: Hooks, files: dict[str, File], form: Format
     ) -> list[hookformat.Command]:
         """Read one hook file, reporting each value the other hook format cannot hold."""
 
@@ -361,17 +404,25 @@ def manifest_fields(plugin: Plugin) -> JsonObject:
     return result
 
 
-def skills_in(files: Iterable[str], directory: str) -> list[Component]:
-    found: list[Component] = []
+def skill_at(files: Mapping[str, File], path: str, convention: Convention, plugin: str) -> Skill:
+    """Ingest one registered skill directory, including the policy its host applies."""
+    policy = invocation.read(files, path, convention.invocation, plugin)
+    return Skill(path.rsplit("/", 1)[-1], path, invocation=policy)
+
+
+def skills_in(
+    files: Mapping[str, File], directory: str, convention: Convention, plugin: str
+) -> list[Skill]:
+    found: list[Skill] = []
     for key in files:
         rest = key.removeprefix(directory + "/")
         parts = rest.split("/")
         if rest != key and len(parts) == 2 and parts[1] == "SKILL.md":  # noqa: PLR2004
-            found.append(Component(Kind.SKILL, parts[0], directory + "/" + parts[0]))
+            found.append(skill_at(files, directory + "/" + parts[0], convention, plugin))
     return found
 
 
-def merge_hooks(files: dict[str, File], hooks: tuple[Component, ...]) -> File:
+def merge_hooks(files: dict[str, File], hooks: tuple[Hooks, ...]) -> File:
     """Concatenate hook groups per event, in component order, into one hooks document."""
     events: dict[str, Json] = {}
     for component in hooks:

@@ -28,8 +28,22 @@ from xchg.hosts.base import (
     plugin_from,
     redundant_fields,
     section,
+    skill_at,
 )
-from xchg.ir import Component, Kind, LocalSource, Marketplace, Plugin, RemoteSource, unique
+from xchg.ir import (
+    Agent,
+    Command,
+    Component,
+    Hooks,
+    Instruction,
+    LocalSource,
+    Marketplace,
+    Mcp,
+    Plugin,
+    RemoteSource,
+    Skill,
+    unique,
+)
 from xchg.jsonvalue import (
     Json,
     JsonObject,
@@ -179,7 +193,7 @@ class Amp:
         entry_extras = without(entry, {"name", "path"})
         if entry_extras:
             extension["entry"] = entry_extras
-        _ = read_tree(root, path)
+        files = read_tree(root, path)
         package = obj(load(read_required(root, path + "/" + PACKAGE), PACKAGE), PACKAGE)
         version = package.get("version")
         package_extras = without(package, {"type", "version"})
@@ -204,9 +218,9 @@ class Amp:
             options[LOADER] = loader
         if options:
             extension["entrypoint"] = options
-        components = [
-            *(Component(Kind.SKILL, relative(p).rsplit("/", 1)[-1], relative(p)) for p in skills),
-            *(Component(Kind.INSTRUCTION, _stem(relative(p)), relative(p)) for p in instructions),
+        components: list[Component] = [
+            *(skill_at(files, relative(p), AMP, name) for p in skills),
+            *(Instruction(_stem(relative(p)), relative(p)) for p in instructions),
         ]
         shared = Common(
             version=version if isinstance(version, str) and version else None,
@@ -298,18 +312,21 @@ class Amp:
                     "INVALID_EXTENSION", f"{plugin.name}: {LOADER} {loader} is not a plugin file"
                 )
         for component in plugin.components:
-            if component.kind not in {Kind.SKILL, Kind.INSTRUCTION}:
-                build.note(
-                    plugin.name,
-                    Code.REFERENCE_ONLY,
-                    component.path,
-                    f"Amp bundles do not register {component.kind.value} components",
-                )
+            match component:
+                case Skill() | Instruction():
+                    pass
+                case Agent() | Command() | Hooks() | Mcp():
+                    build.note(
+                        plugin.name,
+                        Code.REFERENCE_ONLY,
+                        component.path,
+                        f"Amp bundles do not register {component.kind.value} components",
+                    )
         return entrypoint(
             plugin.name,
             description,
-            [c.path for c in sorted(plugin.of(Kind.INSTRUCTION), key=lambda c: c.name)],
-            [c.path for c in sorted(plugin.of(Kind.SKILL), key=lambda c: c.name)],
+            [c.path for c in sorted(plugin.of(Instruction), key=lambda c: c.name)],
+            [c.path for c in sorted(plugin.of(Skill), key=lambda c: c.name)],
             Options(guidance if isinstance(guidance, str) else None, loader),
         )
 

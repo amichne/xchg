@@ -74,9 +74,34 @@ loads them.
 | `DROPPED` | A value has no slot on the target |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them |
 | `OMITTED` | A whole plugin is absent |
-| `REWRITTEN` | Payload bytes changed, such as a root variable |
+| `REWRITTEN` | Payload bytes changed, such as a root variable or a skill's invocation policy |
+| `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
 
 A same-host projection produces no findings.
+
+## Skill invocation
+
+Each `SKILL` component states who may start the skill. A component of another kind
+cannot hold the field.
+
+```json
+{"kind": "SKILL", "name": "review", "path": "skills/review", "invocation": "EXPLICIT_ONLY"}
+```
+
+| `invocation` | Claude, Copilot, Amp, Pi: `SKILL.md` frontmatter | Codex: `agents/openai.yaml` |
+| --- | --- | --- |
+| `IMPLICIT`: the user or the model | neither key below | no `policy`, or `allow_implicit_invocation: true` |
+| `EXPLICIT_ONLY`: only the user | `disable-model-invocation: true` | `policy.allow_implicit_invocation: false` |
+| `MODEL_ONLY`: only the model | `user-invocable: false` | none; written as `IMPLICIT` with an `UNSUPPORTED` finding |
+
+Projection writes the policy where the target reads it. Ingest rejects a skill whose
+policy is not certain:
+
+| Code | Meaning |
+| --- | --- |
+| `CONFLICTING_POLICY` | `SKILL.md` and `agents/openai.yaml` are both present and disagree |
+| `UNINVOCABLE_SKILL` | The frontmatter stops both the user and the model |
+| `UNDECIDABLE_POLICY` | xchg cannot read the file's YAML without a guess, such as a quoted boolean or a flow mapping |
 
 ## Contract
 

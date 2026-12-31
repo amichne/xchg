@@ -21,6 +21,8 @@ class Code(StrEnum):
     """A whole plugin is absent because the target cannot express its source."""
     REWRITTEN = "REWRITTEN"
     """A payload file's bytes were changed to follow target conventions."""
+    UNSUPPORTED = "UNSUPPORTED"
+    """The target cannot apply a component's policy; the nearest policy was written."""
 
 
 @dataclass(frozen=True, slots=True, order=True)

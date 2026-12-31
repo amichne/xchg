@@ -1,0 +1,274 @@
+"""A skill's invocation policy survives projection between hosts, or the loss is a finding."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+from support import ROOT
+
+from xchg import invocation, ir
+from xchg.hosts import HOSTS
+from xchg.invocation import Encoding
+from xchg.ir import ComposedSource, Invocation, Marketplace, Plugin, Skill
+from xchg.jsonvalue import Rejected, array, obj, text
+from xchg.paths import File
+from xchg.publish import publish
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+CASES = ROOT / "conformance/cases"
+IMPLICIT, EXPLICIT_ONLY, MODEL_ONLY = "IMPLICIT", "EXPLICIT_ONLY", "MODEL_ONLY"
+FRONTMATTER = {
+    "context": MODEL_ONLY,
+    "deploy": EXPLICIT_ONLY,
+    "notes": IMPLICIT,
+    "review": IMPLICIT,
+}
+ORIGINS = {
+    "claude": FRONTMATTER,
+    "copilot": FRONTMATTER,
+    "codex": {
+        "deploy": EXPLICIT_ONLY,
+        "notes": IMPLICIT,
+        "review": IMPLICIT,
+        "tag": EXPLICIT_ONLY,
+    },
+}
+
+
+def invocations(market: Marketplace) -> dict[str, str]:
+    """Read the policies from the IR document, as another implementation would."""
+    result: dict[str, str] = {}
+    for plugin in array(ir.encode(market)["plugins"], "plugins"):
+        for item in array(obj(plugin, "plugin").get("components", []), "components"):
+            component = obj(item, "component")
+            if component["kind"] == "SKILL":
+                name = text(component["name"], "name")
+                result[name] = text(component.get("invocation"), name)
+    return result
+
+
+@pytest.mark.parametrize("origin", ORIGINS)
+def test_ingest_reads_the_invocation_policy(origin: str) -> None:
+    market = HOSTS[origin].ingest(CASES / f"{origin}-invocation/input")
+    assert invocations(market) == ORIGINS[origin]
+
+
+@pytest.mark.parametrize("target", HOSTS)
+@pytest.mark.parametrize("origin", ORIGINS)
+def test_projection_writes_the_policy_in_the_target_encoding(
+    origin: str, target: str, tmp_path: Path
+) -> None:
+    source = CASES / f"{origin}-invocation/input"
+    projection = HOSTS[target].project(HOSTS[origin].ingest(source), source)
+    publish(projection.files, tmp_path / "out")
+    unsupported = [f.subject for f in projection.findings if f.code.value == "UNSUPPORTED"]
+    expected = dict(ORIGINS[origin])
+    if target == "codex" and "context" in expected:
+        expected["context"] = IMPLICIT
+        assert unsupported == ["skills/context"]
+    else:
+        assert unsupported == []
+    assert invocations(HOSTS[target].ingest(tmp_path / "out")) == expected
+
+
+def skill(frontmatter: str, openai: str | None = None) -> dict[str, File]:
+    files = {"skills/deploy/SKILL.md": File(frontmatter.encode(), 0o644)}
+    if openai is not None:
+        files["skills/deploy/agents/openai.yaml"] = File(openai.encode(), 0o644)
+    return files
+
+
+def read(files: dict[str, File], encoding: Encoding) -> Invocation:
+    return invocation.read(files, "skills/deploy", encoding, "kit")
+
+
+DISABLED = "---\ndisable-model-invocation: true\n---\n"
+SILENT = "---\nname: deploy\n---\n"
+FORBID = "policy:\n  allow_implicit_invocation: false\n"
+ALLOW = "policy:\n  allow_implicit_invocation: true\n"
+
+FRONTMATTER_SHAPES = {
+    "no frontmatter": ("Deploy.\n", Invocation.IMPLICIT),
+    "empty file": ("", Invocation.IMPLICIT),
+    "empty frontmatter": ("---\n---\n", Invocation.IMPLICIT),
+    "trailing comment": (
+        "---\ndisable-model-invocation: true  # for users\n---\n",
+        Invocation.EXPLICIT_ONLY,
+    ),
+    "quoted key": ('---\n"user-invocable": false\n---\n', Invocation.MODEL_ONLY),
+    "windows line endings": (
+        "---\r\nname: deploy\r\nuser-invocable: false\r\n---\r\nDeploy.\r\n",
+        Invocation.MODEL_ONLY,
+    ),
+    "nested key of the same name": (
+        "---\nmetadata:\n  disable-model-invocation: true\n---\n",
+        Invocation.IMPLICIT,
+    ),
+    "same words in a block scalar": (
+        "---\ndescription: |\n  Set this:\n  disable-model-invocation: true\n\ntools:\n- Read\n---\n",
+        Invocation.IMPLICIT,
+    ),
+    "same words in the body": (
+        "---\nname: deploy\n---\ndisable-model-invocation: true\n",
+        Invocation.IMPLICIT,
+    ),
+    "wrapped quoted value": (
+        '---\ndescription: "Deploy: the\n  release"\ndisable-model-invocation: true\n---\n',
+        Invocation.EXPLICIT_ONLY,
+    ),
+}
+OPENAI_SHAPES = {
+    "empty file": ("", Invocation.IMPLICIT),
+    "no policy": ('interface:\n  display_name: "Deploy"\n', Invocation.IMPLICIT),
+    "policy without the key": ("policy:\n    products:\n      - app\n", Invocation.IMPLICIT),
+    "comment before the key": (
+        "policy:\n  # users only\n\n  products: [app]\n  allow_implicit_invocation: false\n",
+        Invocation.EXPLICIT_ONLY,
+    ),
+    "no final line ending": (
+        "policy:\n  allow_implicit_invocation: false",
+        Invocation.EXPLICIT_ONLY,
+    ),
+    "key outside the policy": (
+        "interface:\n  allow_implicit_invocation: false\n",
+        Invocation.IMPLICIT,
+    ),
+}
+UNDECIDABLE_FRONTMATTER = {
+    "quoted boolean": '---\ndisable-model-invocation: "true"\n---\n',
+    "yes": "---\ndisable-model-invocation: yes\n---\n",
+    "empty value": "---\nuser-invocable:\n---\n",
+    "value on the next line": "---\ndisable-model-invocation:\n  true\n---\n",
+    "twice": "---\nuser-invocable: true\nuser-invocable: false\n---\n",
+    "flow mapping": "---\n{disable-model-invocation: true}\n---\n",
+    "merge key": "---\n<<: *defaults\n---\n",
+    "escaped key": '---\n"disable\\x2dmodel-invocation": true\n---\n',
+    "inside an open quote": '---\ndescription: "a\ndisable-model-invocation: true\nb"\n---\n',
+    "indented mapping": "---\n  disable-model-invocation: true\n---\n",
+    "unclosed": "---\ndisable-model-invocation: true\n",
+    "byte order mark": "\ufeff" + DISABLED,
+    "blank line first": "\n" + DISABLED,
+    "carriage return as a line break": "---\nname: a\rdisable-model-invocation: true\n---\n",
+}
+UNDECIDABLE_OPENAI = {
+    "flow policy": "policy: {allow_implicit_invocation: false}\n",
+    "null policy": "policy:\n",
+    "two policies": FORBID + ALLOW,
+    "uneven indent": "policy:\n    products: []\n  allow_implicit_invocation: false\n",
+    "tab indent": "policy:\n\tallow_implicit_invocation: false\n",
+    "document marker": "---\n" + FORBID,
+}
+
+
+def shapes(table: dict[str, tuple[str, Invocation]]) -> list[tuple[str, str, Invocation]]:
+    return [(name, text, policy) for name, (text, policy) in table.items()]
+
+
+@pytest.mark.parametrize(("name", "document", "policy"), shapes(FRONTMATTER_SHAPES))
+def test_frontmatter_shapes_have_one_reading(name: str, document: str, policy: Invocation) -> None:
+    assert read(skill(document), Encoding.FRONTMATTER) is policy, name
+
+
+@pytest.mark.parametrize(("name", "document", "policy"), shapes(OPENAI_SHAPES))
+def test_openai_shapes_have_one_reading(name: str, document: str, policy: Invocation) -> None:
+    assert read(skill(SILENT, document), Encoding.OPENAI) is policy, name
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        *(pytest.param(skill(d), id=n) for n, d in UNDECIDABLE_FRONTMATTER.items()),
+        *(pytest.param(skill(SILENT, d), id=n) for n, d in UNDECIDABLE_OPENAI.items()),
+        pytest.param({"skills/deploy/SKILL.md": File(b"---\n\xff\n---\n", 0o644)}, id="not UTF-8"),
+    ],
+)
+@pytest.mark.parametrize("encoding", Encoding)
+def test_an_undecidable_shape_is_rejected(files: dict[str, File], encoding: Encoding) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = read(files, encoding)
+    assert outcome.value.code == "UNDECIDABLE_POLICY"
+
+
+@pytest.mark.parametrize("wanted", Invocation)
+@pytest.mark.parametrize("encoding", Encoding)
+@pytest.mark.parametrize(
+    "files",
+    [
+        *(pytest.param(skill(d), id=n) for n, (d, _) in FRONTMATTER_SHAPES.items()),
+        *(pytest.param(skill(SILENT, d), id=n) for n, (d, _) in OPENAI_SHAPES.items()),
+        pytest.param(skill(DISABLED, ALLOW), id="disagreement"),
+        pytest.param(
+            skill("---\nuser-invocable: false\n---\n", FORBID), id="disagreement on users"
+        ),
+    ],
+)
+def test_a_written_policy_reads_back_once(
+    files: dict[str, File], encoding: Encoding, wanted: Invocation
+) -> None:
+    written = {**files, **invocation.write(files, "skills/deploy", encoding, wanted, "kit")}
+    applied = invocation.nearest(encoding, wanted)
+    assert read(written, encoding) is applied
+    assert invocation.write(written, "skills/deploy", encoding, wanted, "kit") == {}
+
+
+def test_writing_a_policy_changes_only_its_own_line() -> None:
+    document = "---\r\nname: deploy\r\nuser-invocable: true # all\r\n---\r\nDeploy.\r\n"
+    changed = invocation.write(
+        skill(document), "skills/deploy", Encoding.FRONTMATTER, Invocation.MODEL_ONLY, "kit"
+    )
+    assert changed == skill(document.replace("true #", "false #"))
+
+
+@pytest.mark.parametrize(
+    ("encoding", "files", "frontmatter", "openai"),
+    [
+        (Encoding.FRONTMATTER, skill(DISABLED, ALLOW), "EXPLICIT_ONLY", "allows"),
+        (Encoding.FRONTMATTER, skill(DISABLED, "interface:\n  a: b\n"), "EXPLICIT_ONLY", "allows"),
+        (Encoding.FRONTMATTER, skill(SILENT, FORBID), "IMPLICIT", "forbids"),
+        (Encoding.OPENAI, skill(DISABLED, ALLOW), "EXPLICIT_ONLY", "allows"),
+        (
+            Encoding.OPENAI,
+            skill("---\ndisable-model-invocation: false\n---\n", FORBID),
+            "IMPLICIT",
+            "forbids",
+        ),
+    ],
+)
+def test_a_conflict_names_the_skill_and_both_files(
+    encoding: Encoding, files: dict[str, File], frontmatter: str, openai: str
+) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = read(files, encoding)
+    assert outcome.value.code == "CONFLICTING_POLICY"
+    assert outcome.value.message == (
+        "kit: skill 'deploy' has two invocation policies: skills/deploy/SKILL.md says "
+        f"{frontmatter}, but skills/deploy/agents/openai.yaml {openai} implicit invocation"
+    )
+
+
+def test_codex_ignores_frontmatter_when_it_has_no_file_of_its_own() -> None:
+    assert read(skill(DISABLED), Encoding.OPENAI) is Invocation.IMPLICIT
+
+
+def test_a_model_only_skill_agrees_with_an_openai_file_that_allows_it() -> None:
+    files = skill("---\nuser-invocable: false\n---\n", ALLOW)
+    assert read(files, Encoding.FRONTMATTER) is Invocation.MODEL_ONLY
+    assert read(files, Encoding.OPENAI) is Invocation.IMPLICIT
+
+
+@pytest.mark.parametrize("target", HOSTS)
+def test_the_ir_decides_the_policy_of_a_composed_skill(target: str, tmp_path: Path) -> None:
+    source = tmp_path / "source/deploy/SKILL.md"
+    source.parent.mkdir(parents=True)
+    _ = source.write_text(SILENT)
+    composed = Skill(
+        "deploy", "skills/deploy", "source/deploy", invocation=Invocation.EXPLICIT_ONLY
+    )
+    plugin = Plugin("kit", ComposedSource(), version="1.0.0", components=(composed,))
+    projection = HOSTS[target].project(Marketplace(target, "tools", (plugin,)), tmp_path)
+    publish(projection.files, tmp_path / "out")
+    assert [f.code.value for f in projection.findings if "policy as" in f.detail] == ["REWRITTEN"]
+    assert invocations(HOSTS[target].ingest(tmp_path / "out")) == {"deploy": EXPLICIT_ONLY}

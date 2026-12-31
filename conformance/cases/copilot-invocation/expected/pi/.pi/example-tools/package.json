@@ -1,0 +1,19 @@
+{
+  "name": "example-tools-pi",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./release-kit/skills/context",
+      "./release-kit/skills/deploy",
+      "./release-kit/skills/notes",
+      "./release-kit/skills/review"
+    ],
+    "prompts": [],
+    "extensions": []
+  }
+}

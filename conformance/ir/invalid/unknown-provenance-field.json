@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "origin": "codex",
   "name": "invalid",
   "provenance": {

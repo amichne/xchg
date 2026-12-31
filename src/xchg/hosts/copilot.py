@@ -29,13 +29,18 @@ from xchg.hosts.base import (
     skills_in,
 )
 from xchg.ir import (
+    Agent,
+    Command,
     Component,
-    Kind,
+    Hooks,
+    Instruction,
     LocalSource,
     Marketplace,
+    Mcp,
     Person,
     Plugin,
     RemoteSource,
+    Skill,
     person,
     person_json,
     unique,
@@ -117,7 +122,7 @@ class Copilot:
             raise Rejected("NAME_MISMATCH", f"{name}: plugin.json names another plugin")
         shared = common(manifest)
         consumed = {"name", *shared.consumed}
-        components = _components(files, manifest, consumed)
+        components = _components(name, files, manifest, consumed)
         manifest_extras = without(manifest, consumed)
         if manifest_extras:
             extension["manifest"] = manifest_extras
@@ -200,9 +205,9 @@ class Copilot:
         if hooks is not None:
             result["hooks"] = hooks
         for component in (
-            *plugin.of(Kind.COMMAND),
-            *plugin.of(Kind.MCP),
-            *plugin.of(Kind.INSTRUCTION),
+            *plugin.of(Command),
+            *plugin.of(Mcp),
+            *plugin.of(Instruction),
         ):
             build.note(
                 plugin.name,
@@ -217,7 +222,7 @@ class Copilot:
     ) -> JsonObject:
         """Register one skills and one agents directory; other members are reference-only."""
         result: JsonObject = {}
-        for kind, field in ((Kind.SKILL, "skills"), (Kind.AGENT, "agents")):
+        for kind, field in ((Skill, "skills"), (Agent, "agents")):
             members = plugin.of(kind)
             if not members:
                 continue
@@ -233,7 +238,7 @@ class Copilot:
                         component.path,
                         f"Copilot registers one {field} directory per plugin",
                     )
-                elif kind is Kind.AGENT and market.origin != COPILOT.name:
+                elif isinstance(component, Agent) and market.origin != COPILOT.name:
                     self._strip_model(build, plugin, component, files)
         return result
 
@@ -241,7 +246,7 @@ class Copilot:
         self, build: Builder, market: Marketplace, plugin: Plugin, files: dict[str, File]
     ) -> str | None:
         """Return the registered hooks path, merging foreign hook files into hooks.json."""
-        hooks = plugin.of(Kind.HOOKS)
+        hooks = plugin.of(Hooks)
         if not hooks:
             return None
         if market.origin == COPILOT.name:
@@ -263,7 +268,7 @@ class Copilot:
         return "./" + HOOKS
 
     def _strip_model(
-        self, build: Builder, plugin: Plugin, agent: Component, files: dict[str, File]
+        self, build: Builder, plugin: Plugin, agent: Agent, files: dict[str, File]
     ) -> None:
         file = files[agent.path]
         document = file.data.decode("utf-8", errors="strict")
@@ -285,7 +290,7 @@ class Copilot:
 
 
 def _components(
-    files: dict[str, File], manifest: JsonObject, consumed: set[str]
+    plugin: str, files: dict[str, File], manifest: JsonObject, consumed: set[str]
 ) -> list[Component]:
     """Discover registered components; record each manifest field that names one."""
 
@@ -299,11 +304,11 @@ def _components(
     components: list[Component] = []
     skills = declared("skills")
     if skills is not None:
-        components += skills_in(files, skills)
+        components += skills_in(files, skills, COPILOT, plugin)
     agents = declared("agents")
     if agents is not None:
         components += [
-            Component(Kind.AGENT, _agent_name(key), key)
+            Agent(_agent_name(key), key)
             for key in files
             if key.startswith(agents + "/")
             and key.count("/") == agents.count("/") + 1
@@ -311,7 +316,7 @@ def _components(
         ]
     hooks = declared("hooks")
     if hooks is not None:
-        components.append(Component(Kind.HOOKS, _stem(hooks), hooks))
+        components.append(Hooks(_stem(hooks), hooks))
     return components
 
 

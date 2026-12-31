@@ -241,7 +241,7 @@ def test_composed_sources_that_disagree_on_a_path_are_rejected(tmp_path: Path) -
         json.dumps(
             {
                 "type": "XCHG_MARKETPLACE",
-                "schemaVersion": 1,
+                "schemaVersion": 2,
                 "origin": "codex",
                 "name": "clash",
                 "plugins": [

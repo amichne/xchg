@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "origin": "codex",
   "name": "notebook",
   "provenance": {
@@ -36,7 +36,8 @@
         {
           "kind": "SKILL",
           "name": "take-notes",
-          "path": "skills/take-notes"
+          "path": "skills/take-notes",
+          "invocation": "IMPLICIT"
         },
         {
           "kind": "HOOKS",

@@ -26,13 +26,18 @@ from xchg.hosts.base import (
     skills_in,
 )
 from xchg.ir import (
+    Agent,
+    Command,
     Component,
-    Kind,
+    Hooks,
+    Instruction,
     LocalSource,
     Marketplace,
+    Mcp,
     Person,
     Plugin,
     RemoteSource,
+    Skill,
     person,
     person_json,
     unique,
@@ -131,20 +136,20 @@ class Claude:
         if isinstance(manifest.get("mcpServers"), str):
             consumed.add("mcpServers")
             mcp = relative(str(manifest["mcpServers"]))
-        components = [
-            *skills_in(files, "skills"),
+        components: list[Component] = [
+            *skills_in(files, "skills", CLAUDE, name),
             *(
-                Component(Kind.AGENT, key.removeprefix("agents/").removesuffix(".md"), key)
+                Agent(key.removeprefix("agents/").removesuffix(".md"), key)
                 for key in files
                 if key.startswith("agents/") and key.count("/") == 1 and key.endswith(".md")
             ),
             *(
-                Component(Kind.COMMAND, key.removeprefix("commands/").removesuffix(".md"), key)
+                Command(key.removeprefix("commands/").removesuffix(".md"), key)
                 for key in files
                 if key.startswith("commands/") and key.endswith(".md")
             ),
-            *(Component(Kind.HOOKS, h.rsplit("/", 1)[-1].removesuffix(".json"), h) for h in hooks),
-            *([] if mcp is None else [Component(Kind.MCP, "mcp", mcp)]),
+            *(Hooks(h.rsplit("/", 1)[-1].removesuffix(".json"), h) for h in hooks),
+            *([] if mcp is None else [Mcp("mcp", mcp)]),
         ]
         manifest_extras = without(manifest, consumed)
         if manifest_extras:
@@ -225,7 +230,7 @@ class Claude:
     def _registration(self, build: Builder, plugin: Plugin, files: dict[str, File]) -> JsonObject:
         """Manifest fields for non-default component paths; may merge hook files in place."""
         registration: JsonObject = {}
-        hooks = plugin.of(Kind.HOOKS)
+        hooks = plugin.of(Hooks)
         if len(hooks) == 1 and hooks[0].path != DEFAULT_HOOKS:
             registration["hooks"] = "./" + hooks[0].path
         elif len(hooks) > 1:
@@ -238,7 +243,7 @@ class Claude:
                 DEFAULT_HOOKS,
                 f"Merged {len(hooks)} hook files into Claude's single hooks document",
             )
-        mcp = plugin.of(Kind.MCP)
+        mcp = plugin.of(Mcp)
         if len(mcp) > 1:
             raise Rejected("INVALID_SHAPE", f"{plugin.name}: Claude accepts one MCP file")
         if mcp and mcp[0].path != DEFAULT_MCP:
@@ -250,27 +255,26 @@ class Claude:
 def _unregistered(build: Builder, plugin: Plugin) -> None:
     """Report components outside Claude's default discovery locations."""
     for component in plugin.components:
-        if component.kind is Kind.INSTRUCTION:
-            reason = "Claude plugins do not register INSTRUCTION components"
-        elif not _discovered(component):
-            reason = f"Claude does not discover a {component.kind.value} at this path"
-        else:
-            continue
-        build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
+        reason = _unregistered_reason(component)
+        if reason is not None:
+            build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
 
 
-def _discovered(component: Component) -> bool:
-    """Whether Claude's default layout finds this skill, agent, or command where it sits."""
+def _unregistered_reason(component: Component) -> str | None:
+    """Why Claude's default layout does not register this component, or None if it does."""
     path = component.path
-    match component.kind:
-        case Kind.SKILL:
-            return path == "skills/" + component.name
-        case Kind.AGENT:
-            return path.startswith("agents/") and path.count("/") == 1 and path.endswith(".md")
-        case Kind.COMMAND:
-            return path.startswith("commands/") and path.endswith(".md")
-        case _:
-            return True
+    match component:
+        case Skill():
+            found = path == "skills/" + component.name
+        case Agent():
+            found = path.startswith("agents/") and path.count("/") == 1 and path.endswith(".md")
+        case Command():
+            found = path.startswith("commands/") and path.endswith(".md")
+        case Hooks() | Mcp():
+            found = True
+        case Instruction():
+            return "Claude plugins do not register INSTRUCTION components"
+    return None if found else f"Claude does not discover a {component.kind.value} at this path"
 
 
 def _manifestless(plugin: Plugin) -> bool:

@@ -25,12 +25,17 @@ from xchg.hosts.base import (
     title,
 )
 from xchg.ir import (
+    Agent,
+    Command,
     Component,
-    Kind,
+    Hooks,
+    Instruction,
     LocalSource,
     Marketplace,
+    Mcp,
     Plugin,
     RemoteSource,
+    Skill,
     person_json,
     unique,
 )
@@ -100,17 +105,17 @@ class Codex:
         components: list[Component] = []
         if isinstance(manifest.get("skills"), str):
             consumed.add("skills")
-            components += skills_in(files, relative(str(manifest["skills"])))
+            components += skills_in(files, relative(str(manifest["skills"])), CODEX, name)
         hooks = manifest.get("hooks")
         if hooks is not None:
             consumed.add("hooks")
             for hook in (hooks,) if isinstance(hooks, str) else texts(hooks, f"{name}.hooks"):
                 hook_path = relative(hook)
                 stem = hook_path.rsplit("/", 1)[-1].removesuffix(".json")
-                components.append(Component(Kind.HOOKS, stem, hook_path))
+                components.append(Hooks(stem, hook_path))
         if isinstance(manifest.get("mcpServers"), str):
             consumed.add("mcpServers")
-            components.append(Component(Kind.MCP, "mcp", relative(str(manifest["mcpServers"]))))
+            components.append(Mcp("mcp", relative(str(manifest["mcpServers"]))))
         manifest_extras = without(manifest, consumed)
         if manifest_extras:
             extension["manifest"] = manifest_extras
@@ -190,7 +195,7 @@ class Codex:
 
     def _registration(self, build: Builder, plugin: Plugin) -> JsonObject:
         result: JsonObject = {}
-        skills = plugin.of(Kind.SKILL)
+        skills = plugin.of(Skill)
         directories = sorted({s.path.rpartition("/")[0] for s in skills})
         if directories:
             chosen = "skills" if "skills" in directories else directories[0]
@@ -204,18 +209,18 @@ class Codex:
                         skill.path,
                         "Codex registers one skills directory per plugin",
                     )
-        hooks = plugin.of(Kind.HOOKS)
+        hooks = plugin.of(Hooks)
         if hooks:
             result["hooks"] = ["./" + h.path for h in hooks]
-        mcp = plugin.of(Kind.MCP)
+        mcp = plugin.of(Mcp)
         if len(mcp) > 1:
             raise Rejected("INVALID_SHAPE", f"{plugin.name}: Codex accepts one MCP file")
         if mcp:
             result["mcpServers"] = "./" + mcp[0].path
         for component in (
-            *plugin.of(Kind.AGENT),
-            *plugin.of(Kind.COMMAND),
-            *plugin.of(Kind.INSTRUCTION),
+            *plugin.of(Agent),
+            *plugin.of(Command),
+            *plugin.of(Instruction),
         ):
             build.note(
                 plugin.name,

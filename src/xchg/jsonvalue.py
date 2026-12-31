@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import json
 import re
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from enum import StrEnum
 
 type Json = None | bool | int | float | str | list[Json] | dict[str, Json]
 type JsonObject = dict[str, Json]
@@ -64,6 +68,16 @@ def identity(value: Json, where: str) -> str:
     if not IDENTITY.fullmatch(name):
         raise Rejected("INVALID_NAME", f"{where} is not a path-safe identity")
     return name
+
+
+def member[E: StrEnum](kinds: type[E], value: Json, where: str) -> E:
+    """Parse a string into a closed set of names."""
+    name = text(value, where)
+    try:
+        return kinds(name)
+    except ValueError as error:
+        choices = ", ".join(kinds)
+        raise Rejected("INVALID_SHAPE", f"{where} is {name!r}, not one of {choices}") from error
 
 
 def exact(raw: JsonObject, allowed: set[str], where: str) -> JsonObject:

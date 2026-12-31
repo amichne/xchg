@@ -26,8 +26,17 @@ function source(raw: Dynamic): Ir.Source =
   else
     throw("IR source type must be LOCAL, REMOTE, or COMPOSED")
 
+local placed = List("kind", "name", "path", "source")
+
 function component(raw: Dynamic): Ir.Component =
-  checked(raw, List("kind", "name", "path", "source")).toTyped(Ir.Component)
+  let (kind = raw.getPropertyOrNull("kind"))
+    if (kind == "SKILL") checked(raw, placed + List("invocation")).toTyped(Ir.Skill)
+    else if (kind == "AGENT") checked(raw, placed).toTyped(Ir.Agent)
+    else if (kind == "COMMAND") checked(raw, placed).toTyped(Ir.Command)
+    else if (kind == "HOOKS") checked(raw, placed).toTyped(Ir.Hooks)
+    else if (kind == "MCP") checked(raw, placed).toTyped(Ir.Mcp)
+    else if (kind == "INSTRUCTION") checked(raw, placed).toTyped(Ir.Instruction)
+    else throw("Unknown IR component kind: \(kind)")
 
 function file(raw: Dynamic): Ir.FileRef = checked(raw, List("path", "source")).toTyped(Ir.FileRef)
 

@@ -10,5 +10,10 @@
   "unknown-kind.json": "INVALID_SHAPE",
   "unknown-provenance-field.json": "UNKNOWN_FIELD",
   "unsafe-name.json": "INVALID_NAME",
-  "wrong-version.json": "UNSUPPORTED_IR"
+  "wrong-version.json": "UNSUPPORTED_IR",
+  "skill-without-invocation.json": "INVALID_SHAPE",
+  "unknown-invocation.json": "INVALID_SHAPE",
+  "null-invocation.json": "INVALID_SHAPE",
+  "agent-with-invocation.json": "UNKNOWN_FIELD",
+  "version-1.json": "UNSUPPORTED_IR"
 }
