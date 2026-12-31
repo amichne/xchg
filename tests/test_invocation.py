@@ -704,6 +704,56 @@ def test_a_carried_path_is_rejected_for_the_true_reason(
     assert outcome.value.message.endswith(reason.replace("{owned}", OWNED[target]))
 
 
+def with_skills_string(host: str, value: str, skill: str, root: Path) -> Path:
+    """A market whose one manifest names `value`, and whose plugin holds a SKILL.md at `skill`."""
+    case, plugin, manifest = RELISTED[host]
+    _ = shutil.copytree(CASES / case / "input", root)
+    document = root / plugin / skill / "SKILL.md"
+    document.parent.mkdir(parents=True)
+    _ = document.write_text(SILENT)
+    path = root / plugin / manifest
+    _ = path.write_bytes(dumps({**json.loads(path.read_bytes()), "skills": value}))
+    return root
+
+
+@pytest.mark.parametrize("value", ["./tools", "./tools/", "tools"])
+@pytest.mark.parametrize("host", ["codex", "copilot"])
+def test_a_skills_string_without_a_direct_skill_keeps_its_spelling(
+    host: str, value: str, tmp_path: Path
+) -> None:
+    """The IR has no component that could name the directory again."""
+    source = with_skills_string(host, value, "tools/group/deploy", tmp_path / "market")
+    checked = check(HOSTS[host], source)
+    assert checked.findings == ()
+    files = HOSTS[host].project(checked.market, source).files
+    assert {path: files[path].data for path in tree(source)} == {
+        path: data for path, (data, _) in tree(source).items()
+    }
+
+
+@pytest.mark.parametrize(
+    ("host", "value", "skill"),
+    [
+        ("codex", "./.codex-plugin/skills/", ".codex-plugin/skills/deploy"),
+        ("codex", "./.codex-plugin/skills/", ".codex-plugin/skills/group/deploy"),
+        ("codex", "./tools/.git/", "tools/.git/deploy"),
+        ("copilot", "./tools/.git/", "tools/.git/deploy"),
+        ("copilot", "./plugin.json", "tools/deploy"),
+    ],
+)
+def test_a_skills_string_that_projection_does_not_copy_is_rejected_by_name(
+    host: str, value: str, skill: str, tmp_path: Path
+) -> None:
+    source = with_skills_string(host, value, skill, tmp_path / "market")
+    with pytest.raises(Rejected) as outcome:
+        _ = check(HOSTS[host], source)
+    assert outcome.value.code == "INVALID_EXTENSION"
+    assert outcome.value.message == (
+        f"release-kit: extensions.{host}.manifest.skills names "
+        f"{value.removeprefix('./').rstrip('/')!r}, which projection does not copy"
+    )
+
+
 def test_a_kept_skills_directory_that_claude_scans_is_unchanged(tmp_path: Path) -> None:
     files = with_kept_skills(tmp_path, "claude", "./skills/").files
     manifest = json.loads(files["plugins/kit/.claude-plugin/plugin.json"].data)

@@ -153,6 +153,8 @@ class SkillsScan:
     """The one directory that xchg scans, or None."""
     carried: CarriedSkills | None = None
     """The `skills` value that the manifest keeps and xchg does not model, or None."""
+    kept: bool = False
+    """The manifest gets back its own `skills` value as spelled, so nothing may replace it."""
 
     @property
     def unread(self) -> bool:
@@ -185,15 +187,17 @@ class Builder:
         self, market: Marketplace, plugin: Plugin, *, fixed: str | None = None
     ) -> SkillsScan:
         """Decide the skills directory; the same host may get back a value that xchg cannot model."""
-        try:
+        manifest = section(plugin.extensions, self.target.name, "manifest") or {}
+        if market.origin != self.target.name or "skills" not in manifest:
             return SkillsScan(skills_directory(plugin, self.target, fixed=fixed))
-        except Rejected:
-            if market.origin != self.target.name:
-                raise
         carried = carried_skills(plugin, self.target)
+        try:
+            return SkillsScan(skills_directory(plugin, self.target, fixed=fixed), kept=True)
+        except Rejected:
+            pass
         subject = f"{self.target.name}.manifest.skills"
         self.note(plugin.name, Code.REFERENCE_ONLY, subject, carried.detail())
-        return SkillsScan(fixed, carried)
+        return SkillsScan(fixed, carried, kept=True)
 
     def done(self, market: Marketplace) -> Projection:
         self.json(
@@ -504,6 +508,15 @@ def skills_in(
     files: Mapping[str, File], directory: str, convention: Convention, plugin: str
 ) -> list[Skill]:
     return [skill_at(files, path, convention, plugin) for path in skill_paths(files, directory)]
+
+
+def modeled(found: list[Skill], directory: str, host: Convention) -> bool:
+    """Whether skill components stand for the manifest's `skills` value, so the IR drops it.
+
+    Without a component the IR would forget the value. A path that the host owns stays too,
+    so that `carried_skills` can reject it by name.
+    """
+    return bool(found) and not host.owns(PluginPath.of_key(directory))
 
 
 def skill_paths(files: Mapping[str, File], directory: str) -> list[str]:

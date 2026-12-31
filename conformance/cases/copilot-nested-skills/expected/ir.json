@@ -1,0 +1,39 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "copilot",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "extensions": {
+    "copilot": {
+      "marketplace": {
+        "metadata": {
+          "pluginRoot": ".github/plugin"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".github/plugin/release-kit"
+      },
+      "version": "1.0.0",
+      "description": "Release a change.",
+      "extensions": {
+        "copilot": {
+          "entry": {
+            "version": "1.0.0"
+          },
+          "manifest": {
+            "skills": "./abilities/"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -19,6 +19,7 @@ from xchg.hosts.base import (
     common,
     locked,
     manifest_fields,
+    modeled,
     plugin_from,
     redundant_fields,
     section,
@@ -109,8 +110,11 @@ class Codex:
         consumed = {"name", *shared.consumed}
         components: list[Component] = []
         if isinstance(manifest.get("skills"), str):
-            consumed.add("skills")
-            components += skills_in(files, relative(str(manifest["skills"])), CODEX, name)
+            directory = relative(str(manifest["skills"]))
+            skills = skills_in(files, directory, CODEX, name)
+            if modeled(skills, directory, CODEX):
+                consumed.add("skills")
+            components += skills
         hooks = manifest.get("hooks")
         if hooks is not None:
             consumed.add("hooks")
@@ -203,7 +207,7 @@ class Codex:
         """Manifest fields for each registered path."""
         result: JsonObject = {}
         chosen = skills.directory
-        if chosen is not None:
+        if chosen is not None and not skills.kept:
             result["skills"] = "./" + chosen + "/"
         for skill in () if skills.unread else plugin.of(Skill):
             if chosen is None or skill.path != chosen + "/" + skill.name:
