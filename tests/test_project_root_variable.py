@@ -113,6 +113,14 @@ def test_an_mcp_file_that_is_no_json_is_rewritten_as_text(
     assert mcp_file(tmp_path, before) == after
 
 
+def test_a_name_that_the_source_holds_twice_fails_the_rewrite(tmp_path: Path) -> None:
+    source = with_mcp(tmp_path, b'{"$PLUGIN_ROOT": 1, "$PLUGIN_ROOT": 2}')
+    assert refusal(source, CLAUDE, tmp_path) == (
+        "DUPLICATE_FIELD",
+        "kit: servers.json holds the field '$PLUGIN_ROOT' twice in one object",
+    )
+
+
 DEEP = b"[" * 101 + b"]" * 101
 
 

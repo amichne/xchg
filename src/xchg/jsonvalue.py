@@ -33,7 +33,8 @@ class Rejected(Exception):  # noqa: N818 - the outcome name is part of the CLI c
 def load(data: bytes, where: str, max_depth: int = MAX_DEPTH) -> Json:
     """Parse one JSON document. This is the only parser, so `dumps` can write every value.
 
-    Its numbers are finite, its strings encode as UTF-8, and its depth is bounded.
+    Its numbers are finite, its strings encode as UTF-8, its depth is bounded, and no object
+    holds a name twice.
     """
 
     def refuse(number: str) -> Never:
@@ -43,13 +44,25 @@ def load(data: bytes, where: str, max_depth: int = MAX_DEPTH) -> Json:
         value = float(number)
         return value if math.isfinite(value) else refuse(number)
 
+    def fields(pairs: list[tuple[str, Json]]) -> JsonObject:
+        found: JsonObject = {}
+        for name, value in pairs:
+            if name in found:
+                raise Rejected(
+                    "DUPLICATE_FIELD", f"{where} holds the field {name!r} twice in one object"
+                )
+            found[name] = value
+        return found
+
     try:
         document = data.decode("utf-8")
         if _depth(document) > max_depth:
             raise Rejected(
                 "NESTING_TOO_DEEP", f"{where} nests objects and arrays past {max_depth} levels"
             )
-        value: Json = json.loads(document, parse_constant=refuse, parse_float=finite)
+        value: Json = json.loads(
+            document, parse_constant=refuse, parse_float=finite, object_pairs_hook=fields
+        )
     except ValueError as error:
         raise Rejected("INVALID_JSON", f"{where} is not readable UTF-8 JSON") from error
     if not encodable(json.dumps(value, ensure_ascii=False)):
