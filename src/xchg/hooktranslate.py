@@ -700,7 +700,7 @@ class FilesTranslated:
 
 @dataclass(frozen=True, slots=True)
 class NoFileKept:
-    """There is no file to write, because no source file has an entry that the target can hold."""
+    """There is no file to write: the source files have hooks, and the target can hold none."""
 
     data: bytes
     """The target's form of a file without a hook, for a file that stays for another reason."""
@@ -715,7 +715,7 @@ def translate_files(
     One `Writer` gets the entries grouped by event. The events come in the order in which the files
     first name them. The entries of one event come in the order of the files, and then in the
     order of their file. The order of two files means nothing across events, so no hook is lost
-    because of another file.
+    because of another file. Files that state no hook give a file that states none.
     """
     writer = Writer(target)
     parsed = [_parsed(source, file) for file in files]
@@ -729,7 +729,8 @@ def translate_files(
         )
         for index, (file, entries) in enumerate(zip(files, parsed, strict=True))
     )
-    if all(isinstance(entry.outcome, Dropped) for file in accounted for entry in file.entries):
+    entries = [entry.outcome for file in accounted for entry in file.entries]
+    if entries and all(isinstance(outcome, Dropped) for outcome in entries):
         return NoFileKept(writer.data(), accounted)
     return FilesTranslated(writer.data(), accounted)
 

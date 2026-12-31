@@ -15,6 +15,7 @@ from xchg.hooktranslate import (
     Dropped,
     FilesTranslated,
     NoFileKept,
+    NothingKept,
     NotWritten,
     SourceFile,
     Translated,
@@ -200,8 +201,12 @@ def test_one_file_gives_the_same_as_translate_and_a_finding_for_each_loss(case: 
     result = translate_files(source, target, [SourceFile("h.json", data)])
     match result:
         case FilesTranslated(data=written):
-            assert isinstance(translation, Translated)
-            assert written == translation.data
+            match translation:
+                case Translated():
+                    assert written == translation.data
+                case NothingKept(dropped=dropped):
+                    assert dropped == ()
+                    assert load(written, "written") == {"hooks": {}}
         case NoFileKept():
             assert not isinstance(translation, Translated)
     (outcomes,) = result.files

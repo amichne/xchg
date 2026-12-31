@@ -609,3 +609,20 @@ def test_a_hook_file_in_the_directory_of_another_component_is_not_removed(
     projection = HOSTS[target].project(source, tmp_path)
     assert json.loads(files(projection, target, "kit")["style/h.json"]) == {"hooks": {}}
     assert registered(projection, target) == []
+
+
+EMPTY: dict[HookHost, JsonObject] = {
+    HookHost.CLAUDE: {"hooks": {}},
+    HookHost.CODEX: {"hooks": {}},
+    HookHost.COPILOT: {"version": 1, "hooks": {}},
+}
+
+
+@pytest.mark.parametrize(("origin", "target"), OTHERS)
+def test_an_empty_hook_file_stays_an_empty_hook_file(
+    origin: HookHost, target: HookHost, tmp_path: Path
+) -> None:
+    source = kit(tmp_path, origin, {"h.json": EMPTY[origin]}, "h.json")
+    projection = HOSTS[target].project(source, tmp_path)
+    assert absent(projection, target) == []
+    assert registered(projection, target) == [EMPTY[target]]

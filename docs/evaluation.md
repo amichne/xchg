@@ -1176,6 +1176,8 @@ These limits apply:
 - A hook file that `parse` rejects as malformed fails the projection of the marketplace with the
   code of that rejection, and the message names the file. A Copilot file without `version` 1 is one.
   A projection to the same host copies such a file.
+- A hook file that states no hook, such as `{"hooks": {}}`, stays a registered file that states none.
+  An event without an entry is not written.
 - An entry with several commands is dropped as `UNMODELED` `SEVERAL_COMMANDS`, because a binding
   holds one command.
 - `Same` has no finding, although the translator writes its own layout and the target's spelling of
