@@ -458,7 +458,9 @@ one line. `${XCHG_PLUGIN_ROOT}` stands for the plugin's directory in a command.
 
 `src/xchg/nativehooks.py` reads and writes the hook files of Claude, Codex, and Copilot.
 `parse` gives each entry as a binding, or names the first feature that a binding cannot
-hold. `render` writes bindings back, or refuses and names what the host cannot state.
+hold. `render` writes bindings back, or refuses and names what the host cannot state. No
+evidence states what a host does with a null matcher, timeout, or status, so none of them
+reads as an absent field.
 
 A command that uses a root variable is legal only in a closed set of forms, because no list of
 the ways to hide or reassign a variable is complete. The whole command is one line of words

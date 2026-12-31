@@ -280,13 +280,27 @@ UNMODELED = [
     ),
     *(
         (CODEX, grouped("Stop", run(timeout=value)), Feature.TIMEOUT, "Stop[0].hooks[0].timeout")
-        for value in (0, -1, 1.5, 10.0, 2**31)
+        for value in (0, -1, 1.5, 10.0, 2**31, None)
     ),
     (
-        CODEX,
-        grouped("Stop", run(statusMessage="a\nb")),
-        Feature.STATUS,
-        "Stop[0].hooks[0].statusMessage",
+        CLAUDE,
+        grouped("SessionStart", run(timeout=None)),
+        Feature.TIMEOUT,
+        "SessionStart[0].hooks[0].timeout",
+    ),
+    (COPILOT, flat("sessionStart", timeoutSec=None), Feature.TIMEOUT, "sessionStart[0].timeoutSec"),
+    *(
+        (
+            host,
+            grouped(event, run(statusMessage=status)),
+            Feature.STATUS,
+            f"{event}[0].hooks[0].statusMessage",
+        )
+        for host, event, status in (
+            (CODEX, "Stop", "a\nb"),
+            (CODEX, "Stop", None),
+            (CLAUDE, "SessionStart", None),
+        )
     ),
 ]
 

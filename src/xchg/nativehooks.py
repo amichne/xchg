@@ -174,9 +174,9 @@ class Feature(StrEnum):
     ROOT_VARIABLE = "ROOT_VARIABLE"
     """The command uses a root variable of another host, or a form that `hookbinding.Word` lacks."""
     TIMEOUT = "TIMEOUT"
-    """The timeout is not whole seconds that a binding can hold."""
+    """The timeout is not whole seconds that a binding can hold, or it is null."""
     STATUS = "STATUS"
-    """The status is not one line of text."""
+    """The status is not one line of text, or it is null."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -341,19 +341,22 @@ def _command(value: str, place: _Place, table: Names) -> Command | Unmodeled:
 
 
 def _seconds(raw: JsonObject, place: _Place, field: str) -> Seconds | Unmodeled | None:
-    value = timeout(raw.get(field), place.full)
-    if value is None:
+    if field not in raw:
         return None
-    if isinstance(value, float) or not 1 <= value <= MAX_SECONDS:
+    value = timeout(raw[field], place.full)
+    # What a host does with a null field is unknown, so it does not read as an absent one.
+    if value is None or isinstance(value, float) or not 1 <= value <= MAX_SECONDS:
         return Unmodeled(Feature.TIMEOUT, place.spot)
     return Seconds(value, place.full)
 
 
 def _status(raw: JsonObject, place: _Place, field: str) -> Status | Unmodeled | None:
-    stated = raw.get(field)
-    if stated is None:
+    if field not in raw:
         return None
-    value = string(stated, place.full)
+    # A null status is unknown in the same way as a null timeout.
+    if raw[field] is None:
+        return Unmodeled(Feature.STATUS, place.spot)
+    value = string(raw[field], place.full)
     if not STATUS.fullmatch(value):
         return Unmodeled(Feature.STATUS, place.spot)
     return Status(value, place.full)
