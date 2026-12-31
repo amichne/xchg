@@ -113,7 +113,7 @@ def _read_ir(path: Path) -> ir.Marketplace:
         data = path.read_bytes()
     except OSError as error:
         raise Rejected("MISSING_FILE", "The IR file is unreadable") from error
-    return ir.decode(load(data, "IR file"))
+    return ir.decode(load(data, "IR file", ir.MAX_IR_DEPTH))
 
 
 def run(argv: Sequence[str]) -> bytes:
