@@ -976,14 +976,18 @@ These rules decide an outcome:
   | a scope | another one that covers it | `WiderScope` |
   | a scope | another one that does not cover it | `NarrowerScope` |
 
-- The name of a variable counts wherever it stands in the command as a whole word, so `$NAME`,
-  `${NAME:-x}`, `printenv NAME`, and `env | grep NAME` all count. So does a name that a shell joins
-  from parts, and one after an escape, as in `grep '\bNAME='`. Quotes make no difference:
+- The name of a variable counts wherever the command spells it and no letter, digit, or underscore
+  follows, so `$NAME`, `${NAME:-x}`, `printenv NAME`, and `env | grep NAME` all count. What stands
+  before it makes no difference, as in `grep -eNAME` and `grep '\bNAME='`. A name that a shell joins
+  from parts counts too. Quotes make no difference:
   `sh -c '$CLAUDE_PROJECT_DIR/a'` passes the name to a program that reads it, and Claude's plugin
   reference says that `${...}` references resolve anywhere in a command. A name that is only text,
-  as in `echo NAME`, counts too. That can report a change where there is none, but it misses no name
-  that the text holds. A template counts under the same rules, so a Copilot command with
-  `{{project_dir}}` is `Changed` for Claude and Codex.
+  as in `echo NAME`, counts too, and so does the end of another name, as in `$MY_NAME`. That can
+  report a change where there is none, but it misses no name that the text holds. The search goes
+  from left to right, takes the longest name at each place, and does not search it again, so
+  `$CLAUDE_PLUGIN_DATA` holds no `PLUGIN_DATA`. A template counts with spaces inside its braces and
+  before any character, so a Copilot command with `{{project_dir}}` is `Changed` for Claude and
+  Codex.
 - A variable without a row passes as the user's own, whatever its prefix is: `$CLAUDE_FOO` is
   `Same`. No page that was read reserves a prefix for its host.
 - A file that is translated to its own host is judged by the report of `parse`. `Exact` and

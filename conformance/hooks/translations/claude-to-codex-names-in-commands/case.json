@@ -39,7 +39,13 @@
     },
     {
       "position": 4,
-      "outcome": "SAME"
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "VARIABLE_NOT_DOCUMENTED",
+          "variable": "CLAUDE_PROJECT_DIR"
+        }
+      ]
     },
     {
       "position": 5,
@@ -64,6 +70,24 @@
           "variable": "CLAUDE_PROJECT_DIR"
         }
       ]
+    },
+    {
+      "position": 8,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "VARIABLE_NOT_DOCUMENTED",
+          "variable": "CLAUDE_PROJECT_DIR"
+        }
+      ]
+    },
+    {
+      "position": 9,
+      "outcome": "SAME"
+    },
+    {
+      "position": 10,
+      "outcome": "SAME"
     }
   ]
 }
