@@ -28,7 +28,18 @@ from xchg.ir import (
     person,
     person_json,
 )
-from xchg.jsonvalue import Json, JsonObject, Rejected, array, dumps, exact, load, obj, text
+from xchg.jsonvalue import (
+    Json,
+    JsonObject,
+    Rejected,
+    array,
+    dumps,
+    exact,
+    load,
+    obj,
+    text,
+    without,
+)
 from xchg.layout import LAYOUTS
 from xchg.paths import (
     SKIPPED,
@@ -52,6 +63,15 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, slots=True)
+class EntryKeys:
+    """The keys of a catalog entry that the IR models. Every other key stays in an extension."""
+
+    entry: frozenset[str]
+    source: frozenset[str] = frozenset()
+    """The same for the object that names a local plugin; empty for a host that uses a string."""
+
+
+@dataclass(frozen=True, slots=True)
 class Convention:
     """What a host owns inside a plugin directory and how hook commands find it."""
 
@@ -63,6 +83,7 @@ class Convention:
     hooks: Format
     invocation: Encoding
     """Where the host reads a skill's invocation policy."""
+    entry_keys: EntryKeys
 
     @property
     def layout(self) -> Layout:
@@ -87,6 +108,7 @@ CLAUDE = Convention(
     "CLAUDE_PLUGIN_ROOT",
     Format.CLAUDE,
     Encoding.FRONTMATTER,
+    EntryKeys(frozenset({"name", "source"})),
 )
 CODEX = Convention(
     HostName.CODEX,
@@ -94,6 +116,7 @@ CODEX = Convention(
     "PLUGIN_ROOT",
     Format.CLAUDE,
     Encoding.OPENAI,
+    EntryKeys(frozenset({"name", "source"}), frozenset({"source", "path"})),
 )
 COPILOT = Convention(
     HostName.COPILOT,
@@ -101,6 +124,7 @@ COPILOT = Convention(
     "PLUGIN_ROOT",
     Format.COPILOT,
     Encoding.FRONTMATTER,
+    EntryKeys(frozenset({"name", "source"})),
 )
 AMP = Convention(
     HostName.AMP,
@@ -108,6 +132,7 @@ AMP = Convention(
     "PLUGIN_ROOT",
     Format.CLAUDE,
     Encoding.FRONTMATTER,
+    EntryKeys(frozenset({"name", "path"})),
 )
 PI = Convention(
     HostName.PI,
@@ -115,6 +140,7 @@ PI = Convention(
     "PLUGIN_ROOT",
     Format.CLAUDE,
     Encoding.FRONTMATTER,
+    EntryKeys(frozenset({"name", "path"})),
 )
 CONVENTIONS: dict[str, Convention] = {c.name: c for c in (CLAUDE, CODEX, COPILOT, AMP, PI)}
 
@@ -267,8 +293,15 @@ class Builder:
         the entry held no extra key, and projection adds none. None lets the host fill a new one.
         """
         kept = section(plugin.extensions, self.target.name, "entry")
+        if kept is not None:
+            return without(kept, self.target.entry_keys.entry)
         own = self.market.origin == self.target.name and isinstance(plugin.source, LocalSource)
-        return {} if kept is None and own else kept
+        return {} if own else None
+
+    def held_source(self, plugin: Plugin) -> JsonObject:
+        """The extra keys of the object that named this local plugin in the target's catalog."""
+        kept = section(plugin.extensions, self.target.name, "source") or {}
+        return without(kept, self.target.entry_keys.source)
 
     def done(self) -> Projection:
         self.json(
@@ -518,6 +551,18 @@ def redundant_fields(plugin: Plugin) -> JsonObject:
     if plugin.keywords:
         result["keywords"] = list(plugin.keywords)
     return result
+
+
+def kept_keys(host: Convention, entry: JsonObject, source: JsonObject | None = None) -> JsonObject:
+    """The extension sections for each key of an entry, and of its local `source`, not modeled.
+
+    `Builder.held_entry` and `Builder.held_source` give them back to the same host.
+    """
+    sections: JsonObject = {
+        "entry": without(entry, host.entry_keys.entry),
+        "source": without(source or {}, host.entry_keys.source),
+    }
+    return {name: keys for name, keys in sections.items() if keys}
 
 
 def section(extensions: JsonObject, host: str, name: str) -> JsonObject | None:

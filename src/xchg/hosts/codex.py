@@ -18,6 +18,7 @@ from xchg.hosts.base import (
     Projection,
     SkillsScan,
     common,
+    kept_keys,
     locked,
     manifest_fields,
     modeled,
@@ -92,11 +93,11 @@ class Codex:
         name = identity(entry.get("name"), "plugin entry name")
         source = obj(entry.get("source"), f"{name}.source")
         if source.get("source") != "local":
-            kept = _kept(entry, {})  # the spec holds the whole source object
+            kept = kept_keys(CODEX, entry)  # the spec holds the whole source object
             return plugin_from(
                 name, RemoteSource(CODEX.name, source), common(entry), (), {"codex": kept}
             )
-        extension = _kept(entry, source)
+        extension = kept_keys(CODEX, entry, source)
         path = relative(text(source.get("path"), f"{name}.source.path"))
         files = read_tree(root, path)
         manifest = obj(
@@ -160,7 +161,7 @@ class Codex:
         self, build: Builder, market: Marketplace, plugin: Plugin, root: Path
     ) -> JsonObject | None:
         build.dropped(plugin.name, plugin.extensions, redundant_fields(plugin))
-        entry_extras = section(plugin.extensions, "codex", "entry")
+        entry_extras = build.held_entry(plugin)
         if isinstance(plugin.source, RemoteSource):
             if plugin.source.host != CODEX.name:
                 build.note(
@@ -174,12 +175,10 @@ class Codex:
 
         place = build.places[plugin.name]
         source: JsonObject = {"source": "local", "path": "./" + place.path}
-        source.update(
-            without(section(plugin.extensions, "codex", "source") or {}, {"source", "path"})
-        )
+        source.update(build.held_source(plugin))
         entry: JsonObject = {"name": plugin.name, "source": source}
         if entry_extras is not None:
-            entry.update(without(entry_extras, {"name", "source"}))
+            entry.update(entry_extras)
         else:
             entry["policy"] = {"installation": "AVAILABLE", "authentication": "ON_INSTALL"}
             entry["category"] = DEFAULT_CATEGORY
@@ -229,15 +228,6 @@ class Codex:
             if reason is not None:
                 build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
         return result
-
-
-def _kept(entry: JsonObject, source: JsonObject) -> JsonObject:
-    """The keys of a catalog entry and of its local `source` that the IR does not model."""
-    sections: JsonObject = {
-        "entry": without(entry, {"name", "source"}),
-        "source": without(source, {"source", "path"}),
-    }
-    return {name: keys for name, keys in sections.items() if keys}
 
 
 def _unregistered_reason(component: Component) -> str | None:

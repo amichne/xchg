@@ -24,6 +24,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | Claude and Codex marketplaces ingest into one IR | `conformance/cases/*/expected/ir.json` |
 | The IR projects to either host | Golden trees under `conformance/cases/*/expected/<host>/` |
 | A same-host projection is lossless | `test_projecting_to_the_origin_host_round_trips` re-ingests to an identical IR, and reports only what the case states: a policy that the host cannot apply, or a `skills` value that xchg carries unread |
+| A catalog entry comes back on its own host with exactly its keys | `test_each_key_of_a_catalog_entry_comes_back_or_is_rejected_by_name` leaves out each optional key and adds unknown ones, on every host; the `*-bare-entry`, `codex-source-keys`, and `pi-entry-keys` cases |
 | Cross-host losses are reported | Golden `<host>.findings.json` per case |
 | Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept the valid documents and reject every document in `conformance/ir/invalid` |
 | Python and the Pkl schema agree on `skill.json` and on its patterns | `test_skill_facts_contract.py`: both read every document in `conformance/skill-facts` and every row of `conformance/patterns.json` the same way |
@@ -156,17 +157,28 @@ keywords, and components. Everything else is kept verbatim under
 cross-host projection reports each one as `DROPPED`, unless an IR field already
 holds the same value.
 
-**A catalog entry is not a copy of the manifest.** A Claude entry may leave out a
-`description` that `plugin.json` has, or word it differently. The IR's `description` is the
-manifest's, and `extensions.claude.entry` holds what the entry adds. For a `LOCAL` plugin of
-the target's own host, an absent section says that the entry adds nothing, so projection
-writes nothing. A plugin from another host, or a composed one, has no such entry yet, and
-projection fills a new one from the IR. The `claude-bare-entry` case has both kinds of entry.
+**No key of a catalog entry is lost or invented.** Every key of a native catalog entry, and
+of its `source` object, is one of three: modeled by the IR, kept in the host's extension and
+written back by a same-host projection, or rejected by name. A same-host projection adds no
+key to an entry. The `entry_keys` of each host's `Convention` list the modeled keys, and
+ingest and projection both read that list:
 
-A Codex entry names a local plugin with an object, `{"source": "local", "path": ...}`. Any
-other key of that object goes to `extensions.codex.source`, like an unknown entry key goes to
-`extensions.codex.entry`, and returns to the object on Codex. The `codex-source-keys` case has
-two. What Codex does with such a key is unverified.
+| Host | Modeled | Any other entry key | Any other key of a `source` object |
+| --- | --- | --- | --- |
+| Claude, Copilot | `name`, `source` | `extensions.<host>.entry` | Kept whole: every object is a `REMOTE` source |
+| Codex | `name`, `source`; `source` and `path` in a local `source` | `extensions.codex.entry` | `extensions.codex.source`; a remote object is kept whole |
+| Amp, Pi | `name`, `path` | `extensions.<host>.entry` | An object as `path` rejects with `INVALID_SHAPE` |
+
+An entry is not a copy of the manifest. It may leave out a `description` that the manifest
+has, or word it differently: the IR's `description` is the manifest's, and
+`extensions.<host>.entry` holds what the entry says. For a `LOCAL` plugin of the target's own
+host, an absent section says that the entry holds nothing more, so projection fills nothing. A
+plugin from another host, or a composed one, has no entry yet, and projection fills a new one:
+a description on Claude, the shared fields on Copilot, and a policy and a category on Codex.
+
+The rule is about keys. Projection writes `name` and the location first, and it may spell the
+same location in another way, such as `./plugins/kit/` as `./plugins/kit`. What a native host
+does with an unknown key is unverified.
 
 **Findings, not silence.** Each projection returns findings with one of seven codes:
 

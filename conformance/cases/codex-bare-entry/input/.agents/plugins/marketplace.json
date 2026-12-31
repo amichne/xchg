@@ -1,0 +1,15 @@
+{
+  "name": "notebook",
+  "interface": {
+    "displayName": "Notebook"
+  },
+  "plugins": [
+    {
+      "name": "notes",
+      "source": {
+        "source": "local",
+        "path": "./.agents/plugins/notes"
+      }
+    }
+  ]
+}

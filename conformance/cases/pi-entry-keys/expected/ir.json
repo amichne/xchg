@@ -1,0 +1,32 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "pi",
+  "name": "workshop",
+  "description": "Plugins composed from shared primitives.",
+  "plugins": [
+    {
+      "name": "notes",
+      "source": {
+        "type": "LOCAL",
+        "path": ".pi/workshop/notes"
+      },
+      "version": "2.0.0",
+      "description": "Keep plans short.",
+      "components": [
+        {
+          "kind": "INSTRUCTION",
+          "name": "style",
+          "path": "instructions/style.md"
+        }
+      ],
+      "extensions": {
+        "pi": {
+          "entry": {
+            "channel": "beta"
+          }
+        }
+      }
+    }
+  ]
+}

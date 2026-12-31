@@ -19,6 +19,7 @@ from xchg.hosts.base import (
     Projection,
     SkillsScan,
     common,
+    kept_keys,
     locked,
     manifest_fields,
     merge_hooks,
@@ -101,10 +102,7 @@ class Claude:
 
     def _plugin(self, root: Root, entry: JsonObject, plugin_root: str | None) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
-        extension: JsonObject = {}
-        entry_extras = without(entry, {"name", "source"})
-        if entry_extras:
-            extension["entry"] = entry_extras
+        extension = kept_keys(CLAUDE, entry)
         source = entry.get("source")
         if isinstance(source, dict):
             return plugin_from(
@@ -203,7 +201,7 @@ class Claude:
         entry: JsonObject = {"name": plugin.name, "source": source}
         entry_extras = build.held_entry(plugin)
         if entry_extras is not None:
-            entry.update(without(entry_extras, {"name", "source"}))
+            entry.update(entry_extras)
         elif plugin.description is not None:
             entry["description"] = plugin.description
         if isinstance(plugin.source, RemoteSource):
