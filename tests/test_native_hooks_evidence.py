@@ -6,6 +6,7 @@ import ast
 import json
 import re
 from collections import Counter
+from contextlib import suppress
 from datetime import date
 from enum import StrEnum
 from itertools import takewhile
@@ -32,11 +33,14 @@ from xchg.nativehooks import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from xchg.jsonvalue import Json, JsonObject
+    from xchg.nativehooks import Entry
 
 CASES = ROOT / "conformance/cases"
+TOTALS = "| Host | Entries | Bindings | Unmodeled |\n| --- | --- | --- | --- |\n"
 HEADER = "| File | Entries | Bindings | Unmodeled |\n| --- | --- | --- | --- |\n"
 
 
@@ -331,6 +335,20 @@ def row(path: Path, host: HookHost) -> str:
         entries = parse(host, path.read_bytes())
     except Rejected as rejection:
         return f"| {name} | none | none | rejects with `{rejection.code}` |\n"
+    return counted(name, entries)
+
+
+def total(host: HookHost) -> str:
+    """The entries of a host in every file that has the shape of its hook files."""
+    entries: list[Entry] = []
+    for path in hook_files():
+        if host_of(path) == host.value:
+            with suppress(Rejected):
+                entries += parse(host, path.read_bytes())
+    return counted(host.value.capitalize(), entries)
+
+
+def counted(name: str, entries: Sequence[Entry]) -> str:
     features = Counter(e.feature.value for e in entries if isinstance(e, Unmodeled))
     shown = ", ".join(f"`{name}` {count}" for name, count in sorted(features.items()))
     bound = len(entries) - features.total()
@@ -340,10 +358,18 @@ def row(path: Path, host: HookHost) -> str:
 def test_the_documented_table_has_the_outcome_of_every_hook_file() -> None:
     hosts = {host.value: host for host in HookHost}
     rows = [row(path, hosts[name]) for path in hook_files() if (name := host_of(path)) in hosts]
-    _, header, rest = (ROOT / "docs/evaluation.md").read_text().partition(HEADER)
-    assert header, "docs/evaluation.md has no table of hook files"
-    table = takewhile(lambda line: line.startswith("|"), rest.splitlines(keepends=True))
-    assert list(table) == rows
+    assert documented(HEADER) == rows
+
+
+def test_the_document_totals_the_entries_of_each_host() -> None:
+    assert documented(TOTALS) == [total(host) for host in HookHost]
+
+
+def documented(header: str) -> list[str]:
+    """The rows of the table in docs/evaluation.md that has this header."""
+    _, found, rest = (ROOT / "docs/evaluation.md").read_text().partition(header)
+    assert found, header
+    return list(takewhile(lambda line: line.startswith("|"), rest.splitlines(keepends=True)))
 
 
 def test_the_document_counts_the_hook_files_of_the_hosts_outside_this_model() -> None:

@@ -662,6 +662,19 @@ Copilot does not register those, and they reject. `ROOT_VARIABLE` marks a Claude
 carries a hook file which its Amp or Codex source does not register, with `PLUGIN_ROOT` as the
 variable.
 
+`UNKNOWN_EVENT` marks a Claude or Codex tree that carries the camelCase event names of its
+Copilot source, which neither vendor documents. `MATCHER` marks a Copilot tree that carries the
+matcher `startup` of its Claude source, although Copilot documents no matcher for a session
+start. `POWERSHELL` marks an entry with a second command, which a binding cannot hold.
+
+| Host | Entries | Bindings | Unmodeled |
+| --- | --- | --- | --- |
+| Claude | 12 | 7 | `ROOT_VARIABLE` 3, `UNKNOWN_EVENT` 2 |
+| Codex | 17 | 15 | `UNKNOWN_EVENT` 2 |
+| Copilot | 9 | 6 | `MATCHER` 1, `POWERSHELL` 2 |
+
+The files that reject are not in these totals.
+
 | File | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
 | `amp-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 0 | `ROOT_VARIABLE` 1 |
