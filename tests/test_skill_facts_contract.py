@@ -119,6 +119,17 @@ def test_a_pattern_nested_too_deeply_to_compile_is_rejected() -> None:
     assert rejection.value.code == "INVALID_PATTERN"
 
 
+def test_neither_a_pattern_nor_an_action_can_be_built_empty() -> None:
+    anything = Pattern("a*", "test")
+    for build in (
+        lambda: Pattern("", "test"),
+        lambda: GovernedAction(Action.EDIT, anything, "", "test"),
+    ):
+        with pytest.raises(Rejected) as rejection:
+            _ = build()
+        assert rejection.value.code == "INVALID_SHAPE"
+
+
 def test_a_governed_action_cannot_be_built_with_an_example_its_pattern_misses() -> None:
     with pytest.raises(Rejected) as rejection:
         _ = GovernedAction(Action.EDIT, Pattern(r"\.py$", "test"), "notes.md", "test")

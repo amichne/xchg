@@ -14,7 +14,7 @@ from xchg.hosts import HOSTS
 from xchg.hosts.base import CLAUDE, CODEX, Convention, Projection, skill_at
 from xchg.hosts.claude import Claude
 from xchg.ir import ComposedSource, Invocation, LocalSource, Marketplace, Plugin, Skill
-from xchg.jsonvalue import Rejected, array, load, obj, text
+from xchg.jsonvalue import Rejected, array, dumps, load, obj, text
 from xchg.normal import check
 from xchg.paths import File, Memory
 from xchg.publish import publish
@@ -98,7 +98,38 @@ def test_a_same_host_projection_keeps_the_sidecar_bytes(origin: str) -> None:
     sidecars = {p: f.data for p, f in projection.files.items() if p.endswith("skill.json")}
     assert len(sidecars) == 4
     assert sidecars == {p: (source / p).read_bytes() for p in sidecars}
-    assert projection.findings == ()
+
+
+def test_an_authored_codex_tree_reports_the_policy_that_codex_cannot_apply(tmp_path: Path) -> None:
+    """Only a projection writes a lock, and it reports the policy; the lock ends the repeats."""
+    source = CASES / "codex-governs/input"
+    projection = HOSTS["codex"].project(HOSTS["codex"].ingest(source), source)
+    publish(projection.files, tmp_path / "out")
+    reported = [("UNSUPPORTED", "skills/context")]
+    assert [(f.code.value, f.subject) for f in projection.findings] == reported
+    assert [(f.code.value, f.subject) for f in check(HOSTS["codex"], source).findings] == reported
+    assert check(HOSTS["codex"], tmp_path / "out").findings == ()
+
+
+@pytest.mark.parametrize("formatted", [True, False])
+def test_a_rewritten_sidecar_says_when_its_format_changed(
+    tmp_path: Path, *, formatted: bool
+) -> None:
+    before = sidecar("EXPLICIT_ONLY")
+    files = skill(SILENT, dumps(json.loads(before)).decode() if formatted else before)
+    for name, file in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _ = path.write_bytes(file.data)
+    composed = Skill(
+        "deploy", "skills/deploy", "skills/deploy", invocation=Invocation.IMPLICIT, governs=()
+    )
+    plugin = Plugin("kit", ComposedSource(), version="1.0.0", components=(composed,))
+    projection = HOSTS["claude"].project(Marketplace("claude", "tools", (plugin,)), tmp_path)
+    detail = "States the skill's facts as the IR does"
+    assert [f.detail for f in projection.findings if f.subject.endswith("skill.json")] == [
+        detail if formatted else detail + "; the file was also reformatted"
+    ]
 
 
 @pytest.mark.parametrize("target", HOSTS)

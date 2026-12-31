@@ -45,6 +45,6 @@
     "plugin": "release-kit",
     "code": "REWRITTEN",
     "subject": "skills/deploy/skill.json",
-    "detail": "States the skill's facts as the IR does"
+    "detail": "States the skill's facts as the IR does; the file was also reformatted"
   }
 ]

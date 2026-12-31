@@ -21,6 +21,7 @@ from support import (
 )
 
 from xchg import invocation, ir
+from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.hosts.base import skill_at
 from xchg.jsonvalue import Rejected, dumps
@@ -137,7 +138,8 @@ def test_projecting_to_the_origin_host_round_trips(case: Path, tmp_path: Path) -
     projection = host.project(ingested, case / "input")
     publish(projection.files, tmp_path / "out")
 
-    assert projection.findings == ()
+    # Nothing changes, so a finding can only name a policy that the host never applied.
+    assert [f for f in projection.findings if f.code is not Code.UNSUPPORTED] == []
     assert ir.encode(host.ingest(tmp_path / "out")) == ir.encode(ingested)
     source, output = tree(case / "input"), tree(tmp_path / "out")
     assert output.keys() == source.keys() | {host.convention.lock_path(ingested.name)}

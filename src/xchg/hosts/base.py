@@ -186,8 +186,10 @@ class Builder:
             self._rebase(plugin, origin, result)
             self._translate_hooks(plugin, origin, result)
         found = self._found_by_target(plugin, origin, scanned, result)
+        own = origin == self.target and isinstance(plugin.source, LocalSource)
+        locked = own and lock.present(root, self.target.lock_path(market.name))
         for skill in (*plugin.of(Skill), *found):
-            self._state_invocation(plugin, skill, origin, result)
+            self._state_invocation(plugin, skill, result, own=own, locked=locked)
             self._state_facts(plugin, skill, result)
         return result
 
@@ -214,18 +216,17 @@ class Builder:
         return found
 
     def _state_invocation(
-        self, plugin: Plugin, skill: Skill, origin: Convention, result: dict[str, File]
+        self, plugin: Plugin, skill: Skill, result: dict[str, File], *, own: bool, locked: bool
     ) -> None:
         """Write a skill's policy where the target reads it; a tree that agrees is unchanged.
 
-        A tree of the target host may state in its sidecar a policy that the host cannot
-        apply. The projection that wrote the tree reported it, and this one loses nothing.
+        A tree of the target host (`own`) may state in its sidecar a policy that the host
+        cannot apply. If a projection wrote the tree (`locked`), that projection reported it.
         """
         encoding = self.target.invocation
         applied = invocation.nearest(encoding, skill.invocation)
         facts = skillfacts.read(result, skill.path, plugin.name)
-        own = origin == self.target and isinstance(plugin.source, LocalSource)
-        recorded = own and facts is not None and facts.invocation is skill.invocation
+        recorded = locked and facts is not None and facts.invocation is skill.invocation
         if applied is not skill.invocation and not recorded:
             self.note(
                 plugin.name,
@@ -261,12 +262,17 @@ class Builder:
         stated = skillfacts.read(result, skill.path, plugin.name)
         if stated == wanted or (stated is None and not skill.governs):
             return
-        mode = result[path].mode if stated is not None else 0o644
-        result[path] = File(dumps(skillfacts.encode(wanted)), mode)
+        data = dumps(skillfacts.encode(wanted))
         if stated is None:
+            result[path] = File(data, 0o644)
             self.note(plugin.name, Code.DERIVED, path, "States the skill's governed actions")
-        else:
-            self.note(plugin.name, Code.REWRITTEN, path, "States the skill's facts as the IR does")
+            return
+        before = result[path]
+        result[path] = File(data, before.mode)
+        detail = "States the skill's facts as the IR does"
+        if before.data != dumps(skillfacts.encode(stated)):
+            detail += "; the file was also reformatted"
+        self.note(plugin.name, Code.REWRITTEN, path, detail)
 
     def _rebase(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
         """Rewrite the origin's plugin-root variable in hook and MCP files."""

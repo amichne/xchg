@@ -58,6 +58,13 @@ def array(value: Json, where: str) -> list[Json]:
     return value
 
 
+def string(value: Json, where: str) -> str:
+    """A string that may be empty, for a type that checks its own content."""
+    if not isinstance(value, str):
+        raise Rejected("INVALID_SHAPE", f"{where} must be a string")
+    return value
+
+
 def text(value: Json, where: str) -> str:
     if not isinstance(value, str) or not value:
         raise Rejected("INVALID_SHAPE", f"{where} must be a non-empty string")

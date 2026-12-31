@@ -13,7 +13,7 @@ from dataclasses import InitVar, dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from xchg.jsonvalue import Rejected, array, exact, member, obj, text
+from xchg.jsonvalue import Rejected, array, exact, member, obj, string, text
 
 if TYPE_CHECKING:
     from xchg.jsonvalue import Json, JsonObject
@@ -53,6 +53,7 @@ class Pattern:
     _compiled: re.Pattern[str] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self, where: str) -> None:
+        _ = text(self.source, where)
         if len(self.source) > LONGEST:
             raise Rejected("INVALID_PATTERN", f"{where} is longer than {LONGEST} characters")
         if not PORTABLE.fullmatch(self.source):
@@ -86,6 +87,7 @@ class GovernedAction:
     where: InitVar[str]
 
     def __post_init__(self, where: str) -> None:
+        _ = text(self.example, where + ".example")
         if len(self.example) > LONGEST:
             raise Rejected(
                 "EXAMPLE_MISMATCH", f"{where}.example is longer than {LONGEST} characters"
@@ -109,8 +111,8 @@ def _governed(value: Json, where: str) -> GovernedAction:
     raw = exact(obj(value, where), {"action", "pattern", "example"}, where)
     return GovernedAction(
         member(Action, raw.get("action"), where + ".action"),
-        Pattern(text(raw.get("pattern"), where + ".pattern"), where + ".pattern"),
-        text(raw.get("example"), where + ".example"),
+        Pattern(string(raw.get("pattern"), where + ".pattern"), where + ".pattern"),
+        string(raw.get("example"), where + ".example"),
         where,
     )
 

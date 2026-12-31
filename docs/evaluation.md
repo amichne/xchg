@@ -23,7 +23,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | --- | --- |
 | Claude and Codex marketplaces ingest into one IR | `conformance/cases/*/expected/ir.json` |
 | The IR projects to either host | Golden trees under `conformance/cases/*/expected/<host>/` |
-| A same-host projection is lossless | `test_projecting_to_the_origin_host_round_trips` re-ingests to an identical IR with no findings |
+| A same-host projection is lossless | `test_projecting_to_the_origin_host_round_trips` re-ingests to an identical IR, and reports nothing but a policy that the host cannot apply |
 | Cross-host losses are reported | Golden `<host>.findings.json` per case |
 | Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept the valid documents and reject every document in `conformance/ir/invalid` |
 | Python and the Pkl schema agree on `skill.json` and on its patterns | `test_skill_facts_contract.py`: both read every document in `conformance/skill-facts` and every row of `conformance/patterns.json` the same way |
@@ -149,7 +149,8 @@ values reject at construction, so later code never checks a pattern or an exampl
   a Codex tree projected to Codex keeps frontmatter that Codex ignores as it is.
 - Codex can apply only the nearest policy to `MODEL_ONLY`, so it cannot contradict that
   value. Ingest keeps `MODEL_ONLY` from the file. The projection to Codex reports
-  `UNSUPPORTED`; projecting that tree to Codex again reports nothing. A `MODEL_ONLY` skill
+  `UNSUPPORTED`, and so does `check` or a projection of a Codex tree without a lock. A lock
+  shows that a projection wrote the tree and reported this, so it is not reported again. A `MODEL_ONLY` skill
   without the file still comes back from Codex as `IMPLICIT`.
 - Projection makes the file state what the IR states. It writes a missing file only when
   `governs` is not empty.
