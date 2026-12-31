@@ -1,4 +1,4 @@
-"""Read a host's hook file as bindings.
+"""Read a host's hook file as bindings, and write bindings as a host's hook file.
 
 What a host calls each event, tool, and session source is data in `names`. Each row has its
 evidence in `conformance/hooks/native-names.json`. A name without a row is reported as
@@ -30,9 +30,11 @@ from xchg.hookbinding import (
     names_one_root,
 )
 from xchg.hookformat import Format, timeout
-from xchg.jsonvalue import Rejected, array, load, obj, string, text
+from xchg.jsonvalue import Rejected, array, dumps, load, obj, string, text
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from xchg.hookbinding import Binding
     from xchg.jsonvalue import Json, JsonObject
 
@@ -95,6 +97,11 @@ class Names:
         """The sources that a native matcher means, or None when no row has it."""
         rows = (row for row in self.sources if matcher in (row.written, *row.also_read))
         return next((row.sources for row in rows), None)
+
+    def matcher_of(self, sources: SessionSources) -> str | NoRow | None:
+        """The matcher to write for a set of sources. None is an entry without a matcher."""
+        written = (row.written for row in self.sources if row.sources == sources)
+        return next(written, NoRow.NO_ROW)
 
 
 _EVERY = SessionSources(frozenset(SessionSource), "every source")
@@ -383,3 +390,113 @@ def _bound(event: str, matcher: str | None, run: _Run, place: _Place, table: Nam
                 if matcher is None
                 else unmatched
             )
+
+
+class Field(Enum):
+    STATUS = "status"
+
+
+type Row = Event | Tool | SessionSources | Field
+"""What a neutral value needs a row for."""
+
+
+@dataclass(frozen=True, slots=True)
+class MissingRows:
+    """The host's table has no name for a part of a binding."""
+
+    host: HookHost
+    rows: tuple[Row, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SplitEvent:
+    """A host file states an event once, so it cannot hold another event inside its entries."""
+
+    host: HookHost
+    event: Event
+
+
+type Refused = MissingRows | SplitEvent
+
+
+@dataclass(frozen=True, slots=True)
+class _Stated:
+    """A binding in a host's names."""
+
+    event: str
+    matcher: str | None
+    command: str
+    timeout: int | None
+    status: tuple[str, str] | None
+    """The field and its text."""
+
+
+def render(host: HookHost, bindings: Sequence[Binding]) -> bytes | Refused:
+    """The host's file for the bindings, or what the host cannot state."""
+    table = names(host)
+    entries: dict[str, list[Json]] = {}
+    rows: list[Row] = []
+    split: list[Event] = []
+    for binding in bindings:
+        match _stated(binding, table):
+            case _Stated() as stated:
+                if stated.event in entries and stated.event != next(reversed(entries)):
+                    split.append(binding.event)
+                entries.setdefault(stated.event, []).append(_native(stated, table.form))
+            case tuple() as missing:
+                rows += [row for row in missing if row not in rows]
+    if rows:
+        return MissingRows(host, tuple(rows))
+    if split:
+        return SplitEvent(host, split[0])
+    hooks: JsonObject = dict(entries.items())
+    match table.form:
+        case Format.CLAUDE:
+            return dumps({"hooks": hooks})
+        case Format.COPILOT:
+            return dumps({"version": 1, "hooks": hooks})
+
+
+def _stated(binding: Binding, table: Names) -> _Stated | tuple[Row, ...]:
+    missing: list[Row] = []
+    event = table.event(binding.event)
+    if isinstance(event, NoRow):
+        missing.append(binding.event)
+    matcher = None
+    match binding:
+        case SessionStart():
+            matcher = table.matcher_of(binding.sources)
+            if isinstance(matcher, NoRow):
+                missing.append(binding.sources)
+        case PreTool():
+            matcher = table.tool(binding.tool)
+            if isinstance(matcher, NoRow):
+                missing.append(binding.tool)
+        case PromptSubmit() | Stop():
+            pass
+    status = None
+    if binding.status is not None:
+        if isinstance(table.status, NoRow):
+            missing.append(Field.STATUS)
+        else:
+            status = (table.status, binding.status.text)
+    if isinstance(event, NoRow) or isinstance(matcher, NoRow) or missing:
+        return tuple(missing)
+    command = binding.command.text.replace(ROOT, f"${{{table.root}}}")
+    seconds = None if binding.timeout is None else binding.timeout.count
+    return _Stated(event, matcher, command, seconds, status)
+
+
+def _native(stated: _Stated, form: Format) -> JsonObject:
+    matcher: JsonObject = {} if stated.matcher is None else {"matcher": stated.matcher}
+    status: JsonObject = {} if stated.status is None else dict((stated.status,))
+    match form:
+        case Format.CLAUDE:
+            return {**matcher, "hooks": [{**_written(stated, _GROUPED), **status}]}
+        case Format.COPILOT:
+            return {**_written(stated, _FLAT), **matcher, **status}
+
+
+def _written(stated: _Stated, fields: _Fields) -> JsonObject:
+    run: JsonObject = {"type": "command", fields.command: stated.command}
+    return run if stated.timeout is None else {**run, fields.timeout: stated.timeout}
