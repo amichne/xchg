@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "hooks": {
+    "Stop": [
+      {
+        "type": "command",
+        "bash": "\"{{project_dir}}/a.sh\""
+      },
+      {
+        "type": "command",
+        "bash": "\"{{plugin_data_dir}}/a.sh\""
+      },
+      {
+        "type": "command",
+        "bash": "echo {{other}}"
+      }
+    ]
+  }
+}

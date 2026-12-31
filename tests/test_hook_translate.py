@@ -1,0 +1,661 @@
+"""A translation to another host accounts for every entry of the source file."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from itertools import product
+from random import Random
+from typing import TYPE_CHECKING
+
+import pytest
+from support import ROOT
+from test_native_hooks import UNMODELED
+from test_native_hooks_render import BINDINGS, KEYS, TABLE, missing, of_row, smallest
+
+from xchg.hookbinding import (
+    Command,
+    Extent,
+    OnlySources,
+    Payload,
+    PreTool,
+    Scope,
+    SessionSource,
+    SessionStart,
+    Tool,
+)
+from xchg.hooktranslate import (
+    Changed,
+    Dropped,
+    NarrowerScope,
+    NotDocumented,
+    NothingKept,
+    NotProven,
+    NotWritten,
+    Same,
+    SameTools,
+    Translated,
+    compared,
+    translate,
+)
+from xchg.jsonvalue import Rejected, array, dumps, load, obj
+from xchg.nativehooks import (
+    Coverage,
+    CoverageNotStated,
+    Exact,
+    Feature,
+    Field,
+    HookHost,
+    MissingRows,
+    NoTool,
+    Rendered,
+    Respelled,
+    ToolWithPayload,
+    Unmodeled,
+    names,
+    parse,
+    render,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from xchg.hookbinding import Binding
+    from xchg.hooktranslate import Kept, Outcome, Translation
+    from xchg.jsonvalue import Json, JsonObject
+    from xchg.nativehooks import Entry
+
+CLAUDE, CODEX, COPILOT = HookHost
+SNAKE, CAMEL = Payload
+NARROWER, NOT_STATED = Coverage.NARROWER, Coverage.NOT_STATED
+STARTUP = OnlySources(frozenset({SessionSource.STARTUP}), "test")
+FIXED = 20261231
+
+type Sample = tuple[str, Json]
+"""An event as a host spells it, and one entry of it."""
+
+
+def sampled(data: bytes) -> Sample:
+    """The only entry of a file."""
+    ((event, items),) = obj(obj(load(data, "file"), "file")["hooks"], "hooks").items()
+    (entry,) = array(items, event)
+    return event, entry
+
+
+def samples(host: HookHost) -> list[list[Sample]]:
+    """Entries of a host: from bindings, one for each row of its table, and unmodeled ones."""
+    random = Random(FIXED)  # noqa: S311 - a fixed seed gives every run the same entries.
+    written = [
+        sampled(found.data)
+        for key in KEYS
+        for binding in random.sample(BINDINGS[key], k=30)
+        if isinstance(found := render(host, [binding]), Rendered)
+    ]
+    rows = [
+        sampled(smallest(host, row, payload))
+        for at, row in TABLE
+        if at is host
+        for payload in of_row(host, row)
+    ]
+    return [written, rows, [sampled(data) for at, data, _, _ in UNMODELED if at is host]]
+
+
+def written_file(host: HookHost, entries: list[Sample], **fields: Json) -> bytes:
+    hooks: dict[str, list[Json]] = {}
+    for event, entry in entries:
+        hooks.setdefault(event, []).append(entry)
+    version: JsonObject = {"version": 1} if host is COPILOT else {}
+    return dumps({**version, **fields, "hooks": dict(hooks.items())})
+
+
+def files(host: HookHost) -> list[bytes]:
+    """Files with a mix of entries under several events, and some with a field of the file."""
+    random = Random(FIXED)  # noqa: S311 - a fixed seed gives every run the same files.
+    pools = samples(host)
+    result: list[bytes] = []
+    for i in range(300):
+        entries = [random.choice(random.choice(pools)) for _ in range(random.randrange(7))]
+        result.append(written_file(host, entries, **({"description": "x"} if i % 5 == 0 else {})))
+    return result
+
+
+PAIRS = tuple(product(HookHost, HookHost))
+FILES = {host: files(host) for host in HookHost}
+
+
+def outcomes_of(translation: Translation) -> tuple[Outcome, ...]:
+    match translation:
+        case Translated(outcomes=outcomes):
+            return outcomes
+        case NothingKept(dropped=dropped):
+            return dropped
+
+
+def kept_of(translation: Translation) -> list[Kept]:
+    return [found for found in outcomes_of(translation) if not isinstance(found, Dropped)]
+
+
+def accounted(outcome: Outcome) -> Entry:
+    """The source entry that an outcome keeps."""
+    match outcome:
+        case Same() | Changed():
+            return outcome.read
+        case Dropped(reason=reason):
+            return reason if isinstance(reason, Unmodeled) else reason.read
+
+
+@pytest.mark.parametrize(("source", "target"), PAIRS)
+def test_every_entry_has_one_outcome_at_its_position(source: HookHost, target: HookHost) -> None:
+    lengths: set[int] = set()
+    for data in FILES[source]:
+        entries = parse(source, data)
+        outcomes = outcomes_of(translate(source, target, data))
+        assert [found.position for found in outcomes] == list(range(len(entries)))
+        for entry, found in zip(entries, outcomes, strict=True):
+            assert accounted(found) == entry
+        lengths.add(len(entries))
+    assert set(range(7)) <= lengths
+
+
+@pytest.mark.parametrize(("source", "target"), PAIRS)
+def test_an_entry_is_dropped_exactly_when_the_target_lacks_a_row(
+    source: HookHost, target: HookHost
+) -> None:
+    """The reason names every missing part, and an event of a file never splits another one."""
+    refused = 0
+    for data in FILES[source]:
+        entries = parse(source, data)
+        outcomes = outcomes_of(translate(source, target, data))
+        reasons = {found.position: found.reason for found in outcomes if isinstance(found, Dropped)}
+        expected: dict[int, Unmodeled | NotWritten] = {}
+        for position, entry in enumerate(entries):
+            if isinstance(entry, Unmodeled):
+                expected[position] = entry
+            elif rows := missing(target, entry.binding):
+                expected[position] = NotWritten(entry, MissingRows(target, rows))
+                refused += 1
+        assert reasons == expected
+    # Only these targets lack a row for something that the source's table can state.
+    lacking = {(CLAUDE, COPILOT), (CODEX, CLAUDE), (CODEX, COPILOT)}
+    assert bool(refused) is ((source, target) in lacking | {(COPILOT, CLAUDE), (COPILOT, CODEX)})
+
+
+@pytest.mark.parametrize(("source", "target"), PAIRS)
+def test_the_target_reads_back_the_kept_bindings_in_their_order(
+    source: HookHost, target: HookHost
+) -> None:
+    kinds: set[type[Translation]] = set()
+    for data in FILES[source]:
+        translation = translate(source, target, data)
+        kept = [found.read.binding for found in kept_of(translation)]
+        match translation:
+            case Translated(data=written):
+                read = parse(target, written)
+                assert [
+                    None if isinstance(entry, Unmodeled) else entry.binding for entry in read
+                ] == kept
+                assert kept
+            case NothingKept():
+                assert kept == []
+        kinds.add(type(translation))
+    assert kinds == {Translated, NothingKept}
+
+
+@pytest.mark.parametrize(("source", "target"), [pair for pair in PAIRS if pair[0] is not pair[1]])
+def test_another_host_keeps_the_meaning_only_with_two_exact_matchers(
+    source: HookHost, target: HookHost
+) -> None:
+    """The written coverage comes from reading the target file, and not from the translation."""
+    changed = 0
+    for data in FILES[source]:
+        translation = translate(source, target, data)
+        if isinstance(translation, NothingKept):
+            continue
+        for found, back in zip(kept_of(translation), parse(target, translation.data), strict=True):
+            assert not isinstance(back, Unmodeled)
+            read, written = found.read.coverage, back.coverage
+            if isinstance(read, NoTool) or isinstance(written, NoTool):
+                assert read is written
+                assert found == Same(found.position, found.read)
+            elif (read, written) == (Coverage.EXACT, Coverage.EXACT):
+                assert found == Same(found.position, found.read)
+            else:
+                assert found == Changed(found.position, found.read, (NotProven(read, written),))
+                changed += 1
+    assert changed
+
+
+@pytest.mark.parametrize("host", HookHost)
+def test_the_same_host_changes_only_what_parse_reports_as_changed(host: HookHost) -> None:
+    kept = [found for data in FILES[host] for found in kept_of(translate(host, host, data))]
+    assert kept
+    for found in kept:
+        assert isinstance(found, Changed) is isinstance(found.read, Respelled)
+
+
+def test_the_same_host_keeps_an_equal_matcher_that_is_not_exact() -> None:
+    data = written_file(CLAUDE, [("PreToolUse", grouped("true", "Edit|Write"))])
+    assert translate(CLAUDE, CLAUDE, data) == Translated(data, (Same(0, edits("true", NARROWER)),))
+
+
+def test_a_rewritten_codex_matcher_is_a_change_on_codex_too() -> None:
+    data = written_file(CODEX, [("PreToolUse", grouped("true", "apply_patch"))])
+    translation = translate(CODEX, CODEX, data)
+    read = Respelled(edits("true", NOT_STATED).binding, NOT_STATED, (CoverageNotStated(),))
+    assert outcomes_of(translation) == (Changed(0, read, (NotProven(NOT_STATED, NOT_STATED),)),)
+
+
+@pytest.mark.parametrize(("read", "written"), tuple(product(Coverage, Coverage)))
+def test_only_two_exact_coverages_prove_the_same_tools(read: Coverage, written: Coverage) -> None:
+    proven = read is Coverage.EXACT and written is Coverage.EXACT
+    assert compared(read, written) == (SameTools.SAME_TOOLS if proven else NotProven(read, written))
+
+
+def grouped(command: str, matcher: str | None = None) -> JsonObject:
+    stated: JsonObject = {} if matcher is None else {"matcher": matcher}
+    return {**stated, "hooks": [{"type": "command", "command": command}]}
+
+
+def edits(command: str, coverage: Coverage) -> Exact:
+    return Exact(
+        PreTool(
+            tool=Tool.FILE_EDIT,
+            payload=SNAKE,
+            command=Command(command, "test"),
+            timeout=None,
+            status=None,
+        ),
+        coverage,
+    )
+
+
+def started(payload: Payload, command: str, sources: OnlySources = STARTUP) -> Binding:
+    return SessionStart(
+        sources=sources,
+        payload=payload,
+        command=Command(command, "test"),
+        timeout=None,
+        status=None,
+    )
+
+
+@pytest.mark.parametrize("target", [CLAUDE, CODEX])
+def test_a_hook_is_never_written_under_another_payload(target: HookHost) -> None:
+    """Copilot's two spellings of one event stand in one file; only one of them has a target."""
+    run: JsonObject = {"type": "command", "bash": "true"}
+    shell: JsonObject = {**run, "matcher": "bash"}
+    data = written_file(COPILOT, [("agentStop", run), ("Stop", run), ("preToolUse", shell)])
+    camel_stop, stop, before = parse(COPILOT, data)
+    assert not isinstance(camel_stop, Unmodeled)
+    assert not isinstance(stop, Unmodeled)
+    assert not isinstance(before, Unmodeled)
+    translation = translate(COPILOT, target, data)
+    assert translation == Translated(
+        written_file(target, [("Stop", grouped("true"))]),
+        (
+            Dropped(0, NotWritten(camel_stop, MissingRows(target, (CAMEL,)))),
+            Same(1, stop),
+            Dropped(
+                2,
+                NotWritten(
+                    before, MissingRows(target, (CAMEL, ToolWithPayload(Tool.SHELL, CAMEL)))
+                ),
+            ),
+        ),
+    )
+
+
+def test_one_reason_names_the_sources_and_the_status() -> None:
+    entry = grouped("true", "startup")
+    entry["hooks"] = [{"type": "command", "command": "true", "statusMessage": "x"}]
+    translation = translate(CLAUDE, COPILOT, written_file(CLAUDE, [("SessionStart", entry)]))
+    (dropped,) = outcomes_of(translation)
+    assert isinstance(dropped, Dropped)
+    assert isinstance(dropped.reason, NotWritten)
+    assert dropped.reason.refused == MissingRows(COPILOT, (STARTUP, Field.STATUS))
+
+
+@pytest.mark.parametrize(("source", "target"), PAIRS)
+def test_a_file_without_entries_gives_no_file(source: HookHost, target: HookHost) -> None:
+    assert translate(source, target, written_file(source, [])) == NothingKept(())
+
+
+def test_a_file_of_another_shape_rejects() -> None:
+    with pytest.raises(Rejected) as rejection:
+        _ = translate(CLAUDE, CODEX, b'{"hooks": []}')
+    assert rejection.value.code == "INVALID_SHAPE"
+
+
+FIRST, SECOND, FOURTH = (
+    Dropped(position, Unmodeled(Feature.UNKNOWN_EVENT, "x")) for position in (0, 1, 3)
+)
+KEPT = Same(0, edits("true", Coverage.EXACT))
+
+
+@pytest.mark.parametrize("outcomes", [(SECOND,), (FIRST, FIRST), (FIRST, FOURTH), (SECOND, FIRST)])
+def test_outcomes_that_skip_or_repeat_an_entry_do_not_construct(
+    outcomes: tuple[Dropped, ...],
+) -> None:
+    with pytest.raises(ValueError, match="one outcome for each entry"):
+        _ = NothingKept(outcomes)
+    with pytest.raises(ValueError, match="one outcome for each entry"):
+        _ = Translated(b"", (replace(KEPT, position=outcomes[0].position), *outcomes[1:]))
+
+
+@pytest.mark.parametrize("build", [Changed])
+def test_a_change_without_a_difference_does_not_construct(build: Callable[..., object]) -> None:
+    with pytest.raises(ValueError, match="at least one difference"):
+        _ = build(0, KEPT.read, ())
+
+
+def test_a_file_without_a_kept_entry_does_not_construct() -> None:
+    with pytest.raises(ValueError, match="holds no entry"):
+        _ = Translated(b"", (FIRST, SECOND))
+
+
+GUARD = "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"
+NEUTRAL_GUARD = "python3 ${XCHG_PLUGIN_ROOT}/hooks/guard.py"
+EXAMPLE = written_file(
+    CLAUDE,
+    [
+        ("SessionStart", grouped("echo ready", "startup")),
+        ("PreToolUse", grouped(GUARD, "Edit|Write")),
+        ("PostToolUse", grouped("echo done", "Bash")),
+    ],
+)
+READ_START = Exact(started(SNAKE, "echo ready"), NoTool.NO_TOOL)
+READ_EDIT = edits(NEUTRAL_GUARD, NARROWER)
+UNKNOWN = Dropped(2, Unmodeled(Feature.UNKNOWN_EVENT, "PostToolUse[0]"))
+CODEX_EDIT = "Edit|Write|MultiEdit|NotebookEdit|apply_patch"
+
+
+def test_the_example_of_the_documentation_for_copilot() -> None:
+    guard = GUARD.replace("CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT")
+    entry: JsonObject = {"type": "command", "bash": guard, "matcher": "Edit|Write"}
+    assert translate(CLAUDE, COPILOT, EXAMPLE) == Translated(
+        written_file(COPILOT, [("PreToolUse", entry)]),
+        (
+            Dropped(0, NotWritten(READ_START, MissingRows(COPILOT, (STARTUP,)))),
+            Changed(1, READ_EDIT, (NotProven(NARROWER, Coverage.EXACT),)),
+            UNKNOWN,
+        ),
+    )
+
+
+def test_the_example_of_the_documentation_for_codex() -> None:
+    guard = GUARD.replace("CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT")
+    kept: list[Sample] = [
+        ("SessionStart", grouped("echo ready", "startup")),
+        ("PreToolUse", grouped(guard, CODEX_EDIT)),
+    ]
+    assert translate(CLAUDE, CODEX, EXAMPLE) == Translated(
+        written_file(CODEX, kept),
+        (
+            Same(0, READ_START),
+            Changed(1, READ_EDIT, (NotProven(NARROWER, NOT_STATED),)),
+            UNKNOWN,
+        ),
+    )
+
+
+def test_the_documentation_shows_the_example_and_both_files() -> None:
+    page = (ROOT / "docs/evaluation.md").read_text(encoding="utf-8")
+    shown = [json.loads(block.split("```", 1)[0]) for block in page.split("```json\n")[1:]]
+    for target in (COPILOT, CODEX):
+        translation = translate(CLAUDE, target, EXAMPLE)
+        assert isinstance(translation, Translated)
+        assert json.loads(translation.data) in shown
+    assert json.loads(EXAMPLE) in shown
+    assert json.loads(one(CLAUDE, PROJECT_CHECK)) in shown
+
+
+def test_the_documentation_lists_the_variables_of_each_host() -> None:
+    page = (ROOT / "docs/evaluation.md").read_text(encoding="utf-8")
+    for host in HookHost:
+        for scope in Scope:
+            listed = ", ".join(
+                f"`{variable.spelling}{'<KEY>' if variable.extent is Extent.PREFIX else ''}`"
+                for variable in names(host).environment
+                if variable.scope is scope
+            )
+            row = f"| {host.value.capitalize()} | `{scope.value}` | {listed} |\n"
+            assert (row in page) is bool(listed), row
+
+
+PROJECT_CHECK = '"$CLAUDE_PROJECT_DIR"/.claude/hooks/check.sh'
+DISTINCT = [pair for pair in PAIRS if pair[0] is not pair[1]]
+VARIABLES = sorted(
+    {
+        variable.spelling + ("KEY" if variable.extent is Extent.PREFIX else "")
+        for host in HookHost
+        for variable in names(host).environment
+    }
+)
+"""Each tabled variable of any host, and one member of each family."""
+SAME_ELSEWHERE = {
+    "CLAUDE_PLUGIN_DATA": DISTINCT,
+    "CLAUDE_PROJECT_DIR": [(CODEX, CLAUDE), (COPILOT, CLAUDE)],
+    "COPILOT_HOOK_DIR": [(CLAUDE, COPILOT), (CODEX, COPILOT)],
+    "COPILOT_HOOK_DEPTH": [(CLAUDE, COPILOT), (CODEX, COPILOT)],
+}
+"""Where another host is documented to set a variable for each hook that can read it."""
+
+
+def one(host: HookHost, command: str) -> bytes:
+    """A file with one command that starts on an event which every host has with this payload."""
+    flat: JsonObject = {"type": "command", "bash": command}
+    entry = flat if host is COPILOT else grouped(command)
+    return written_file(host, [("Stop", entry)])
+
+
+def variables(source: HookHost, target: HookHost, command: str) -> list[str]:
+    """The variables that keep a command from being the same on another host."""
+    translation = translate(source, target, one(source, command))
+    assert isinstance(translation, Translated)
+    assert parse(target, translation.data) == parse(target, one(target, command))
+    (found,) = translation.outcomes
+    match found:
+        case Same():
+            return []
+        case Changed(differences=differences):
+            listed = [each for each in differences if not isinstance(each, NotProven)]
+            assert len(listed) == len(differences)
+            return [each.variable for each in listed]
+        case Dropped():
+            raise AssertionError(found)
+
+
+def test_a_variable_that_only_the_source_documents_is_never_the_same() -> None:
+    assert variables(CLAUDE, CODEX, PROJECT_CHECK) == ["CLAUDE_PROJECT_DIR"]
+
+
+def test_a_variable_for_plugin_hooks_only_is_not_the_same_as_one_for_every_hook() -> None:
+    assert variables(CLAUDE, COPILOT, PROJECT_CHECK) == ["CLAUDE_PROJECT_DIR"]
+
+
+@pytest.mark.parametrize(("source", "target"), DISTINCT)
+@pytest.mark.parametrize("variable", VARIABLES)
+def test_a_tabled_variable_is_the_same_only_where_the_target_sets_it_for_the_same_hooks(
+    source: HookHost, target: HookHost, variable: str
+) -> None:
+    proven = (source, target) in SAME_ELSEWHERE.get(variable, ())
+    assert variables(source, target, f'"${variable}/a"') == ([] if proven else [variable])
+
+
+@pytest.mark.parametrize(("scope", "other"), tuple(product(Scope, Scope)))
+def test_a_scope_covers_only_itself_unless_it_is_every_hook(scope: Scope, other: Scope) -> None:
+    covers = scope is Scope.EVERY_HOOK or scope is other
+    assert scope.covers(other) is covers
+    if covers:
+        with pytest.raises(ValueError, match="no narrower scope"):
+            _ = NarrowerScope("A", other, scope)
+    else:
+        assert NarrowerScope("A", other, scope).written is scope
+
+
+def differences(source: HookHost, target: HookHost, variable: str) -> tuple[object, ...]:
+    (found,) = outcomes_of(translate(source, target, one(source, f"${variable}/a")))
+    return found.differences if isinstance(found, Changed) else ()
+
+
+@pytest.mark.parametrize("target", [CLAUDE, CODEX])
+@pytest.mark.parametrize("name", ["project_dir", "plugin_data_dir"])
+def test_a_template_of_copilot_is_not_the_same_on_another_host(target: HookHost, name: str) -> None:
+    for command in (f"{{{{{name}}}}}/a", f"sh '{{{{ {name} }}}}/a'"):
+        assert variables(COPILOT, target, command) == [f"{{{{{name}}}}}"]
+        assert variables(COPILOT, COPILOT, command) == []
+    assert variables(COPILOT, target, f"{name}/a {{{name}}} {{{{other}}}}") == []
+
+
+def test_a_narrower_scope_and_a_missing_row_are_told_apart() -> None:
+    project, data, every = "CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_DATA", Scope.EVERY_HOOK
+    narrower = (NarrowerScope(project, every, Scope.PLUGIN_HOOKS),)
+    assert differences(CLAUDE, COPILOT, project) == narrower
+    assert differences(CLAUDE, CODEX, project) == (NotDocumented(project),)
+    assert differences(CLAUDE, COPILOT, data) == differences(CLAUDE, CODEX, data) == ()
+
+
+def test_a_variable_without_a_row_on_the_source_must_be_set_for_every_hook() -> None:
+    """Codex names no project directory, and Claude does not name `PLUGIN_DATA`."""
+    project, every = "CLAUDE_PROJECT_DIR", Scope.EVERY_HOOK
+    assert differences(CODEX, CLAUDE, project) == ()
+    assert differences(CODEX, COPILOT, project) == (
+        NarrowerScope(project, every, Scope.PLUGIN_HOOKS),
+    )
+    assert differences(CLAUDE, CODEX, "PLUGIN_DATA") == (
+        NarrowerScope("PLUGIN_DATA", every, Scope.PLUGIN_HOOKS),
+    )
+
+
+@pytest.mark.parametrize("host", HookHost)
+@pytest.mark.parametrize("variable", VARIABLES)
+def test_a_variable_changes_nothing_on_the_same_host(host: HookHost, variable: str) -> None:
+    assert variables(host, host, f"${variable}/a") == []
+
+
+USES = (
+    "$NAME/a",
+    "${NAME}/a",
+    "${NAME:-x}",
+    "${#NAME}",
+    '"it\'s $NAME"',
+    "echo 'a' \"$NAME\" 'b'",
+    "echo \\' $NAME \\'",
+    "echo hi\n$NAME\necho b",
+    "printenv NAME",
+    "env | grep NAME",
+    "[ -v NAME ]",
+    "cat <<EOF\nit's $NAME, isn't it\nEOF",
+    "true # don't\n$NAME # don't",
+    '"$(echo "a\'")" $NAME \'b\'',
+    '"`echo "a\'"`" $NAME \'b\'',
+    "echo $'it\\'s' $NAME 'b'",
+    '"${A:-"it\'s"}" $NAME \'b\'',
+)
+"""Commands in which a shell or a program reads the variable."""
+TEXT_USES = (
+    "sh -c '$NAME/a'",
+    "'${NAME}/a'",
+    "'${NAME:-x}' \"$HOME\"",
+    "python3 -c 'import os; os.environ[\"NAME\"]'",
+    "printenv 'NAME'",
+    "env | grep '\\bNAME='",
+    "printf 'a\\nNAME'",
+    "printf '\\012NAME'",
+    "printf '\\x0aNAME'",
+    "echo '$NAME'",
+    "echo \\$NAME",
+    "echo NAME",
+    "python3 hooks/NAME/a.py",
+)
+"""Commands in which only the program or the host, or nothing at all, reads the variable."""
+NO_USES = ("$MY_NAME/a", "$NAMES/a", "$NAME_X/a", "$1NAME/a")
+
+
+@pytest.mark.parametrize("use", [*USES, *TEXT_USES])
+def test_every_place_of_a_name_counts(use: str) -> None:
+    """Nothing shows which text no program reads, so a name in plain text counts too."""
+    command = use.replace("NAME", "CLAUDE_PROJECT_DIR")
+    assert variables(CLAUDE, CODEX, command) == ["CLAUDE_PROJECT_DIR"]
+
+
+@pytest.mark.parametrize("use", NO_USES)
+def test_a_longer_name_does_not_count(use: str) -> None:
+    assert variables(CLAUDE, CODEX, use.replace("NAME", "CLAUDE_PROJECT_DIR")) == []
+
+
+@pytest.mark.parametrize("gap", ["\\\n", '""', "''", "\\"])
+def test_a_name_that_a_shell_joins_counts(gap: str) -> None:
+    command = f"printenv CLAUDE_PROJECT{gap}_DIR"
+    assert variables(CLAUDE, CODEX, command) == ["CLAUDE_PROJECT_DIR"]
+
+
+@pytest.mark.parametrize("variable", ["CLAUDE_FOO", "CODEX_HOME", "COPILOT_X", "HOME"])
+@pytest.mark.parametrize(("source", "target"), DISTINCT)
+def test_a_name_without_a_row_passes_as_the_variable_of_the_user(
+    source: HookHost, target: HookHost, variable: str
+) -> None:
+    """No vendor's page reserves a prefix, so no name is a host's variable by its prefix."""
+    assert variables(source, target, f"${variable}/a") == []
+
+
+def test_a_change_names_the_tools_and_each_variable() -> None:
+    command = "$CLAUDE_PROJECT_DIR/a $CLAUDE_EFFORT $CLAUDE_PLUGIN_DATA $CLAUDE_PLUGIN_OPTION_A"
+    data = written_file(CLAUDE, [("PreToolUse", grouped(command, "Edit|Write"))])
+    assert outcomes_of(translate(CLAUDE, CODEX, data)) == (
+        Changed(
+            0,
+            edits(command, NARROWER),
+            (
+                NotProven(NARROWER, NOT_STATED),
+                NotDocumented("CLAUDE_EFFORT"),
+                NotDocumented("CLAUDE_PLUGIN_OPTION_A"),
+                NotDocumented("CLAUDE_PROJECT_DIR"),
+            ),
+        ),
+    )
+
+
+def test_the_data_variable_of_codex_is_never_the_same_elsewhere() -> None:
+    assert variables(CODEX, CLAUDE, "$PLUGIN_DATA/a") == ["PLUGIN_DATA"]
+    assert variables(CODEX, COPILOT, "$PLUGIN_DATA/a") == ["PLUGIN_DATA"]
+    assert variables(CLAUDE, CODEX, "$PLUGIN_DATA/a") == ["PLUGIN_DATA"]
+
+
+def test_no_generated_command_with_an_unproven_variable_is_the_same() -> None:
+    random = Random(FIXED)  # noqa: S311 - a fixed seed gives every run the same commands.
+    shapes: tuple[Callable[[str], str], ...] = (
+        lambda name: f"${name}",
+        lambda name: f"${{{name}}}/a",
+        lambda name: f'"${{{name}:-x}}/a"',
+        lambda name: f"printenv {name}",
+        lambda name: f"sh -c '${name}/a'",
+        lambda name: f"'${{{name}}}'/a",
+        lambda name: f"echo '{name}' it",
+        lambda name: f"echo \\${name}",
+    )
+    fillers = ("echo ready", "'a b'", '"it\'s"', "$HOME", "\\'", "&&", "\n", "$(date)", "#")
+    seen = {True: 0, False: 0}
+    for _ in range(4000):
+        used = random.sample(VARIABLES, k=random.randrange(3))
+        parts = [random.choice(shapes)(name) for name in used]
+        parts += random.choices(fillers, k=random.randrange(4))
+        random.shuffle(parts)
+        command = " ".join(["run", *parts])
+        source, target = random.choice(DISTINCT)
+        matcher = random.choice(("Bash", None))
+        event = "PreToolUse" if matcher else "Stop"
+        entry: JsonObject = grouped(command, matcher)
+        if source is COPILOT:
+            stated: JsonObject = {"matcher": matcher} if matcher else {}
+            entry = {"type": "command", "bash": command, **stated}
+        (found,) = outcomes_of(translate(source, target, written_file(source, [(event, entry)])))
+        missing = sorted(
+            name for name in used if (source, target) not in SAME_ELSEWHERE.get(name, ())
+        )
+        assert not isinstance(found, Dropped)
+        stated_differences = found.differences if isinstance(found, Changed) else ()
+        listed = [each.variable for each in stated_differences if not isinstance(each, NotProven)]
+        assert listed == missing, command
+        seen[isinstance(found, Same)] += 1
+    assert all(seen.values())

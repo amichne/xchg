@@ -1,0 +1,37 @@
+{
+  "source": "claude",
+  "target": "copilot",
+  "result": "NOTHING_KEPT",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "MISSING_ROWS",
+        "rows": [
+          {
+            "type": "SOURCES",
+            "sources": {
+              "type": "ONLY",
+              "names": [
+                "STARTUP"
+              ]
+            }
+          },
+          {
+            "type": "STATUS"
+          }
+        ]
+      }
+    },
+    {
+      "position": 1,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "MATCHER",
+        "where": "Stop[0].matcher"
+      }
+    }
+  ]
+}

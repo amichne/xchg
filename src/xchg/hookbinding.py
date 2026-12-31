@@ -88,6 +88,8 @@ _WORD = "(?:" + "|".join(word.pattern for word in Word) + ")"
 ROOTED = re.compile(f"{_WORD}(?: {_WORD})*")
 """A whole command in which a shell surely puts the plugin's directory in place of a `Root`."""
 _ROOTS = re.compile(Part.ROOT.value)
+_GAP = r"""(?:\\\n|[\\'"])*"""
+"""What a shell can delete between two characters of one name. A bare newline ends a name."""
 STATUS = re.compile(r"[^\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 MAX_SECONDS = 2**31 - 1
 
@@ -119,8 +121,9 @@ class Tool(StrEnum):
 class Payload(StrEnum):
     """How the JSON that a command receives spells its fields.
 
-    A command that reads the fields of one of the two finds none of the other. Its author wrote
-    it for one of them, so a binding states which one.
+    A field with a name of one word can have the same name in both, as `cwd` has on Copilot. A
+    field with a longer name has another one in each, so a command that reads `session_id` finds
+    nothing under `CAMEL_CASE`. Its author wrote it for one of the two, so a binding states which.
     """
 
     SNAKE_CASE = "SNAKE_CASE"
@@ -143,6 +146,109 @@ def expands_root(text: str) -> bool:
     if not names_root(text):
         return True
     return ROOTED.fullmatch(text) is not None and not names_root(_ROOTS.sub(" ", text))
+
+
+class Extent(StrEnum):
+    """What a documented spelling stands for in a command."""
+
+    NAME = "NAME"
+    """The environment variable that it spells."""
+    PREFIX = "PREFIX"
+    """Each environment variable that starts with it."""
+    TEMPLATE = "TEMPLATE"
+    """The text itself, which the host replaces before a shell reads the command."""
+
+    @property
+    def pattern(self) -> re.Pattern[str]:
+        """The legal spellings."""
+        match self:
+            case Extent.NAME | Extent.PREFIX:
+                return VARIABLE
+            case Extent.TEMPLATE:
+                return TEMPLATE
+
+
+class Scope(StrEnum):
+    """For which hooks a vendor's page says that the host sets a variable."""
+
+    EVERY_HOOK = "EVERY_HOOK"
+    PLUGIN_HOOKS = "PLUGIN_HOOKS"
+    """The hooks that a plugin brings, and so not those of a repository or a user."""
+    SESSION_START = "SESSION_START"
+    """The hooks of that event."""
+    TOOL_CONTEXT = "TOOL_CONTEXT"
+    """The hooks of the events that have a tool-use context."""
+    REMOTE_WEB = "REMOTE_WEB"
+    """The hooks of a session in a remote web environment."""
+    REMOTE_CONTROL = "REMOTE_CONTROL"
+    """The hooks of a local session while a Remote Control connection is active."""
+    CLOUD_AGENT = "CLOUD_AGENT"
+    """The hooks of a job of the cloud agent."""
+
+    def covers(self, other: Scope) -> bool:
+        """Whether a variable of this scope is set for every hook of the other scope."""
+        match self:
+            case Scope.EVERY_HOOK:
+                return True
+            case (
+                Scope.PLUGIN_HOOKS
+                | Scope.SESSION_START
+                | Scope.TOOL_CONTEXT
+                | Scope.REMOTE_WEB
+                | Scope.REMOTE_CONTROL
+                | Scope.CLOUD_AGENT
+            ):
+                return other is self
+
+
+VARIABLE = re.compile("[A-Za-z_][A-Za-z0-9_]*")
+TEMPLATE = re.compile(r"\{\{([a-z_]+)\}\}")
+
+
+@dataclass(frozen=True, slots=True)
+class HostVariable:
+    """A value that a host gives to the command of a hook: a variable, a family, or a template."""
+
+    spelling: str
+    extent: Extent
+    scope: Scope
+    where: InitVar[str]
+
+    def __post_init__(self, where: str) -> None:
+        _exactly(self.spelling, str, where)
+        _exactly(self.extent, Extent, where)
+        _exactly(self.scope, Scope, where)
+        if not self.extent.pattern.fullmatch(self.spelling):
+            raise Rejected("INVALID_SHAPE", f"{where} is no spelling of the extent {self.extent}")
+
+    def includes(self, name: str) -> bool:
+        match self.extent:
+            case Extent.NAME | Extent.TEMPLATE:
+                return name == self.spelling
+            case Extent.PREFIX:
+                return name.startswith(self.spelling)
+
+    def named_in(self, command: str) -> frozenset[str]:
+        """Each name of this variable that a command holds as a whole word.
+
+        The word counts wherever it stands, as in `$NAME`, `${NAME:-x}`, and `printenv NAME`,
+        and in quotes, because the program that gets the text can read the variable. A name that
+        is only text counts too, since nothing in the command tells the two apart. The letters
+        of an escape such as `\\b` before a name are no part of it. A template counts with spaces
+        inside its braces too, because no page says that a host leaves such a text as it is.
+        """
+        spelled = _GAP.join(self.spelling)
+        match self.extent:
+            case Extent.NAME:
+                word = spelled
+            case Extent.PREFIX:
+                word = f"{spelled}(?:{_GAP}[A-Za-z0-9_])*"
+            case Extent.TEMPLATE:
+                spaced = TEMPLATE.sub(r"\\{\\{\\s*\1\\s*\\}\\}", self.spelling)
+                return frozenset({self.spelling} if re.search(spaced, command) else ())
+        before = r"(?:(?<![A-Za-z0-9_])|\\[A-Za-z0-9_]*?)"
+        found = re.finditer(f"{before}({word})(?![A-Za-z0-9_])", command)
+        return frozenset(QUOTING.sub("", match[1]) for match in found)
 
 
 def _exactly(value: object, kind: type[object], where: str) -> None:
@@ -391,7 +497,7 @@ def _status(raw: JsonObject, where: str) -> Status | None:
     return Status(string(raw["status"], at), at)
 
 
-def _encoded_sources(sources: SessionSources) -> JsonObject:
+def encode_sources(sources: SessionSources) -> JsonObject:
     match sources:
         case EverySource():
             return {"type": SourcesType.EVERY.value}
@@ -404,7 +510,7 @@ def _encoded(binding: Binding) -> JsonObject:
     result: JsonObject = {"event": binding.event.value, "payload": binding.payload.value}
     match binding:
         case SessionStart():
-            result["sources"] = _encoded_sources(binding.sources)
+            result["sources"] = encode_sources(binding.sources)
         case PreTool():
             result["tool"] = binding.tool.value
         case PromptSubmit() | Stop():

@@ -52,7 +52,9 @@ class OnlySources {
 typealias Tool = "FILE_EDIT" | "SHELL"
 
 /// How the JSON that a command receives spells its fields, as in `session_id` or `sessionId`. A
-/// command that reads the fields of one of the two finds none of the other.
+/// field with a name of one word can have the same name in both, as `cwd` has on Copilot. A field
+/// with a longer name has another one in each, so a command that reads `session_id` finds nothing
+/// under `CAMEL_CASE`.
 typealias Payload = "SNAKE_CASE" | "CAMEL_CASE"
 
 /// A command that names a root variable is `rooted`, and names it only as `root`.

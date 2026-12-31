@@ -1,7 +1,7 @@
 """Read a host's hook file as bindings, and write bindings as a host's hook file.
 
 What a host calls each event, tool, and session source is data in `names`. Each row has its
-evidence in `conformance/hooks/native-names.json`, which `cited_rows` reads, and `names` says
+evidence in `conformance/hooks/native-names.json`, which `cited_names` reads, and `names` says
 which kind of evidence that is. A name without a row is reported as unmodeled and never guessed.
 """
 
@@ -20,11 +20,14 @@ from xchg.hookbinding import (
     Command,
     Event,
     EverySource,
+    Extent,
+    HostVariable,
     OnlySources,
     Payload,
     PreTool,
     PromptSubmit,
     Root,
+    Scope,
     Seconds,
     SessionSource,
     SessionStart,
@@ -175,15 +178,42 @@ class CitedRow:
 
 
 NAMES_TYPE = "HOOK_NATIVE_NAMES"
-NAMES_VERSION = 3
+NAMES_VERSION = 4
+ENVIRONMENT = "environment"
+
+
+@dataclass(frozen=True, slots=True)
+class CitedVariable:
+    """A variable that a host sets for hook commands, and the text that says so.
+
+    It has no neutral value, so it is no `NameRow`, and `render` keeps it as its author wrote
+    it. A file can show only that someone reads a variable, so it is no evidence here.
+    """
+
+    host: HookHost
+    variable: HostVariable
+    evidence: Documentation
+
+
+@dataclass(frozen=True, slots=True)
+class CitedNames:
+    """Everything that `native-names.json` states."""
+
+    rows: dict[NameTable, tuple[CitedRow, ...]]
+    environment: tuple[CitedVariable, ...]
 
 
 def cited_rows(value: Json, where: str) -> dict[NameTable, tuple[CitedRow, ...]]:
-    """The rows of a `native-names.json` document. Nothing else reads its evidence.
+    """The rows of the document that have a neutral value."""
+    return cited_names(value, where).rows
+
+
+def cited_names(value: Json, where: str) -> CitedNames:
+    """The content of a `native-names.json` document. Nothing else reads its evidence.
 
     A document whose written rows are not the ones that `render` uses rejects.
     """
-    raw = exact(obj(value, where), {"type", "schemaVersion", *NameTable}, where)
+    raw = exact(obj(value, where), {"type", "schemaVersion", *NameTable, ENVIRONMENT}, where)
     version = raw.get("schemaVersion")
     if raw.get("type") != NAMES_TYPE or type(version) is not int or version != NAMES_VERSION:
         raise Rejected(
@@ -199,7 +229,42 @@ def cited_rows(value: Json, where: str) -> dict[NameTable, tuple[CitedRow, ...]]
     for host in HookHost:
         rows = [row.name for table in tables.values() for row in table if row.host is host]
         _check_written(host, rows, where)
-    return tables
+    listed = f"{where}.{ENVIRONMENT}"
+    environment = tuple(
+        _cited_variable(item, f"{listed}[{i}]")
+        for i, item in enumerate(array(raw.get(ENVIRONMENT), listed))
+    )
+    _check_repeated(environment, listed)
+    return CitedNames(tables, environment)
+
+
+def _check_repeated(rows: tuple[CitedVariable, ...], where: str) -> None:
+    """Refuse a second row of a host for one name, also under a prefix that includes it."""
+    for i, row in enumerate(rows):
+        own, spelling = row.variable, row.variable.spelling
+        for earlier in rows[:i]:
+            other = earlier.variable
+            if earlier.host is row.host and (
+                other.includes(spelling) or own.includes(other.spelling)
+            ):
+                raise Rejected(
+                    "INVALID_SHAPE", f"{where}[{i}] states {spelling!r} of {row.host} again"
+                )
+
+
+def _cited_variable(value: Json, where: str) -> CitedVariable:
+    raw = exact(obj(value, where), {"host", "variable", "extent", "scope", "evidence"}, where)
+    evidence = _evidence(raw.get("evidence"), f"{where}.evidence")
+    if isinstance(evidence, FileEvidence):
+        raise Rejected("INVALID_SHAPE", f"{where}.evidence must be a page of the vendor")
+    spelling = text(raw.get("variable"), f"{where}.variable")
+    extent = member(Extent, raw.get("extent"), f"{where}.extent")
+    scope = member(Scope, raw.get("scope"), f"{where}.scope")
+    return CitedVariable(
+        member(HookHost, raw.get("host"), f"{where}.host"),
+        HostVariable(spelling, extent, scope, f"{where}.variable"),
+        evidence,
+    )
 
 
 type _Slot = tuple[Meaning, Payload | None]
@@ -535,6 +600,13 @@ class Names:
     snake_case: EventNames
     camel_case: EventNames | NoRow
     sources: tuple[SourcesRow, ...]
+    environment: tuple[HostVariable, ...]
+    """What the vendor says that the host sets for hook commands, besides the root variables."""
+
+    def scope_of(self, name: str) -> Scope | NoRow:
+        """For which hooks the vendor says that the host sets an environment variable."""
+        found = (variable.scope for variable in self.environment if variable.includes(name))
+        return next(found, NoRow.NO_ROW)
 
     def events(self, payload: Payload) -> EventNames | NoRow:
         """The spellings of the events under which the host sends a payload."""
@@ -635,6 +707,10 @@ def _tool(name: Name[str], coverage: Coverage) -> ToolName:
     return ToolName(name.native, name.evidence, coverage)
 
 
+def _set_for(scope: Scope, *spellings: str) -> tuple[HostVariable, ...]:
+    return tuple(HostVariable(spelling, Extent.NAME, scope, "names") for spelling in spellings)
+
+
 _EVERY = SourcesRow(EverySource(), Spellings(_file(None), (_documented("*"), _documented(""))))
 _STARTUP = _only(SessionSource.STARTUP)
 _RESUME = _only(SessionSource.RESUME)
@@ -672,6 +748,15 @@ _CLAUDE = Names(
         SourcesRow(_CLEAR, Spellings(_documented("clear"))),
         SourcesRow(_COMPACT, Spellings(_documented("compact"))),
         SourcesRow(_FORK, Spellings(_documented("fork"))),
+    ),
+    environment=(
+        *_set_for(Scope.EVERY_HOOK, "CLAUDE_PROJECT_DIR"),
+        *_set_for(Scope.PLUGIN_HOOKS, "CLAUDE_PLUGIN_DATA"),
+        *_set_for(Scope.SESSION_START, "CLAUDE_ENV_FILE"),
+        *_set_for(Scope.TOOL_CONTEXT, "CLAUDE_EFFORT"),
+        *_set_for(Scope.REMOTE_WEB, "CLAUDE_CODE_REMOTE"),
+        *_set_for(Scope.REMOTE_CONTROL, "CLAUDE_CODE_BRIDGE_SESSION_ID"),
+        HostVariable("CLAUDE_PLUGIN_OPTION_", Extent.PREFIX, Scope.PLUGIN_HOOKS, "names"),
     ),
 )
 _CODEX = Names(
@@ -715,6 +800,7 @@ _CODEX = Names(
         SourcesRow(_COMPACT, Spellings(_documented("compact"), (_documented("^compact$"),))),
         SourcesRow(_FORK, Spellings(_documented("fork"))),
     ),
+    environment=_set_for(Scope.PLUGIN_HOOKS, "PLUGIN_DATA", "CLAUDE_PLUGIN_DATA"),
 )
 _COPILOT = Names(
     form=Format.COPILOT,
@@ -740,6 +826,22 @@ _COPILOT = Names(
         shell=Spellings(_tool(_file("bash"), Coverage.NARROWER)),
     ),
     sources=(SourcesRow(EverySource(), Spellings(_file(None))),),
+    environment=(
+        *_set_for(
+            Scope.PLUGIN_HOOKS, "COPILOT_PLUGIN_DATA", "CLAUDE_PLUGIN_DATA", "CLAUDE_PROJECT_DIR"
+        ),
+        *_set_for(Scope.EVERY_HOOK, "COPILOT_HOOK_DIR", "COPILOT_HOOK_DEPTH"),
+        *_set_for(
+            Scope.CLOUD_AGENT,
+            "GITHUB_COPILOT_API_TOKEN",
+            "GITHUB_COPILOT_GIT_TOKEN",
+            "COPILOT_AGENT_PROMPT",
+        ),
+        *(
+            HostVariable(spelling, Extent.TEMPLATE, Scope.PLUGIN_HOOKS, "names")
+            for spelling in ("{{project_dir}}", "{{plugin_data_dir}}")
+        ),
+    ),
 )
 
 
@@ -751,6 +853,15 @@ def names(host: HookHost) -> Names:
             return _CODEX
         case HookHost.COPILOT:
             return _COPILOT
+
+
+def host_variables(command: Command) -> tuple[str, ...]:
+    """Each variable or template in a command that the vendor of some host documents.
+
+    No vendor reserves a prefix for such names, so a name without a row belongs to the user.
+    """
+    known = {variable for host in HookHost for variable in names(host).environment}
+    return tuple(sorted({name for variable in known for name in variable.named_in(command.text)}))
 
 
 class Feature(StrEnum):
@@ -1074,10 +1185,10 @@ type Row = Payload | ToolWithPayload | SessionSources | Field
 
 @dataclass(frozen=True, slots=True)
 class MissingRows:
-    """The host's table has no name for a part of a binding.
+    """The host's table has no name for a part of a binding. Every such part is in `rows`.
 
-    A `Payload` among the rows means that the host sends it under no spelling of any event.
-    `render` then does not say whether the matcher of the binding is missing too.
+    A `Payload` among the rows means that the host sends it under no spelling of any event. A
+    matcher of a tool belongs to such a spelling, so a tool's own row is missing with it.
     """
 
     host: HookHost
@@ -1101,13 +1212,20 @@ type Refused = MissingRows | SplitEvent
 
 
 @dataclass(frozen=True, slots=True)
+class _Matcher:
+    """What an entry writes to filter its event. None is an entry without a matcher."""
+
+    native: str | None
+    covers: tuple[Tool, Coverage] | None
+    """The tool that the matcher is written for, and how much of it the matcher covers."""
+
+
+@dataclass(frozen=True, slots=True)
 class _Trigger:
     """What starts a hook, in a host's names."""
 
     event: str
-    matcher: str | None
-    covers: tuple[Tool, Coverage] | None
-    """The tool that the matcher is written for, and how much of it the matcher covers."""
+    matcher: _Matcher
 
 
 @dataclass(frozen=True, slots=True)
@@ -1126,7 +1244,7 @@ class CoverageNote:
     """A written matcher that does not surely match the calls of its tool and no others."""
 
     position: int
-    """The index of the binding in the sequence that `render` got."""
+    """The index of the binding in the sequence that `render` got, or what `Writer.add` got."""
     tool: Tool
     coverage: Inexact
 
@@ -1143,6 +1261,46 @@ class Rendered:
     """One for each binding whose matcher is not `EXACT`, in the order of the bindings."""
 
 
+@dataclass(frozen=True, slots=True)
+class Placed:
+    """The file holds the binding. A caller that ignores the notes drops a reported loss."""
+
+    notes: tuple[CoverageNote, ...]
+    """One when the matcher that was written for a tool is not `EXACT`, and else none."""
+
+
+class Writer:
+    """A host's file that takes one binding at a time, in the order of the file.
+
+    A binding that is refused leaves the file as it was, so `data` holds each `Placed` binding
+    and no other.
+    """
+
+    def __init__(self, host: HookHost) -> None:
+        self._host = host
+        self._table = names(host)
+        self._entries: dict[str, list[Json]] = {}
+
+    def add(self, position: int, binding: Binding) -> Placed | Refused:
+        """Put a binding after the others. A note names it by the position that the caller gives."""
+        stated = _stated(binding, self._table)
+        if not isinstance(stated, _Stated):
+            return MissingRows(self._host, stated)
+        event = stated.trigger.event
+        if event in self._entries and event != next(reversed(self._entries)):
+            return SplitEvent(self._host, binding.event, binding.payload)
+        self._entries.setdefault(event, []).append(_native(stated, self._table.form))
+        return Placed(_notes(position, stated.trigger.matcher))
+
+    def data(self) -> bytes:
+        hooks: JsonObject = dict(self._entries.items())
+        match self._table.form:
+            case Format.CLAUDE:
+                return dumps({"hooks": hooks})
+            case Format.COPILOT:
+                return dumps({"version": 1, "hooks": hooks})
+
+
 def render(host: HookHost, bindings: Sequence[Binding]) -> Rendered | Refused:
     """The host's file for the bindings, or what the host cannot state.
 
@@ -1152,38 +1310,29 @@ def render(host: HookHost, bindings: Sequence[Binding]) -> Rendered | Refused:
     binding comes from, so a note compares the matcher with the tool and not with a matcher
     that `parse` read.
     """
-    table = names(host)
-    entries: dict[str, list[Json]] = {}
+    writer = Writer(host)
     rows: list[Row] = []
     split: list[SplitEvent] = []
     notes: list[CoverageNote] = []
     for position, binding in enumerate(bindings):
-        match _stated(binding, table):
-            case _Stated() as stated:
-                event = stated.trigger.event
-                if event in entries and event != next(reversed(entries)):
-                    split.append(SplitEvent(host, binding.event, binding.payload))
-                entries.setdefault(event, []).append(_native(stated, table.form))
-                notes += _notes(position, stated.trigger)
-            case tuple() as missing:
+        match writer.add(position, binding):
+            case Placed(notes=found):
+                notes += found
+            case MissingRows(rows=missing):
                 rows += [row for row in missing if row not in rows]
+            case SplitEvent() as refused:
+                split.append(refused)
     if rows:
         return MissingRows(host, tuple(rows))
     if split:
         return split[0]
-    hooks: JsonObject = dict(entries.items())
-    match table.form:
-        case Format.CLAUDE:
-            data = dumps({"hooks": hooks})
-        case Format.COPILOT:
-            data = dumps({"version": 1, "hooks": hooks})
-    return Rendered(data, tuple(notes))
+    return Rendered(writer.data(), tuple(notes))
 
 
-def _notes(position: int, trigger: _Trigger) -> tuple[CoverageNote, ...]:
-    if trigger.covers is None:
+def _notes(position: int, matcher: _Matcher) -> tuple[CoverageNote, ...]:
+    if matcher.covers is None:
         return ()
-    tool, coverage = trigger.covers
+    tool, coverage = matcher.covers
     match coverage:
         case Coverage.EXACT:
             return ()
@@ -1192,9 +1341,8 @@ def _notes(position: int, trigger: _Trigger) -> tuple[CoverageNote, ...]:
 
 
 def _stated(binding: Binding, table: Names) -> _Stated | tuple[Row, ...]:
-    events = table.events(binding.payload)
-    trigger = binding.payload if isinstance(events, NoRow) else _trigger(binding, events, table)
-    missing: list[Row] = [] if isinstance(trigger, _Trigger) else [trigger]
+    trigger = _trigger(binding, table)
+    missing: list[Row] = [] if isinstance(trigger, _Trigger) else [*trigger]
     status = None
     if binding.status is not None:
         if isinstance(table.status, NoRow):
@@ -1208,25 +1356,35 @@ def _stated(binding: Binding, table: Names) -> _Stated | tuple[Row, ...]:
     return _Stated(trigger, command, seconds, status)
 
 
-def _trigger(binding: Binding, events: EventNames, table: Names) -> _Trigger | Row:
-    """The spelling of the event with its matcher, or the row that the matcher lacks."""
-    native = events.event(binding.event).native
+def _trigger(binding: Binding, table: Names) -> _Trigger | tuple[Row, ...]:
+    """The spelling of the event with its matcher, or each of the two that has no row."""
+    events = table.events(binding.payload)
+    matcher = _matcher(binding, events, table)
+    if isinstance(events, NoRow):
+        return (binding.payload,) if isinstance(matcher, _Matcher) else (binding.payload, matcher)
+    if not isinstance(matcher, _Matcher):
+        return (matcher,)
+    return _Trigger(events.event(binding.event).native, matcher)
+
+
+def _matcher(binding: Binding, events: EventNames | NoRow, table: Names) -> _Matcher | Row:
+    """The matcher of a binding, or the row that it lacks."""
     match binding:
         case SessionStart(sources=sources):
             found = table.matcher_of(sources)
-            return sources if isinstance(found, NoRow) else _Trigger(native, found.native, None)
+            return sources if isinstance(found, NoRow) else _Matcher(found.native, None)
         case PreTool(tool=tool):
-            found = events.tool(tool)
+            found = events if isinstance(events, NoRow) else events.tool(tool)
             if isinstance(found, NoRow):
                 return ToolWithPayload(tool, binding.payload)
             written = found.written
-            return _Trigger(native, written.native, (tool, written.coverage))
+            return _Matcher(written.native, (tool, written.coverage))
         case PromptSubmit() | Stop():
-            return _Trigger(native, None, None)
+            return _Matcher(None, None)
 
 
 def _native(stated: _Stated, form: Format) -> JsonObject:
-    native = stated.trigger.matcher
+    native = stated.trigger.matcher.native
     matcher: JsonObject = {} if native is None else {"matcher": native}
     status: JsonObject = {} if stated.status is None else dict((stated.status,))
     match form:

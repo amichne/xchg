@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "hooks": {
+    "Stop": [
+      {
+        "type": "command",
+        "bash": "\"$CLAUDE_PLUGIN_DATA\"/a"
+      },
+      {
+        "type": "command",
+        "bash": "\"$COPILOT_HOOK_DIR\"/a"
+      }
+    ],
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "\"$CLAUDE_PROJECT_DIR\"/a \"$CLAUDE_EFFORT\" \"$COPILOT_PLUGIN_DATA\"",
+        "matcher": "Bash"
+      }
+    ]
+  }
+}

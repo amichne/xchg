@@ -509,9 +509,12 @@ tree for a fact that its host cannot express, and `UNSUPPORTED` reports the loss
 includes the sources that it names and no other, even when it names all five.
 
 Every binding has a `payload`, which states how the JSON that its command receives spells the
-fields: `SNAKE_CASE`, as in `session_id`, or `CAMEL_CASE`, as in `sessionId`. A command that reads
-the fields of one of the two finds none of the other, so the payload is part of what the hook
-means.
+fields: `SNAKE_CASE`, as in `session_id`, or `CAMEL_CASE`, as in `sessionId`. A field with a name of
+one word can have the same name in both: Copilot sends `cwd`, `timestamp`, and `prompt` under
+both. A field with a longer name has another name in each, so a command that reads `session_id`
+finds nothing under `CAMEL_CASE`. An equal name does not mean an equal value either, because
+Copilot documents `timestamp` as a number under `CAMEL_CASE` and as ISO 8601 text under
+`SNAKE_CASE`. The payload is therefore part of what the hook means.
 
 The schema version is 3. A document of an earlier version rejects with
 `UNSUPPORTED_HOOK_BINDINGS`, because it does not say something that its author knew. A document of
@@ -526,7 +529,8 @@ one line. A binding without one of these two leaves the field out; null is not l
 `src/xchg/nativehooks.py` reads and writes the hook files of Claude, Codex, and Copilot.
 `parse` gives each entry as a binding with a report of what `render` would change in it, or names
 the first feature that a binding cannot hold. `render` gives a file with a note for each matcher
-that does not surely cover its tool, or refuses and names what the host cannot state. No evidence
+that does not surely cover its tool, or refuses and names what the host cannot state.
+`src/xchg/hooktranslate.py` turns the file of one host into the file of another. No evidence
 states what a host does with a null matcher, timeout, or status, so none of them reads as an
 absent field.
 
@@ -576,10 +580,11 @@ first word of a command to see the arguments that it gets. No test here has run 
 native host.
 
 What each host calls an event, a tool, or a set of sources is in
-`conformance/hooks/native-names.json`, schema version 3. No Pkl schema describes that file;
-`cited_rows` in `src/xchg/nativehooks.py` is its only reader and rejects every other version with
-`UNSUPPORTED_NATIVE_NAMES`. In version 2 a neutral value had one written row on a host, and now it
-has one for each payload. Each row has an `evidence` of one of two kinds:
+`conformance/hooks/native-names.json`, schema version 4. No Pkl schema describes that file;
+`cited_names` in `src/xchg/nativehooks.py` is its only reader and rejects every other version with
+`UNSUPPORTED_NATIVE_NAMES`. In version 2 a neutral value had one written row on a host, and since
+version 3 it has one for each payload. Version 4 adds the table `environment`, which a reader of
+version 3 rejects as an unknown field. Each row has an `evidence` of one of two kinds:
 
 - `FILE`: a `repository` (`xchg`, `slopsentral`, or `kast`) and a `source` in it, which is a
   hook file that someone wrote for that host, or a generator that writes the literal name for
@@ -604,6 +609,34 @@ The pages of a vendor are a closed list:
 | Claude | `https://code.claude.com/docs/` |
 | Codex | `https://learn.chatgpt.com/docs/`, `https://developers.openai.com/` |
 | Copilot | `github/docs` and `github/copilot-cli` under `https://raw.githubusercontent.com/` |
+
+The table `environment` has the environment variables that a vendor says its host sets for hook
+commands, besides the root variables:
+
+| Host | Scope | Variables |
+| --- | --- | --- |
+| Claude | `EVERY_HOOK` | `CLAUDE_PROJECT_DIR` |
+| Claude | `PLUGIN_HOOKS` | `CLAUDE_PLUGIN_DATA`, `CLAUDE_PLUGIN_OPTION_<KEY>` |
+| Claude | `SESSION_START` | `CLAUDE_ENV_FILE` |
+| Claude | `TOOL_CONTEXT` | `CLAUDE_EFFORT` |
+| Claude | `REMOTE_WEB` | `CLAUDE_CODE_REMOTE` |
+| Claude | `REMOTE_CONTROL` | `CLAUDE_CODE_BRIDGE_SESSION_ID` |
+| Codex | `PLUGIN_HOOKS` | `PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA` |
+| Copilot | `EVERY_HOOK` | `COPILOT_HOOK_DIR`, `COPILOT_HOOK_DEPTH` |
+| Copilot | `PLUGIN_HOOKS` | `COPILOT_PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA`, `CLAUDE_PROJECT_DIR`, `{{project_dir}}`, `{{plugin_data_dir}}` |
+| Copilot | `CLOUD_AGENT` | `GITHUB_COPILOT_API_TOKEN`, `GITHUB_COPILOT_GIT_TOKEN`, `COPILOT_AGENT_PROMPT` |
+
+Such a row has no `written`, because a variable has no neutral value here and `render` keeps it as
+its author wrote it. Its evidence is always `DOCUMENTATION`: a file can show only that someone
+reads a variable. Its `extent` is `NAME` for one variable, or `PREFIX` for each name that starts
+with the text, which only `CLAUDE_PLUGIN_OPTION_` needs, or `TEMPLATE` for a text in double braces
+that the host itself replaces in a hook file. A host has one row for each name.
+
+The `scope` of a row states for which hooks the vendor says that the host sets the variable. Where
+a page leaves that open, the row has the narrower scope. `PLUGIN_HOOKS` are the hooks that a
+plugin brings, `SESSION_START` and `TOOL_CONTEXT` those of some events, and `REMOTE_WEB`,
+`REMOTE_CONTROL`, and `CLOUD_AGENT` those of some sessions. `EVERY_HOOK` covers every scope, and
+each other scope covers only itself.
 
 Projections pass event names and matchers through unread, so generated output, or a test of
 it, is never evidence for its host. The hook file of another host is no evidence either.
@@ -664,7 +697,8 @@ coverage of a tool's matcher before and after, which is explained below.
 | Copilot | `ROOT` | `COPILOT_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool | `SpellingOnly` |
 | Copilot | `ROOT` | `CLAUDE_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool | `SpellingOnly` |
 
-No caller uses `render` yet, and a projection to the same host keeps the bytes of the author.
+No projection uses `render` or the translator yet, and a projection to the same host keeps the
+bytes of the author.
 These rewrites need more explanation:
 
 - The page of Codex calls a matcher a "regex string" and does not say whether it must match the
@@ -766,22 +800,211 @@ takes the bytes and ignores the notes drops a reported loss. Events, sets of ses
 root variables have no coverage in the table, so no note speaks of them. A note compares the
 matcher with the tool, so a file that `parse` read as `Exact` can get notes on the same host too.
 
-`render` refuses with `MissingRows`, which names each part of a binding that the host has no row
+`render` refuses with `MissingRows`, which names every part of a binding that the host has no row
 for: the payload `CAMEL_CASE` on Claude and Codex, the tool together with its payload for
-`FILE_EDIT` with `CAMEL_CASE` on Copilot, a set of sources, or a status. A file states each
+`FILE_EDIT` with `CAMEL_CASE` on Copilot, a set of sources, or a status. One missing part hides no
+other: a session start with `CAMEL_CASE` for `STARTUP` and `RESUME` is refused on Claude with the
+payload and the set of sources, and on Codex, which has a matcher for the two, with the payload
+only. A matcher of a tool belongs to a spelling of its event, so a tool before whose call the host
+never sends the payload is named beside that payload. A file states each
 spelling of an event once, so entries of one spelling around another one do not fit into a file in
 their order. `render` refuses them with `SplitEvent`, which names the event and its payload. The
 two spellings of one event on Copilot are two keys, so a file can hold both.
 
-A translator between hosts, which does not exist yet, has work that neither `parse` nor `render`
-does:
+`translate` in `src/xchg/hooktranslate.py` takes a source host, a target host, and the source file.
+It gives each entry that `parse` reads one outcome, in the order of the file and with its
+position. One entry that the target cannot hold does not stop the others:
 
-- `render` does not know which matcher the binding was read from. The translator must compare the
-  coverage that `parse` gave with the binding and the `CoverageNote` for its position, or `EXACT`
-  when it has no note, and report the difference. Each coverage counts the tools of its own host,
-  so two equal ones do not prove that the hook sees the same tools on both.
-- It must decide what to do with a hook whose payload the target host has no spelling for. No row
-  says how to give a command the fields of the other payload.
+| Outcome | Meaning |
+| --- | --- |
+| `Same` | The target file holds the entry, and the table states no difference in its meaning |
+| `Changed` | The target file holds the entry, but its hook can do something else there; `differences` has at least one of those below |
+| `Dropped` with `Unmodeled` | `parse` found no binding for the entry, and the reason names the feature |
+| `Dropped` with `NotWritten` | The target cannot hold the binding, and the reason has the whole refusal, such as each missing row |
+
+| Difference | Meaning |
+| --- | --- |
+| `NotProven` | The hook can start for other tools; it has the coverage that was read and the one that was written |
+| `NotDocumented` | The command names a host variable, and no page says that the target sets it |
+| `NarrowerScope` | The command names a host variable that the target sets for fewer hooks; it has the scope on the source and the one on the target |
+
+One `Changed` can have `NotProven` and one of the other two for each variable, by name. The result
+is `Translated`, with the bytes and all outcomes, or `NothingKept`, with the dropped entries and no
+bytes. A caller writes no file for `NothingKept`. A source file without entries
+gives `NothingKept` too. Neither one constructs with a position that is left out or repeated.
+
+This Claude file has an entry of each kind:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo ready"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo done"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+| Position | Entry | To Copilot | To Codex |
+| --- | --- | --- | --- |
+| 0 | `SessionStart` `startup` | `Dropped`: no row for the source `STARTUP` | `Same` |
+| 1 | `PreToolUse` `Edit\|Write` | `Changed`: `NARROWER` to `EXACT` | `Changed`: `NARROWER` to `NOT_STATED` |
+| 2 | `PostToolUse` `Bash` | `Dropped`: `UNKNOWN_EVENT` | `Dropped`: `UNKNOWN_EVENT` |
+
+Copilot gets this file:
+
+```json
+{
+  "version": 1,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "python3 ${PLUGIN_ROOT}/hooks/guard.py",
+        "matcher": "Edit|Write"
+      }
+    ]
+  }
+}
+```
+
+Codex gets this one:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo ready"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${PLUGIN_ROOT}/hooks/guard.py"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The command of this Claude entry names a variable that Claude sets for its hooks:
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check.sh"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+For Codex it is `Changed` with `NotDocumented` `CLAUDE_PROJECT_DIR`. No page of Codex names that
+variable, and where it is not set the command runs `/.claude/hooks/check.sh`. The file holds the
+command as its author wrote it. For Copilot it is `Changed` with `NarrowerScope`, `EVERY_HOOK` to
+`PLUGIN_HOOKS`: the changelog of Copilot CLI says only that plugin hooks receive the variable, and
+Claude sets it for every hook. A hook file does not tell whether it belongs to a plugin.
+
+These rules decide an outcome:
+
+- A hook whose payload the target never sends is dropped. No row says how to give a command the
+  fields of the other payload, so it is never written under the other spelling of its event.
+- Each coverage counts the tools of its own host. Only `EXACT` on both sides proves that the two
+  matchers match the same tools. `NARROWER` on both sides does not, because each one can leave out
+  another tool. An entry without a tool has no coverage to compare.
+- A command that names a variable of the table `environment`, from whichever host, is `Changed`
+  unless the target has a row for that name whose scope covers the scope on the source. A source
+  without a row for the name counts as `EVERY_HOOK`, because any hook can then be the one that
+  reads it. So `CLAUDE_PLUGIN_DATA` is `Same` on each host, where both rows have `PLUGIN_HOOKS`.
+- The name of a variable counts wherever it stands in the command as a whole word, so `$NAME`,
+  `${NAME:-x}`, `printenv NAME`, and `env | grep NAME` all count. So does a name that a shell joins
+  from parts, and one after an escape, as in `grep '\bNAME='`. Quotes make no difference:
+  `sh -c '$CLAUDE_PROJECT_DIR/a'` passes the name to a program that reads it, and Claude's plugin
+  reference says that `${...}` references resolve anywhere in a command. A name that is only text,
+  as in `echo NAME`, counts too. That can report a change where there is none, but it misses no name
+  that the text holds. A template counts under the same rules, so a Copilot command with
+  `{{project_dir}}` is `Changed` for Claude and Codex.
+- A variable without a row passes as the user's own, whatever its prefix is: `$CLAUDE_FOO` is
+  `Same`. No page that was read reserves a prefix for its host.
+- A file that is translated to its own host is judged by the report of `parse`. `Exact` and
+  `SpellingOnly` become `Same`, whatever their coverage and their variables are. `Respelled`
+  becomes `Changed`, because the written matcher can match other tools: Codex `^Bash$` is written as
+  `Bash`.
+- The kept entries never change their order. An entry that would reopen an event which the target
+  file has left is dropped with `SplitEvent`. No file leads to that today, because a file states
+  each spelling of an event once, and each payload has its own spelling of an event.
+
+The target file reads back as the kept bindings in their order. Tests check this with generated
+files for each of the nine pairs of hosts. Each directory in `conformance/hooks/translations` is a
+case for every implementation: `case.json` has the two hosts, the result, and the outcome of each
+entry as codes, `input.json` is the source file, and `expected.json` is the target file byte for
+byte. No Pkl schema describes `case.json`. The translator has these limits:
+
+- The bytes are not the bytes of the source file, even on the same host. `render` writes its own
+  layout and the written spelling of each name.
+- `Same` speaks of what the table states. It does not prove that an absent timeout means the same
+  default on both hosts, that a variable without a row has a value on the target, or that the
+  command itself does the same there. For a variable with a row it proves that the target is
+  documented to set it for each hook for which the source is. The table has no coverage for session
+  sources and no evidence from a native host that ran a hook.
+- A variable that is documented on both hosts can have another value on each one.
+- A name that the command computes when it runs is not found, as with `"${KIND}_DIR"`, and neither
+  is one that only a program or script which the command starts reads. Then `Same` can be wrong.
+- A file of a shape that `parse` rejects gives no outcomes, and one malformed entry is enough, such
+  as a command hook without a command.
+- When a JSON object has the same key twice, the reader keeps only the last one. The entries under
+  the first one reach neither `parse` nor an outcome.
+- An outcome has the place of an entry in the file only when `parse` could not model it. The others
+  have the position and the binding.
 
 These candidates are not confirmed, so they have no row:
 

@@ -20,10 +20,12 @@ from xchg.hookbinding import (
     Command,
     Event,
     EverySource,
+    Extent,
     OnlySources,
     Payload,
     PreTool,
     PromptSubmit,
+    Scope,
     SessionStart,
     Stop,
     Tool,
@@ -47,6 +49,7 @@ from xchg.nativehooks import (
     SplitEvent,
     Unmodeled,
     Variable,
+    cited_names,
     cited_rows,
     differences,
     names,
@@ -205,6 +208,40 @@ def test_every_row_has_evidence_as_far_as_this_repository_can_check() -> None:
                 case Documentation():
                     assert documents(row.host, row.name.native, row.evidence), row
     assert opened
+
+
+def test_the_page_of_a_variable_quotes_its_whole_name() -> None:
+    """A page can write a variable with its `$`, and a family with a placeholder after it."""
+    path = ROOT / "conformance/hooks/native-names.json"
+    for row in cited_names(load(path.read_bytes(), path.name), path.name).environment:
+        cited, spelling = row.evidence, row.variable.spelling
+        whole = "(?![A-Za-z0-9_])"
+        ends = {Extent.NAME: whole, Extent.PREFIX: "<", Extent.TEMPLATE: whole}
+        after = ends[row.variable.extent]
+        assert cited.url.startswith(pages(row.host)), row
+        assert plain(cited.url), row
+        assert cited.retrieved <= TODAY, row
+        assert re.search(f"(?<![A-Za-z0-9_]){re.escape(spelling)}{after}", cited.quotation), row
+
+
+SCOPED = {
+    Scope.EVERY_HOOK: r"your script|[Cc]ommand hooks",
+    Scope.PLUGIN_HOOKS: r"[Pp]lugin(?:'s)? hook",
+    Scope.SESSION_START: r"SessionStart hooks",
+    Scope.TOOL_CONTEXT: r"events with a tool-use context",
+    Scope.REMOTE_WEB: r"in remote web environments",
+    Scope.REMOTE_CONTROL: r"has an active Remote Control connection",
+    Scope.CLOUD_AGENT: r"in the sandbox|the job",
+}
+"""The words of a quotation that state each scope."""
+
+
+def test_the_quotation_of_a_variable_states_its_scope() -> None:
+    path = ROOT / "conformance/hooks/native-names.json"
+    for row in cited_names(load(path.read_bytes(), path.name), path.name).environment:
+        quotation, scope = row.evidence.quotation, row.variable.scope
+        assert re.search(SCOPED[scope], quotation), row
+        assert scope is Scope.PLUGIN_HOOKS or not re.search(SCOPED[Scope.PLUGIN_HOOKS], quotation)
 
 
 def page(quotation: str, url: str = "https://code.claude.com/docs/en/hooks.md") -> Documentation:

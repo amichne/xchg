@@ -1,0 +1,21 @@
+{
+  "source": "codex",
+  "target": "claude",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "VARIABLE_NOT_DOCUMENTED",
+          "variable": "PLUGIN_DATA"
+        }
+      ]
+    },
+    {
+      "position": 1,
+      "outcome": "SAME"
+    }
+  ]
+}

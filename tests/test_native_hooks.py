@@ -42,6 +42,7 @@ from xchg.nativehooks import (
     SpellingOnly,
     Unmodeled,
     Variable,
+    cited_names,
     cited_rows,
     names,
     parse,
@@ -96,6 +97,20 @@ def test_python_states_exactly_the_rows_that_have_evidence(table: NameTable) -> 
     ]
 
 
+def test_python_states_exactly_the_variables_that_have_evidence() -> None:
+    cited = [
+        (row.host, row.variable) for row in cited_names(load(NAMES, "names"), "names").environment
+    ]
+    assert cited == [(host, found) for host in HookHost for found in names(host).environment]
+    assert len(cited) == len(set(cited))
+
+
+def test_a_root_variable_is_rewritten_and_never_only_compared() -> None:
+    roots = {name.native for host in HookHost for name in names(host).root.all}
+    for host in HookHost:
+        assert {names(host).scope_of(root) for root in roots} == {NoRow.NO_ROW}
+
+
 def table_of(meaning: Meaning) -> NameTable:
     match meaning:
         case Variable():
@@ -130,6 +145,16 @@ def edited(table: NameTable, spelled: JsonObject, change: JsonObject) -> JsonObj
 
 BARE: JsonObject = {"host": "claude", "written": True, "evidence": FILE}
 """What every row has, and nothing that it states."""
+SET: JsonObject = {
+    "host": "claude",
+    "variable": "A",
+    "extent": "NAME",
+    "scope": "EVERY_HOOK",
+    "evidence": PAGE,
+}
+"""A variable that a host sets."""
+AB: JsonObject = {**SET, "variable": "AB"}
+UNSCOPED: JsonObject = {field: value for field, value in SET.items() if field != "scope"}
 STOP: JsonObject = {"host": "claude", "native": "Stop"}
 
 
@@ -228,10 +253,24 @@ def test_a_table_whose_written_rows_are_not_those_of_render_rejects(
     [
         (names_document(FILE, schemaVersion=1), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, schemaVersion=2), "UNSUPPORTED_NATIVE_NAMES"),
+        (names_document(FILE, schemaVersion=3), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, schemaVersion=True), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, type="OTHER"), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, other=[]), "UNKNOWN_FIELD"),
         (names_document(FILE, roots=None), "INVALID_SHAPE"),
+        (names_document(FILE, environment=None), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "evidence": FILE}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "variable": "A-B"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "extent": "TEMPLATE"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "variable": "{{a}}"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[SET, SET]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "extent": "PREFIX"}, AB]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[AB, {**SET, "extent": "PREFIX"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "extent": "ANY"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "host": "amp"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "scope": "SOME"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[UNSCOPED]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "written": False}]), "UNKNOWN_FIELD"),
         (names_document(None), "INVALID_SHAPE"),
         (names_document({**FILE, "type": "HEARSAY"}), "INVALID_SHAPE"),
         (names_document({**FILE, "repository": "other"}), "INVALID_SHAPE"),
@@ -264,6 +303,14 @@ def test_a_table_of_another_shape_rejects(document: Json, code: str) -> None:
     with pytest.raises(Rejected) as rejection:
         _ = cited_rows(document, "names")
     assert rejection.value.code == code
+
+
+def test_a_repeated_variable_is_named_with_its_host() -> None:
+    other: JsonObject = {**SET, "host": "codex"}
+    assert cited_names(names_document(FILE, environment=[SET, other, AB]), "names")
+    with pytest.raises(Rejected) as rejection:
+        _ = cited_names(names_document(FILE, environment=[SET, other, SET]), "names")
+    assert "names.environment[2] states 'A' of claude again" in rejection.value.message
 
 
 @pytest.mark.parametrize("host", HookHost)
