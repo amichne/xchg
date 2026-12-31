@@ -1,0 +1,14 @@
+{
+  "name": "review-kit",
+  "version": "1.0.0",
+  "skills": "./style/",
+  "interface": {
+    "displayName": "Review Kit",
+    "developerName": "Example Tools",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ]
+  }
+}

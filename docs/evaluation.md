@@ -1226,9 +1226,10 @@ These limits apply:
   that Claude then registers by its location, with a `DERIVED` finding.
 
 A test projects every case to both other hosts. The target can read each entry of every hook file
-that stands for a component of the source. Every file that a manifest or a catalog entry names for
-hooks or MCP exists. When the two hosts have different root variables, no projected hook file or MCP
-file names the one of the source. The stored file of `codex-stored-components` is the one exception.
+that stands for a component of the source, except the field of `ir-shared-hook-file` that belongs to
+no hook. Every file that a manifest or a catalog entry names for hooks or MCP exists. When the two
+hosts have different root variables, no projected hook file or MCP file names the one of the source.
+The stored file of `codex-stored-components` is the one exception.
 
 ### Hook files in the cases
 
@@ -1247,8 +1248,8 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 17 | 11 | `EXTRA_FIELD` 2, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1 |
-| Codex | 28 | 20 | `EXTRA_FIELD` 6, `SEVERAL_COMMANDS` 2 |
+| Claude | 20 | 12 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
+| Codex | 30 | 21 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2 |
 | Copilot | 9 | 7 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
@@ -1299,7 +1300,11 @@ The files that reject are not in these totals.
 | `composed-basic/input/source/hooks/scope.hooks.json` | 1 | 1 | none |
 | `copilot-basic/expected/copilot/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
 | `copilot-basic/input/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
+| `ir-shared-hook-file/expected/claude/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
+| `ir-shared-hook-file/input/.agents/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file-collision/input/.agents/plugins/review-kit/kit.json` | 3 | 1 | `EXTRA_FIELD` 2 |
+| `ir-shared-hook-file-directory/expected/codex/.agents/plugins/review-kit/style/kit.json` | 0 | 0 | none |
+| `ir-shared-hook-file-directory/input/plugins/review-kit/style/kit.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
 | `pi-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `pi-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `pi-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |

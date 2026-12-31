@@ -21,7 +21,7 @@ from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.hosts.base import CONVENTIONS
 from xchg.jsonvalue import Rejected
-from xchg.nativehooks import HookHost, Unmodeled, parse
+from xchg.nativehooks import Feature, HookHost, Unmodeled, parse
 from xchg.paths import Memory
 
 if TYPE_CHECKING:
@@ -215,6 +215,14 @@ PAIRS = [
 ]
 
 
+HELD_FIELDS = {
+    ("ir-shared-hook-file", HookHost.CLAUDE): [
+        ("review-kit/kit.json", Unmodeled(Feature.EXTRA_FIELD, "lspServers"))
+    ],
+}
+"""The fields that belong to no hook, in a file that something else names too."""
+
+
 @pytest.mark.parametrize(
     ("case", "target"), PAIRS, ids=lambda v: v.value if isinstance(v, HookHost) else v.name
 )
@@ -229,7 +237,7 @@ def test_the_target_can_read_every_entry_of_a_projected_hook_file(
         for entry in parse(target, data)
         if isinstance(entry, Unmodeled)
     ]
-    assert unread == []
+    assert unread == HELD_FIELDS.get((case.name, target), [])
 
 
 def test_the_cases_have_a_hook_file_for_every_ordered_pair_of_hosts() -> None:
