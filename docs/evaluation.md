@@ -27,6 +27,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | Cross-host losses are reported | Golden `<host>.findings.json` per case |
 | Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept the valid documents and reject every document in `conformance/ir/invalid` |
 | Python and the Pkl schema agree on `skill.json` and on its patterns | `test_skill_facts_contract.py`: both read every document in `conformance/skill-facts` and every row of `conformance/patterns.json` the same way |
+| JavaScript and Go search the portable patterns like Python and Pkl | `tests/engines`: JavaScript reads every row of `conformance/patterns.json`, and Go every accepted row |
 | A skill's invocation policy survives every host pair, or the loss is a finding | `test_projection_writes_the_policy_in_the_target_encoding` over the `*-invocation` cases |
 | The actions a skill governs survive every host pair, with its policy | `test_a_projection_ingests_to_the_same_facts` over the `*-governs` cases |
 | A projection ingests on its target | `test_the_projection_ingests_on_its_target` over every case and target |
@@ -174,7 +175,13 @@ Lookahead, lookbehind, backreferences, named groups, atomic groups, possessive
 quantifiers, and other inline flags are the common exclusions. `governs.py` and `Ir.pkl`
 hold the same grammar text, and a test compares the two. `conformance/patterns.json` has
 accepted patterns with texts that each one finds or misses, and rejected patterns with the
-reason.
+reason. The tests give that table to each engine:
+
+- Python and Pkl judge and search every row, and so does JavaScript, on the Node release
+  that `uv.lock` pins.
+- Go compiles and searches the accepted rows. It does not judge the rejected ones, because
+  the grammar text itself uses lookahead. It runs on the Go release of the CI image, which
+  nothing here pins. A machine without Go skips this test, but CI fails without it.
 
 The subset does not make every search equal. The engines agree on one line of printable
 ASCII, U+0020 to U+007E, so an example may hold nothing else: another character, such as a

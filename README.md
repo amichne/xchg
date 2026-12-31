@@ -184,5 +184,6 @@ bin/check   # uv sync, ruff format and lint, strict pyright, pytest
 ```
 
 The tests need Pkl 0.32 or later on `PATH`, or `PKL_BIN` set to its path. CI pins
-0.33.0. To regenerate the goldens after an intended change, run
+0.33.0. One test needs Go; without it on `PATH` that test is skipped, except in CI. To
+regenerate the goldens after an intended change, run
 `XCHG_UPDATE_GOLDENS=1 uv run pytest -k golden`, then review the diff.
