@@ -29,11 +29,19 @@ def run(*args: str | Path, cwd: Path) -> subprocess.CompletedProcess[str]:
 
 
 def rejection(result: subprocess.CompletedProcess[str]) -> str:
+    """The rejection code; xchg prints its outcome last, after any launcher warning."""
     assert result.returncode == 1, result.stderr
     assert result.stdout == ""
-    outcome = json.loads(result.stderr)
+    outcome = json.loads(result.stderr.splitlines()[-1])
     assert outcome["type"] == "REJECTED"
     return outcome["code"]
+
+
+def test_a_launcher_warning_before_the_outcome_does_not_hide_it() -> None:
+    warning = "warning: a launcher option is deprecated\n"
+    outcome = json.dumps({"type": "REJECTED", "code": "UNSAFE_PATH", "message": "no"}) + "\n"
+    result = subprocess.CompletedProcess(["xchg"], 1, stdout="", stderr=warning + outcome)
+    assert rejection(result) == "UNSAFE_PATH"
 
 
 def test_convert_from_another_directory_into_an_awkward_path(tmp_path: Path) -> None:
