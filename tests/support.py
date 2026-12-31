@@ -18,7 +18,6 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).resolve().parent.parent
 ALL_CASES = sorted(p for p in (ROOT / "conformance/cases").iterdir() if p.is_dir())
-UPDATE = os.environ.get("XCHG_UPDATE_GOLDENS") == "1"
 EXECUTABLE = 0o111
 
 

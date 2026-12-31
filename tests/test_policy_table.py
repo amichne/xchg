@@ -6,7 +6,7 @@ import json
 from itertools import product, takewhile
 
 import pytest
-from support import ROOT, UPDATE
+from support import ROOT
 
 from xchg.hosts import HOSTS
 from xchg.hosts.base import Convention, skill_at
@@ -64,12 +64,12 @@ def rows() -> str:
     return "".join(lines)
 
 
-def test_the_document_has_the_outcome_of_every_set_of_policy_files() -> None:
+def test_the_golden_table_has_the_outcome_of_every_set_of_policy_files(*, update: bool) -> None:
     """The golden command rewrites the table, so a changed outcome shows in the review."""
     before, header, rest = DOCUMENT.read_text().partition(HEADER)
     assert HEADING in before, "docs/evaluation.md has no table of what each host accepts"
     table = "".join(takewhile(lambda line: line.startswith("|"), rest.splitlines(keepends=True)))
-    if UPDATE:
+    if update:
         _ = DOCUMENT.write_text(before + header + rows() + rest.removeprefix(table))
         return
     assert table == rows()

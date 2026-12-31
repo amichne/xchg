@@ -13,7 +13,6 @@ from support import (
     INGEST_CASES,
     PROJECTION_REJECTED_CASES,
     REJECTED_CASES,
-    UPDATE,
     case_spec,
     check_rejection,
     market,
@@ -45,18 +44,18 @@ def _ids(value: object) -> str:
     return value if isinstance(value, str) else getattr(value, "name", str(value))
 
 
-def _golden(path: Path, actual: bytes) -> bytes:
-    if UPDATE:
+def _golden(path: Path, actual: bytes, *, update: bool) -> bytes:
+    if update:
         path.parent.mkdir(parents=True, exist_ok=True)
         _ = path.write_bytes(actual)
     return path.read_bytes()
 
 
 @pytest.mark.parametrize("case", INGEST_CASES, ids=lambda c: c.name)
-def test_ingest_matches_golden_ir(case: Path) -> None:
+def test_ingest_matches_golden_ir(case: Path, *, update: bool) -> None:
     origin, _ = case_spec(case)
     actual = dumps(ir.encode(HOSTS[origin].ingest(case / "input")))
-    assert actual == _golden(case / "expected/ir.json", actual)
+    assert actual == _golden(case / "expected/ir.json", actual, update=update)
 
 
 @pytest.mark.parametrize("case", REJECTED_CASES, ids=lambda c: c.name)
@@ -68,10 +67,10 @@ def test_ingest_rejects_with_the_expected_code(case: Path) -> None:
 
 
 @pytest.mark.parametrize("case", INGEST_CASES, ids=lambda c: c.name)
-def test_check_matches_golden_outcome(case: Path) -> None:
+def test_check_matches_golden_outcome(case: Path, *, update: bool) -> None:
     origin, _ = case_spec(case)
     actual = dumps(check(HOSTS[origin], case / "input").to_json())
-    assert actual == _golden(case / "expected/check.json", actual)
+    assert actual == _golden(case / "expected/check.json", actual, update=update)
 
 
 @pytest.mark.parametrize("case", CHECK_REJECTED_CASES, ids=lambda c: c.name)
@@ -95,17 +94,19 @@ def test_projection_rejects_with_the_expected_code(case: Path, target: str) -> N
 
 
 @pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
-def test_projection_matches_golden_tree(case: Path, target: str, tmp_path: Path) -> None:
+def test_projection_matches_golden_tree(
+    case: Path, target: str, tmp_path: Path, *, update: bool
+) -> None:
     projection = HOSTS[target].project(market(case), case / "input")
     findings = dumps([f.to_json() for f in projection.findings])
     expected = case / "expected" / target
-    if UPDATE:
+    if update:
         shutil.rmtree(expected, ignore_errors=True)
         expected.parent.mkdir(exist_ok=True)
         publish(projection.files, expected)
     publish(projection.files, tmp_path / "out")
     assert tree(tmp_path / "out") == tree(expected)
-    assert findings == _golden(case / f"expected/{target}.findings.json", findings)
+    assert findings == _golden(case / f"expected/{target}.findings.json", findings, update=update)
 
 
 @pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
