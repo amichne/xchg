@@ -35,7 +35,8 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | The actions a skill governs survive every host pair, with its policy | `test_a_projection_ingests_to_the_same_facts` over the `*-governs` cases |
 | A projection ingests on its target | `test_the_projection_ingests_on_its_target` over every case and target |
 | `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-without-owner` case rejects with `NOT_NORMAL` |
-| A same-host projection keeps the plugin directory that the author chose | The `claude-authored-directory` case; `test_places.py` for every pair of hosts |
+| A same-host projection keeps the plugin directory that the author chose | The `claude-authored-directory` and `codex-authored-directory` cases come back byte for byte; `test_places.py` covers every pair of hosts |
+| The authored directory changes nothing for another host | `codex-authored-directory` projects to Claude and Copilot exactly like the same plugin in the conventional Codex directory |
 | Output is never partial or replacing | CLI tests for existing, nested, symlinked, and missing-component inputs |
 | Every projection is locked, and drift is rejected | `xchg-lock.json` in every golden tree; the `codex-lock-drift` case rejects with `LOCK_MISMATCH` |
 | Provenance passes through unchanged | The `codex-locked` case carries `provenance` from its input lock to the IR and to both projections |

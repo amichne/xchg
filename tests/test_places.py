@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
-from support import CASES, ROOT, case_spec, market, pkl_eval
+from support import CASES, ROOT, case_spec, market, pkl_eval, tree
 
 from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.hosts.base import Place, decide_place
 from xchg.ir import (
     ComposedSource,
+    Hooks,
     Instruction,
     LocalSource,
     Marketplace,
@@ -23,6 +26,7 @@ from xchg.ir import (
 from xchg.jsonvalue import Rejected
 from xchg.layout import LAYOUTS
 from xchg.normal import check
+from xchg.paths import Memory
 from xchg.publish import publish
 
 if TYPE_CHECKING:
@@ -215,3 +219,50 @@ def test_every_projected_file_is_a_host_file_or_in_a_decided_place(case: Path, t
     files = HOSTS[target].project(source, case / "input").files
     outside = {path for path in files if not path.startswith(tuple(places))}
     assert outside <= set(LAYOUTS[target].files(source.name))
+
+
+@pytest.mark.parametrize("host", ["claude", "codex"])
+def test_a_tree_with_an_authored_directory_comes_back_byte_for_byte(
+    host: str, tmp_path: Path
+) -> None:
+    """The manifests of these cases have the format that xchg writes, so all bytes compare."""
+    root = ROOT / f"conformance/cases/{host}-authored-directory/input"
+    assert not check(HOSTS[host], root).findings
+    source = HOSTS[host].ingest(root)
+    publish(HOSTS[host].project(source, root).files, tmp_path / "out")
+    output = tree(tmp_path / "out")
+    del output[LAYOUTS[host].lock_path(source.name)]
+    assert output == tree(root)
+
+
+@pytest.mark.parametrize("target", ["claude", "copilot"])
+def test_another_host_gets_the_same_plugin_in_its_conventional_directory(
+    target: str, tmp_path: Path
+) -> None:
+    """The authored directory reaches nothing in the output, and the IR differs only in it."""
+    root = ROOT / "conformance/cases/codex-authored-directory/input"
+    authored = HOSTS["codex"].ingest(root)
+    [plugin] = authored.plugins
+    projection = HOSTS[target].project(authored, root)
+    directory = LAYOUTS[target].tree(authored.name) + "/compass"
+
+    [again] = HOSTS[target].ingest(Memory(projection.files)).plugins
+    assert again.source == LocalSource(directory)
+    # Copilot merges hook files into one document, so that component moves inside the plugin.
+    kinds = () if target == "claude" else (Hooks,)
+    bare = [
+        replace(
+            each,
+            source=plugin.source,
+            extensions={},
+            components=tuple(c for c in each.components if not isinstance(c, kinds)),
+        )
+        for each in (plugin, again)
+    ]
+    assert bare[0] == bare[1]
+    assert len(again.of(Hooks)) == 1
+
+    _ = shutil.copytree(root / "agent-tools", tmp_path / ".agents/plugins/compass")
+    moved = replace(plugin, source=LocalSource(".agents/plugins/compass"))
+    conventional = replace(authored, plugins=(moved,))
+    assert HOSTS[target].project(conventional, tmp_path) == projection

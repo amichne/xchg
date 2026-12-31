@@ -1,0 +1,11 @@
+{
+  "name": "compass",
+  "version": "1.2.0",
+  "description": "Find a declaration before you change it.",
+  "author": {
+    "name": "Example Tools"
+  },
+  "license": "MIT",
+  "skills": "./skills",
+  "hooks": "./hooks.json"
+}
