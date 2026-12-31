@@ -8,6 +8,7 @@
   "null-sources.json": "INVALID_SHAPE",
   "object-executables.json": "INVALID_SHAPE",
   "object-plugins.json": "INVALID_SHAPE",
+  "shared-path.json": "LOCK_MISMATCH",
   "unknown-field.json": "UNKNOWN_FIELD",
   "unsorted-executables.json": "LOCK_MISMATCH"
 }

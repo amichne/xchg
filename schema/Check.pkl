@@ -29,7 +29,8 @@ function source(raw: Dynamic): Ir.Source =
   if (raw.getPropertyOrNull("type") == "LOCAL")
     checked(raw, List("type", "path")).toTyped(Ir.LocalSource)
   else if (raw.getPropertyOrNull("type") == "REMOTE")
-    checked(raw, List("type", "host", "spec")).toTyped(Ir.RemoteSource)
+    // `spec` is read here because an absent `Dynamic` property would default to an empty one.
+    (checked(raw, List("type", "host", "spec")).toTyped(Ir.RemoteSource)) { spec = raw.spec }
   else if (raw.getPropertyOrNull("type") == "COMPOSED")
     checked(raw, List("type")).toTyped(Ir.ComposedSource)
   else

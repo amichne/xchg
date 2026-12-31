@@ -32,5 +32,6 @@
   "empty-object-files.json": "INVALID_SHAPE",
   "array-plugin-extensions.json": "INVALID_SHAPE",
   "object-plugins.json": "INVALID_SHAPE",
-  "array-extensions.json": "INVALID_SHAPE"
+  "array-extensions.json": "INVALID_SHAPE",
+  "remote-without-spec.json": "INVALID_SHAPE"
 }
