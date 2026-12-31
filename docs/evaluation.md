@@ -113,6 +113,9 @@ file in place, so the two must agree:
   conflict there, and frontmatter without an `openai.yaml` has no effect.
 - The files are compared on model invocation only, because `openai.yaml` cannot say
   anything about the user.
+- Every host reads both files at ingest, because the encodings must agree. An
+  `agents/openai.yaml` that xchg cannot decide therefore rejects with
+  `UNDECIDABLE_POLICY` on every host, not only on Codex.
 
 Claude, Codex, and Copilot find skills by scanning a directory, so a target can register
 a skill that the origin only stored. The IR holds no component for it. Projection reads
@@ -130,7 +133,8 @@ compares the two typed marketplaces whole, so a fact added to one component kind
 covered as soon as a host ingests it. The law is about the IR: it does not compare
 payload bytes or JSON formatting, and it does not show that a host loads the tree. How a
 host resolves a name that two plugins register is unverified natively, so `check` reports
-`DUPLICATE_NAME` and does not reject it.
+`DUPLICATE_NAME` and does not reject it. The finding covers only plugins with components: a
+`REMOTE` plugin has none, so a skill name that it shares goes unreported.
 
 **Slopsentral's policy becomes input.** Slopsentral computes a Codex category, brand
 color, or default prompt and writes it to `extensions.codex`. xchg emits it and

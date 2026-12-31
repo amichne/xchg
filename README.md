@@ -91,9 +91,12 @@ loads them.
 | `OMITTED` | A whole plugin is absent |
 | `REWRITTEN` | Payload bytes changed, such as a root variable or a skill's invocation policy |
 | `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
-| `DUPLICATE_NAME` | `check` only: two plugins register a skill under the same name |
+| `DUPLICATE_NAME` | `check` only: two plugins with components register a skill under the same name |
 
 A same-host projection produces no findings.
+
+`DUPLICATE_NAME` covers only plugins whose components the IR lists. xchg does not fetch a
+`REMOTE` plugin, so it cannot see the skill names inside one.
 
 ## Skill invocation
 
@@ -118,6 +121,9 @@ policy is not certain:
 | `CONFLICTING_POLICY` | `SKILL.md` and `agents/openai.yaml` are both present and disagree |
 | `UNINVOCABLE_SKILL` | The frontmatter stops both the user and the model |
 | `UNDECIDABLE_POLICY` | xchg cannot read the file's YAML without a guess, such as a quoted boolean, or a quote that does not close on its line |
+
+The two files must agree, so every host reads both. An `agents/openai.yaml` that xchg
+cannot decide rejects the ingest from Claude, Copilot, Amp, and Pi as well as from Codex.
 
 ## Contract
 
