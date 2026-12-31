@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from enum import Enum, StrEnum
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, Literal
 from urllib.parse import urlsplit
 
 from xchg.hookbinding import (
@@ -21,6 +21,7 @@ from xchg.hookbinding import (
     Event,
     EverySource,
     OnlySources,
+    Payload,
     PreTool,
     PromptSubmit,
     Root,
@@ -104,28 +105,16 @@ class Field(Enum):
     STATUS = "status"
 
 
-type Row = Tool | SessionSources | Field
-"""What a neutral value needs a row for. Every host has a name for every `Event`."""
-type Meaning = Variable | Event | Row
+type Meaning = Variable | Event | Tool | SessionSources | Field
 """Each neutral value that a host can have a name for."""
-
-
-class Payload(StrEnum):
-    """How a host spells the fields of the JSON that it sends to a hook, as `session_id`.
-
-    A command that reads one of the two finds no field of the other. A host can choose it by the
-    spelling of the event.
-    """
-
-    SNAKE_CASE = "SNAKE_CASE"
-    CAMEL_CASE = "CAMEL_CASE"
 
 
 class Coverage(StrEnum):
     """How the tools that a matcher matches relate to the tools of its neutral value.
 
     Those are the tools of the host that change a file, or that run a shell command, as far as
-    the vendor's pages name them. `parse` reports where `render` would change it.
+    the vendor's pages name them. `parse` reports where `render` would change it, and `render`
+    reports each matcher that it writes and that is not `EXACT`.
     """
 
     EXACT = "EXACT"
@@ -135,6 +124,10 @@ class Coverage(StrEnum):
     """The matcher also matches a tool outside the value."""
     NOT_STATED = "NOT_STATED"
     """The vendor's page does not say enough to tell."""
+
+
+type Inexact = Literal[Coverage.NARROWER, Coverage.WIDER, Coverage.NOT_STATED]
+"""Every coverage under which a hook can miss a call of its tool, or start for another one."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,9 +143,10 @@ class OfTool:
 class NameRow:
     """One spelling of a host.
 
-    `written` has one definition: a host has exactly one written row for each neutral value that
-    `render` can write there, and `render` uses that row. A value that `render` refuses has no
-    written row. Every other row is read-only.
+    `written` has one definition: a host has exactly one written row for each neutral value and
+    payload that `render` can write there, and `render` uses that row. A row of a root variable,
+    of session sources, or of a status serves every payload that the host has. What `render`
+    refuses has no written row. Every other row is read-only.
     """
 
     meaning: Meaning
@@ -181,7 +175,7 @@ class CitedRow:
 
 
 NAMES_TYPE = "HOOK_NATIVE_NAMES"
-NAMES_VERSION = 2
+NAMES_VERSION = 3
 
 
 def cited_rows(value: Json, where: str) -> dict[NameTable, tuple[CitedRow, ...]]:
@@ -208,31 +202,63 @@ def cited_rows(value: Json, where: str) -> dict[NameTable, tuple[CitedRow, ...]]
     return tables
 
 
+type _Slot = tuple[Meaning, Payload | None]
+"""What at most one row can be the written one of. None is a value that serves every payload."""
+
+
 def _check_written(host: HookHost, rows: Iterable[NameRow], where: str) -> None:
     """Refuse a table that breaks the definition of `NameRow.written`."""
-    written: dict[Meaning, NameRow] = {}
-    for row in rows:
-        if row.written and written.setdefault(row.meaning, row) is not row:
+    written: dict[_Slot, NameRow] = {}
+    for slot, row in _slots(host, rows, where):
+        if row.written and written.setdefault(slot, row) is not row:
             raise Rejected(
                 "WRITTEN_NAME_CONFLICT",
-                f"{where} has two written rows for {_shown(row.meaning)} on {host}",
+                f"{where} has two written rows for {_shown(slot)} on {host}",
             )
-    rendered = {row.meaning: row for row, _ in names(host).rows() if row.written}
-    for meaning in (*written, *rendered):
-        stated, used = written.get(meaning), rendered.get(meaning)
+    own = [row for row, _ in names(host).rows()]
+    rendered = {slot: row for slot, row in _slots(host, own, "names") if row.written}
+    for slot in (*written, *rendered):
+        stated, used = written.get(slot), rendered.get(slot)
         if stated is None or used is None or stated.spelling != used.spelling:
             raise Rejected(
                 "WRITTEN_NAME_CONFLICT",
-                f"{where} writes {_shown(meaning)} on {host} as {_spelled(stated)}, "
+                f"{where} writes {_shown(slot)} on {host} as {_spelled(stated)}, "
                 f"but render writes {_spelled(used)}",
             )
+
+
+def _slots(host: HookHost, rows: Iterable[NameRow], where: str) -> Iterator[tuple[_Slot, NameRow]]:
+    """Each row with its payload. A matcher of a tool has the one of its spelling of the event."""
+    listed = tuple(rows)
+    payloads = {
+        row.native: row.detail
+        for row in listed
+        if row.meaning is Event.PRE_TOOL and isinstance(row.detail, Payload)
+    }
+    for row in listed:
+        match row.detail:
+            case OfTool(event=event):
+                if event not in payloads:
+                    raise Rejected(
+                        "INVALID_SHAPE",
+                        f"{where} has a matcher under {event!r}, "
+                        f"which is no event before a tool call on {host}",
+                    )
+                yield (row.meaning, payloads[event]), row
+            case Payload() | None:
+                yield (row.meaning, row.detail), row
 
 
 def _spelled(row: NameRow | None) -> str:
     return "nothing" if row is None else repr(row.spelling)
 
 
-def _shown(meaning: Meaning) -> str:
+def _shown(slot: _Slot) -> str:
+    meaning, payload = slot
+    return _named(meaning) if payload is None else f"{_named(meaning)} with {payload}"
+
+
+def _named(meaning: Meaning) -> str:
     match meaning:
         case EverySource():
             return "every session source"
@@ -344,13 +370,6 @@ class Name[Native: str | None]:
 
 
 @dataclass(frozen=True, slots=True)
-class EventName(Name[str]):
-    """A spelling of an event, and the payload that the host sends under it."""
-
-    payload: Payload
-
-
-@dataclass(frozen=True, slots=True)
 class ToolName(Name[str]):
     """The matcher of a tool, and how much of the neutral value it covers."""
 
@@ -370,12 +389,30 @@ class Spellings[Spelling]:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class WrittenTools:
-    """The spelling of the event before a tool call that `render` writes, with its matchers."""
+class EventNames:
+    """The spelling of each event that gives a hook one payload.
 
-    event: EventName
+    A matcher of a tool belongs to one spelling of the event before a tool call. Copilot has two
+    of them, and each one matches other names of the tools.
+    """
+
+    session_start: Name[str]
+    prompt_submit: Name[str]
+    pre_tool: Name[str]
+    stop: Name[str]
     file_edit: Spellings[ToolName] | NoRow
     shell: Spellings[ToolName] | NoRow
+
+    def event(self, event: Event) -> Name[str]:
+        match event:
+            case Event.SESSION_START:
+                return self.session_start
+            case Event.PROMPT_SUBMIT:
+                return self.prompt_submit
+            case Event.PRE_TOOL:
+                return self.pre_tool
+            case Event.STOP:
+                return self.stop
 
     def tool(self, tool: Tool) -> Spellings[ToolName] | NoRow:
         match tool:
@@ -383,56 +420,6 @@ class WrittenTools:
                 return self.file_edit
             case Tool.SHELL:
                 return self.shell
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ReadTools:
-    """A spelling of the event that `parse` only reads, so none of its matchers is written."""
-
-    event: EventName
-    file_edit: tuple[ToolName, ...]
-    shell: tuple[ToolName, ...]
-
-    def tool(self, tool: Tool) -> tuple[ToolName, ...]:
-        match tool:
-            case Tool.FILE_EDIT:
-                return self.file_edit
-            case Tool.SHELL:
-                return self.shell
-
-
-@dataclass(frozen=True, slots=True)
-class PreToolNames:
-    """Each spelling of the event before a tool call, with the matchers that it gives a meaning.
-
-    Copilot has two spellings of the event, and each one matches other names of the tools.
-    """
-
-    written: WrittenTools
-    also_read: tuple[ReadTools, ...] = ()
-
-    @property
-    def event(self) -> Spellings[EventName]:
-        return Spellings(self.written.event, tuple(names.event for names in self.also_read))
-
-    def rewrites(self) -> Iterator[ToolRewrite]:
-        targets = {tool: self._written(tool) for tool in Tool}
-        for tool in Tool:
-            found = self.written.tool(tool)
-            if not isinstance(found, NoRow):
-                for matcher in found.all:
-                    read = ToolSpelling(self.written.event, matcher)
-                    yield ToolRewrite(tool, read, targets[tool])
-        for names in self.also_read:
-            for tool in Tool:
-                for matcher in names.tool(tool):
-                    yield ToolRewrite(tool, ToolSpelling(names.event, matcher), targets[tool])
-
-    def _written(self, tool: Tool) -> ToolSpelling | NoRow:
-        found = self.written.tool(tool)
-        return (
-            found if isinstance(found, NoRow) else ToolSpelling(self.written.event, found.written)
-        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -453,24 +440,25 @@ class RootRewrite:
 
 @dataclass(frozen=True, slots=True)
 class EventRewrite:
+    """A spelling of an event. A host has one for each payload, so `render` never changes it."""
+
     event: Event
-    read: EventName
-    written: EventName
+    payload: Payload
+    read: Name[str]
 
-
-@dataclass(frozen=True, slots=True)
-class ToolSpelling:
-    """A matcher of a tool with the event that it belongs to. A host reads both together."""
-
-    event: EventName
-    matcher: ToolName
+    @property
+    def written(self) -> Name[str]:
+        return self.read
 
 
 @dataclass(frozen=True, slots=True)
 class ToolRewrite:
+    """A matcher of a tool. `render` keeps the spelling of the event that it belongs to."""
+
     tool: Tool
-    read: ToolSpelling
-    written: ToolSpelling | NoRow
+    event: Name[str]
+    read: ToolName
+    written: ToolName
 
 
 @dataclass(frozen=True, slots=True)
@@ -493,9 +481,9 @@ def row_of(rewrite: Rewrite) -> tuple[NameRow, EvidenceKind]:
     match rewrite:
         case RootRewrite(read=name):
             return NameRow(Variable.ROOT, None, name.native, written), name.evidence
-        case EventRewrite(event=event, read=name):
-            return NameRow(event, name.payload, name.native, written), name.evidence
-        case ToolRewrite(tool=tool, read=ToolSpelling(event=event, matcher=name)):
+        case EventRewrite(event=event, payload=payload, read=name):
+            return NameRow(event, payload, name.native, written), name.evidence
+        case ToolRewrite(tool=tool, event=event, read=name):
             detail = OfTool(event.native, name.coverage)
             return NameRow(tool, detail, name.native, written), name.evidence
         case SourcesRewrite(sources=sources, read=name):
@@ -515,46 +503,16 @@ class CoverageNotStated:
     """The matcher changes and neither one has a stated coverage, so its reach can change."""
 
 
-@dataclass(frozen=True, slots=True)
-class PayloadDiffers:
-    """The host sends other field names to the rewritten hook, so its command can break."""
-
-    read: Payload
-    written: Payload
-
-
-@dataclass(frozen=True, slots=True)
-class NotWritten:
-    """`render` refuses the value on this host."""
-
-    row: Row
-
-
-type Difference = CoverageDiffers | CoverageNotStated | PayloadDiffers | NotWritten
+type Difference = CoverageDiffers | CoverageNotStated
 
 
 def differences(rewrite: Rewrite) -> tuple[Difference, ...]:
     """Each fact of the table in which a spelling differs from the one that `render` writes."""
     match rewrite:
-        case RootRewrite() | SourcesRewrite():
+        case RootRewrite() | EventRewrite() | SourcesRewrite():
             return ()
-        case EventRewrite(read=read, written=written):
-            return _payload_change(read, written)
-        case ToolRewrite(tool=tool, read=read, written=written):
-            match written:
-                case NoRow():
-                    return (NotWritten(tool),)
-                case ToolSpelling():
-                    return (
-                        *_coverage_change(read.matcher, written.matcher),
-                        *_payload_change(read.event, written.event),
-                    )
-
-
-def _payload_change(read: EventName, written: EventName) -> tuple[Difference, ...]:
-    if read.payload is written.payload:
-        return ()
-    return (PayloadDiffers(read.payload, written.payload),)
+        case ToolRewrite(read=read, written=written):
+            return _coverage_change(read, written)
 
 
 def _coverage_change(read: ToolName, written: ToolName) -> tuple[Difference, ...]:
@@ -574,28 +532,23 @@ class Names:
     form: Format
     root: Spellings[Name[str]]
     status: Name[str] | NoRow
-    session_start: Spellings[EventName]
-    prompt_submit: Spellings[EventName]
-    pre_tool: PreToolNames
-    stop: Spellings[EventName]
+    snake_case: EventNames
+    camel_case: EventNames | NoRow
     sources: tuple[SourcesRow, ...]
 
-    def event(self, event: Event) -> Spellings[EventName]:
-        match event:
-            case Event.SESSION_START:
-                return self.session_start
-            case Event.PROMPT_SUBMIT:
-                return self.prompt_submit
-            case Event.PRE_TOOL:
-                return self.pre_tool.event
-            case Event.STOP:
-                return self.stop
+    def events(self, payload: Payload) -> EventNames | NoRow:
+        """The spellings of the events under which the host sends a payload."""
+        match payload:
+            case Payload.SNAKE_CASE:
+                return self.snake_case
+            case Payload.CAMEL_CASE:
+                return self.camel_case
 
     def rewrites(self) -> Iterator[Rewrite]:
         """What `render` does to each spelling that `parse` reads, besides the one of a status."""
         yield from self._roots()
         yield from self._events()
-        yield from self.pre_tool.rewrites()
+        yield from self._tools()
         yield from self._sources()
 
     def rows(self) -> Iterator[tuple[NameRow, EvidenceKind]]:
@@ -610,10 +563,25 @@ class Names:
     def _roots(self) -> Iterator[RootRewrite]:
         return (RootRewrite(name, self.root.written) for name in self.root.all)
 
+    def _served(self) -> tuple[tuple[Payload, EventNames], ...]:
+        """Each payload that the host sends, in the order of `native-names.json`."""
+        snake = (Payload.SNAKE_CASE, self.snake_case)
+        if isinstance(self.camel_case, NoRow):
+            return (snake,)
+        return ((Payload.CAMEL_CASE, self.camel_case), snake)
+
     def _events(self) -> Iterator[EventRewrite]:
         for event in Event:
-            spellings = self.event(event)
-            yield from (EventRewrite(event, name, spellings.written) for name in spellings.all)
+            for payload, spelled in self._served():
+                yield EventRewrite(event, payload, spelled.event(event))
+
+    def _tools(self) -> Iterator[ToolRewrite]:
+        for _, spelled in self._served():
+            for tool in Tool:
+                found = spelled.tool(tool)
+                if not isinstance(found, NoRow):
+                    for name in found.all:
+                        yield ToolRewrite(tool, spelled.pre_tool, name, found.written)
 
     def _sources(self) -> Iterator[SourcesRewrite]:
         for row in self.sources:
@@ -628,8 +596,8 @@ class Names:
         spelled = (native_event, matcher)
         found = (
             rewrite
-            for rewrite in self.pre_tool.rewrites()
-            if (rewrite.read.event.native, rewrite.read.matcher.native) == spelled
+            for rewrite in self._tools()
+            if (rewrite.event.native, rewrite.read.native) == spelled
         )
         return next(found, None)
 
@@ -663,10 +631,6 @@ def _documented[Native: str | None](native: Native) -> Name[Native]:
     return Name(native, EvidenceKind.DOCUMENTATION)
 
 
-def _event(name: Name[str], payload: Payload) -> EventName:
-    return EventName(name.native, name.evidence, payload)
-
-
 def _tool(name: Name[str], coverage: Coverage) -> ToolName:
     return ToolName(name.native, name.evidence, coverage)
 
@@ -686,22 +650,21 @@ _CLAUDE = Names(
     form=Format.CLAUDE,
     root=Spellings(_file("CLAUDE_PLUGIN_ROOT")),
     status=_file("statusMessage"),
-    session_start=Spellings(_event(_file("SessionStart"), Payload.SNAKE_CASE)),
-    prompt_submit=Spellings(_event(_documented("UserPromptSubmit"), Payload.SNAKE_CASE)),
-    pre_tool=PreToolNames(
-        WrittenTools(
-            event=_event(_documented("PreToolUse"), Payload.SNAKE_CASE),
-            file_edit=Spellings(
-                _tool(_documented("Edit|Write"), Coverage.NARROWER),
-                (_tool(_documented("Edit, Write"), Coverage.NARROWER),),
-            ),
-            shell=Spellings(
-                _tool(_documented("Bash"), Coverage.NARROWER),
-                (_tool(_documented("^Bash$"), Coverage.NARROWER),),
-            ),
-        )
+    snake_case=EventNames(
+        session_start=_file("SessionStart"),
+        prompt_submit=_documented("UserPromptSubmit"),
+        pre_tool=_documented("PreToolUse"),
+        stop=_documented("Stop"),
+        file_edit=Spellings(
+            _tool(_documented("Edit|Write"), Coverage.NARROWER),
+            (_tool(_documented("Edit, Write"), Coverage.NARROWER),),
+        ),
+        shell=Spellings(
+            _tool(_documented("Bash"), Coverage.NARROWER),
+            (_tool(_documented("^Bash$"), Coverage.NARROWER),),
+        ),
     ),
-    stop=Spellings(_event(_documented("Stop"), Payload.SNAKE_CASE)),
+    camel_case=NoRow.NO_ROW,
     sources=(
         _EVERY,
         SourcesRow(_STARTUP, Spellings(_file("startup"))),
@@ -715,28 +678,27 @@ _CODEX = Names(
     form=Format.CLAUDE,
     root=Spellings(_file("PLUGIN_ROOT"), (_documented("CLAUDE_PLUGIN_ROOT"),)),
     status=_file("statusMessage"),
-    session_start=Spellings(_event(_file("SessionStart"), Payload.SNAKE_CASE)),
-    prompt_submit=Spellings(_event(_file("UserPromptSubmit"), Payload.SNAKE_CASE)),
-    pre_tool=PreToolNames(
-        WrittenTools(
-            event=_event(_file("PreToolUse"), Payload.SNAKE_CASE),
-            file_edit=Spellings(
-                _tool(_file("Edit|Write|MultiEdit|NotebookEdit|apply_patch"), Coverage.NOT_STATED),
-                (
-                    _tool(_documented("Edit|Write"), Coverage.NOT_STATED),
-                    _tool(_documented("apply_patch"), Coverage.NOT_STATED),
-                    _tool(_documented("^apply_patch$"), Coverage.EXACT),
-                    _tool(_documented("Edit"), Coverage.NOT_STATED),
-                    _tool(_documented("Write"), Coverage.NOT_STATED),
-                ),
+    snake_case=EventNames(
+        session_start=_file("SessionStart"),
+        prompt_submit=_file("UserPromptSubmit"),
+        pre_tool=_file("PreToolUse"),
+        stop=_file("Stop"),
+        file_edit=Spellings(
+            _tool(_file("Edit|Write|MultiEdit|NotebookEdit|apply_patch"), Coverage.NOT_STATED),
+            (
+                _tool(_documented("Edit|Write"), Coverage.NOT_STATED),
+                _tool(_documented("apply_patch"), Coverage.NOT_STATED),
+                _tool(_documented("^apply_patch$"), Coverage.EXACT),
+                _tool(_documented("Edit"), Coverage.NOT_STATED),
+                _tool(_documented("Write"), Coverage.NOT_STATED),
             ),
-            shell=Spellings(
-                _tool(_documented("Bash"), Coverage.NOT_STATED),
-                (_tool(_documented("^Bash$"), Coverage.EXACT),),
-            ),
-        )
+        ),
+        shell=Spellings(
+            _tool(_documented("Bash"), Coverage.NOT_STATED),
+            (_tool(_documented("^Bash$"), Coverage.EXACT),),
+        ),
     ),
-    stop=Spellings(_event(_file("Stop"), Payload.SNAKE_CASE)),
+    camel_case=NoRow.NO_ROW,
     sources=(
         _EVERY,
         SourcesRow(_BEFORE_FORK, Spellings(_file("^(startup|resume|clear|compact)$"))),
@@ -761,31 +723,21 @@ _COPILOT = Names(
         (_documented("COPILOT_PLUGIN_ROOT"), _documented("CLAUDE_PLUGIN_ROOT")),
     ),
     status=NoRow.NO_ROW,
-    session_start=Spellings(
-        _event(_file("sessionStart"), Payload.CAMEL_CASE),
-        (_event(_documented("SessionStart"), Payload.SNAKE_CASE),),
+    snake_case=EventNames(
+        session_start=_documented("SessionStart"),
+        prompt_submit=_documented("UserPromptSubmit"),
+        pre_tool=_documented("PreToolUse"),
+        stop=_documented("Stop"),
+        file_edit=Spellings(_tool(_documented("Edit|Write"), Coverage.EXACT)),
+        shell=Spellings(_tool(_documented("Bash"), Coverage.EXACT)),
     ),
-    prompt_submit=Spellings(
-        _event(_documented("userPromptSubmitted"), Payload.CAMEL_CASE),
-        (_event(_documented("UserPromptSubmit"), Payload.SNAKE_CASE),),
-    ),
-    pre_tool=PreToolNames(
-        WrittenTools(
-            event=_event(_file("preToolUse"), Payload.CAMEL_CASE),
-            file_edit=NoRow.NO_ROW,
-            shell=Spellings(_tool(_file("bash"), Coverage.NARROWER)),
-        ),
-        (
-            ReadTools(  # noqa: S604 - `shell` is a tool here, and nothing runs.
-                event=_event(_documented("PreToolUse"), Payload.SNAKE_CASE),
-                file_edit=(_tool(_documented("Edit|Write"), Coverage.EXACT),),
-                shell=(_tool(_documented("Bash"), Coverage.EXACT),),
-            ),
-        ),
-    ),
-    stop=Spellings(
-        _event(_documented("agentStop"), Payload.CAMEL_CASE),
-        (_event(_documented("Stop"), Payload.SNAKE_CASE),),
+    camel_case=EventNames(
+        session_start=_file("sessionStart"),
+        prompt_submit=_documented("userPromptSubmitted"),
+        pre_tool=_file("preToolUse"),
+        stop=_documented("agentStop"),
+        file_edit=NoRow.NO_ROW,
+        shell=Spellings(_tool(_file("bash"), Coverage.NARROWER)),
     ),
     sources=(SourcesRow(EverySource(), Spellings(_file(None))),),
 )
@@ -830,11 +782,18 @@ class Unmodeled:
     where: str
 
 
+class NoTool(Enum):
+    """The event starts for no tool, so the entry has no matcher with a coverage."""
+
+    NO_TOOL = "NO_TOOL"
+
+
 @dataclass(frozen=True, slots=True)
 class Exact:
     """Each spelling is the written one, so `render` gives the entry back to its host."""
 
     binding: Binding
+    coverage: Coverage | NoTool
 
 
 @dataclass(frozen=True, slots=True)
@@ -842,20 +801,24 @@ class SpellingOnly:
     """`render` writes another spelling, and the table states no difference between the two."""
 
     binding: Binding
+    coverage: Coverage | NoTool
 
 
 @dataclass(frozen=True, slots=True)
 class Respelled:
-    """`render` refuses the entry, or writes one that can mean something else on its host."""
+    """`render` writes an entry that can mean something else on its host."""
 
     binding: Binding
+    coverage: Coverage | NoTool
     differences: tuple[Difference, *tuple[Difference, ...]]
 
 
 type Read = Exact | SpellingOnly | Respelled
 """An entry that a binding states, and what `render` would do to it on the same host.
 
-A caller that takes the binding of a `Respelled` and ignores its differences drops a reported loss.
+Its coverage is the one of the matcher that was read, so a caller that writes the binding for
+another host can compare it with a `CoverageNote`. A caller that takes the binding of a `Respelled`
+and ignores its differences drops a reported loss.
 """
 type Entry = Read | Unmodeled
 
@@ -1050,48 +1013,72 @@ def _bound(event: str, matcher: str | None, run: _Run, place: _Place, table: Nam
     spelled = table.event_of(event)
     if spelled is None:
         return Unmodeled(Feature.UNKNOWN_EVENT, place.spot)
+    payload = spelled.payload
+    coverage: Coverage | NoTool = NoTool.NO_TOOL
     match spelled.event:
         case Event.SESSION_START:
             found = table.sources_of(matcher)
             if found is None:
                 return unmatched
             binding = SessionStart(
-                sources=found.sources, command=command, timeout=seconds, status=status
+                sources=found.sources,
+                payload=payload,
+                command=command,
+                timeout=seconds,
+                status=status,
             )
             rewrites = (spelled, found)
         case Event.PRE_TOOL:
             found = table.tool_of(event, matcher)
             if found is None:
                 return unmatched
-            binding = PreTool(tool=found.tool, command=command, timeout=seconds, status=status)
-            # The spelling of a tool holds the one of its event.
-            rewrites = (found,)
+            binding = PreTool(
+                tool=found.tool, payload=payload, command=command, timeout=seconds, status=status
+            )
+            coverage = found.read.coverage
+            rewrites = (spelled, found)
         case Event.PROMPT_SUBMIT:
             if matcher is not None:
                 return unmatched
-            binding = PromptSubmit(command=command, timeout=seconds, status=status)
+            binding = PromptSubmit(payload=payload, command=command, timeout=seconds, status=status)
             rewrites = (spelled,)
         case Event.STOP:
             if matcher is not None:
                 return unmatched
-            binding = Stop(command=command, timeout=seconds, status=status)
+            binding = Stop(payload=payload, command=command, timeout=seconds, status=status)
             rewrites = (spelled,)
-    return _read(binding, *rewrites, *run.roots)
+    return _read(binding, coverage, *rewrites, *run.roots)
 
 
-def _read(binding: Binding, *rewrites: Rewrite) -> Read:
+def _read(binding: Binding, coverage: Coverage | NoTool, *rewrites: Rewrite) -> Read:
     """The binding of an entry, with what `render` would do to each spelling in it."""
     found = [difference for rewrite in rewrites for difference in differences(rewrite)]
     if found:
         first, *others = found
-        return Respelled(binding, (first, *others))
+        return Respelled(binding, coverage, (first, *others))
     kept = all(rewrite.read == rewrite.written for rewrite in rewrites)
-    return Exact(binding) if kept else SpellingOnly(binding)
+    return Exact(binding, coverage) if kept else SpellingOnly(binding, coverage)
+
+
+@dataclass(frozen=True, slots=True)
+class ToolWithPayload:
+    """A tool before whose call a command expects a payload."""
+
+    tool: Tool
+    payload: Payload
+
+
+type Row = Payload | ToolWithPayload | SessionSources | Field
+"""A part of a binding that needs a row. A host with a payload has a name for every `Event`."""
 
 
 @dataclass(frozen=True, slots=True)
 class MissingRows:
-    """The host's table has no name for a part of a binding."""
+    """The host's table has no name for a part of a binding.
+
+    A `Payload` among the rows means that the host sends it under no spelling of any event.
+    `render` then does not say whether the matcher of the binding is missing too.
+    """
 
     host: HookHost
     rows: tuple[Row, ...]
@@ -1099,88 +1086,148 @@ class MissingRows:
 
 @dataclass(frozen=True, slots=True)
 class SplitEvent:
-    """A host file states an event once, so it cannot hold another event inside its entries."""
+    """A host file states a spelling of an event once, so its entries stand together.
+
+    The spelling follows from the payload, so the two spellings of one event on Copilot do not
+    split each other.
+    """
 
     host: HookHost
     event: Event
+    payload: Payload
 
 
 type Refused = MissingRows | SplitEvent
 
 
 @dataclass(frozen=True, slots=True)
-class _Stated:
-    """A binding in a host's names."""
+class _Trigger:
+    """What starts a hook, in a host's names."""
 
     event: str
     matcher: str | None
+    covers: tuple[Tool, Coverage] | None
+    """The tool that the matcher is written for, and how much of it the matcher covers."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Stated:
+    """A binding in a host's names."""
+
+    trigger: _Trigger
     command: str
     timeout: int | None
     status: tuple[str, str] | None
     """The field and its text."""
 
 
-def render(host: HookHost, bindings: Sequence[Binding]) -> bytes | Refused:
-    """The host's file for the bindings, or what the host cannot state."""
+@dataclass(frozen=True, slots=True)
+class CoverageNote:
+    """A written matcher that does not surely match the calls of its tool and no others."""
+
+    position: int
+    """The index of the binding in the sequence that `render` got."""
+    tool: Tool
+    coverage: Inexact
+
+
+@dataclass(frozen=True, slots=True)
+class Rendered:
+    """A host's file, and what its hooks can miss.
+
+    A caller that takes the data and ignores the notes drops a reported loss.
+    """
+
+    data: bytes
+    notes: tuple[CoverageNote, ...]
+    """One for each binding whose matcher is not `EXACT`, in the order of the bindings."""
+
+
+def render(host: HookHost, bindings: Sequence[Binding]) -> Rendered | Refused:
+    """The host's file for the bindings, or what the host cannot state.
+
+    Each event gets the spelling under which the host sends the payload of the binding. Only a
+    matcher of a tool has a coverage. The table states none for an event, a set of session
+    sources, or a root variable, so no note speaks of them. `render` does not know where a
+    binding comes from, so a note compares the matcher with the tool and not with a matcher
+    that `parse` read.
+    """
     table = names(host)
     entries: dict[str, list[Json]] = {}
     rows: list[Row] = []
-    split: list[Event] = []
-    for binding in bindings:
+    split: list[SplitEvent] = []
+    notes: list[CoverageNote] = []
+    for position, binding in enumerate(bindings):
         match _stated(binding, table):
             case _Stated() as stated:
-                if stated.event in entries and stated.event != next(reversed(entries)):
-                    split.append(binding.event)
-                entries.setdefault(stated.event, []).append(_native(stated, table.form))
+                event = stated.trigger.event
+                if event in entries and event != next(reversed(entries)):
+                    split.append(SplitEvent(host, binding.event, binding.payload))
+                entries.setdefault(event, []).append(_native(stated, table.form))
+                notes += _notes(position, stated.trigger)
             case tuple() as missing:
                 rows += [row for row in missing if row not in rows]
     if rows:
         return MissingRows(host, tuple(rows))
     if split:
-        return SplitEvent(host, split[0])
+        return split[0]
     hooks: JsonObject = dict(entries.items())
     match table.form:
         case Format.CLAUDE:
-            return dumps({"hooks": hooks})
+            data = dumps({"hooks": hooks})
         case Format.COPILOT:
-            return dumps({"version": 1, "hooks": hooks})
+            data = dumps({"version": 1, "hooks": hooks})
+    return Rendered(data, tuple(notes))
+
+
+def _notes(position: int, trigger: _Trigger) -> tuple[CoverageNote, ...]:
+    if trigger.covers is None:
+        return ()
+    tool, coverage = trigger.covers
+    match coverage:
+        case Coverage.EXACT:
+            return ()
+        case Coverage.NARROWER | Coverage.WIDER | Coverage.NOT_STATED:
+            return (CoverageNote(position, tool, coverage),)
 
 
 def _stated(binding: Binding, table: Names) -> _Stated | tuple[Row, ...]:
-    missing: list[Row] = []
-    matcher: Name[str] | Name[str | None] | None = None
-    match binding:
-        case SessionStart():
-            found = table.matcher_of(binding.sources)
-            if isinstance(found, NoRow):
-                missing.append(binding.sources)
-            else:
-                matcher = found
-        case PreTool():
-            found = table.pre_tool.written.tool(binding.tool)
-            if isinstance(found, NoRow):
-                missing.append(binding.tool)
-            else:
-                matcher = found.written
-        case PromptSubmit() | Stop():
-            pass
+    events = table.events(binding.payload)
+    trigger = binding.payload if isinstance(events, NoRow) else _trigger(binding, events, table)
+    missing: list[Row] = [] if isinstance(trigger, _Trigger) else [trigger]
     status = None
     if binding.status is not None:
         if isinstance(table.status, NoRow):
             missing.append(Field.STATUS)
         else:
             status = (table.status.native, binding.status.text)
-    if missing:
+    if missing or not isinstance(trigger, _Trigger):
         return tuple(missing)
     command = _renamed(binding.command.text, NEUTRAL_NAME, table.root.written.native)
     seconds = None if binding.timeout is None else binding.timeout.count
-    native = None if matcher is None else matcher.native
-    event = table.event(binding.event).written.native
-    return _Stated(event, native, command, seconds, status)
+    return _Stated(trigger, command, seconds, status)
+
+
+def _trigger(binding: Binding, events: EventNames, table: Names) -> _Trigger | Row:
+    """The spelling of the event with its matcher, or the row that the matcher lacks."""
+    native = events.event(binding.event).native
+    match binding:
+        case SessionStart(sources=sources):
+            found = table.matcher_of(sources)
+            return sources if isinstance(found, NoRow) else _Trigger(native, found.native, None)
+        case PreTool(tool=tool):
+            found = events.tool(tool)
+            if isinstance(found, NoRow):
+                return ToolWithPayload(tool, binding.payload)
+            written = found.written
+            return _Trigger(native, written.native, (tool, written.coverage))
+        case PromptSubmit() | Stop():
+            return _Trigger(native, None, None)
 
 
 def _native(stated: _Stated, form: Format) -> JsonObject:
-    matcher: JsonObject = {} if stated.matcher is None else {"matcher": stated.matcher}
+    native = stated.trigger.matcher
+    matcher: JsonObject = {} if native is None else {"matcher": native}
     status: JsonObject = {} if stated.status is None else dict((stated.status,))
     match form:
         case Format.CLAUDE:

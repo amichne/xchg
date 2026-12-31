@@ -19,13 +19,24 @@ from xchg.hookbinding import (
     Command,
     EverySource,
     Part,
+    Payload,
     Root,
     SessionStart,
     Word,
 )
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import dumps
-from xchg.nativehooks import Exact, Feature, HookHost, Unmodeled, names, parse, render
+from xchg.nativehooks import (
+    Exact,
+    Feature,
+    HookHost,
+    NoTool,
+    Rendered,
+    Unmodeled,
+    names,
+    parse,
+    render,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -84,13 +95,27 @@ def native(host: HookHost, texts: Iterable[str]) -> bytes:
             return json.dumps({"version": 1, "hooks": {"sessionStart": runs}}).encode()
 
 
-def bindings(texts: Iterable[str]) -> tuple[SessionStart, ...]:
+def bindings(host: HookHost, texts: Iterable[str]) -> tuple[SessionStart, ...]:
+    """What the file of `native` reads as."""
+    match host:
+        case HookHost.CLAUDE | HookHost.CODEX:
+            payload = Payload.SNAKE_CASE
+        case HookHost.COPILOT:
+            payload = Payload.CAMEL_CASE
     return tuple(
         SessionStart(
-            sources=EverySource(), command=Command(text, "test"), timeout=None, status=None
+            sources=EverySource(),
+            payload=payload,
+            command=Command(text, "test"),
+            timeout=None,
+            status=None,
         )
         for text in texts
     )
+
+
+def exact(listed: Iterable[SessionStart]) -> tuple[Exact, ...]:
+    return tuple(Exact(binding, NoTool.NO_TOOL) for binding in listed)
 
 
 def renamed(text: str, name: str, own: str = NEUTRAL_NAME) -> str:
@@ -114,10 +139,10 @@ def test_the_two_alphabets_and_the_space_are_all_of_ascii() -> None:
 
 @pytest.mark.parametrize("host", HookHost)
 def test_every_accepted_command_reads_back(host: HookHost) -> None:
-    listed = bindings(ACCEPTED)
+    listed = bindings(host, ACCEPTED)
     written = render(host, listed)
-    assert isinstance(written, bytes), written
-    assert parse(host, written) == tuple(map(Exact, listed))
+    assert isinstance(written, Rendered), written
+    assert parse(host, written.data) == exact(listed)
 
 
 @pytest.mark.parametrize("host", HookHost)
@@ -130,7 +155,7 @@ def test_a_file_of_accepted_commands_is_written_back_byte_for_byte(host: HookHos
     entries = parse(host, data)
     listed = [entry.binding for entry in entries if isinstance(entry, Exact)]
     assert len(listed) == len(entries) == len(ACCEPTED)
-    assert render(host, listed) == data
+    assert render(host, listed) == Rendered(data, ())
 
 
 def expanded(text: str, root: str) -> str:
@@ -342,4 +367,4 @@ def test_every_command_of_the_cases_reads_as_a_binding() -> None:
     for text in listed:
         host = HookHost.CLAUDE if "CLAUDE_PLUGIN_ROOT" in text else HookHost.CODEX
         neutral = renamed(text, NEUTRAL_NAME, own=names(host).root.written.native)
-        assert parse(host, native(host, [text])) == tuple(map(Exact, bindings([neutral])))
+        assert parse(host, native(host, [text])) == exact(bindings(host, [neutral]))

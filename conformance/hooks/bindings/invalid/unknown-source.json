@@ -1,9 +1,10 @@
 {
   "type": "HOOK_BINDINGS",
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "bindings": [
     {
       "event": "SESSION_START",
+      "payload": "SNAKE_CASE",
       "sources": {
         "type": "ONLY",
         "names": [
