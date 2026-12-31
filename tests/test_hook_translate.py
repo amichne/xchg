@@ -489,17 +489,30 @@ USES = (
     '"${A:-"it\'s"}" $NAME \'b\'',
 )
 """Commands in which a shell or a program reads the variable."""
-NO_USES = ("echo '$NAME'", "echo '${NAME:-x}' \"$HOME\"", "$MY_NAME/a", "$NAMES/a", "$NAME_X/a")
+TEXT_USES = (
+    "sh -c '$NAME/a'",
+    "'${NAME}/a'",
+    "'${NAME:-x}' \"$HOME\"",
+    "python3 -c 'import os; os.environ[\"NAME\"]'",
+    "printenv 'NAME'",
+    "echo '$NAME'",
+    "echo \\$NAME",
+    "echo NAME",
+    "python3 hooks/NAME/a.py",
+)
+"""Commands in which only the program or the host, or nothing at all, reads the variable."""
+NO_USES = ("$MY_NAME/a", "$NAMES/a", "$NAME_X/a", "$1NAME/a")
 
 
-@pytest.mark.parametrize("use", USES)
-def test_every_way_to_name_a_variable_counts(use: str) -> None:
+@pytest.mark.parametrize("use", [*USES, *TEXT_USES])
+def test_every_place_of_a_name_counts(use: str) -> None:
+    """Nothing shows which text no program reads, so a name in plain text counts too."""
     command = use.replace("NAME", "CLAUDE_PROJECT_DIR")
     assert variables(CLAUDE, CODEX, command) == ["CLAUDE_PROJECT_DIR"]
 
 
 @pytest.mark.parametrize("use", NO_USES)
-def test_quoted_text_and_a_longer_name_do_not_count(use: str) -> None:
+def test_a_longer_name_does_not_count(use: str) -> None:
     assert variables(CLAUDE, CODEX, use.replace("NAME", "CLAUDE_PROJECT_DIR")) == []
 
 
@@ -548,6 +561,10 @@ def test_no_generated_command_with_an_undocumented_variable_is_the_same() -> Non
         lambda name: f"${{{name}}}/a",
         lambda name: f'"${{{name}:-x}}/a"',
         lambda name: f"printenv {name}",
+        lambda name: f"sh -c '${name}/a'",
+        lambda name: f"'${{{name}}}'/a",
+        lambda name: f"echo '{name}' it",
+        lambda name: f"echo \\${name}",
     )
     fillers = ("echo ready", "'a b'", '"it\'s"', "$HOME", "\\'", "&&", "\n", "$(date)", "#")
     seen = {True: 0, False: 0}

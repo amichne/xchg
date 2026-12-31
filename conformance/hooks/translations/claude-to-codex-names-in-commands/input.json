@@ -48,6 +48,22 @@
             "command": "\"$CLAUDE_PLUGIN_DATA\"/a"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c '$CLAUDE_PROJECT_DIR/a'"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo CLAUDE_PROJECT_DIR"
+          }
+        ]
       }
     ]
   }

@@ -950,9 +950,10 @@ These rules decide an outcome:
 - A command that names a variable of the table `environment`, from whichever host, is `Changed`
   unless the target has a row for that name. The name counts wherever it stands as a whole word,
   so `$NAME`, `${NAME:-x}`, `printenv NAME`, and `env | grep NAME` all count. So does a name
-  that a shell joins from parts. In single quotes a name is text and does not count. Quotes are
-  not trusted in a command with a second line, a command substitution, a `$'` string, or a quote
-  in the default of an expansion, so there every name counts.
+  that a shell joins from parts. Quotes make no difference: `sh -c '$CLAUDE_PROJECT_DIR/a'` passes
+  the name to a program that reads it, and Claude's plugin reference says that `${...}` references
+  resolve anywhere in a command. A name that is only text, as in `echo NAME`, counts too. That
+  can report a change where there is none, but never `Same` for a name that the text holds.
 - A variable without a row passes as the user's own, whatever its prefix is: `$CLAUDE_FOO` is
   `Same`. No page that was read reserves a prefix for its host.
 - A file that is translated to its own host is judged by the report of `parse`. `Exact` and
@@ -975,10 +976,8 @@ byte. No Pkl schema describes `case.json`. The translator has these limits:
   command itself does the same there. The table has no coverage for session sources and no
   evidence from a native host that ran a hook.
 - A variable that is documented on both hosts can have another value on each one.
-- A name in single quotes can still be read, and then `Same` is wrong. The program that gets the
-  text can read it, as in `sh -c '$CLAUDE_PROJECT_DIR/a'`. Claude's plugin reference also says that
-  `${...}` references resolve anywhere in a command, which includes single quotes. A name that the
-  command computes when it runs is not found either.
+- A name that the command computes when it runs is not found, as with `"${KIND}_DIR"`, and neither
+  is one that only a program or script which the command starts reads. Then `Same` can be wrong.
 - A file of a shape that `parse` rejects gives no outcomes, and one malformed entry is enough, such
   as a command hook without a command.
 - When a JSON object has the same key twice, the reader keeps only the last one. The entries under

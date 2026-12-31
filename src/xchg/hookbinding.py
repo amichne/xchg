@@ -90,14 +90,6 @@ ROOTED = re.compile(f"{_WORD}(?: {_WORD})*")
 _ROOTS = re.compile(Part.ROOT.value)
 _GAP = r"""(?:\\\n|[\\'"])*"""
 """What a shell can delete between two characters of one name. A bare newline ends a name."""
-_QUOTED = re.compile(r"""\\.|"(?:[^"\\]|\\.)*"|'[^']*'""", re.DOTALL)
-"""A quoted character, or a whole quotation. A single quote in double quotes starts none."""
-_NESTING = re.compile(r"""[\n`]|\$[('"]|\$\{[^}]*['"]""")
-"""What can start a place with quotes of its own, or one in which a quote is only text.
-
-Those are another line, such as one of a here-document, a command substitution, a `$'` string,
-and the default of an expansion.
-"""
 STATUS = re.compile(r"[^\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 MAX_SECONDS = 2**31 - 1
 
@@ -193,7 +185,8 @@ class HostVariable:
         """Each name of this variable that a command holds as a whole word.
 
         The word counts wherever it stands, as in `$NAME`, `${NAME:-x}`, and `printenv NAME`,
-        because no list of the ways to read a variable is complete. In single quotes it is text.
+        and in quotes, because the program that gets the text can read the variable. A name that
+        is only text counts too, since nothing in the command tells the two apart.
         """
         spelled = _GAP.join(self.spelling)
         match self.extent:
@@ -202,15 +195,8 @@ class HostVariable:
             case Extent.PREFIX:
                 word = f"{spelled}(?:{_GAP}[A-Za-z0-9_])*"
         whole = f"(?<![A-Za-z0-9_]){word}(?![A-Za-z0-9_])"
-        found = re.finditer(whole, _without_text(command))
+        found = re.finditer(whole, command)
         return frozenset(QUOTING.sub("", match[0]) for match in found)
-
-
-def _without_text(command: str) -> str:
-    """A command with nothing in its single quotes, or as it is where quotes can nest."""
-    if _NESTING.search(command):
-        return command
-    return _QUOTED.sub(lambda found: "''" if found[0].startswith("'") else found[0], command)
 
 
 def _exactly(value: object, kind: type[object], where: str) -> None:
