@@ -1,0 +1,29 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "claude",
+  "name": "invalid",
+  "plugins": [
+    {
+      "name": "solo",
+      "source": {
+        "type": "LOCAL",
+        "path": "tools/kit/solo"
+      }
+    },
+    {
+      "name": "other",
+      "source": {
+        "type": "LOCAL",
+        "path": "tools-other"
+      }
+    },
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "tools"
+      }
+    }
+  ]
+}

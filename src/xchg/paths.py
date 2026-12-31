@@ -5,13 +5,14 @@ from __future__ import annotations
 import stat
 import unicodedata
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 
 from xchg.jsonvalue import Rejected, encodable
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,7 +66,7 @@ def relative(path: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class PluginPath:
-    """A place inside a plugin directory, without its spelling. No parts name the directory."""
+    """A place in a directory, such as a plugin's, without its spelling. No parts name the root."""
 
     parts: tuple[str, ...]
 
@@ -84,6 +85,17 @@ class PluginPath:
     @override
     def __str__(self) -> str:
         return "/".join(self.parts) or "."
+
+
+def first_nested[T](
+    directories: Iterable[tuple[PluginPath, T]],
+) -> tuple[tuple[PluginPath, T], tuple[PluginPath, T]] | None:
+    """An outer directory and one that equals it or is inside it, or None.
+
+    Sorted by their parts, every directory below another one follows it directly.
+    """
+    ordered = sorted(directories, key=lambda directory: directory[0].parts)
+    return next(((a, b) for a, b in pairwise(ordered) if b[0].within(a[0])), None)
 
 
 def plugin_path(spelling: str) -> PluginPath:

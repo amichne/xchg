@@ -42,5 +42,13 @@
   "array-plugin-extensions.json": "INVALID_SHAPE",
   "object-plugins.json": "INVALID_SHAPE",
   "array-extensions.json": "INVALID_SHAPE",
-  "remote-without-spec.json": "INVALID_SHAPE"
+  "remote-without-spec.json": "INVALID_SHAPE",
+  "plugin-path-escapes.json": "UNSAFE_PATH",
+  "plugin-path-git.json": "UNSAFE_PATH",
+  "plugin-path-holds-catalog.json": "UNSAFE_PATH",
+  "plugin-path-is-lock.json": "UNSAFE_PATH",
+  "plugin-path-below-lock.json": "UNSAFE_PATH",
+  "plugin-path-holds-aggregate.json": "UNSAFE_PATH",
+  "plugin-path-shared.json": "UNSAFE_PATH",
+  "plugin-path-nested.json": "UNSAFE_PATH"
 }

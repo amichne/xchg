@@ -64,8 +64,7 @@ if TYPE_CHECKING:
 
     from xchg.paths import Root
 
-TREE = ".amp/plugins"
-CATALOG = TREE + "/marketplace.json"
+CATALOG = AMP.layout.catalog
 ENTRYPOINT = "index.js"
 PACKAGE = "package.json"
 DESCRIPTION_LIMIT = 300
@@ -192,7 +191,7 @@ class Amp:
 
     def _plugin(self, root: Root, entry: JsonObject) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
-        path = TREE + "/" + relative(text(entry.get("path"), f"{name}.path"))
+        path = AMP.layout.plugins + "/" + relative(text(entry.get("path"), f"{name}.path"))
         extension: JsonObject = {}
         entry_extras = without(entry, {"name", "path"})
         if entry_extras:
@@ -242,7 +241,7 @@ class Amp:
         )
 
     def project(self, market: Marketplace, root: Path) -> Projection:
-        build = Builder(AMP)
+        build = Builder(AMP, market)
         catalog: JsonObject = {"name": market.name}
         extras = section(market.extensions, "amp", "marketplace")
         if extras is not None:
@@ -258,7 +257,7 @@ class Amp:
                 entries.append(entry)
         catalog["plugins"] = entries
         build.json(CATALOG, catalog)
-        return build.done(market)
+        return build.done()
 
     def _project_plugin(
         self, build: Builder, market: Marketplace, plugin: Plugin, root: Path
@@ -276,23 +275,23 @@ class Amp:
         ):
             if value is not None:
                 build.note(plugin.name, Code.DROPPED, field, "Amp bundles have no such field")
-        entry: JsonObject = {"name": plugin.name, "path": plugin.name}
+        place = build.places[plugin.name]
+        path = place.path.removeprefix(AMP.layout.plugins + "/")
+        entry: JsonObject = {"name": plugin.name, "path": path}
         entry_extras = section(plugin.extensions, "amp", "entry")
         if entry_extras is not None:
             entry.update(without(entry_extras, {"name", "path"}))
-        root_path = TREE + "/" + plugin.name
         files = build.payload(market, plugin, root, scanned=None)
         for key, file in files.items():
-            build.add(root_path + "/" + key, file)
+            build.put(place, key, file)
         package: JsonObject = {"type": "module"}
         if plugin.version is not None:
             package["version"] = plugin.version
         package_extras = section(plugin.extensions, "amp", "package")
         if package_extras is not None:
             package.update(without(package_extras, {"type", "version"}))
-        build.json(root_path + "/" + PACKAGE, package)
-        build.add(root_path + "/" + ENTRYPOINT, File(self._entrypoint(build, plugin, files), 0o644))
-        build.place(plugin, root_path)
+        build.put_json(place, PACKAGE, package)
+        build.put(place, ENTRYPOINT, File(self._entrypoint(build, plugin, files), 0o644))
         return entry
 
     def _entrypoint(self, build: Builder, plugin: Plugin, files: dict[str, File]) -> bytes:

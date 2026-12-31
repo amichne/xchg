@@ -97,7 +97,7 @@ def _write(market: ir.Marketplace, target_host: str, source: Path, out: str) -> 
 def _verify(origin: str, source: Path) -> JsonObject:
     host = HOSTS[origin]
     market = host.ingest(source)
-    path = host.convention.lock_path(market.name)
+    path = host.convention.layout.lock_path(market.name)
     if not lock.present(source, path):
         raise Rejected("MISSING_LOCK", f"{path} does not exist")
     return {

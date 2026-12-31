@@ -531,9 +531,9 @@ def test_a_kept_skills_directory_that_is_not_scanned_is_rejected(
 
 
 MANIFESTS = {
-    "claude": "plugins/kit/.claude-plugin/plugin.json",
-    "codex": ".agents/plugins/kit/.codex-plugin/plugin.json",
-    "copilot": ".github/plugin/kit/plugin.json",
+    "claude": "kit/.claude-plugin/plugin.json",
+    "codex": "kit/.codex-plugin/plugin.json",
+    "copilot": "kit/plugin.json",
 }
 
 

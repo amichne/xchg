@@ -482,4 +482,4 @@ def test_codex_keeps_its_own_tree_when_no_sidecar_states_the_policy(tmp_path: Pa
     own = Skill("deploy", "skills/deploy", invocation=Invocation.IMPLICIT, governs=())
     plugin = Plugin("kit", LocalSource("kit"), version="1.0.0", components=(own,))
     projection = HOSTS["codex"].project(Marketplace("codex", "tools", (plugin,)), tmp_path)
-    assert projection.files[".agents/plugins/kit/skills/deploy/SKILL.md"].data == path.read_bytes()
+    assert projection.files["kit/skills/deploy/SKILL.md"].data == path.read_bytes()

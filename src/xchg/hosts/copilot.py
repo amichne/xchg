@@ -65,10 +65,10 @@ from xchg.paths import File, read_required, read_tree, relative, utf8
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from xchg.hosts.base import Place
     from xchg.paths import Root
 
-TREE = ".github/plugin"
-CATALOG = TREE + "/marketplace.json"
+CATALOG = COPILOT.layout.catalog
 MANIFEST = "plugin.json"
 HOOKS = "hooks.json"
 MODEL_LINE = re.compile(r"(?m)^model\s*:.*\n")
@@ -143,7 +143,7 @@ class Copilot:
         )
 
     def project(self, market: Marketplace, root: Path) -> Projection:
-        build = Builder(COPILOT)
+        build = Builder(COPILOT, market)
         owner = market.owner
         if owner is None:
             owner = Person(market.name)
@@ -156,21 +156,26 @@ class Copilot:
         metadata = dict(metadata) if isinstance(metadata, dict) else {}
         if market.description is not None and "description" not in catalog:
             _ = metadata.setdefault("description", market.description)
-        metadata["pluginRoot"] = TREE
-        catalog["metadata"] = metadata
+        if market.origin != COPILOT.name:
+            metadata["pluginRoot"] = COPILOT.layout.tree(market.name)
+        if metadata:
+            catalog["metadata"] = metadata
+        plugin_root = metadata.get("pluginRoot")
+        plugin_root = plugin_root if isinstance(plugin_root, str) else None
         build.dropped("", market.extensions, {})
         entries: list[Json] = []
         for plugin in market.plugins:
-            entry = self._project_plugin(build, market, plugin, root)
+            entry = self._project_plugin(build, plugin, root, plugin_root)
             if entry is not None:
                 entries.append(entry)
         catalog["plugins"] = entries
         build.json(CATALOG, catalog)
-        return build.done(market)
+        return build.done()
 
     def _project_plugin(
-        self, build: Builder, market: Marketplace, plugin: Plugin, root: Path
+        self, build: Builder, plugin: Plugin, root: Path, plugin_root: str | None
     ) -> JsonObject | None:
+        market = build.market
         build.dropped(plugin.name, plugin.extensions, redundant_fields(plugin))
         entry_extras = section(plugin.extensions, "copilot", "entry")
         if isinstance(plugin.source, RemoteSource):
@@ -184,25 +189,24 @@ class Copilot:
                 return None
             return {"name": plugin.name, "source": plugin.source.spec, **(entry_extras or {})}
 
-        entry: JsonObject = {"name": plugin.name, "source": plugin.name}
+        place = build.places[plugin.name]
+        entry: JsonObject = {"name": plugin.name, "source": _spelled(place, plugin_root)}
         if entry_extras is not None:
             entry.update(without(entry_extras, {"name", "source"}))
         else:
             entry.update(without(manifest_fields(plugin), {"name"}))
 
-        root_path = TREE + "/" + plugin.name
         skills = build.skills_scan(market, plugin)
         files = build.payload(market, plugin, root, scanned=skills.directory)
         registration = self._registration(build, market, plugin, files, skills)
         for key, file in files.items():
-            build.add(root_path + "/" + key, file)
+            build.put(place, key, file)
         manifest = manifest_fields(plugin)
         manifest.update(registration)
         manifest_extras = section(plugin.extensions, "copilot", "manifest")
         if manifest_extras is not None:
             manifest.update(without(manifest_extras, set(manifest)))
-        build.json(root_path + "/" + MANIFEST, manifest)
-        build.place(plugin, root_path)
+        build.put_json(place, MANIFEST, manifest)
         return entry
 
     def _registration(
@@ -296,6 +300,15 @@ class Copilot:
                 agent.path,
                 "Removed the model field; its value names another host's models",
             )
+
+
+def _spelled(place: Place, plugin_root: str | None) -> str:
+    """A catalog's `source`: bare below `pluginRoot`, or else relative to the marketplace."""
+    if plugin_root is not None:
+        prefix = plugin_root.removeprefix("./").rstrip("/") + "/"
+        if place.path.startswith(prefix):
+            return place.path.removeprefix(prefix)
+    return "./" + place.path
 
 
 def _unregistered_reason(component: Component) -> str | None:

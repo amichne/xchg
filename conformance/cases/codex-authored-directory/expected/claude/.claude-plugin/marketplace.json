@@ -1,0 +1,13 @@
+{
+  "name": "compass",
+  "owner": {
+    "name": "compass"
+  },
+  "plugins": [
+    {
+      "name": "compass",
+      "source": "./plugins/compass",
+      "description": "Find a declaration before you change it."
+    }
+  ]
+}
