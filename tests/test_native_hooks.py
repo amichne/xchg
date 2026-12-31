@@ -261,6 +261,8 @@ def test_a_table_whose_written_rows_are_not_those_of_render_rejects(
         (names_document(FILE, environment=None), "INVALID_SHAPE"),
         (names_document(FILE, environment=[{**SET, "evidence": FILE}]), "INVALID_SHAPE"),
         (names_document(FILE, environment=[{**SET, "variable": "A-B"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "extent": "TEMPLATE"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "variable": "{{a}}"}]), "INVALID_SHAPE"),
         (names_document(FILE, environment=[SET, SET]), "INVALID_SHAPE"),
         (names_document(FILE, environment=[{**SET, "extent": "PREFIX"}, AB]), "INVALID_SHAPE"),
         (names_document(FILE, environment=[AB, {**SET, "extent": "PREFIX"}]), "INVALID_SHAPE"),

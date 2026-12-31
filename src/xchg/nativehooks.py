@@ -837,6 +837,10 @@ _COPILOT = Names(
             "GITHUB_COPILOT_GIT_TOKEN",
             "COPILOT_AGENT_PROMPT",
         ),
+        *(
+            HostVariable(spelling, Extent.TEMPLATE, Scope.PLUGIN_HOOKS, "names")
+            for spelling in ("{{project_dir}}", "{{plugin_data_dir}}")
+        ),
     ),
 )
 
@@ -852,7 +856,7 @@ def names(host: HookHost) -> Names:
 
 
 def host_variables(command: Command) -> tuple[str, ...]:
-    """Each environment variable in a command that the vendor of some host says it sets.
+    """Each variable or template in a command that the vendor of some host documents.
 
     No vendor reserves a prefix for such names, so a name without a row belongs to the user.
     """

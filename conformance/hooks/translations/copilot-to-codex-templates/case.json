@@ -1,0 +1,31 @@
+{
+  "source": "copilot",
+  "target": "codex",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "VARIABLE_NOT_DOCUMENTED",
+          "variable": "{{project_dir}}"
+        }
+      ]
+    },
+    {
+      "position": 1,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "VARIABLE_NOT_DOCUMENTED",
+          "variable": "{{plugin_data_dir}}"
+        }
+      ]
+    },
+    {
+      "position": 2,
+      "outcome": "SAME"
+    }
+  ]
+}

@@ -149,12 +149,23 @@ def expands_root(text: str) -> bool:
 
 
 class Extent(StrEnum):
-    """Which names a documented spelling of an environment variable stands for."""
+    """What a documented spelling stands for in a command."""
 
     NAME = "NAME"
-    """The one that it spells."""
+    """The environment variable that it spells."""
     PREFIX = "PREFIX"
-    """Each one that starts with it."""
+    """Each environment variable that starts with it."""
+    TEMPLATE = "TEMPLATE"
+    """The text itself, which the host replaces before a shell reads the command."""
+
+    @property
+    def pattern(self) -> re.Pattern[str]:
+        """The legal spellings."""
+        match self:
+            case Extent.NAME | Extent.PREFIX:
+                return VARIABLE
+            case Extent.TEMPLATE:
+                return TEMPLATE
 
 
 class Scope(StrEnum):
@@ -191,11 +202,12 @@ class Scope(StrEnum):
 
 
 VARIABLE = re.compile("[A-Za-z_][A-Za-z0-9_]*")
+TEMPLATE = re.compile(r"\{\{([a-z_]+)\}\}")
 
 
 @dataclass(frozen=True, slots=True)
 class HostVariable:
-    """An environment variable that a host sets for the command of a hook, or a family of them."""
+    """A value that a host gives to the command of a hook: a variable, a family, or a template."""
 
     spelling: str
     extent: Extent
@@ -206,12 +218,12 @@ class HostVariable:
         _exactly(self.spelling, str, where)
         _exactly(self.extent, Extent, where)
         _exactly(self.scope, Scope, where)
-        if not VARIABLE.fullmatch(self.spelling):
-            raise Rejected("INVALID_SHAPE", f"{where} must be the name of a variable")
+        if not self.extent.pattern.fullmatch(self.spelling):
+            raise Rejected("INVALID_SHAPE", f"{where} is no spelling of the extent {self.extent}")
 
     def includes(self, name: str) -> bool:
         match self.extent:
-            case Extent.NAME:
+            case Extent.NAME | Extent.TEMPLATE:
                 return name == self.spelling
             case Extent.PREFIX:
                 return name.startswith(self.spelling)
@@ -222,7 +234,8 @@ class HostVariable:
         The word counts wherever it stands, as in `$NAME`, `${NAME:-x}`, and `printenv NAME`,
         and in quotes, because the program that gets the text can read the variable. A name that
         is only text counts too, since nothing in the command tells the two apart. The letters
-        of an escape such as `\\b` before a name are no part of it.
+        of an escape such as `\\b` before a name are no part of it. A template counts with spaces
+        inside its braces too, because no page says that a host leaves such a text as it is.
         """
         spelled = _GAP.join(self.spelling)
         match self.extent:
@@ -230,6 +243,9 @@ class HostVariable:
                 word = spelled
             case Extent.PREFIX:
                 word = f"{spelled}(?:{_GAP}[A-Za-z0-9_])*"
+            case Extent.TEMPLATE:
+                spaced = TEMPLATE.sub(r"\\{\\{\\s*\1\\s*\\}\\}", self.spelling)
+                return frozenset({self.spelling} if re.search(spaced, command) else ())
         before = r"(?:(?<![A-Za-z0-9_])|\\[A-Za-z0-9_]*?)"
         found = re.finditer(f"{before}({word})(?![A-Za-z0-9_])", command)
         return frozenset(QUOTING.sub("", match[1]) for match in found)

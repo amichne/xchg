@@ -498,6 +498,15 @@ def differences(source: HookHost, target: HookHost, variable: str) -> tuple[obje
     return found.differences if isinstance(found, Changed) else ()
 
 
+@pytest.mark.parametrize("target", [CLAUDE, CODEX])
+@pytest.mark.parametrize("name", ["project_dir", "plugin_data_dir"])
+def test_a_template_of_copilot_is_not_the_same_on_another_host(target: HookHost, name: str) -> None:
+    for command in (f"{{{{{name}}}}}/a", f"sh '{{{{ {name} }}}}/a'"):
+        assert variables(COPILOT, target, command) == [f"{{{{{name}}}}}"]
+        assert variables(COPILOT, COPILOT, command) == []
+    assert variables(COPILOT, target, f"{name}/a {{{name}}} {{{{other}}}}") == []
+
+
 def test_a_narrower_scope_and_a_missing_row_are_told_apart() -> None:
     project, data, every = "CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_DATA", Scope.EVERY_HOOK
     narrower = (NarrowerScope(project, every, Scope.PLUGIN_HOOKS),)

@@ -623,13 +623,14 @@ commands, besides the root variables:
 | Claude | `REMOTE_CONTROL` | `CLAUDE_CODE_BRIDGE_SESSION_ID` |
 | Codex | `PLUGIN_HOOKS` | `PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA` |
 | Copilot | `EVERY_HOOK` | `COPILOT_HOOK_DIR`, `COPILOT_HOOK_DEPTH` |
-| Copilot | `PLUGIN_HOOKS` | `COPILOT_PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA`, `CLAUDE_PROJECT_DIR` |
+| Copilot | `PLUGIN_HOOKS` | `COPILOT_PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA`, `CLAUDE_PROJECT_DIR`, `{{project_dir}}`, `{{plugin_data_dir}}` |
 | Copilot | `CLOUD_AGENT` | `GITHUB_COPILOT_API_TOKEN`, `GITHUB_COPILOT_GIT_TOKEN`, `COPILOT_AGENT_PROMPT` |
 
 Such a row has no `written`, because a variable has no neutral value here and `render` keeps it as
 its author wrote it. Its evidence is always `DOCUMENTATION`: a file can show only that someone
 reads a variable. Its `extent` is `NAME` for one variable, or `PREFIX` for each name that starts
-with the text, which only `CLAUDE_PLUGIN_OPTION_` needs. A host has one row for each name.
+with the text, which only `CLAUDE_PLUGIN_OPTION_` needs, or `TEMPLATE` for a text in double braces
+that the host itself replaces in a hook file. A host has one row for each name.
 
 The `scope` of a row states for which hooks the vendor says that the host sets the variable. Where
 a page leaves that open, the row has the narrower scope. `PLUGIN_HOOKS` are the hooks that a
@@ -966,11 +967,12 @@ These rules decide an outcome:
   reads it. So `CLAUDE_PLUGIN_DATA` is `Same` on each host, where both rows have `PLUGIN_HOOKS`.
 - The name of a variable counts wherever it stands in the command as a whole word, so `$NAME`,
   `${NAME:-x}`, `printenv NAME`, and `env | grep NAME` all count. So does a name that a shell joins
-  from parts, and one after an escape, as in `grep '\bNAME='`. Quotes make no difference: `sh -c
-  '$CLAUDE_PROJECT_DIR/a'` passes the name to a program that reads it, and Claude's plugin reference
-  says that `${...}` references resolve anywhere in a command. A name that is only text, as in `echo
-  NAME`, counts too. That can report a change where there is none, but it misses no name that the
-  text holds.
+  from parts, and one after an escape, as in `grep '\bNAME='`. Quotes make no difference:
+  `sh -c '$CLAUDE_PROJECT_DIR/a'` passes the name to a program that reads it, and Claude's plugin
+  reference says that `${...}` references resolve anywhere in a command. A name that is only text,
+  as in `echo NAME`, counts too. That can report a change where there is none, but it misses no name
+  that the text holds. A template counts under the same rules, so a Copilot command with
+  `{{project_dir}}` is `Changed` for Claude and Codex.
 - A variable without a row passes as the user's own, whatever its prefix is: `$CLAUDE_FOO` is
   `Same`. No page that was read reserves a prefix for its host.
 - A file that is translated to its own host is judged by the report of `parse`. `Exact` and

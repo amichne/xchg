@@ -1046,6 +1046,30 @@
         "quotation": "`COPILOT_AGENT_PROMPT` holds the prompt the job was invoked with.",
         "retrieved": "2026-12-31"
       }
+    },
+    {
+      "host": "copilot",
+      "variable": "{{project_dir}}",
+      "extent": "TEMPLATE",
+      "scope": "PLUGIN_HOOKS",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/copilot-cli/49a60cb4d6059c23a7b1d78e3a436dda4abc21b3/changelog.md",
+        "quotation": "- Plugin hooks now receive CLAUDE_PROJECT_DIR and CLAUDE_PLUGIN_DATA environment variables, and support {{project_dir}} and {{plugin_data_dir}} template variables in hook configurations",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "variable": "{{plugin_data_dir}}",
+      "extent": "TEMPLATE",
+      "scope": "PLUGIN_HOOKS",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/copilot-cli/49a60cb4d6059c23a7b1d78e3a436dda4abc21b3/changelog.md",
+        "quotation": "- Plugin hooks now receive CLAUDE_PROJECT_DIR and CLAUDE_PLUGIN_DATA environment variables, and support {{project_dir}} and {{plugin_data_dir}} template variables in hook configurations",
+        "retrieved": "2026-12-31"
+      }
     }
   ]
 }

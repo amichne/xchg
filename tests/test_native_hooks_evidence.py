@@ -215,11 +215,13 @@ def test_the_page_of_a_variable_quotes_its_whole_name() -> None:
     path = ROOT / "conformance/hooks/native-names.json"
     for row in cited_names(load(path.read_bytes(), path.name), path.name).environment:
         cited, spelling = row.evidence, row.variable.spelling
-        after = {Extent.NAME: "(?![A-Za-z0-9_])", Extent.PREFIX: "<"}[row.variable.extent]
+        whole = "(?![A-Za-z0-9_])"
+        ends = {Extent.NAME: whole, Extent.PREFIX: "<", Extent.TEMPLATE: whole}
+        after = ends[row.variable.extent]
         assert cited.url.startswith(pages(row.host)), row
         assert plain(cited.url), row
         assert cited.retrieved <= TODAY, row
-        assert re.search(f"(?<![A-Za-z0-9_]){spelling}{after}", cited.quotation), row
+        assert re.search(f"(?<![A-Za-z0-9_]){re.escape(spelling)}{after}", cited.quotation), row
 
 
 SCOPED = {
