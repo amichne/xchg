@@ -9,6 +9,5 @@
   "keywords": [
     "pairing",
     "handoff"
-  ],
-  "hooks": "./hooks.json"
+  ]
 }

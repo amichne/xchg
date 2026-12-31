@@ -38,19 +38,13 @@
   {
     "plugin": "pair",
     "code": "DROPPED",
+    "subject": "hooks.json:preToolUse[0]",
+    "detail": "MISSING_ROWS PAYLOAD CAMEL_CASE, TOOL SHELL CAMEL_CASE: xchg knows no claude form for this, so the target file has no such entry"
+  },
+  {
+    "plugin": "pair",
+    "code": "DROPPED",
     "subject": "hooks.json:sessionStart[0].powershell",
-    "detail": "No hook field in the target format holds this value"
-  },
-  {
-    "plugin": "pair",
-    "code": "REWRITTEN",
-    "subject": "hooks.json",
-    "detail": "${PLUGIN_ROOT} -> ${CLAUDE_PLUGIN_ROOT}; target expansion is unverified"
-  },
-  {
-    "plugin": "pair",
-    "code": "REWRITTEN",
-    "subject": "hooks.json",
-    "detail": "Translated copilot hooks to the claude format"
+    "detail": "UNMODELED POWERSHELL: xchg cannot translate this part, so the target file has no such entry"
   }
 ]

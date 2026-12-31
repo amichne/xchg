@@ -1123,16 +1123,14 @@ Copilot does not register those, and they reject. `ROOT_VARIABLE` marks a Claude
 carries a hook file which its Amp or Codex source does not register, with `PLUGIN_ROOT` as the
 variable.
 
-`UNKNOWN_EVENT` marks a Claude or Codex tree that carries the camelCase event names of its
-Copilot source, which neither vendor documents. `MATCHER` marks a Copilot tree that carries the
-matcher `startup` of its Claude source, although Copilot documents no matcher for a session
-start. `POWERSHELL` marks an entry with a second command, which a binding cannot hold.
+`POWERSHELL` marks an entry with a second command, which a binding cannot hold. The Claude and
+Codex trees of `copilot-basic` have no hook file, because neither host can hold one of its hooks.
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 12 | 7 | `ROOT_VARIABLE` 3, `UNKNOWN_EVENT` 2 |
-| Codex | 17 | 15 | `UNKNOWN_EVENT` 2 |
-| Copilot | 9 | 6 | `MATCHER` 1, `POWERSHELL` 2 |
+| Claude | 10 | 7 | `ROOT_VARIABLE` 3 |
+| Codex | 15 | 15 | none |
+| Copilot | 9 | 7 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -1147,7 +1145,7 @@ The files that reject are not in these totals.
 | `claude-basic/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-basic/expected/codex/.agents/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-basic/expected/copilot/.github/plugin/review-kit/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
-| `claude-basic/expected/copilot/.github/plugin/review-kit/hooks.json` | 1 | 0 | `MATCHER` 1 |
+| `claude-basic/expected/copilot/.github/plugin/review-kit/hooks.json` | 1 | 1 | none |
 | `claude-basic/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/claude/plugins/compass/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/codex/agent-tools/hooks/hooks.json` | 1 | 1 | none |
@@ -1172,8 +1170,6 @@ The files that reject are not in these totals.
 | `composed-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `composed-basic/expected/copilot/.github/plugin/craft/hooks.json` | 1 | 1 | none |
 | `composed-basic/input/source/hooks/scope.hooks.json` | 1 | 1 | none |
-| `copilot-basic/expected/claude/plugins/pair/hooks.json` | 2 | 0 | `UNKNOWN_EVENT` 2 |
-| `copilot-basic/expected/codex/.agents/plugins/pair/hooks.json` | 2 | 0 | `UNKNOWN_EVENT` 2 |
 | `copilot-basic/expected/copilot/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
 | `copilot-basic/input/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
 | `pi-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, replace
+from enum import Enum
 from typing import TYPE_CHECKING, Protocol
 
 from xchg import hookformat, invocation, lock, skillfacts
 from xchg.discovery import HostName, Named, found
 from xchg.findings import Code, Finding
 from xchg.hookformat import Format
+from xchg.hooktranslate import FilesTranslated, NoFileKept, SourceFile, findings, translate_files
 from xchg.invocation import Encoding
 from xchg.ir import (
     Component,
@@ -41,6 +43,7 @@ from xchg.jsonvalue import (
     without,
 )
 from xchg.layout import LAYOUTS
+from xchg.nativehooks import HookHost
 from xchg.paths import (
     SKIPPED,
     File,
@@ -71,6 +74,12 @@ class EntryKeys:
     """The same for the object that names a local plugin; empty for a host that uses a string."""
 
 
+class NoHookFile(Enum):
+    """The host registers no hook file, so `nativehooks` has no names for it."""
+
+    NO_HOOK_FILE = "NO_HOOK_FILE"
+
+
 @dataclass(frozen=True, slots=True)
 class Convention:
     """What a host owns inside a plugin directory and how hook commands find it."""
@@ -81,6 +90,8 @@ class Convention:
     root_name: str
     """The environment variable that hook and MCP commands use to find the plugin."""
     hooks: Format
+    """The shape of the hook files in the host's plugins."""
+    hook_host: HookHost | NoHookFile
     invocation: Encoding
     """Where the host reads a skill's invocation policy."""
     entry_keys: EntryKeys
@@ -107,6 +118,7 @@ CLAUDE = Convention(
     (".claude-plugin",),
     "CLAUDE_PLUGIN_ROOT",
     Format.CLAUDE,
+    HookHost.CLAUDE,
     Encoding.FRONTMATTER,
     EntryKeys(frozenset({"name", "source"})),
 )
@@ -115,6 +127,7 @@ CODEX = Convention(
     (".codex-plugin",),
     "PLUGIN_ROOT",
     Format.CLAUDE,
+    HookHost.CODEX,
     Encoding.OPENAI,
     EntryKeys(frozenset({"name", "source"}), frozenset({"source", "path"})),
 )
@@ -123,6 +136,7 @@ COPILOT = Convention(
     ("plugin.json",),
     "PLUGIN_ROOT",
     Format.COPILOT,
+    HookHost.COPILOT,
     Encoding.FRONTMATTER,
     EntryKeys(frozenset({"name", "source"})),
 )
@@ -131,6 +145,7 @@ AMP = Convention(
     ("index.js", "package.json"),
     "PLUGIN_ROOT",
     Format.CLAUDE,
+    NoHookFile.NO_HOOK_FILE,
     Encoding.FRONTMATTER,
     EntryKeys(frozenset({"name", "path"})),
 )
@@ -139,10 +154,33 @@ PI = Convention(
     ("package.json", "native.ts"),
     "PLUGIN_ROOT",
     Format.CLAUDE,
+    NoHookFile.NO_HOOK_FILE,
     Encoding.FRONTMATTER,
     EntryKeys(frozenset({"name", "path"})),
 )
 CONVENTIONS: dict[str, Convention] = {c.name: c for c in (CLAUDE, CODEX, COPILOT, AMP, PI)}
+
+
+@dataclass(frozen=True, slots=True)
+class HookRoute:
+    """Two different hosts that both register hook files. `hook_route` makes it."""
+
+    source: HookHost
+    target: HookHost
+
+
+class NoRoute(Enum):
+    """The two hosts are the same, or one of them registers no hook file."""
+
+    NO_ROUTE = "NO_ROUTE"
+
+
+def hook_route(origin: Convention, target: Convention) -> HookRoute | NoRoute:
+    """Whether `hooktranslate` writes the hook files of a projection."""
+    source, written = origin.hook_host, target.hook_host
+    if isinstance(source, NoHookFile) or isinstance(written, NoHookFile) or source is written:
+        return NoRoute.NO_ROUTE
+    return HookRoute(source, written)
 
 
 @dataclass(frozen=True, slots=True)
@@ -315,6 +353,9 @@ class Builder:
     ) -> dict[str, File]:
         """Return the plugin's files with origin-owned manifests removed and roots translated.
 
+        Each hook file of a `HookRoute` still has the bytes of its author. The host module gives
+        the files to `hooks_in_place` or `hooks_in_one`, which translate them.
+
         `scanned` is the directory where the target finds skills by their location, or None
         for a target that registers each skill by its path.
         """
@@ -345,8 +386,7 @@ class Builder:
                     "which projection does not copy",
                 )
         if origin != self.target:
-            self._rebase(plugin, origin, result)
-            self._translate_hooks(plugin, origin, result)
+            self._follow_target(plugin, origin, result)
         stored = self._found_by_target(plugin, origin, scanned, result)
         own = origin == self.target and isinstance(plugin.source, LocalSource)
         for skill in (*plugin.of(Skill), *stored):
@@ -451,9 +491,94 @@ class Builder:
             detail += "; the file was also reformatted"
         self.note(plugin.name, Code.REWRITTEN, path, detail)
 
-    def _rebase(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
-        """Rewrite the origin's plugin-root variable in hook and MCP files."""
-        for component in (*plugin.of(Hooks), *plugin.of(Mcp)):
+    def hooks_in_place(self, plugin: Plugin, files: dict[str, File]) -> tuple[str, ...]:
+        """Translate each hook file at its path, and give the paths that the target registers.
+
+        A file of which the target keeps no hook is removed from `files`.
+        """
+        origin = CONVENTIONS[self.market.origin]
+        match hook_route(origin, self.target):
+            case NoRoute():
+                return tuple(component.path for component in plugin.of(Hooks))
+            case HookRoute() as route:
+                kept: list[str] = []
+                for component in plugin.of(Hooks):
+                    path, mode = component.path, component_file(files, component, plugin.name).mode
+                    match self._translated(plugin, route, (component,), files):
+                        case NoFileKept():
+                            del files[path]
+                        case FilesTranslated(data=data):
+                            files[path] = File(data, mode)
+                            self._note_format(plugin, origin, path)
+                            kept.append(path)
+                return tuple(kept)
+
+    def hooks_in_one(
+        self, plugin: Plugin, route: HookRoute, files: dict[str, File], document: str, detail: str
+    ) -> tuple[str, ...]:
+        """Write one document for all hook files, and give its path if the target keeps a hook.
+
+        The files of the origin stay beside it. The target does not register them.
+        """
+        hooks = plugin.of(Hooks)
+        translated = self._translated(plugin, route, hooks, files)
+        self._rebase(plugin, CONVENTIONS[self.market.origin], hooks, files)
+        match translated:
+            case NoFileKept():
+                # One of the files can be at the path that the target registers by itself.
+                _ = files.pop(document, None)
+                return ()
+            case FilesTranslated(data=data):
+                files[document] = File(data, 0o644)
+                self.note(plugin.name, Code.REWRITTEN, document, detail)
+                return (document,)
+
+    def _translated(
+        self,
+        plugin: Plugin,
+        route: HookRoute,
+        hooks: tuple[Hooks, ...],
+        files: Mapping[str, File],
+    ) -> FilesTranslated | NoFileKept:
+        """Translate the bytes of the author, and report what becomes of every entry."""
+        sources: list[SourceFile] = []
+        for component in hooks:
+            data = component_file(files, component, plugin.name).data
+            _ = utf8(data, f"{plugin.name}: {component.path}")
+            sources.append(SourceFile(component.path, data))
+        translated = translate_files(route.source, route.target, sources)
+        for file in translated.files:
+            for entry in file.entries:
+                self.findings += findings(plugin.name, entry)
+            for variable in file.roots:
+                self._note_root(plugin, file.path, variable)
+        return translated
+
+    def _note_root(self, plugin: Plugin, path: str, variable: str) -> None:
+        """Report a rewritten root variable once, also when a file is translated and copied."""
+        detail = f"${{{variable}}} -> {self.target.root_token}; target expansion is unverified"
+        finding = Finding(plugin.name, Code.REWRITTEN, path, detail)
+        if finding not in self.findings:
+            self.findings.append(finding)
+
+    def _note_format(self, plugin: Plugin, origin: Convention, path: str) -> None:
+        if origin.hooks is not self.target.hooks:
+            self.note(
+                plugin.name,
+                Code.REWRITTEN,
+                path,
+                f"Translated {origin.hooks.value} hooks to the {self.target.hooks.value} format",
+            )
+
+    def _rebase(
+        self,
+        plugin: Plugin,
+        origin: Convention,
+        components: tuple[Hooks | Mcp, ...],
+        result: dict[str, File],
+    ) -> None:
+        """Rewrite the origin's plugin-root variable in hook or MCP files that xchg copies."""
+        for component in components:
             if origin.root_name == self.target.root_name:
                 continue
             file = component_file(result, component, plugin.name)
@@ -461,28 +586,27 @@ class Builder:
             after = origin.root_variable.sub(lambda _: self.target.root_token, before)
             if after != before:
                 result[component.path] = File(after.encode(), file.mode)
-                self.note(
-                    plugin.name,
-                    Code.REWRITTEN,
-                    component.path,
-                    f"{origin.root_token} -> {self.target.root_token}; "
-                    "target expansion is unverified",
-                )
+                self._note_root(plugin, component.path, origin.root_name)
+
+    def _follow_target(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
+        """Rewrite MCP files, and the hook files that have no `HookRoute`."""
+        self._rebase(plugin, origin, plugin.of(Mcp), result)
+        match hook_route(origin, self.target):
+            case HookRoute():
+                return
+            case NoRoute():
+                self._rebase(plugin, origin, plugin.of(Hooks), result)
+                self._translate_hooks(plugin, origin, result)
 
     def _translate_hooks(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
-        """Convert each hook file in place for Claude-format targets; Copilot merges its own."""
+        """Convert each hook file in place for a pair of hosts that has no `HookRoute`."""
         if origin.hooks is not self.target.hooks and self.target.hooks is Format.CLAUDE:
             for component in plugin.of(Hooks):
                 commands = self.hook_commands(plugin, component, result, origin.hooks)
                 result[component.path] = File(
                     hookformat.write(commands, Format.CLAUDE), result[component.path].mode
                 )
-                self.note(
-                    plugin.name,
-                    Code.REWRITTEN,
-                    component.path,
-                    f"Translated {origin.hooks.value} hooks to the {Format.CLAUDE.value} format",
-                )
+                self._note_format(plugin, origin, component.path)
 
     def hook_commands(
         self, plugin: Plugin, component: Hooks, files: dict[str, File], form: Format

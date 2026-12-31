@@ -1,0 +1,391 @@
+"""A projection between Claude, Codex, and Copilot writes hooks that its target can read."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import pytest
+from support import (
+    ALL_CASES,
+    case_spec,
+    check_rejection,
+    market,
+    projection_rejection,
+    rejection,
+)
+
+from xchg import ir
+from xchg.findings import Code
+from xchg.hosts import HOSTS
+from xchg.jsonvalue import Rejected
+from xchg.nativehooks import HookHost, Unmodeled, parse
+from xchg.paths import Memory
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from xchg.hosts.base import Projection
+    from xchg.jsonvalue import Json, JsonObject
+
+CASE = {case.name: case for case in ALL_CASES}
+PLUGIN = {
+    HookHost.CLAUDE: "plugins/{}",
+    HookHost.CODEX: ".agents/plugins/{}",
+    HookHost.COPILOT: ".github/plugin/{}",
+}
+"""The conventional directory of a plugin."""
+MANIFEST = {
+    HookHost.CLAUDE: ".claude-plugin/plugin.json",
+    HookHost.CODEX: ".codex-plugin/plugin.json",
+    HookHost.COPILOT: "plugin.json",
+}
+CATALOG = {
+    HookHost.CLAUDE: ".claude-plugin/marketplace.json",
+    HookHost.CODEX: ".agents/plugins/marketplace.json",
+    HookHost.COPILOT: ".github/plugin/marketplace.json",
+}
+
+
+def project(case: str, target: HookHost) -> Projection:
+    return HOSTS[target].project(market(CASE[case]), CASE[case] / "input")
+
+
+def files(projection: Projection, target: HookHost, plugin: str) -> dict[str, bytes]:
+    """The files of one plugin, by their path in it."""
+    prefix = PLUGIN[target].format(plugin) + "/"
+    return {
+        path.removeprefix(prefix): file.data
+        for path, file in projection.files.items()
+        if path.startswith(prefix)
+    }
+
+
+def of_hooks(projection: Projection, *paths: str) -> list[tuple[str, str, str]]:
+    """The findings about hook files, also those about one entry of such a file."""
+    return [
+        (f.code.value, f.subject, f.detail)
+        for f in projection.findings
+        if any(
+            f.subject == path or f.subject.startswith((path + ":", path + ".")) for path in paths
+        )
+    ]
+
+
+def kit(root: Path, origin: HookHost, hooks: dict[str, Json], *named: str) -> ir.Marketplace:
+    """A marketplace whose plugin `kit` holds these hook files. `named` are in its manifest."""
+    place = PLUGIN[origin].format("kit")
+    manifest: JsonObject = {"name": "kit"}
+    match origin:
+        case HookHost.CODEX:
+            source: Json = {"source": "local", "path": "./" + place}
+            manifest["hooks"] = [f"./{path}" for path in named]
+        case HookHost.CLAUDE | HookHost.COPILOT:
+            source = "./" + place
+            for path in named:
+                manifest["hooks"] = f"./{path}"
+    documents: dict[str, Json] = {
+        CATALOG[origin]: {
+            "name": "tools",
+            "owner": {"name": "Tools"},
+            "plugins": [{"name": "kit", "source": source}],
+        },
+        f"{place}/{MANIFEST[origin]}": manifest,
+        **{f"{place}/{path}": document for path, document in hooks.items()},
+    }
+    for path, document in documents.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        _ = (root / path).write_text(json.dumps(document))
+    return HOSTS[origin].ingest(root)
+
+
+def grouped(command: str, matcher: str | None = None, **fields: Json) -> Json:
+    """An entry of a Claude or Codex hook file."""
+    filtered: JsonObject = {} if matcher is None else {"matcher": matcher}
+    return {**filtered, "hooks": [{"type": "command", "command": command, **fields}]}
+
+
+def flat(command: str, **fields: Json) -> Json:
+    """An entry of a Copilot hook file."""
+    return {"type": "command", "bash": command, **fields}
+
+
+@pytest.mark.parametrize("target", [HookHost.CLAUDE, HookHost.CODEX])
+def test_no_copilot_event_name_reaches_another_host(target: HookHost) -> None:
+    projection = project("copilot-basic", target)
+    carrying = [
+        path
+        for path, file in projection.files.items()
+        if b"sessionStart" in file.data or b"preToolUse" in file.data
+    ]
+    assert carrying == []
+
+
+def test_a_filter_by_source_becomes_every_source_on_copilot_and_a_finding() -> None:
+    projection = project("claude-basic", HookHost.COPILOT)
+    written = json.loads(files(projection, HookHost.COPILOT, "review-kit")["hooks.json"])
+    command = "${PLUGIN_ROOT}/hooks/session.sh"
+    assert written["hooks"] == {
+        "SessionStart": [{"type": "command", "bash": command, "timeoutSec": 10}]
+    }
+    assert (
+        "REWRITTEN",
+        "hooks/hooks.json:SessionStart[0]",
+        "SOURCES_WIDENED STARTUP to EVERY: the hook runs on every session source",
+    ) in of_hooks(projection, "hooks/hooks.json")
+
+
+@dataclass(frozen=True, slots=True)
+class Unkept:
+    """A hook file of which the target keeps nothing."""
+
+    origin: HookHost
+    path: str
+    document: Json
+
+
+CAMEL: Json = {"version": 1, "hooks": {"sessionStart": [flat("true")]}}
+UNKNOWN: Json = {"hooks": {"SessionEnd": [grouped("true")]}}
+UNKEPT = [
+    Unkept(HookHost.COPILOT, "hooks.json", CAMEL),
+    Unkept(HookHost.CLAUDE, "hooks/hooks.json", UNKNOWN),
+    Unkept(HookHost.CLAUDE, "hooks/other.json", UNKNOWN),
+    Unkept(HookHost.CODEX, "hooks/hooks.json", UNKNOWN),
+    Unkept(HookHost.CODEX, "hooks/other.json", UNKNOWN),
+]
+
+
+@pytest.mark.parametrize(
+    ("unkept", "target"),
+    [(unkept, target) for unkept in UNKEPT for target in HookHost if unkept.origin is not target],
+    ids=lambda v: v.value if isinstance(v, HookHost) else f"{v.origin}-{v.path}",
+)
+def test_a_plugin_without_a_kept_hook_has_no_hook_file_and_no_reference_to_one(
+    unkept: Unkept, target: HookHost, tmp_path: Path
+) -> None:
+    source = kit(tmp_path, unkept.origin, {unkept.path: unkept.document}, unkept.path)
+    projection = HOSTS[target].project(source, tmp_path)
+    written = files(projection, target, "kit")
+    assert "hooks" not in json.loads(written[MANIFEST[target]])
+    assert "hooks.json" not in written
+    # Copilot registers one document, and the source file stays beside it as a file.
+    assert (unkept.path in written) is (target is HookHost.COPILOT)
+    (plugin,) = HOSTS[target].ingest(Memory(projection.files)).plugins
+    assert plugin.of(ir.Hooks) == ()
+    dropped = [f for f in projection.findings if f.code is Code.DROPPED]
+    assert len([f for f in dropped if f.subject.startswith(unkept.path + ":")]) == 1
+
+
+@dataclass(frozen=True, slots=True)
+class Projected:
+    """What the target of one projection registers as a hook file."""
+
+    written: dict[str, bytes]
+    """The files that stand for a component of the source, by plugin and path."""
+    stored: frozenset[str]
+    """The files that only the target registers, because of their location."""
+
+
+def projected(case: Path, target: HookHost) -> Projected:
+    """The hook files of a projection. A rejection counts only when the case declares it."""
+    try:
+        projection = HOSTS[target].project(market(case), case / "input")
+    except Rejected as error:
+        if error.code not in (rejection(case), check_rejection(case), projection_rejection(case)):
+            raise
+        return Projected({}, frozenset())
+    written: dict[str, bytes] = {}
+    stored: set[str] = set()
+    for plugin in HOSTS[target].ingest(Memory(projection.files)).plugins:
+        located = {f.subject for f in projection.findings if f.plugin == plugin.name}
+        for hooks in plugin.of(ir.Hooks):
+            name = f"{plugin.name}/{hooks.path}"
+            if f"HOOKS {hooks.path}" in located:
+                stored.add(name)
+            else:
+                written[name] = files(projection, target, plugin.name)[hooks.path]
+    return Projected(written, frozenset(stored))
+
+
+HOSTED = [case for case in ALL_CASES if case_spec(case)[0] in set(HookHost)]
+PAIRS = [
+    (case, target) for case in HOSTED for target in HookHost if case_spec(case)[0] != target.value
+]
+
+
+@pytest.mark.parametrize(
+    ("case", "target"), PAIRS, ids=lambda v: v.value if isinstance(v, HookHost) else v.name
+)
+def test_the_target_can_read_every_entry_of_a_projected_hook_file(
+    case: Path, target: HookHost
+) -> None:
+    """Every case goes to both other hosts, also to one that the case does not list."""
+    found = projected(case, target)
+    unread = [
+        (name, entry)
+        for name, data in found.written.items()
+        for entry in parse(target, data)
+        if isinstance(entry, Unmodeled)
+    ]
+    assert unread == []
+
+
+def test_the_cases_have_a_hook_file_for_every_ordered_pair_of_hosts() -> None:
+    """Without one, the test above says nothing about the pair."""
+    reached = {
+        (case_spec(case)[0], target.value)
+        for case, target in PAIRS
+        if rejection(case) is None and any(p.of(ir.Hooks) for p in market(case).plugins)
+    }
+    assert reached == {(a.value, b.value) for a in HookHost for b in HookHost if a is not b}
+
+
+def test_one_case_turns_on_a_stored_hook_file_that_nothing_translates() -> None:
+    """No component says which format a stored file has, so it is copied with a finding."""
+    stored = {(case.name, target.value): projected(case, target).stored for case, target in PAIRS}
+    assert {pair: names for pair, names in stored.items() if names} == {
+        ("codex-stored-components", "claude"): {"release-kit/hooks/hooks.json"}
+    }
+
+
+def test_a_codex_command_gets_the_root_variable_of_claude_and_one_finding() -> None:
+    projection = project("codex-basic", HookHost.CLAUDE)
+    path = "hooks/session.hooks.json"
+    written = files(projection, HookHost.CLAUDE, "notes")[path]
+    assert b'"$CLAUDE_PLUGIN_ROOT/hooks/start.sh' in written.replace(b"\\", b"")
+    assert b"$PLUGIN_ROOT" not in written
+    assert of_hooks(projection, path) == [("REWRITTEN", path, REBASED)]
+
+
+REBASED = "${PLUGIN_ROOT} -> ${CLAUDE_PLUGIN_ROOT}; target expansion is unverified"
+
+
+def test_a_copilot_file_is_translated_from_the_bytes_of_its_author(tmp_path: Path) -> None:
+    """The names, the shape, and the root variable change together, in the one file."""
+    entries: Json = [
+        flat("$COPILOT_PLUGIN_ROOT/a.sh", matcher="Bash", timeoutSec=5),
+        flat("true", matcher="view"),
+    ]
+    document: Json = {"version": 1, "hooks": {"PreToolUse": entries}}
+    source = kit(tmp_path, HookHost.COPILOT, {"hooks/h.json": document}, "hooks/h.json")
+    projection = HOSTS["codex"].project(source, tmp_path)
+    written = files(projection, HookHost.CODEX, "kit")
+    assert json.loads(written["hooks/h.json"]) == {
+        "hooks": {"PreToolUse": [grouped("$PLUGIN_ROOT/a.sh", "Bash", timeout=5)]}
+    }
+    assert json.loads(written[MANIFEST[HookHost.CODEX]])["hooks"] == ["./hooks/h.json"]
+    assert sorted(of_hooks(projection, "hooks/h.json")) == [
+        (
+            "DROPPED",
+            "hooks/h.json:PreToolUse[1].matcher",
+            "UNMODELED MATCHER: xchg cannot translate this part, "
+            "so the target file has no such entry",
+        ),
+        (
+            "REWRITTEN",
+            "hooks/h.json",
+            "${COPILOT_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified",
+        ),
+        ("REWRITTEN", "hooks/h.json", "Translated copilot hooks to the claude format"),
+        (
+            "REWRITTEN",
+            "hooks/h.json:PreToolUse[0]",
+            "TOOLS_NOT_PROVEN EXACT to NOT_STATED: the hook can start for other tools",
+        ),
+    ]
+
+
+TWO: dict[str, Json] = {
+    "hooks/a.json": {"hooks": {"SessionStart": [grouped("$PLUGIN_ROOT/a.sh", "startup")]}},
+    "hooks/hooks.json": {
+        "hooks": {
+            "SessionStart": [grouped("b", statusMessage="Tidy")],
+            "SessionEnd": [grouped("c")],
+            "Stop": [grouped("d")],
+        }
+    },
+}
+ENDED = (
+    "DROPPED",
+    "hooks/hooks.json:SessionEnd[0]",
+    "UNMODELED UNKNOWN_EVENT: xchg cannot translate this part, "
+    "so the target file has no such entry",
+)
+
+
+def test_two_codex_files_become_the_document_that_claude_registers(tmp_path: Path) -> None:
+    projection = HOSTS["claude"].project(kit(tmp_path, HookHost.CODEX, TWO, *TWO), tmp_path)
+    written = files(projection, HookHost.CLAUDE, "kit")
+    assert json.loads(written["hooks/hooks.json"]) == {
+        "hooks": {
+            "SessionStart": [
+                grouped("$CLAUDE_PLUGIN_ROOT/a.sh", "startup"),
+                grouped("b", statusMessage="Tidy"),
+            ],
+            "Stop": [grouped("d")],
+        }
+    }
+    assert "hooks" not in json.loads(written[MANIFEST[HookHost.CLAUDE]])
+    assert of_hooks(projection, *TWO) == [
+        ENDED,
+        ("REWRITTEN", "hooks/a.json", REBASED),
+        (
+            "REWRITTEN",
+            "hooks/hooks.json",
+            "Merged 2 hook files into Claude's single hooks document",
+        ),
+    ]
+
+
+def test_two_codex_files_become_the_document_that_copilot_registers(tmp_path: Path) -> None:
+    projection = HOSTS["copilot"].project(kit(tmp_path, HookHost.CODEX, TWO, *TWO), tmp_path)
+    written = files(projection, HookHost.COPILOT, "kit")
+    assert json.loads(written["hooks.json"]) == {
+        "version": 1,
+        "hooks": {"SessionStart": [flat("$PLUGIN_ROOT/a.sh"), flat("b")], "Stop": [flat("d")]},
+    }
+    assert json.loads(written[MANIFEST[HookHost.COPILOT]])["hooks"] == "./hooks.json"
+    assert of_hooks(projection, "hooks.json", *TWO) == [
+        ENDED,
+        ("REWRITTEN", "hooks.json", "Translated 2 hook file(s) to Copilot's single hooks document"),
+        (
+            "REWRITTEN",
+            "hooks/a.json:SessionStart[0]",
+            "SOURCES_WIDENED STARTUP to EVERY: the hook runs on every session source",
+        ),
+        (
+            "REWRITTEN",
+            "hooks/hooks.json:SessionStart[0]",
+            'STATUS_NOT_WRITTEN "Tidy": the target shows no status message for the hook',
+        ),
+    ]
+
+
+@pytest.mark.parametrize("target", [HookHost.CLAUDE, HookHost.COPILOT])
+def test_two_files_without_a_kept_hook_become_no_document(target: HookHost, tmp_path: Path) -> None:
+    hooks = {"hooks/a.json": UNKNOWN, "hooks/hooks.json": UNKNOWN}
+    projection = HOSTS[target].project(kit(tmp_path, HookHost.CODEX, hooks, *hooks), tmp_path)
+    (plugin,) = HOSTS[target].ingest(Memory(projection.files)).plugins
+    assert plugin.of(ir.Hooks) == ()
+    assert "hooks" not in json.loads(files(projection, target, "kit")[MANIFEST[target]])
+    subjects = [f.subject for f in projection.findings if f.code is Code.DROPPED]
+    assert [s for s in subjects if s.startswith("hooks/")] == [
+        "hooks/a.json:SessionEnd[0]",
+        "hooks/hooks.json:SessionEnd[0]",
+    ]
+
+
+MALFORMED: Json = {"hooks": {"Stop": [{"hooks": [{"type": "command"}]}]}}
+
+
+@pytest.mark.parametrize("target", [HookHost.CLAUDE, HookHost.COPILOT])
+def test_a_malformed_hook_file_fails_the_projection_to_another_host(
+    target: HookHost, tmp_path: Path
+) -> None:
+    source = kit(tmp_path, HookHost.CODEX, {"hooks/h.json": MALFORMED}, "hooks/h.json")
+    with pytest.raises(Rejected, match=r"^hooks/h\.json: ") as outcome:
+        _ = HOSTS[target].project(source, tmp_path)
+    assert outcome.value.code == "INVALID_SHAPE"
+    same = HOSTS["codex"].project(source, tmp_path)
+    assert json.loads(files(same, HookHost.CODEX, "kit")["hooks/h.json"]) == MALFORMED

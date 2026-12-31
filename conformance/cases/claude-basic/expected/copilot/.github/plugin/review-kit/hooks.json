@@ -5,7 +5,6 @@
       {
         "type": "command",
         "bash": "${PLUGIN_ROOT}/hooks/session.sh",
-        "matcher": "startup",
         "timeoutSec": 10
       }
     ]

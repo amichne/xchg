@@ -14,11 +14,15 @@ from xchg.discovery import CLAUDE_HOOKS, CLAUDE_MCP, CLAUDE_SKILLS, Named, compo
 from xchg.findings import Code
 from xchg.hosts.base import (
     CLAUDE,
+    CONVENTIONS,
     Builder,
     Convention,
+    HookRoute,
+    NoRoute,
     Projection,
     SkillsScan,
     common,
+    hook_route,
     kept_keys,
     locked,
     manifest_fields,
@@ -230,27 +234,33 @@ class Claude:
         return entry
 
     def _registration(self, build: Builder, plugin: Plugin, files: dict[str, File]) -> JsonObject:
-        """Manifest fields for non-default component paths; may merge hook files in place."""
+        """Manifest fields for non-default component paths; may write the hook files."""
         registration: JsonObject = {}
-        hooks = plugin.of(Hooks)
-        if len(hooks) == 1 and hooks[0].path != CLAUDE_HOOKS:
-            registration["hooks"] = "./" + hooks[0].path
-        elif len(hooks) > 1:
-            if CLAUDE_HOOKS in files and CLAUDE_HOOKS not in {h.path for h in hooks}:
-                raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {CLAUDE_HOOKS} is not a hook")
-            files[CLAUDE_HOOKS] = merge_hooks(files, hooks, plugin.name)
-            build.note(
-                plugin.name,
-                Code.REWRITTEN,
-                CLAUDE_HOOKS,
-                f"Merged {len(hooks)} hook files into Claude's single hooks document",
-            )
+        for path in self._hooks(build, plugin, files):
+            if path != CLAUDE_HOOKS:
+                registration["hooks"] = "./" + path
         mcp = plugin.of(Mcp)
         if len(mcp) > 1:
             raise Rejected("INVALID_SHAPE", f"{plugin.name}: Claude accepts one MCP file")
         if mcp and mcp[0].path != CLAUDE_MCP:
             registration["mcpServers"] = "./" + mcp[0].path
         return registration
+
+    def _hooks(self, build: Builder, plugin: Plugin, files: dict[str, File]) -> tuple[str, ...]:
+        """The hook file that Claude registers, if any. Several files become one document."""
+        hooks = plugin.of(Hooks)
+        if len(hooks) <= 1:
+            return build.hooks_in_place(plugin, files)
+        if CLAUDE_HOOKS in files and CLAUDE_HOOKS not in {h.path for h in hooks}:
+            raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {CLAUDE_HOOKS} is not a hook")
+        detail = f"Merged {len(hooks)} hook files into Claude's single hooks document"
+        match hook_route(CONVENTIONS[build.market.origin], CLAUDE):
+            case HookRoute() as route:
+                return build.hooks_in_one(plugin, route, files, CLAUDE_HOOKS, detail)
+            case NoRoute():
+                files[CLAUDE_HOOKS] = merge_hooks(files, hooks, plugin.name)
+                build.note(plugin.name, Code.REWRITTEN, CLAUDE_HOOKS, detail)
+                return (CLAUDE_HOOKS,)
 
 
 def _named(manifest: JsonObject) -> Named:
