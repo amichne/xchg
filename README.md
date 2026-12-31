@@ -103,7 +103,7 @@ cannot hold the field.
 
 | `invocation` | Claude, Copilot, Amp, Pi: `SKILL.md` frontmatter | Codex: `agents/openai.yaml` |
 | --- | --- | --- |
-| `IMPLICIT`: the user or the model | neither key below | no `policy`, or `allow_implicit_invocation: true` |
+| `IMPLICIT`: the user or the model | neither key below, or its opposite value | no `policy`, or `allow_implicit_invocation: true` |
 | `EXPLICIT_ONLY`: only the user | `disable-model-invocation: true` | `policy.allow_implicit_invocation: false` |
 | `MODEL_ONLY`: only the model | `user-invocable: false` | none; written as `IMPLICIT` with an `UNSUPPORTED` finding |
 

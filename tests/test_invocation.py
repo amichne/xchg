@@ -281,12 +281,31 @@ def test_a_written_policy_reads_back_once(
     assert invocation.write(written, "skills/deploy", encoding, wanted, "kit") == {}
 
 
-def test_writing_a_policy_changes_only_its_own_line() -> None:
-    document = "---\r\nname: deploy\r\nuser-invocable: true # all\r\n---\r\nDeploy.\r\n"
-    changed = invocation.write(
-        skill(document), "skills/deploy", Encoding.FRONTMATTER, Invocation.MODEL_ONLY, "kit"
-    )
-    assert changed == skill(document.replace("true #", "false #"))
+@pytest.mark.parametrize(
+    ("line", "wanted", "changed"),
+    [
+        ("user-invocable: true # all", Invocation.MODEL_ONLY, "user-invocable: false # all"),
+        ("user-invocable:  false  # law", Invocation.IMPLICIT, "user-invocable:  true  # law"),
+        (
+            "disable-model-invocation: true  # legal requires this",
+            Invocation.IMPLICIT,
+            "disable-model-invocation: false  # legal requires this",
+        ),
+        (
+            '"disable-model-invocation": true',
+            Invocation.IMPLICIT,
+            '"disable-model-invocation": false',
+        ),
+        ("description: Deploy", Invocation.IMPLICIT, "description: Deploy"),
+    ],
+)
+def test_writing_a_policy_changes_only_its_own_value(
+    line: str, wanted: Invocation, changed: str
+) -> None:
+    document = f"---\r\nname: deploy\r\n{line}\r\n---\r\nDeploy.\r\n"
+    files = skill(document)
+    written = invocation.write(files, "skills/deploy", Encoding.FRONTMATTER, wanted, "kit")
+    assert {**files, **written} == skill(document.replace(line, changed))
 
 
 @pytest.mark.parametrize(
