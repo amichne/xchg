@@ -1,0 +1,15 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "copilot",
+  "name": "invalid",
+  "plugins": [
+    {
+      "name": "solo",
+      "source": {
+        "type": "LOCAL",
+        "path": ".github/plugin/xchg-lock.json/solo"
+      }
+    }
+  ]
+}

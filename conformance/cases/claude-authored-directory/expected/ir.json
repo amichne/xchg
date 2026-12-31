@@ -1,0 +1,36 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "packages/release-kit"
+      },
+      "version": "1.0.0",
+      "description": "Release a change.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "deploy",
+          "path": "skills/deploy",
+          "invocation": "IMPLICIT",
+          "governs": []
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "entry": {
+            "description": "Release a change."
+          }
+        }
+      }
+    }
+  ]
+}

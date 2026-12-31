@@ -306,10 +306,10 @@ def test_check_reports_a_skill_name_that_two_plugins_register(tmp_path: Path) ->
 
 
 def test_check_rejects_a_tree_that_projection_would_change(tmp_path: Path) -> None:
-    source = ROOT / "conformance/cases/claude-not-normal/input"
+    source = ROOT / "conformance/cases/claude-without-owner/input"
     result = run("check", "--from", "claude", "--source", source, cwd=tmp_path)
     assert rejection(result) == "NOT_NORMAL"
-    assert "ir.plugins[0].source.path" in result.stderr
+    assert "ir.owner.name: absent" in result.stderr
 
 
 def test_invalid_catalog_json_is_rejected(tmp_path: Path) -> None:

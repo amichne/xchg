@@ -26,7 +26,8 @@ from xchg.jsonvalue import (
     text,
     texts,
 )
-from xchg.paths import canonical
+from xchg.layout import LAYOUTS
+from xchg.paths import SKIPPED, PluginPath, canonical, first_nested
 
 if TYPE_CHECKING:
     from xchg.governs import GovernedAction
@@ -176,6 +177,8 @@ class Provenance:
 
 @dataclass(frozen=True, slots=True)
 class Marketplace:
+    """Every `LOCAL` plugin has a directory of its own, where its origin host keeps no file."""
+
     origin: str
     name: str
     plugins: tuple[Plugin, ...]
@@ -183,6 +186,36 @@ class Marketplace:
     description: str | None = None
     provenance: Provenance | None = None
     extensions: JsonObject = field(default_factory=dict[str, Json])
+
+    def __post_init__(self) -> None:
+        _admit_directories(self)
+
+
+def _admit_directories(market: Marketplace) -> None:
+    """Reject a plugin directory that a projection to the origin host could not write back.
+
+    Ingest and `decode` both build a `Marketplace`, so neither can go around this check.
+    """
+    layout = LAYOUTS.get(market.origin)
+    host_files = () if layout is None else layout.files(market.name)
+    directories: list[tuple[PluginPath, str]] = []
+    for plugin in market.plugins:
+        if not isinstance(plugin.source, LocalSource):
+            continue
+        path = PluginPath.of_key(canonical(plugin.source.path))
+        if SKIPPED in path.parts:
+            raise Rejected("UNSAFE_PATH", f"{plugin.name}: {path} is inside a {SKIPPED} directory")
+        for name in host_files:
+            file = PluginPath.of_key(name)
+            if file.within(path) or path.within(file):
+                raise Rejected(
+                    "UNSAFE_PATH", f"{plugin.name}: {path} is the place of {name}, a host file"
+                )
+        directories.append((path, plugin.name))
+    nested = first_nested(directories)
+    if nested is not None:
+        (outer, holder), (inner, name) = nested
+        raise Rejected("UNSAFE_PATH", f"{name}: {inner} is in {outer}, the directory of {holder}")
 
 
 def person(value: Json, where: str) -> Person:

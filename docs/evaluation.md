@@ -34,7 +34,9 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | Every set of policy files has one stated result on each host | `test_policy_table.py` compares the table in [What each host accepts](#what-each-host-accepts) with ingest |
 | The actions a skill governs survive every host pair, with its policy | `test_a_projection_ingests_to_the_same_facts` over the `*-governs` cases |
 | A projection ingests on its target | `test_the_projection_ingests_on_its_target` over every case and target |
-| `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-not-normal` case rejects with `NOT_NORMAL` |
+| `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-without-owner` case rejects with `NOT_NORMAL` |
+| A same-host projection keeps the plugin directory that the author chose | The `claude-authored-directory` and `codex-authored-directory` cases come back byte for byte; `test_places.py` covers every pair of hosts |
+| The authored directory changes nothing for another host | `codex-authored-directory` projects to Claude and Copilot exactly like the same plugin in the conventional Codex directory |
 | Output is never partial or replacing | CLI tests for existing, nested, symlinked, and missing-component inputs |
 | Every projection is locked, and drift is rejected | `xchg-lock.json` in every golden tree; the `codex-lock-drift` case rejects with `LOCK_MISMATCH` |
 | Provenance passes through unchanged | The `codex-locked` case carries `provenance` from its input lock to the IR and to both projections |
@@ -81,6 +83,34 @@ identical bytes; otherwise projection rejects with `OUTPUT_CONFLICT`. The lock
 records every placement under `sources`, so a projected file can be traced to its
 authored origin. Ingest never produces a composed plugin: a projected tree is its
 own source.
+
+**Plugin directories.** The path of a `LOCAL` plugin is checked when a `Marketplace` is
+built, which every ingest and the IR decoder do. The rule is about the origin host, because
+only a projection to that host may write the plugin back at its own path. A path rejects
+with `UNSAFE_PATH` when it is not relative and normalized, has a `.git` part, equals or is
+inside the directory of another plugin, or is in the way of a file that the host keeps for
+the marketplace: the catalog, the lock, and Pi's aggregate package. A plugin next to the
+catalog is fine, and Codex, Copilot, Amp, and Pi conventionally put it there. `Ir.pkl` has
+the same rule and the same table of files. One consequence: a catalog that lists two plugins
+with one shared directory does not ingest.
+
+`decide_place` in `hosts/base.py` is the only code that chooses where a plugin goes. It
+returns a `Place`, and a host module writes plugin files through one. A test holds every
+file of every case to the decided places and the host's own files.
+
+- When the origin is the target and the plugin is `LOCAL`, the place is the authored path.
+- In every other case it is the target's conventional directory, `layout.py`'s `plugins`
+  and the plugin name. Another host's directories mean nothing to the target.
+- Amp and Pi catalogs name a plugin by its path below the host's tree. Ingest therefore
+  never gives them another path, but an IR file can. That plugin goes to the conventional
+  directory with a `DERIVED` finding. A rejection would refuse a producer whose bytes follow
+  the Amp or Pi conventions and whose sources are elsewhere, and only the directory is lost.
+- A composed plugin of the same marketplace still goes to its conventional directory. If that
+  overlaps an authored one, projection rejects with `OUTPUT_CONFLICT`.
+
+Copilot's `metadata.pluginRoot` is part of the same choice. A Copilot-to-Copilot projection
+keeps it, or its absence, and writes a bare source only for a plugin below it. A projection
+from another host states `.github/plugin`.
 
 **Component paths.** A component names a file or a directory. A projection that only
 copies or references a directory keeps it. One that must read the component's text rejects
@@ -269,7 +299,10 @@ different guarantee:
   process for a document from an author whom you do not trust. Its own `--timeout` does not
   interrupt a search.
 
-**Normal form.** `check` applies the same-host round trip to any tree, in memory. It
+**Normal form.** `check` applies the same-host round trip to any tree, in memory. A tree is
+not normal when the projection must add or merge a value: a Claude catalog without the owner
+that Claude requires, or two Claude hook files that become one. The directory of a plugin is
+never a reason. It
 compares the two typed marketplaces whole, so a fact added to one component kind is
 covered as soon as a host ingests it. The law is about the IR: it does not compare
 payload bytes or JSON formatting, and it does not show that a host loads the tree. How a
@@ -522,7 +555,7 @@ edited tree on purpose, delete its lock.
   from Slopsentral's published `.github/plugin` tree and not checked against
   Copilot CLI:
   - `plugin.json` sits at the plugin root.
-  - The catalog uses bare sources under `metadata.pluginRoot`.
+  - A projected catalog uses bare sources under `metadata.pluginRoot`.
   - Each plugin registers one skills directory, one agents directory, and one
     `hooks.json` (`{"version": 1, "hooks": {Event: [{"type": "command", "bash",
     "matcher", "timeoutSec"}]}}`).

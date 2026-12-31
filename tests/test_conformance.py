@@ -209,7 +209,7 @@ def test_projecting_to_the_origin_host_round_trips(case: Path, tmp_path: Path) -
     ]
     assert ir.encode(host.ingest(tmp_path / "out")) == ir.encode(ingested)
     source, output = tree(case / "input"), tree(tmp_path / "out")
-    assert output.keys() == source.keys() | {host.convention.lock_path(ingested.name)}
+    assert output.keys() == source.keys() | {host.convention.layout.lock_path(ingested.name)}
     for path, (data, executable) in source.items():
         assert output[path][1] == executable, path
         if path.rpartition("/")[2] in MANIFESTS:
@@ -227,12 +227,9 @@ GENERATED = {
 }
 """The catalog, and the manifest inside each plugin, that a host projection writes anew."""
 
-MOVED = "projection places every plugin under plugins/<name>, and this one is in packages/"
 KNOWN_LOSSES = {
-    "claude-not-normal": {
-        ".claude-plugin/marketplace.json": "the catalog names the new place of the moved plugin",
-        "packages/release-kit/.claude-plugin/plugin.json": MOVED,
-        "packages/release-kit/skills/deploy/SKILL.md": MOVED,
+    "claude-without-owner": {
+        ".claude-plugin/marketplace.json": "the catalog gets the owner that Claude requires",
     },
 }
 """Input files that a same-host convert does not give back, each with its reason.
@@ -260,7 +257,7 @@ def lost_files(case: Path) -> set[str]:
             pytest.fail(f"{case.name}: the case does not declare {error.code}: {error}")
         return set()
     catalog, manifest = GENERATED[ingested.origin]
-    generated = {catalog, host.convention.lock_path(ingested.name)} | {
+    generated = {catalog, host.convention.layout.lock_path(ingested.name)} | {
         f"{plugin.source.path}/{manifest}"
         for plugin in ingested.plugins
         if isinstance(plugin.source, ir.LocalSource)
@@ -318,7 +315,7 @@ def test_reprojecting_a_locked_projection_is_byte_identical(
     publish(first.files, tmp_path / "first")
     ingested = HOSTS[target].ingest(tmp_path / "first")
     again = HOSTS[target].project(ingested, tmp_path / "first")
-    lock = HOSTS[target].convention.lock_path(market(case).name)
+    lock = HOSTS[target].convention.layout.lock_path(market(case).name)
 
     assert {k: v for k, v in again.files.items() if k != lock} == {
         k: v for k, v in first.files.items() if k != lock

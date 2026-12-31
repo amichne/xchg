@@ -1,0 +1,50 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "codex",
+  "name": "authored",
+  "plugins": [
+    {
+      "name": "tools",
+      "source": {
+        "type": "LOCAL",
+        "path": "tools"
+      }
+    },
+    {
+      "name": "extra",
+      "source": {
+        "type": "LOCAL",
+        "path": "tools-extra"
+      }
+    },
+    {
+      "name": "deep",
+      "source": {
+        "type": "LOCAL",
+        "path": "packages/a/deep"
+      }
+    },
+    {
+      "name": "near",
+      "source": {
+        "type": "LOCAL",
+        "path": ".agents/plugins/near"
+      }
+    },
+    {
+      "name": "foreign",
+      "source": {
+        "type": "LOCAL",
+        "path": ".claude-plugin"
+      }
+    },
+    {
+      "name": "dotted",
+      "source": {
+        "type": "LOCAL",
+        "path": "vendor/.github"
+      }
+    }
+  ]
+}

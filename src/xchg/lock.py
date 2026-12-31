@@ -11,18 +11,18 @@ import hashlib
 import stat
 from typing import TYPE_CHECKING
 
-from xchg.ir import LocalSource, Marketplace, Plugin, Provenance, provenance, provenance_json
+from xchg.ir import LocalSource, Marketplace, Provenance, provenance, provenance_json
 from xchg.jsonvalue import Json, JsonObject, Rejected, array, exact, identity, load, obj, text
 from xchg.paths import canonical, read_optional, read_tree
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from xchg.hosts.base import Place
     from xchg.paths import File, Root
 
 TYPE = "XCHG_LOCK"
 SCHEMA_VERSION = 1
-FILE_NAME = "xchg-lock.json"
 EXECUTABLE = stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
 
 
@@ -37,17 +37,20 @@ def _record(tree: Mapping[str, File]) -> tuple[JsonObject, list[Json]]:
 
 
 def build(
-    host: str, market: Marketplace, roots: list[tuple[Plugin, str]], files: Mapping[str, File]
+    host: str, market: Marketplace, places: Mapping[str, Place], files: Mapping[str, File]
 ) -> JsonObject:
-    """Lock the projected bytes of each local plugin, keyed by its directory in the output."""
+    """Lock the projected bytes of each plugin that has a place in the output."""
     plugins: list[Json] = []
-    for plugin, root in roots:
-        prefix = root + "/"
+    for plugin in market.plugins:
+        place = places.get(plugin.name)
+        if place is None:
+            continue
+        prefix = place.path + "/"
         tree = {key[len(prefix) :]: file for key, file in files.items() if key.startswith(prefix)}
         digests, executables = _record(tree)
         entry: JsonObject = {
             "name": plugin.name,
-            "path": root,
+            "path": place.path,
             "files": digests,
             "executables": executables,
         }
@@ -101,8 +104,6 @@ def verify(root: Root, path: str, host: str, market: Marketplace) -> Provenance 
         seen.add(name)
     if seen != local.keys():
         raise Rejected("LOCK_MISMATCH", "The lock and the catalog list different local plugins")
-    if len(set(local.values())) != len(local):
-        raise Rejected("LOCK_MISMATCH", "The lock gives two plugins one directory")
     stated = raw.get("provenance")
     return None if stated is None else provenance(stated, path + ".provenance")
 

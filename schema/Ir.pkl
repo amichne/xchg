@@ -129,10 +129,33 @@ class Person {
   url: NonEmpty?
 }
 
-/// A plugin directory relative to the marketplace root.
+/// The files that a host keeps in the tree of the marketplace `name`: the catalog, the lock,
+/// and, on Pi, the package that installs every plugin.
+const function hostFiles(host: String, name: String): List<String> =
+  if (host == "claude")
+    catalogAndLock(".claude-plugin")
+  else if (host == "codex")
+    catalogAndLock(".agents/plugins")
+  else if (host == "copilot")
+    catalogAndLock(".github/plugin")
+  else if (host == "amp")
+    catalogAndLock(".amp/plugins")
+  else if (host == "pi")
+    catalogAndLock(".pi/\(name)") + List(".pi/\(name)/package.json")
+  else
+    List()
+
+local const function catalogAndLock(directory: String): List<String> =
+  List("\(directory)/marketplace.json", "\(directory)/xchg-lock.json")
+
+/// Whether `path` is `directory` or is below it.
+const function within(path: String, directory: String): Boolean =
+  path == directory || path.startsWith(directory + "/")
+
+/// A plugin directory relative to the marketplace root. Git stores nothing in `.git`.
 class LocalSource {
   type: "LOCAL"
-  path: RelativePath
+  path: RelativePath(!split("/").contains(".git"))
 }
 
 /// A host-native source spec, carried verbatim and never fetched.
@@ -235,5 +258,20 @@ class Marketplace {
   description: NonEmpty?
   provenance: Provenance(sourceDigest != null || generatedAt != null)?
   extensions: Dynamic
-  plugins: Listing<Plugin>(isDistinctBy((p) -> p.name))
+  /// Each `LOCAL` plugin has a directory of its own, and none is inside another one. No
+  /// file of the origin host is in a plugin directory or stands in its way.
+  plugins: Listing<Plugin>(
+    isDistinctBy((p) -> p.name),
+    let (
+      paths =
+        toList()
+          .map((p) -> p.source)
+          .filterIsInstance(LocalSource)
+          .map((s) -> s.path)
+    )
+      paths.every((path) ->
+        paths.count((other) -> within(path, other)) == 1
+          && hostFiles(origin, name).every((file) -> !within(file, path) && !within(path, file))
+      ),
+  )
 }
