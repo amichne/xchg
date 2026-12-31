@@ -2,7 +2,8 @@
 
 `parse` reads the entries and `Writer` writes them. This module adds the decision about each
 entry, from the coverage that `parse` gave with it and the note that `Writer` gave for it. It also
-decides which parts of a hook can be left out for a host that has no row for them.
+decides which parts of a hook can be left out for a host that has no row for them. A projection
+calls `translate_files` for the hook files of a plugin, and `findings` for each outcome.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from dataclasses import dataclass, replace
 from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
+from xchg.findings import Code, Finding
 from xchg.hookbinding import (
     EverySource,
     OnlySources,
@@ -22,7 +24,10 @@ from xchg.hookbinding import (
     Status,
     Stop,
     encode_sources,
+    in_order,
 )
+from xchg.hookformat import Format
+from xchg.jsonvalue import Rejected, array, load, obj, text
 from xchg.nativehooks import (
     Coverage,
     Exact,
@@ -45,8 +50,8 @@ from xchg.nativehooks import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from xchg.hookbinding import Binding
-    from xchg.jsonvalue import JsonObject
+    from xchg.hookbinding import Binding, SessionSources
+    from xchg.jsonvalue import Json, JsonObject
     from xchg.nativehooks import CoverageNote, Entry, HookHost, Names, Read, Refused, Row
 
 
@@ -244,8 +249,8 @@ class NotWritten:
     """A binding that the target host's file cannot hold, with everything that `Writer` says.
 
     A `SplitEvent` drops the later entry, because the order of the kept ones never changes. No
-    file leads to one today: `parse` gives the entries of one event together, and two events of
-    a host never have one spelling on another host.
+    single file leads to one today: `parse` gives the entries of one event together, and two
+    events of a host never have one spelling on another host. Several files in one can.
     """
 
     read: Read
@@ -412,14 +417,20 @@ def translate(source: HookHost, target: HookHost, data: bytes) -> Translation:
     reason, and the others stay. Only a file that `parse` cannot read rejects.
     """
     writer = Writer(target)
-    outcomes = tuple(
-        _outcome(position, entry, writer, source, target)
-        for position, entry in enumerate(parse(source, data))
-    )
+    outcomes = _outcomes(writer, source, target, data)
     dropped = tuple(found for found in outcomes if isinstance(found, Dropped))
     if len(dropped) == len(outcomes):
         return NothingKept(dropped)
     return Translated(writer.data(), outcomes)
+
+
+def _outcomes(
+    writer: Writer, source: HookHost, target: HookHost, data: bytes
+) -> tuple[Outcome, ...]:
+    return tuple(
+        _outcome(position, entry, writer, source, target)
+        for position, entry in enumerate(parse(source, data))
+    )
 
 
 def _outcome(
@@ -637,3 +648,210 @@ def _encoded_row(row: Row) -> JsonObject:
             return {"type": RowCode.SOURCES.value, "sources": encode_sources(row)}
         case Field.STATUS:
             return {"type": RowCode.STATUS.value}
+
+
+@dataclass(frozen=True, slots=True)
+class SourceFile:
+    """A hook file of a plugin, by its path."""
+
+    path: str
+    data: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class Accounted:
+    """What becomes of one entry, and where a reader finds the entry."""
+
+    subject: str
+    """The path of the file with the event and the index, or with a field that is no event."""
+    outcome: Outcome
+
+
+@dataclass(frozen=True, slots=True)
+class FileOutcomes:
+    """What becomes of each entry of one source file, in its order."""
+
+    path: str
+    entries: tuple[Accounted, ...]
+    roots: tuple[str, ...]
+    """Each root variable that a kept command names and that the target file spells otherwise."""
+
+    def __post_init__(self) -> None:
+        _check_positions([entry.outcome for entry in self.entries])
+
+
+@dataclass(frozen=True, slots=True)
+class FilesTranslated:
+    """One file to write for all source files. A caller reports the outcomes of each one."""
+
+    data: bytes
+    files: tuple[FileOutcomes, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class NoFileKept:
+    """There is no file to write, because no source file has an entry that the target can hold."""
+
+    files: tuple[FileOutcomes, ...]
+
+
+def translate_files(
+    source: HookHost, target: HookHost, files: Sequence[SourceFile]
+) -> FilesTranslated | NoFileKept:
+    """The one file of the target host for several files of a source host.
+
+    One `Writer` gets the bindings of each file after those of the file before it. An entry that
+    would reopen an event which the target file has left is dropped with `SplitEvent`.
+    """
+    writer = Writer(target)
+    accounted = tuple(_accounted(writer, source, target, file) for file in files)
+    if all(isinstance(entry.outcome, Dropped) for file in accounted for entry in file.entries):
+        return NoFileKept(accounted)
+    return FilesTranslated(writer.data(), accounted)
+
+
+def _accounted(
+    writer: Writer, source: HookHost, target: HookHost, file: SourceFile
+) -> FileOutcomes:
+    try:
+        outcomes = _outcomes(writer, source, target, file.data)
+    except Rejected as error:
+        raise Rejected(error.code, f"{file.path}: {error.message}") from error
+    items = _items(file)
+    fields = len(outcomes) - len(items)
+    entries = [
+        Accounted(f"{file.path}.{_place(found, 'field')}", found) for found in outcomes[:fields]
+    ]
+    roots: set[str] = set()
+    for (spot, item), found in zip(items, outcomes[fields:], strict=True):
+        entries.append(Accounted(f"{file.path}:{_place(found, spot)}", found))
+        if not isinstance(found, Dropped):
+            roots |= _respelled_roots(source, target, _command(names(source).form, item, spot))
+    return FileOutcomes(file.path, tuple(entries), tuple(sorted(roots)))
+
+
+def _items(file: SourceFile) -> list[tuple[str, Json]]:
+    """Each entry of an event with its place. `parse` gives them last, and in this order."""
+    hooks = obj(obj(load(file.data, file.path), file.path).get("hooks"), file.path)
+    return [
+        (f"{event}[{i}]", item)
+        for event, items in hooks.items()
+        for i, item in enumerate(array(items, file.path))
+    ]
+
+
+def _place(found: Outcome, spot: str) -> str:
+    """The part that `parse` could not model, or else the whole entry."""
+    match found:
+        case Same() | Changed():
+            return spot
+        case Dropped(reason=reason):
+            return reason.where if isinstance(reason, Unmodeled) else spot
+
+
+def _command(form: Format, item: Json, where: str) -> str:
+    """The command of an entry that a binding states, as its author wrote it."""
+    entry = obj(item, where)
+    match form:
+        case Format.CLAUDE:
+            (hook,) = array(entry.get("hooks"), where)
+            return text(obj(hook, where).get("command"), where)
+        case Format.COPILOT:
+            return text(entry.get("bash"), where)
+
+
+def _respelled_roots(source: HookHost, target: HookHost, command: str) -> set[str]:
+    read = {found.read.native for found in names(source).roots_in(command)}
+    return read - {names(target).root.written.native}
+
+
+def findings(plugin: str, entry: Accounted) -> tuple[Finding, ...]:
+    """What a projection reports about one entry: nothing for `Same`, and else one finding.
+
+    The detail has the codes and the values of `encode` in one line.
+    """
+    match entry.outcome:
+        case Same():
+            return ()
+        case Changed(differences=differences):
+            detail = "; ".join(map(_shown_difference, differences))
+            return (Finding(plugin, Code.REWRITTEN, entry.subject, detail),)
+        case Dropped(reason=reason):
+            return (Finding(plugin, Code.DROPPED, entry.subject, _shown_reason(reason)),)
+
+
+def _shown_difference(difference: Difference) -> str:
+    match difference:
+        case NotProven(read=read, written=written):
+            return (
+                f"{DifferenceCode.TOOLS_NOT_PROVEN} {read} to {written}: "
+                "the hook can start for other tools"
+            )
+        case SourcesWidened(read=sources):
+            return (
+                f"{DifferenceCode.SOURCES_WIDENED} {_shown_sources(sources)} to "
+                f"{_shown_sources(EverySource())}: the hook runs on every session source"
+            )
+        case StatusNotWritten(status=status):
+            return (
+                f'{DifferenceCode.STATUS_NOT_WRITTEN} "{status.text}": '
+                "the target shows no status message for the hook"
+            )
+        case NotDocumented(variable=variable):
+            return (
+                f"{DifferenceCode.VARIABLE_NOT_DOCUMENTED} {variable}: "
+                "no page says that the target sets this variable"
+            )
+        case NarrowerScope(variable=variable, read=before, written=after):
+            return (
+                f"{DifferenceCode.VARIABLE_NARROWER_SCOPE} {variable} {before} to {after}: "
+                "the target may not set this variable for the hook"
+            )
+        case WiderScope(variable=variable, read=before, written=after):
+            return (
+                f"{DifferenceCode.VARIABLE_WIDER_SCOPE} {variable} {before.value} to {after}: "
+                "the target sets this variable for more hooks"
+            )
+
+
+def _shown_reason(reason: Unmodeled | NotWritten) -> str:
+    match reason:
+        case Unmodeled(feature=feature):
+            return (
+                f"{ReasonCode.UNMODELED} {feature}: xchg cannot translate this part, "
+                "so the target file has no such entry"
+            )
+        case NotWritten(refused=refused):
+            return f"{_shown_refusal(refused)}, so the target file has no such entry"
+
+
+def _shown_refusal(refused: Refused) -> str:
+    match refused:
+        case MissingRows(host=host, rows=rows):
+            shown = ", ".join(map(_shown_row, rows))
+            return f"{ReasonCode.MISSING_ROWS} {shown}: xchg knows no {host} form for this"
+        case SplitEvent(event=event, payload=payload):
+            return (
+                f"{ReasonCode.SPLIT_EVENT} {event} {payload}: an earlier file has hooks for this "
+                "event and then for another one"
+            )
+
+
+def _shown_row(row: Row) -> str:
+    match row:
+        case Payload():
+            return f"{RowCode.PAYLOAD} {row}"
+        case ToolWithPayload(tool=tool, payload=payload):
+            return f"{RowCode.TOOL} {tool} {payload}"
+        case EverySource() | OnlySources():
+            return f"{RowCode.SOURCES} {_shown_sources(row)}"
+        case Field.STATUS:
+            return RowCode.STATUS.value
+
+
+def _shown_sources(sources: SessionSources) -> str:
+    match sources:
+        case EverySource():
+            return "EVERY"
+        case OnlySources():
+            return " ".join(in_order(sources))
