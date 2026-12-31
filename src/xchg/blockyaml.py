@@ -1,17 +1,23 @@
 """A strict reader for the one YAML shape xchg must decide: a block mapping of keys.
 
-It finds the top-level keys and the lines each one owns. It is not a YAML parser. It
-rejects a document with UNDECIDABLE_POLICY when a string or a reference could decide what
-a key says. That is any of these, at any nesting level:
+It finds the top-level keys and the lines each one owns. It is not a YAML parser. It is
+conservative by construction: it decides only when every line stands alone, so that no
+line can sit inside a string or a bracket that another line opened. Everything else is
+UNDECIDABLE_POLICY, even where YAML allows it. At any nesting level:
 
-- a quote that opens a key or a value and does not close on its own line, even where YAML
-  lets the string continue
-- a tag (`!`), an anchor (`&`), or an alias (`*`) at the start of a key or a value
-- a flow collection that is still open at the margin or at the end
-- a top-level line that is not a plain `key: value`, a list item, or a comment
+- A quote that opens a key or a value closes on its own line.
+- A flow collection, a key or a value that starts with `[` or `{`, closes on its own line.
+  Only spaces, tabs, or a ` #` comment follow it.
+- Inside a flow collection, a quote stands only where YAML surely starts a string: after
+  `[`, `{`, `,`, a colon and a space, or the colon of a quoted key. YAML reads any other
+  quote as text, or as a string that ends elsewhere, so `[don't]` rejects. A `#` stands
+  only after a letter or a digit, where it cannot start a comment.
+- A tag (`!`), an anchor (`&`), or an alias (`*`) does not start a key or a value.
+- A top-level line is a plain `key: value`, a list item, or a comment.
 
-The lines of a block scalar, and the later lines of a plain value, are text. A quote or a
-mark there opens nothing.
+The lines of a block scalar, and the later lines of a plain value, are text. A quote, a
+bracket, or a mark there opens nothing. Only a space and a tab are blank. Any other
+character that Python calls whitespace, such as a no-break space, is content.
 """
 
 from __future__ import annotations
@@ -37,7 +43,8 @@ _COMMENT = re.compile(r"[ \t]#")
 _BLOCK_SCALAR = re.compile(r"[|>][-+0-9]*(?:[ \t]+#.*)?")
 _REFERENCES = ("!", "&", "*")
 _QUOTES = ('"', "'")
-_FLOW_BREAKS = ("", *" \t,[]{}")
+_BLANKS = (" ", "\t")
+_CLOSERS = {"[": "]", "{": "}"}
 _OTHER_BREAK = re.compile("\r(?!\n)|[\x85\u2028\u2029]")
 
 
@@ -92,7 +99,7 @@ def entries(lines: list[str], where: str) -> list[Entry]:
         match = _KEY.fullmatch(line)
         if match is not None:
             key = match["double"] or match["single"] or match["plain"]
-            found.append(Entry(key, number, (match["value"] or "").strip(), ()))
+            found.append(Entry(key, number, (match["value"] or "").strip(" \t"), ()))
         elif found and (
             _IGNORED.fullmatch(line)
             or line.startswith((" ", "\t"))
@@ -120,8 +127,6 @@ class _Values:
 
     where: str
     text: _Text | None = None
-    depth: int = 0
-    """How many flow collections are open."""
 
     def admit(self, lines: list[str]) -> None:
         for line in lines:
@@ -130,14 +135,8 @@ class _Values:
                 continue
             if content.startswith("#"):
                 self.text = None
-            elif self.depth:
-                if not column:
-                    raise undecidable(self.where, f"{line!r} is inside an open bracket")
-                self._flow(content)
             else:
                 self._node(content, column)
-        if self.depth:
-            raise undecidable(self.where, "a bracket has no clear end")
 
     def _continues(self, content: str, column: int) -> bool:
         """Whether a line is text of the scalar above it. No plain scalar holds a key."""
@@ -164,8 +163,7 @@ class _Values:
         self.text = None
         self._no_reference(content)
         if content.startswith(_QUOTES):
-            if not _AFTER_VALUE.fullmatch(content, self._quoted(content, 0)):
-                raise undecidable(self.where, f"{content!r} has text after its closing quote")
+            self._ends(content, self._quoted(content, 0))
         elif content.startswith(("[", "{")):
             self._flow(content)
         elif _BLOCK_SCALAR.fullmatch(content):
@@ -174,32 +172,44 @@ class _Values:
             self.text = _Text(owner, block=False)
 
     def _flow(self, content: str) -> None:
-        """Read one line of a flow collection; `starts` is where a key or a value may start."""
+        """Read a flow collection; `starts` is where YAML surely starts a key or a value."""
+        closers: list[str] = []
         at, starts, quoted = 0, True, False
         while at < len(content):
             char, after = content[at], content[at + 1 : at + 2]
-            if char in " \t":
+            if char in _BLANKS:
                 at += 1
                 continue
-            if char == "#" and (at == 0 or content[at - 1] in " \t"):
-                return
-            was_quoted, quoted = quoted, False
-            if starts:
-                self._no_reference(content[at:])
-                if char in _QUOTES:
-                    at, starts, quoted = self._quoted(content, at), False, True
-                    continue
+            if char in _QUOTES and starts:
+                at, starts, quoted = self._quoted(content, at), False, True
+                continue
+            if (
+                char in _QUOTES
+                or (char in _REFERENCES and starts)
+                or (char == "#" and not content[at - 1].isalnum())
+            ):
+                raise undecidable(self.where, f"{content!r} has an unclear {char!r} in its bracket")
             at += 1
-            self.depth += (char in "[{") - (char in "]}")
-            if not self.depth:
-                if not _AFTER_VALUE.fullmatch(content, at):
-                    raise undecidable(self.where, f"{content!r} has text after its bracket")
-                return
+            if char in _CLOSERS:
+                closers.append(_CLOSERS[char])
+            elif char in _CLOSERS.values():
+                if char != closers.pop():
+                    raise undecidable(self.where, f"{content!r} closes another bracket")
+                if not closers:
+                    self._ends(content, at)
+                    return
             starts = (
                 char in "[{,"
-                or (char == ":" and (was_quoted or after in _FLOW_BREAKS))
-                or (starts and char in "-?" and after in _FLOW_BREAKS)
+                or (char == ":" and (quoted or after in _BLANKS))
+                or (starts and char in "-?" and after in _BLANKS)
             )
+            quoted = False
+        raise undecidable(self.where, f"{content!r} opens a bracket that it does not close")
+
+    def _ends(self, content: str, at: int) -> None:
+        """Require that a string or a flow collection that ends at `at` ends the line."""
+        if not _AFTER_VALUE.fullmatch(content, at):
+            raise undecidable(self.where, f"{content!r} has text after its value")
 
     def _quoted(self, content: str, start: int) -> int:
         """The position after the quoted string that opens at `start`."""

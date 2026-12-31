@@ -147,10 +147,23 @@ FRONTMATTER_SHAPES = {
     ),
     "values that close on their line": (
         "---\ndescription: \"Say \\\"go\\\": now\" # it's\nmetadata:\n  'a': 'it''s'\n"
-        "  list:\n  - {k: \"]\", 'l': [Bash(git add:*), \"b\"]}\n  wrapped: [a,\n    'b']\n"
+        '  list:\n  - {k: "]", \'l\':[Bash(git add:*), "b"], "m":\'n\'}\n  - [C#, a:b] # it\'s\n'
         "disable-model-invocation: true\n---\n",
         Invocation.EXPLICIT_ONLY,
     ),
+    **{
+        f"common flow collection {line}": (
+            f"---\n{line}\ndisable-model-invocation: true\n---\n",
+            Invocation.EXPLICIT_ONLY,
+        )
+        for line in (
+            "allowed-tools: [Read, Grep]",
+            'tags: ["a", "b"]',
+            "metadata: {short-description: Deploys}",
+            "allowed-tools: [Bash(git *), Read]",
+            "tags: []\t",
+        )
+    },
 }
 OPENAI_SHAPES = {
     "empty file": ("", Invocation.IMPLICIT),
@@ -200,8 +213,34 @@ UNDECIDABLE_FRONTMATTER = {
             ("quote in a nested flow list", 'metadata:\n  tools: [a, "Use', 'name: deploy"]'),
             ("quote in a flow mapping", 'metadata: {a: "Use}', 'name: deploy"}'),
             ("nested flow list", "metadata:\n  tools: [a,", "name: b]"),
+            ("quote after a colon that follows a bracket", 'x: {[a]:"Use}', 'name: deploy"}'),
+            ("quote after a colon on the next line", 'x: {"a"\n :"Use}', 'name: deploy"}'),
+            ("plain values that only look like a string", 'x: [a", "b]', 'name: c"]'),
+            ("quotes across a nested bracket", 'x: [a", [b", c]', "name: d]]"),
         )
     },
+    **{
+        f"flow collection with {name}": f"---\n{line}\ndisable-model-invocation: true\n---\n"
+        for name, line in (
+            ("a quote inside a plain value", 'x: [a"b]'),
+            ("an apostrophe", "x: [don't]"),
+            ("an open quote", 'x: [a, "b'),
+            ("mismatched brackets", "x: {a: [b}"),
+            ("crossed brackets", "x: {a: [b}]"),
+            ("its end on the next line", "x: [a,\n  b]"),
+            ("a wrapped item in a list", "x:\n  - {a: b,\n     c: d}"),
+            ("text after its end", "x: [a] b"),
+            ("a comment against its end", "x: [a]# b"),
+            ("a comment inside", "x: [a, # b]"),
+            ("a comment against a bracket", "x: [#b]"),
+            ("a no-break space after its end", "x: [a]\u00a0"),
+        )
+    },
+    **{
+        f"boolean before {space!a}": f"---\ndisable-model-invocation: true{space}\n---\n"
+        for space in ("\u00a0", "\u2003", "\u3000", "\ufeff", "\x0b", "\x0c", "\x1f")
+    },
+    "key before a no-break space": "---\ndisable-model-invocation\u00a0: true\n---\n",
     **{
         f"{name} {shape}": f"---\n{opening}\n---\n"
         for name, mark in (("tag", "!!str a"), ("anchor", "&a b"), ("alias", "*a"))
@@ -228,6 +267,9 @@ UNDECIDABLE_OPENAI = {
     "document marker": "---\n" + FORBID,
     "quote in the interface": 'interface:\n  note: "Use\n' + FORBID + 'name: deploy"\n',
     "tag in the interface": 'interface:\n  note: !!str "Use\n' + FORBID + 'name: deploy"\n',
+    "no-break space after the boolean": "policy:\n  allow_implicit_invocation: false\u00a0\n",
+    "no-break space after the policy": "policy: \u00a0\n  allow_implicit_invocation: false\n",
+    "wrapped flow list": "interface:\n  tags: [a,\n    b]\n" + FORBID,
     "alias in the policy": "policy:\n  allow_implicit_invocation: false\n  products: *all\n",
 }
 
