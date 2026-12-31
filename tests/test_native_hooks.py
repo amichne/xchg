@@ -25,11 +25,13 @@ from xchg.hookbinding import (
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, array, load, obj
 from xchg.nativehooks import (
+    Coverage,
     EvidenceKind,
     Feature,
     Field,
     HookHost,
     NameTable,
+    Spellings,
     Unmodeled,
     Variable,
     cited_rows,
@@ -205,6 +207,9 @@ def test_a_table_whose_written_rows_are_not_those_of_render_rejects(
         (edited(NameTable.EVENTS, STOP, {"matcher": "x"}), "UNKNOWN_FIELD"),
         (edited(NameTable.EVENTS, STOP, {"event": "HALT"}), "INVALID_SHAPE"),
         (edited(NameTable.TOOLS, COPILOT_BASH, {"tool": "Bash"}), "INVALID_SHAPE"),
+        (edited(NameTable.TOOLS, COPILOT_BASH, {"coverage": None}), "INVALID_SHAPE"),
+        (edited(NameTable.TOOLS, COPILOT_BASH, {"coverage": "UNKNOWN"}), "INVALID_SHAPE"),
+        (edited(NameTable.EVENTS, STOP, {"coverage": "EXACT"}), "UNKNOWN_FIELD"),
         (
             names_document(PAGE, sources=[{**BARE, "sources": {"type": "EVERY"}}]),
             "INVALID_SHAPE",
@@ -222,6 +227,14 @@ def test_one_native_name_has_one_meaning(host: HookHost) -> None:
     """A matcher of a tool belongs to one spelling of its event, so both together are the name."""
     spelled = [(table_of(name.meaning), name.spelling) for name, _ in names(host).rows()]
     assert len(spelled) == len(set(spelled))
+
+
+def test_a_lookup_of_a_tool_gives_the_coverage_of_each_matcher() -> None:
+    shell = names(COPILOT).pre_tool.written.shell
+    assert isinstance(shell, Spellings)
+    assert (shell.written.native, shell.written.coverage) == ("bash", Coverage.NARROWER)
+    (pascal,) = names(COPILOT).pre_tool.also_read
+    assert [(name.native, name.coverage) for name in pascal.shell] == [("Bash", Coverage.EXACT)]
 
 
 @pytest.mark.parametrize("host", HookHost)

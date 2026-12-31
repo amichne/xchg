@@ -43,7 +43,7 @@ from xchg.nativehooks import (
 
 if TYPE_CHECKING:
     from xchg.jsonvalue import JsonObject
-    from xchg.nativehooks import Meaning
+    from xchg.nativehooks import Meaning, NameRow
 
 type Binding = SessionStart | PromptSubmit | PreTool | Stop
 
@@ -190,8 +190,11 @@ def needing(meaning: Meaning) -> Binding:
 def rendered(host: HookHost, meaning: Meaning) -> tuple[str | None, str | None] | None:
     """How a file from `render` spells a neutral value, or None when `render` refuses it."""
     data = render(host, [needing(meaning)])
-    if not isinstance(data, bytes):
-        return None
+    return shown(host, meaning, data) if isinstance(data, bytes) else None
+
+
+def shown(host: HookHost, meaning: Meaning, data: bytes) -> tuple[str | None, str | None]:
+    """How a file with one entry spells a neutral value."""
     ((event, (entry,)),) = json.loads(data)["hooks"].items()
     match names(host).form:
         case Format.CLAUDE:
@@ -224,6 +227,46 @@ def test_a_value_has_one_written_row_exactly_where_render_writes_it() -> None:
             if row.host is host and row.name.meaning == meaning and row.name.written
         ]
         assert written == ([] if spelled is None else [spelled]), (host, meaning)
+
+
+def respelled(data: bytes, before: NameRow, after: NameRow) -> bytes:
+    """A file with one entry, with another spelling of one neutral value."""
+    document = json.loads(data)
+    ((event, (entry,)),) = document["hooks"].items()
+    match before.meaning:
+        case Variable():
+            old, new = (f"${{{name.native}}}" for name in (before, after))
+            return data.replace(json.dumps(old).encode(), json.dumps(new).encode())
+        case Event():
+            event = after.native
+        case Tool():
+            event, entry["matcher"] = after.spelling
+        case EverySource() | OnlySources():
+            entry["matcher"] = after.native
+        case Field():
+            pytest.fail("no host reads a second name of a field")
+    return json.dumps({**document, "hooks": {event: [entry]}}).encode()
+
+
+@pytest.mark.parametrize("host", HookHost)
+def test_a_read_only_spelling_is_written_back_as_the_written_one(host: HookHost) -> None:
+    rows = [name for name, _ in names(host).rows()]
+    written = {name.meaning: name for name in rows if name.written}
+    # The matcher of a tool belongs to its event, so the rows of the tools cover `PRE_TOOL`.
+    read_only = [name for name in rows if not name.written and name.meaning is not Event.PRE_TOOL]
+    assert read_only
+    for name in read_only:
+        binding = needing(name.meaning)
+        after = written.get(name.meaning)
+        # A value that the host refuses gets its file from another one with the same fields.
+        base = after or written[Tool.SHELL]
+        data = render(host, [needing(base.meaning)])
+        assert isinstance(data, bytes)
+        read = respelled(data, base, name)
+        assert shown(host, name.meaning, read) == name.spelling
+        assert parse(host, read) == (binding,)
+        again = render(host, [binding])
+        assert again == (data if after else MissingRows(host, (Tool.FILE_EDIT,))), name
 
 
 NO_SOURCE_FILTER = [

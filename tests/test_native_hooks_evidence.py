@@ -16,17 +16,19 @@ from typing import TYPE_CHECKING
 import pytest
 from support import ROOT, case_spec
 
-from xchg.hookbinding import Event
+from xchg.hookbinding import Event, EverySource, OnlySources, Tool, in_order
 from xchg.hookformat import Format
 from xchg.jsonvalue import Rejected, array, load, obj
 from xchg.nativehooks import (
     CitedRow,
     Documentation,
+    Field,
     FileEvidence,
     HookHost,
     NameTable,
     Repository,
     Unmodeled,
+    Variable,
     cited_rows,
     names,
     parse,
@@ -37,7 +39,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from xchg.jsonvalue import Json, JsonObject
-    from xchg.nativehooks import Entry
+    from xchg.nativehooks import Entry, Meaning, NameRow
 
 CASES = ROOT / "conformance/cases"
 TOTALS = "| Host | Entries | Bindings | Unmodeled |\n| --- | --- | --- | --- |\n"
@@ -351,6 +353,73 @@ def test_the_documented_table_has_the_outcome_of_every_hook_file() -> None:
 
 def test_the_document_totals_the_entries_of_each_host() -> None:
     assert documented(TOTALS) == [total(host) for host in HookHost]
+
+
+MATCHERS = (
+    "| Host | Event | Matcher | Means | Row | Covers |\n| --- | --- | --- | --- | --- | --- |\n"
+)
+REWRITES = "| Host | Means | Read | Written as | Covers |\n| --- | --- | --- | --- | --- |\n"
+
+
+def code(text: str) -> str:
+    """Text as code in a cell of a table."""
+    return "`" + text.replace("|", "\\|") + "`"
+
+
+def meant(meaning: Meaning) -> str:
+    match meaning:
+        case EverySource():
+            return code("EVERY")
+        case OnlySources():
+            return code(f"ONLY {', '.join(in_order(meaning))}")
+        case Variable() | Event() | Tool() | Field():
+            return code(meaning.name)
+
+
+def spelled(name: NameRow) -> str:
+    match name.native:
+        case None:
+            return "no matcher"
+        case "":
+            return "an empty matcher"
+        case str() as native:
+            return code(native) if name.event is None else f"{code(name.event)} {code(native)}"
+
+
+def covers(name: NameRow) -> str:
+    return "" if name.of_tool is None else code(name.of_tool.coverage.value)
+
+
+def test_the_document_lists_every_matcher_of_a_tool() -> None:
+    assert documented(MATCHERS) == [
+        f"| {host.value.capitalize()} | {code(name.event)} | {code(name.native)} "
+        f"| {meant(name.meaning)} | {'written' if name.written else 'read-only'} "
+        f"| {covers(name)} |\n"
+        for host in HookHost
+        for name, _ in names(host).rows()
+        if name.event is not None and name.native is not None
+    ]
+
+
+def rewrite(host: HookHost, read: NameRow, written: NameRow | None) -> str:
+    """The row of a spelling that `render` writes in another way, or refuses."""
+    after = "refused" if written is None else spelled(written)
+    change = [cell for name in (read, written) if name is not None and (cell := covers(name))]
+    cells = (host.value.capitalize(), meant(read.meaning), spelled(read), after)
+    return f"| {' | '.join(cells)} | {' to '.join(change) or 'not a tool'} |\n"
+
+
+def test_the_document_lists_every_spelling_that_is_rewritten() -> None:
+    rows = {host: [name for name, _ in names(host).rows()] for host in HookHost}
+    written = {
+        (host, name.meaning): name for host in HookHost for name in rows[host] if name.written
+    }
+    assert documented(REWRITES) == [
+        rewrite(host, name, written.get((host, name.meaning)))
+        for host in HookHost
+        for name in rows[host]
+        if not name.written
+    ]
 
 
 def documented(header: str) -> list[str]:

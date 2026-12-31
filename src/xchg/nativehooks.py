@@ -110,6 +110,31 @@ type Meaning = Variable | Event | Row
 """Each neutral value that a host can have a name for."""
 
 
+class Coverage(StrEnum):
+    """How the tools that a matcher matches relate to the tools of its neutral value.
+
+    Those are the tools of the host that change a file, or that run a shell command, as far as
+    the vendor's pages name them. `parse` and `render` do not act on it.
+    """
+
+    EXACT = "EXACT"
+    NARROWER = "NARROWER"
+    """The matcher leaves out a tool of the value."""
+    WIDER = "WIDER"
+    """The matcher also matches a tool outside the value."""
+    NOT_STATED = "NOT_STATED"
+    """The vendor's page does not say enough to tell."""
+
+
+@dataclass(frozen=True, slots=True)
+class OfTool:
+    """What only the matcher of a tool has."""
+
+    event: str
+    """The spelling of the event that the matcher belongs to."""
+    coverage: Coverage
+
+
 @dataclass(frozen=True, slots=True)
 class NameRow:
     """One spelling of a host.
@@ -120,10 +145,14 @@ class NameRow:
     """
 
     meaning: Meaning
-    event: str | None
-    """The spelling of the event that a tool's matcher belongs to. None on every other row."""
+    of_tool: OfTool | None
+    """None on every row that is not the matcher of a tool."""
     native: str | None
     written: bool
+
+    @property
+    def event(self) -> str | None:
+        return None if self.of_tool is None else self.of_tool.event
 
     @property
     def spelling(self) -> tuple[str | None, str | None]:
@@ -231,9 +260,10 @@ def _name_row(table: NameTable, raw: JsonObject, where: str) -> NameRow:
             event = member(Event, raw.get("event"), f"{where}.event")
             return NameRow(event, None, named("native"), written)
         case NameTable.TOOLS:
-            fields("native", "tool", "matcher")
+            fields("native", "tool", "matcher", "coverage")
             tool = member(Tool, raw.get("tool"), f"{where}.tool")
-            return NameRow(tool, named("native"), named("matcher"), written)
+            coverage = member(Coverage, raw.get("coverage"), f"{where}.coverage")
+            return NameRow(tool, OfTool(named("native"), coverage), named("matcher"), written)
         case NameTable.SOURCES:
             fields("sources", "matcher")
             stated = raw.get("matcher")
@@ -301,6 +331,13 @@ class Name[Native: str | None]:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolName(Name[str]):
+    """The matcher of a tool, and how much of the neutral value it covers."""
+
+    coverage: Coverage
+
+
+@dataclass(frozen=True, slots=True)
 class Spellings[Spelling]:
     """Everything that `parse` reads as one meaning, and the one of them that `render` writes."""
 
@@ -317,10 +354,10 @@ class WrittenTools:
     """The spelling of the event before a tool call that `render` writes, with its matchers."""
 
     event: Name[str]
-    file_edit: Spellings[Name[str]] | NoRow
-    shell: Spellings[Name[str]] | NoRow
+    file_edit: Spellings[ToolName] | NoRow
+    shell: Spellings[ToolName] | NoRow
 
-    def tool(self, tool: Tool) -> Spellings[Name[str]] | NoRow:
+    def tool(self, tool: Tool) -> Spellings[ToolName] | NoRow:
         match tool:
             case Tool.FILE_EDIT:
                 return self.file_edit
@@ -333,10 +370,10 @@ class ReadTools:
     """A spelling of the event that `parse` only reads, so none of its matchers is written."""
 
     event: Name[str]
-    file_edit: tuple[Name[str], ...]
-    shell: tuple[Name[str], ...]
+    file_edit: tuple[ToolName, ...]
+    shell: tuple[ToolName, ...]
 
-    def tool(self, tool: Tool) -> tuple[Name[str], ...]:
+    def tool(self, tool: Tool) -> tuple[ToolName, ...]:
         match tool:
             case Tool.FILE_EDIT:
                 return self.file_edit
@@ -362,14 +399,20 @@ class PreToolNames:
         for tool in Tool:
             found = self.written.tool(tool)
             if not isinstance(found, NoRow):
-                yield from _rows(tool, found, self.written.event.native)
+                event = self.written.event
+                yield _tool_row(tool, event, found.written, written=True)
+                for name in found.also_read:
+                    yield _tool_row(tool, event, name, written=False)
         for names in self.also_read:
             for tool in Tool:
                 for name in names.tool(tool):
-                    yield (
-                        NameRow(tool, names.event.native, name.native, written=False),
-                        name.evidence,
-                    )
+                    yield _tool_row(tool, names.event, name, written=False)
+
+
+def _tool_row(
+    tool: Tool, event: Name[str], name: ToolName, *, written: bool
+) -> tuple[NameRow, EvidenceKind]:
+    return NameRow(tool, OfTool(event.native, name.coverage), name.native, written), name.evidence
 
 
 @dataclass(frozen=True, slots=True)
@@ -437,13 +480,11 @@ def _reads(names: Spellings[Name[str]] | Spellings[Name[str | None]], native: st
 
 
 def _rows(
-    meaning: Meaning,
-    names: Spellings[Name[str]] | Spellings[Name[str | None]],
-    event: str | None = None,
+    meaning: Meaning, names: Spellings[Name[str]] | Spellings[Name[str | None]]
 ) -> Iterator[tuple[NameRow, EvidenceKind]]:
-    yield NameRow(meaning, event, names.written.native, written=True), names.written.evidence
+    yield NameRow(meaning, None, names.written.native, written=True), names.written.evidence
     for name in names.also_read:
-        yield NameRow(meaning, event, name.native, written=False), name.evidence
+        yield NameRow(meaning, None, name.native, written=False), name.evidence
 
 
 def _only(*sources: SessionSource) -> OnlySources:
@@ -456,6 +497,10 @@ def _file[Native: str | None](native: Native) -> Name[Native]:
 
 def _documented[Native: str | None](native: Native) -> Name[Native]:
     return Name(native, EvidenceKind.DOCUMENTATION)
+
+
+def _tool(name: Name[str], coverage: Coverage) -> ToolName:
+    return ToolName(name.native, name.evidence, coverage)
 
 
 _EVERY = SourcesRow(EverySource(), Spellings(_file(None), (_documented("*"), _documented(""))))
@@ -478,8 +523,14 @@ _CLAUDE = Names(
     pre_tool=PreToolNames(
         WrittenTools(
             event=_documented("PreToolUse"),
-            file_edit=Spellings(_documented("Edit|Write"), (_documented("Edit, Write"),)),
-            shell=Spellings(_documented("Bash"), (_documented("^Bash$"),)),
+            file_edit=Spellings(
+                _tool(_documented("Edit|Write"), Coverage.NARROWER),
+                (_tool(_documented("Edit, Write"), Coverage.NARROWER),),
+            ),
+            shell=Spellings(
+                _tool(_documented("Bash"), Coverage.NARROWER),
+                (_tool(_documented("^Bash$"), Coverage.NARROWER),),
+            ),
         )
     ),
     stop=Spellings(_documented("Stop")),
@@ -502,16 +553,19 @@ _CODEX = Names(
         WrittenTools(
             event=_file("PreToolUse"),
             file_edit=Spellings(
-                _file("Edit|Write|MultiEdit|NotebookEdit|apply_patch"),
+                _tool(_file("Edit|Write|MultiEdit|NotebookEdit|apply_patch"), Coverage.NOT_STATED),
                 (
-                    _documented("Edit|Write"),
-                    _documented("apply_patch"),
-                    _documented("^apply_patch$"),
-                    _documented("Edit"),
-                    _documented("Write"),
+                    _tool(_documented("Edit|Write"), Coverage.NOT_STATED),
+                    _tool(_documented("apply_patch"), Coverage.NOT_STATED),
+                    _tool(_documented("^apply_patch$"), Coverage.EXACT),
+                    _tool(_documented("Edit"), Coverage.NOT_STATED),
+                    _tool(_documented("Write"), Coverage.NOT_STATED),
                 ),
             ),
-            shell=Spellings(_documented("Bash"), (_documented("^Bash$"),)),
+            shell=Spellings(
+                _tool(_documented("Bash"), Coverage.NOT_STATED),
+                (_tool(_documented("^Bash$"), Coverage.EXACT),),
+            ),
         )
     ),
     stop=Spellings(_file("Stop")),
@@ -543,13 +597,15 @@ _COPILOT = Names(
     prompt_submit=Spellings(_documented("userPromptSubmitted"), (_documented("UserPromptSubmit"),)),
     pre_tool=PreToolNames(
         WrittenTools(
-            event=_file("preToolUse"), file_edit=NoRow.NO_ROW, shell=Spellings(_file("bash"))
+            event=_file("preToolUse"),
+            file_edit=NoRow.NO_ROW,
+            shell=Spellings(_tool(_file("bash"), Coverage.NARROWER)),
         ),
         (
             ReadTools(  # noqa: S604 - `shell` is a tool here, and nothing runs.
                 event=_documented("PreToolUse"),
-                file_edit=(_documented("Edit|Write"),),
-                shell=(_documented("Bash"),),
+                file_edit=(_tool(_documented("Edit|Write"), Coverage.EXACT),),
+                shell=(_tool(_documented("Bash"), Coverage.EXACT),),
             ),
         ),
     ),

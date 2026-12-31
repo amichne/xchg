@@ -607,8 +607,40 @@ written rows other than those that `render` uses, rejects with `WRITTEN_NAME_CON
 compares the written rows with the output of `render` for every host and every neutral value,
 which includes each of the 31 sets of session sources.
 
-A spelling with `FILE` evidence is preferred as the written one. Where a host has two spellings, a
-file that uses the other one is therefore not written back as it was:
+A spelling with `FILE` evidence is preferred as the written one. `parse` reads a spelling as the
+neutral value that its row gives, and `render` writes one spelling for each value. So the two are
+not inverse for a read-only spelling: a file that uses one is not written back as it was. These
+are all the read-only spellings. "Covers" is the coverage of a tool's matcher before and after,
+which is explained below.
+
+| Host | Means | Read | Written as | Covers |
+| --- | --- | --- | --- | --- |
+| Claude | `FILE_EDIT` | `PreToolUse` `Edit, Write` | `PreToolUse` `Edit\|Write` | `NARROWER` to `NARROWER` |
+| Claude | `SHELL` | `PreToolUse` `^Bash$` | `PreToolUse` `Bash` | `NARROWER` to `NARROWER` |
+| Claude | `EVERY` | `*` | no matcher | not a tool |
+| Claude | `EVERY` | an empty matcher | no matcher | not a tool |
+| Codex | `ROOT` | `CLAUDE_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool |
+| Codex | `FILE_EDIT` | `PreToolUse` `Edit\|Write` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `NOT_STATED` to `NOT_STATED` |
+| Codex | `FILE_EDIT` | `PreToolUse` `apply_patch` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `NOT_STATED` to `NOT_STATED` |
+| Codex | `FILE_EDIT` | `PreToolUse` `^apply_patch$` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `EXACT` to `NOT_STATED` |
+| Codex | `FILE_EDIT` | `PreToolUse` `Edit` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `NOT_STATED` to `NOT_STATED` |
+| Codex | `FILE_EDIT` | `PreToolUse` `Write` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `NOT_STATED` to `NOT_STATED` |
+| Codex | `SHELL` | `PreToolUse` `^Bash$` | `PreToolUse` `Bash` | `EXACT` to `NOT_STATED` |
+| Codex | `EVERY` | `*` | no matcher | not a tool |
+| Codex | `EVERY` | an empty matcher | no matcher | not a tool |
+| Codex | `ONLY COMPACT` | `^compact$` | `compact` | not a tool |
+| Copilot | `ROOT` | `COPILOT_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool |
+| Copilot | `ROOT` | `CLAUDE_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool |
+| Copilot | `SESSION_START` | `SessionStart` | `sessionStart` | not a tool |
+| Copilot | `PROMPT_SUBMIT` | `UserPromptSubmit` | `userPromptSubmitted` | not a tool |
+| Copilot | `PRE_TOOL` | `PreToolUse` | `preToolUse` | not a tool |
+| Copilot | `STOP` | `Stop` | `agentStop` | not a tool |
+| Copilot | `FILE_EDIT` | `PreToolUse` `Edit\|Write` | refused | `EXACT` |
+| Copilot | `SHELL` | `PreToolUse` `Bash` | `preToolUse` `bash` | `EXACT` to `NARROWER` |
+
+The two spellings of a matcher can match different tools, so `render` can widen or
+narrow a hook on its own host. No caller uses `render` yet, and a projection to the same host
+keeps the bytes of the author. These rewrites need more explanation:
 
 - Copilot documents each event in camelCase and in PascalCase, and `render` writes camelCase.
   The two differ in more than the name: the payload that a hook reads has camelCase fields under
@@ -616,6 +648,13 @@ file that uses the other one is therefore not written back as it was:
   the PascalCase rows are read-only for now. A later version will let `render` choose the
   spelling by the payload that a hook expects, and will then define `written` for each payload
   format.
+- The payload of Copilot's `PreToolUse` names the tool `Bash`, and that of `preToolUse` names it
+  `bash`. The matcher `Bash` also covers `powershell`, and `bash` does not, so the written hook
+  no longer fires for `powershell`.
+- The page of Codex calls a matcher a "regex string" and does not say whether it must match the
+  whole name. If it need not, the written `Bash` and `Edit|Write|MultiEdit|NotebookEdit|apply_patch`
+  also match a tool such as `mcp__x__Edit_page`, which `^Bash$` and `^apply_patch$` do not. The
+  same question is open for `compact`, which is written for `^compact$`.
 - Codex documents that it also sets `CLAUDE_PLUGIN_ROOT`, and the changelog of Copilot CLI
   lists `PLUGIN_ROOT`, `COPILOT_PLUGIN_ROOT`, and `CLAUDE_PLUGIN_ROOT`. `render` writes
   `PLUGIN_ROOT` for both.
@@ -626,18 +665,48 @@ from the grammar of a host. Claude reads a list of exact names or an unanchored 
 expression, Codex a regular expression, and Copilot a regular expression that must match the
 whole name, in camelCase, or a Claude matcher under the PascalCase event.
 
-| Host | `SHELL` | `FILE_EDIT` |
-| --- | --- | --- |
-| Claude | `Bash` | `Edit\|Write` |
-| Codex | `Bash` | `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` |
-| Copilot, `preToolUse` | `bash` | none |
-| Copilot, `PreToolUse` | `Bash`, read only | `Edit\|Write`, read only |
+| Host | Event | Matcher | Means | Row | Covers |
+| --- | --- | --- | --- | --- | --- |
+| Claude | `PreToolUse` | `Edit\|Write` | `FILE_EDIT` | written | `NARROWER` |
+| Claude | `PreToolUse` | `Edit, Write` | `FILE_EDIT` | read-only | `NARROWER` |
+| Claude | `PreToolUse` | `Bash` | `SHELL` | written | `NARROWER` |
+| Claude | `PreToolUse` | `^Bash$` | `SHELL` | read-only | `NARROWER` |
+| Codex | `PreToolUse` | `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `FILE_EDIT` | written | `NOT_STATED` |
+| Codex | `PreToolUse` | `Edit\|Write` | `FILE_EDIT` | read-only | `NOT_STATED` |
+| Codex | `PreToolUse` | `apply_patch` | `FILE_EDIT` | read-only | `NOT_STATED` |
+| Codex | `PreToolUse` | `^apply_patch$` | `FILE_EDIT` | read-only | `EXACT` |
+| Codex | `PreToolUse` | `Edit` | `FILE_EDIT` | read-only | `NOT_STATED` |
+| Codex | `PreToolUse` | `Write` | `FILE_EDIT` | read-only | `NOT_STATED` |
+| Codex | `PreToolUse` | `Bash` | `SHELL` | written | `NOT_STATED` |
+| Codex | `PreToolUse` | `^Bash$` | `SHELL` | read-only | `EXACT` |
+| Copilot | `preToolUse` | `bash` | `SHELL` | written | `NARROWER` |
+| Copilot | `PreToolUse` | `Edit\|Write` | `FILE_EDIT` | read-only | `EXACT` |
+| Copilot | `PreToolUse` | `Bash` | `SHELL` | read-only | `EXACT` |
 
-The tools behind `FILE_EDIT` and `SHELL` differ. Claude also has `NotebookEdit` and `PowerShell`,
-which its documented matchers here leave out, so a hook that comes from Codex does not see a
-notebook edit on Claude. Codex edits files with `apply_patch` alone, and matches it as
-`apply_patch`, `Edit`, or `Write`. Copilot's `Edit|Write` stands for its tools `create`, `edit`,
-`str_replace_editor`, and `apply_patch`, and its `Bash` for `bash` and `powershell`.
+"Covers" is the `coverage` of the row. It compares the tools that the matcher matches with the
+tools of the host that change a file (`FILE_EDIT`) or run a shell command (`SHELL`), as far as
+the vendor's pages name them:
+
+| Coverage | Meaning |
+| --- | --- |
+| `EXACT` | The matcher matches these tools and no other |
+| `NARROWER` | It leaves out at least one of them |
+| `WIDER` | It also matches another tool; no row states this today |
+| `NOT_STATED` | The page does not say enough to tell |
+
+`names` gives the coverage with each matcher, so a caller can report a hook that changes its
+reach. `parse` and `render` do not act on it. The values rest on these statements, and no test
+here can prove them:
+
+- Claude: the pages also name `NotebookEdit` and `PowerShell`, which every matcher here leaves
+  out. A hook that comes from Codex therefore does not see a notebook edit on Claude.
+- Codex: it edits files through `apply_patch`, which matches as `apply_patch`, `Edit`, or `Write`,
+  and every shell command matches as `Bash`. A matcher between `^` and `$` therefore covers its
+  value. For every other matcher the open question about the whole name decides.
+- Copilot, `PreToolUse`: the page maps `create` to `Write`, `edit`, `str_replace_editor`, and
+  `apply_patch` to `Edit`, and `bash` and `powershell` to `Bash`.
+- Copilot, `preToolUse`: the matcher must match the whole runtime name, so `bash` leaves out
+  `powershell`.
 
 These candidates are not confirmed, so they have no row:
 
