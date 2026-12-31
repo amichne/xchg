@@ -1,0 +1,56 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "interface.displayName",
+    "detail": "Title-cased marketplace name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Codex marketplaces have no such field"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "DERIVED",
+    "subject": "entry.category",
+    "detail": "Productivity"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "DERIVED",
+    "subject": "entry.policy",
+    "detail": "Codex default policy"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "DERIVED",
+    "subject": "manifest.interface",
+    "detail": "From shared metadata"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json",
+    "detail": "${CLAUDE_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json:PreToolUse[0]",
+    "detail": "TOOLS_NOT_PROVEN EXACT to NOT_STATED: the hook can start for other tools"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json:PreToolUse[1]",
+    "detail": "TOOLS_NOT_PROVEN NARROWER to NOT_STATED: the hook can start for other tools"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json:PreToolUse[2]",
+    "detail": "TOOLS_NOT_PROVEN NARROWER to NOT_STATED: the hook can start for other tools"
+  }
+]

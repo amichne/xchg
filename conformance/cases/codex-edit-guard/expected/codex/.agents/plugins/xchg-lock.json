@@ -1,0 +1,20 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "guard-kit",
+      "path": ".agents/plugins/guard-kit",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:51e31862916fdca686a13b098baecae58d0ff4fcb0554c633d9b5111549d8db8",
+        "hooks/edits.hooks.json": "sha256:29e408e99627df8cd8dc1360f7674308a33cc437ccba5d2a720dfa68550c0a3e",
+        "hooks/guard.sh": "sha256:97bb5be74cad4a83798adbfd697788e4ff61199c6fa930f26e61503fadc9123c"
+      },
+      "executables": [
+        "hooks/guard.sh"
+      ]
+    }
+  ]
+}

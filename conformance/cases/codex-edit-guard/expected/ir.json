@@ -1,0 +1,56 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "codex",
+  "name": "example-tools",
+  "extensions": {
+    "codex": {
+      "marketplace": {
+        "interface": {
+          "displayName": "Example Tools"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "guard-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".agents/plugins/guard-kit"
+      },
+      "version": "0.1.0",
+      "description": "Check each file edit before it runs.",
+      "components": [
+        {
+          "kind": "HOOKS",
+          "name": "edits.hooks",
+          "path": "hooks/edits.hooks.json"
+        }
+      ],
+      "extensions": {
+        "codex": {
+          "entry": {
+            "policy": {
+              "installation": "AVAILABLE",
+              "authentication": "ON_INSTALL"
+            },
+            "category": "Productivity"
+          },
+          "manifest": {
+            "interface": {
+              "displayName": "Guard Kit",
+              "shortDescription": "Check each file edit before it runs.",
+              "longDescription": "Check each file edit before it runs.",
+              "category": "Productivity",
+              "capabilities": [
+                "Interactive",
+                "Write"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

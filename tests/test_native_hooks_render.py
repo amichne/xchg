@@ -548,9 +548,9 @@ def test_render_notes_a_matcher_exactly_when_its_row_is_not_exact(
 
 def test_each_binding_with_an_inexact_matcher_has_its_own_note() -> None:
     edit, shell = (before(tool, SNAKE) for tool in Tool)
-    narrow = render(CLAUDE, [edit])
+    narrow = render(CLAUDE, [edit, shell])
     assert isinstance(narrow, Rendered)
-    assert narrow.notes == (CoverageNote(0, Tool.FILE_EDIT, Coverage.NARROWER),)
+    assert narrow.notes == (CoverageNote(1, Tool.SHELL, Coverage.NARROWER),)
     several = render(CODEX, [start(SNAKE), shell, edit, shell, stop(SNAKE)])
     assert isinstance(several, Rendered)
     assert several.notes == (

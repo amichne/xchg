@@ -1,0 +1,13 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Maintainers"
+  },
+  "plugins": [
+    {
+      "name": "guard-kit",
+      "source": "./plugins/guard-kit",
+      "description": "Check each file edit before it runs."
+    }
+  ]
+}

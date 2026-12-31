@@ -1,0 +1,44 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Claude requires an owner; used the name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "codex.marketplace.interface",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.category",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.policy",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "DROPPED",
+    "subject": "codex.manifest.interface",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/edits.hooks.json",
+    "detail": "${PLUGIN_ROOT} -> ${CLAUDE_PLUGIN_ROOT}; target expansion is unverified"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/edits.hooks.json:PreToolUse[0]",
+    "detail": "TOOLS_NOT_PROVEN NOT_STATED to EXACT: the hook can start for other tools"
+  }
+]

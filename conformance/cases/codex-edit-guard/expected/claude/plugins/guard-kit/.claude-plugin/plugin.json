@@ -1,0 +1,6 @@
+{
+  "name": "guard-kit",
+  "version": "0.1.0",
+  "description": "Check each file edit before it runs.",
+  "hooks": "./hooks/edits.hooks.json"
+}

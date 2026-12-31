@@ -1,0 +1,19 @@
+{
+  "name": "guard-kit",
+  "version": "0.1.0",
+  "description": "Check each file edit before it runs.",
+  "hooks": [
+    "./hooks/hooks.json"
+  ],
+  "interface": {
+    "displayName": "Guard Kit",
+    "shortDescription": "Check each file edit before it runs.",
+    "longDescription": "Check each file edit before it runs.",
+    "developerName": "Example Maintainers",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ]
+  }
+}

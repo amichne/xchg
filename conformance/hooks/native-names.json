@@ -274,8 +274,21 @@
       "host": "claude",
       "native": "PreToolUse",
       "tool": "FILE_EDIT",
-      "matcher": "Edit|Write",
+      "matcher": "Edit|Write|NotebookEdit",
       "written": true,
+      "coverage": "EXACT",
+      "evidence": {
+        "type": "FILE",
+        "repository": "xchg",
+        "source": "conformance/cases/claude-edit-guard/input/plugins/guard-kit/hooks/hooks.json"
+      }
+    },
+    {
+      "host": "claude",
+      "native": "PreToolUse",
+      "tool": "FILE_EDIT",
+      "matcher": "Edit|Write",
+      "written": false,
       "coverage": "NARROWER",
       "evidence": {
         "type": "DOCUMENTATION",

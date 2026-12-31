@@ -715,7 +715,8 @@ is the coverage of a tool's matcher before and after, which is explained below.
 
 | Host | Means | Read | Written as | Covers | Reported |
 | --- | --- | --- | --- | --- | --- |
-| Claude | `FILE_EDIT` | `PreToolUse` `Edit, Write` | `PreToolUse` `Edit\|Write` | `NARROWER` to `NARROWER` | `SpellingOnly` |
+| Claude | `FILE_EDIT` | `PreToolUse` `Edit\|Write` | `PreToolUse` `Edit\|Write\|NotebookEdit` | `NARROWER` to `EXACT` | `CoverageDiffers` `NARROWER` to `EXACT` |
+| Claude | `FILE_EDIT` | `PreToolUse` `Edit, Write` | `PreToolUse` `Edit\|Write\|NotebookEdit` | `NARROWER` to `EXACT` | `CoverageDiffers` `NARROWER` to `EXACT` |
 | Claude | `SHELL` | `PreToolUse` `^Bash$` | `PreToolUse` `Bash` | `NARROWER` to `NARROWER` | `SpellingOnly` |
 | Claude | `EVERY` | `*` | no matcher | not a tool | `SpellingOnly` |
 | Claude | `EVERY` | an empty matcher | no matcher | not a tool | `SpellingOnly` |
@@ -753,7 +754,8 @@ whole name, in camelCase, or a Claude matcher under the PascalCase event.
 
 | Host | Event | Matcher | Means | Row | Covers |
 | --- | --- | --- | --- | --- | --- |
-| Claude | `PreToolUse` | `Edit\|Write` | `FILE_EDIT` | written | `NARROWER` |
+| Claude | `PreToolUse` | `Edit\|Write\|NotebookEdit` | `FILE_EDIT` | written | `EXACT` |
+| Claude | `PreToolUse` | `Edit\|Write` | `FILE_EDIT` | read-only | `NARROWER` |
 | Claude | `PreToolUse` | `Edit, Write` | `FILE_EDIT` | read-only | `NARROWER` |
 | Claude | `PreToolUse` | `Bash` | `SHELL` | written | `NARROWER` |
 | Claude | `PreToolUse` | `^Bash$` | `SHELL` | read-only | `NARROWER` |
@@ -782,12 +784,21 @@ the vendor's pages name them:
 
 `names` gives the coverage with each matcher, and `parse` reports where `render` would change it.
 Two matchers that are both `NARROWER` count as the same coverage, although the table does not say
-that they leave out the same tools. Claude has the only such pairs, and the quotations of their
-rows give both spellings the same meaning. The values rest on these statements, and no test
-here can prove them:
+that they leave out the same tools. The only rewrite of that kind is `^Bash$` to `Bash` on Claude,
+and the quotations of the two rows give both spellings the same meaning. The values rest on these
+statements, and no test here can prove them:
 
-- Claude: the pages also name `NotebookEdit` and `PowerShell`, which every matcher here leaves
-  out. A hook that comes from Codex therefore does not see a notebook edit on Claude.
+- Claude, `FILE_EDIT`: the
+  [permissions page](https://code.claude.com/docs/en/permissions.md) says "`Edit` rules apply to all
+  built-in tools that edit files", and the
+  [tools reference](https://code.claude.com/docs/en/tools-reference.md) lists these tools for such a
+  rule as "Edit, Write, NotebookEdit". `Edit|Write|NotebookEdit` therefore covers the value, and
+  `Edit|Write` and `Edit, Write` leave out `NotebookEdit`. A file edit from another host starts for
+  a notebook edit on Claude. A shell command that changes a file belongs to `SHELL`.
+- Claude, `FILE_EDIT`: no page that was read holds the text `Edit|Write|NotebookEdit`. The row cites
+  a hook file that was written for a case of this repository. The hooks page states the form, a
+  "list of exact strings separated by `\|` or `,`", and the tools reference states each name.
+- Claude, `SHELL`: the pages also name `PowerShell`, which both matchers here leave out.
 - Codex: it edits files through `apply_patch`, which matches as `apply_patch`, `Edit`, or `Write`,
   and every shell command matches as `Bash`. A matcher between `^` and `$` therefore covers its
   value. For every other matcher the open question about the whole name decides.
@@ -819,7 +830,7 @@ in parentheses is in a note:
 | --- | --- | --- | --- | --- |
 | `SESSION_START` | `SNAKE_CASE` | `SessionStart` | `SessionStart` | `SessionStart` |
 | `PROMPT_SUBMIT` | `SNAKE_CASE` | `UserPromptSubmit` | `UserPromptSubmit` | `UserPromptSubmit` |
-| `PRE_TOOL` `FILE_EDIT` | `SNAKE_CASE` | `PreToolUse` `Edit\|Write` (`NARROWER`) | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` (`NOT_STATED`) | `PreToolUse` `Edit\|Write` |
+| `PRE_TOOL` `FILE_EDIT` | `SNAKE_CASE` | `PreToolUse` `Edit\|Write\|NotebookEdit` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` (`NOT_STATED`) | `PreToolUse` `Edit\|Write` |
 | `PRE_TOOL` `SHELL` | `SNAKE_CASE` | `PreToolUse` `Bash` (`NARROWER`) | `PreToolUse` `Bash` (`NOT_STATED`) | `PreToolUse` `Bash` |
 | `STOP` | `SNAKE_CASE` | `Stop` | `Stop` | `Stop` |
 | `SESSION_START` | `CAMEL_CASE` | refused | refused | `sessionStart` |
@@ -1083,8 +1094,9 @@ These candidates are not confirmed, so they have no row:
 - A filter by session source on Copilot. The documentation lists the events that accept a
   matcher, and a session start is not one of them.
 - A status field on Copilot. A hook there prints its progress instead.
-- `MultiEdit` on any host: no page that was read names it. It stays in the Codex row that a file
-  shows.
+- `MultiEdit` on any host: Claude's permissions page names only a "legacy `MultiEdit`", and the
+  tools reference does not list it. It stays in the Codex row that a file shows.
+- `Write|Edit|NotebookEdit` on Claude is documented, but only for hooks of the Agent SDK.
 - A null matcher on any host.
 - `Bash|PowerShell` and `Bash.*` on Claude are documented, but they match more than `SHELL` does.
 - `Write|Edit` on Codex is documented, but only for another event.
@@ -1272,9 +1284,9 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 20 | 12 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
-| Codex | 31 | 21 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
-| Copilot | 9 | 7 | `POWERSHELL` 2 |
+| Claude | 27 | 19 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
+| Codex | 36 | 26 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
+| Copilot | 12 | 10 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -1291,6 +1303,11 @@ The files that reject are not in these totals.
 | `claude-basic/expected/copilot/.github/plugin/review-kit/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `claude-basic/expected/copilot/.github/plugin/review-kit/hooks.json` | 1 | 1 | none |
 | `claude-basic/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
+| `claude-edit-guard/expected/claude/plugins/guard-kit/hooks/hooks.json` | 3 | 3 | none |
+| `claude-edit-guard/expected/codex/.agents/plugins/guard-kit/hooks/hooks.json` | 3 | 3 | none |
+| `claude-edit-guard/expected/copilot/.github/plugin/guard-kit/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
+| `claude-edit-guard/expected/copilot/.github/plugin/guard-kit/hooks.json` | 3 | 3 | none |
+| `claude-edit-guard/input/plugins/guard-kit/hooks/hooks.json` | 3 | 3 | none |
 | `codex-authored-directory/expected/claude/plugins/compass/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/codex/agent-tools/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/copilot/.github/plugin/compass/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
@@ -1301,6 +1318,9 @@ The files that reject are not in these totals.
 | `codex-basic/expected/copilot/.github/plugin/notes/hooks/session.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `codex-basic/expected/copilot/.github/plugin/notes/hooks.json` | 1 | 1 | none |
 | `codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
+| `codex-edit-guard/expected/claude/plugins/guard-kit/hooks/edits.hooks.json` | 1 | 1 | none |
+| `codex-edit-guard/expected/codex/.agents/plugins/guard-kit/hooks/edits.hooks.json` | 1 | 1 | none |
+| `codex-edit-guard/input/.agents/plugins/guard-kit/hooks/edits.hooks.json` | 1 | 1 | none |
 | `codex-lock-drift/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-locked/expected/claude/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-locked/expected/codex/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
