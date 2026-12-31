@@ -105,6 +105,15 @@ def test_python_states_exactly_the_variables_that_have_evidence() -> None:
     assert len(cited) == len(set(cited))
 
 
+def test_python_states_exactly_the_lists_that_have_evidence() -> None:
+    cited = cited_names(load(NAMES, "names"), "names").source_lists
+    assert [(row.host, row.form) for row in cited] == [
+        (host, named.form)
+        for host in HookHost
+        if not isinstance(named := names(host).named_sources, NoRow)
+    ]
+
+
 def test_a_root_variable_is_rewritten_and_never_only_compared() -> None:
     roots = {name.native for host in HookHost for name in names(host).root.all}
     for host in HookHost:
@@ -172,11 +181,29 @@ def test_a_row_has_evidence_of_one_of_two_kinds(evidence: Json, kind: EvidenceKi
     assert row.evidence.kind is kind
 
 
+CLAUDE_LIST: JsonObject = {"host": "claude", "form": "BAR_OR_COMMA", "evidence": [PAGE]}
+CODEX_LIST: JsonObject = {"host": "codex", "form": "BAR", "evidence": [PAGE]}
+LISTS: list[Json] = [CLAUDE_LIST, CODEX_LIST]
+ILLEGAL_LISTS: list[tuple[JsonObject, str]] = [
+    ({"form": "COMMA"}, "INVALID_SHAPE"),
+    ({"form": None}, "INVALID_SHAPE"),
+    ({"host": "amp"}, "INVALID_SHAPE"),
+    ({"evidence": []}, "INVALID_SHAPE"),
+    ({"evidence": PAGE}, "INVALID_SHAPE"),
+    ({"evidence": [FILE]}, "INVALID_SHAPE"),
+    ({"written": True}, "UNKNOWN_FIELD"),
+]
+"""A change to the list of Codex, and the code of its rejection."""
 COPILOT_BASH: JsonObject = {"host": "copilot", "native": "preToolUse"}
 COPILOT_STOP: JsonObject = {"host": "copilot", "native": "Stop"}
 COPILOT_EDIT: JsonObject = {"host": "copilot", "tool": "FILE_EDIT"}
 WRITTEN: JsonObject = {"written": True}
 READ_ONLY: JsonObject = {"written": False}
+
+
+def codex_list(change: JsonObject) -> Json:
+    """The lists of both hosts, with other fields in the one of Codex."""
+    return [CLAUDE_LIST, {**CODEX_LIST, **change}]
 
 
 @pytest.mark.parametrize(
@@ -226,16 +253,25 @@ READ_ONLY: JsonObject = {"written": False}
             "two written rows for every session source",
         ),
         (
-            edited(NameTable.SOURCES, {"host": "codex", "matcher": "startup|resume"}, READ_ONLY),
-            "the session sources STARTUP, RESUME on codex as nothing",
+            edited(NameTable.SOURCES, {"host": "codex", "matcher": FOUR_BY_NAME}, READ_ONLY),
+            "the session sources STARTUP, RESUME, CLEAR, COMPACT on codex as nothing",
         ),
         (
             edited(NameTable.STATUS, {"host": "codex"}, READ_ONLY),
             "writes STATUS on codex as nothing",
         ),
         (
-            edited(NameTable.SOURCES, {"matcher": "startup|resume"}, {"host": "claude"}),
-            "on claude as (None, 'startup|resume'), but render writes nothing",
+            edited(NameTable.SOURCES, {"matcher": FOUR_BY_NAME}, {"host": "claude"}),
+            "on claude as (None, '^(startup|resume|clear|compact)$'), but render writes nothing",
+        ),
+        (names_document(FILE, sourceLists=[CLAUDE_LIST]), "has nothing for codex"),
+        (
+            names_document(FILE, sourceLists=codex_list({"form": "BAR_OR_COMMA"})),
+            "has BAR_OR_COMMA for codex, but parse and render use BAR",
+        ),
+        (
+            names_document(FILE, sourceLists=[*LISTS, {**CODEX_LIST, "host": "copilot"}]),
+            "has BAR for copilot, but parse and render use nothing",
         ),
     ],
 )
@@ -254,6 +290,7 @@ def test_a_table_whose_written_rows_are_not_those_of_render_rejects(
         (names_document(FILE, schemaVersion=1), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, schemaVersion=2), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, schemaVersion=3), "UNSUPPORTED_NATIVE_NAMES"),
+        (names_document(FILE, schemaVersion=4), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, schemaVersion=True), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, type="OTHER"), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, other=[]), "UNKNOWN_FIELD"),
@@ -271,6 +308,12 @@ def test_a_table_whose_written_rows_are_not_those_of_render_rejects(
         (names_document(FILE, environment=[{**SET, "scope": "SOME"}]), "INVALID_SHAPE"),
         (names_document(FILE, environment=[UNSCOPED]), "INVALID_SHAPE"),
         (names_document(FILE, environment=[{**SET, "written": False}]), "UNKNOWN_FIELD"),
+        (names_document(FILE, sourceLists=None), "INVALID_SHAPE"),
+        (names_document(FILE, sourceLists=[*LISTS, CODEX_LIST]), "INVALID_SHAPE"),
+        *(
+            (names_document(FILE, sourceLists=codex_list(change)), code)
+            for change, code in ILLEGAL_LISTS
+        ),
         (names_document(None), "INVALID_SHAPE"),
         (names_document({**FILE, "type": "HEARSAY"}), "INVALID_SHAPE"),
         (names_document({**FILE, "repository": "other"}), "INVALID_SHAPE"),
@@ -600,7 +643,6 @@ UNMODELED = [
         (host, grouped(event, run(), matcher=matcher), Feature.MATCHER, f"{event}[0].matcher")
         for host, event, matcher in (
             (CLAUDE, "SessionStart", FOUR_BY_NAME),
-            (CLAUDE, "SessionStart", "resume|clear"),
             (CLAUDE, "PreToolUse", "Bash|PowerShell"),
             (CLAUDE, "PreToolUse", "Edit"),
             (CLAUDE, "PreToolUse", "Write|Edit"),
@@ -608,7 +650,6 @@ UNMODELED = [
             (CLAUDE, "PreToolUse", "*"),
             (CLAUDE, "Stop", "x"),
             (CLAUDE, "SessionStart", "^startup$"),
-            (CLAUDE, "SessionStart", "compact|clear|resume|startup"),
             (CLAUDE, "SessionStart", " "),
             (CODEX, "SessionStart", "^startup$"),
             (CODEX, "PreToolUse", "Edit|Write|Read"),

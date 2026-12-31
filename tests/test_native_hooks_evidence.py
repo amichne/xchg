@@ -41,6 +41,7 @@ from xchg.nativehooks import (
     Field,
     FileEvidence,
     HookHost,
+    ListForm,
     MissingRows,
     NameTable,
     OfTool,
@@ -222,6 +223,24 @@ def test_the_page_of_a_variable_quotes_its_whole_name() -> None:
         assert plain(cited.url), row
         assert cited.retrieved <= TODAY, row
         assert re.search(f"(?<![A-Za-z0-9_]){re.escape(spelling)}{after}", cited.quotation), row
+
+
+FORMS = {
+    ListForm.BAR: ("is a regex string", "startup|resume|clear|compact|fork"),
+    ListForm.BAR_OR_COMMA: ("separated by `\\|` or `,` with optional surrounding whitespace",),
+}
+"""The words of the quotations that state each form of a list."""
+
+
+def test_the_pages_of_a_list_state_its_form() -> None:
+    path = ROOT / "conformance/hooks/native-names.json"
+    for listed in cited_names(load(path.read_bytes(), path.name), path.name).source_lists:
+        for cited in listed.evidence:
+            assert cited.url.startswith(pages(listed.host)), cited
+            assert plain(cited.url), cited
+            assert cited.retrieved <= TODAY, cited
+        for words in FORMS[listed.form]:
+            assert any(words in cited.quotation for cited in listed.evidence), listed
 
 
 SCOPED = {

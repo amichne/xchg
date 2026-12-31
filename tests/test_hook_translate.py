@@ -252,7 +252,7 @@ def test_the_target_reads_back_the_kept_bindings_in_their_order(
                 assert kept == []
         kinds.add(type(translation))
     assert kinds == {Translated, NothingKept}
-    lacking = {(CLAUDE, COPILOT), (CODEX, CLAUDE), (CODEX, COPILOT)}
+    lacking = {(CLAUDE, COPILOT), (CODEX, COPILOT)}
     assert bool(reduced) is ((source, target) in lacking)
 
 
@@ -439,7 +439,10 @@ def test_only_named_sources_and_a_status_are_optional(
 
 @pytest.mark.parametrize("host", HookHost)
 def test_a_binding_is_placed_unless_a_needed_part_has_no_row(host: HookHost) -> None:
-    """These bindings also lack a needed and an optional part together, which no file does."""
+    """On Copilot these bindings also lack a needed and an optional part together.
+
+    No file does. Claude and Codex have a name for every optional part.
+    """
     both: set[tuple[Row, ...]] = set()
     for binding in (binding for key in KEYS for binding in BINDINGS[key]):
         writer, rows = Writer(host), missing(host, binding)
@@ -456,12 +459,8 @@ def test_a_binding_is_placed_unless_a_needed_part_has_no_row(host: HookHost) -> 
             parts = (found.reduced.sources, found.reduced.status)
             assert tuple(part for part in parts if not isinstance(part, AsRead)) == lost
             assert render(host, [reduced]) == Rendered(writer.data(), found.notes)
-    one_of_each: dict[HookHost, tuple[Row, ...]] = {
-        CLAUDE: (CAMEL, OnlySources(frozenset({SessionSource.STARTUP, SessionSource.FORK}), "x")),
-        CODEX: (CAMEL, OnlySources(frozenset({SessionSource.STARTUP, SessionSource.FORK}), "x")),
-        COPILOT: (ToolWithPayload(Tool.FILE_EDIT, CAMEL), Field.STATUS),
-    }
-    assert one_of_each[host] in both
+    lacks_both = {(ToolWithPayload(Tool.FILE_EDIT, CAMEL), Field.STATUS)}
+    assert both == (lacks_both if host is COPILOT else set())
 
 
 def test_a_binding_without_its_status_can_still_split_an_event() -> None:
