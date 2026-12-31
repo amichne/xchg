@@ -190,9 +190,8 @@ class Builder:
             self._translate_hooks(plugin, origin, result)
         found = self._found_by_target(plugin, origin, scanned, result)
         own = origin == self.target and isinstance(plugin.source, LocalSource)
-        locked = own and lock.present(root, self.target.lock_path(market.name))
         for skill in (*plugin.of(Skill), *found):
-            self._state_invocation(plugin, skill, result, own=own, locked=locked)
+            self._state_invocation(plugin, skill, result, own=own)
             self._state_facts(plugin, skill, result)
         return result
 
@@ -219,18 +218,16 @@ class Builder:
         return found
 
     def _state_invocation(
-        self, plugin: Plugin, skill: Skill, result: dict[str, File], *, own: bool, locked: bool
+        self, plugin: Plugin, skill: Skill, result: dict[str, File], *, own: bool
     ) -> None:
         """Write a skill's policy where the target reads it; a tree that agrees is unchanged.
 
-        A tree of the target host (`own`) may state in its sidecar a policy that the host
-        cannot apply. If a projection wrote the tree (`locked`), that projection reported it.
+        A policy that the target cannot apply is reported each time, also for a tree of the
+        target host (`own`) whose sidecar states it.
         """
         encoding = self.target.invocation
         applied = invocation.nearest(encoding, skill.invocation)
-        facts = skillfacts.read(result, skill.path, plugin.name)
-        recorded = locked and facts is not None and facts.invocation is skill.invocation
-        if applied is not skill.invocation and not recorded:
+        if applied is not skill.invocation:
             self.note(
                 plugin.name,
                 Code.UNSUPPORTED,
@@ -238,6 +235,7 @@ class Builder:
                 f"{skill.invocation.value} became {applied.value}: "
                 "the target cannot turn off user invocation",
             )
+        facts = skillfacts.read(result, skill.path, plugin.name)
         changed = invocation.write(
             result,
             skill.path,

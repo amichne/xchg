@@ -21,7 +21,7 @@ from support import (
 )
 
 from xchg import invocation, ir
-from xchg.findings import Code
+from xchg.findings import Code, Finding
 from xchg.hosts import HOSTS
 from xchg.hosts.base import skill_at
 from xchg.jsonvalue import Rejected, dumps
@@ -34,6 +34,8 @@ if TYPE_CHECKING:
 
     from xchg.paths import File
 
+MANIFESTS = {"marketplace.json", "plugin.json", "package.json"}
+"""The files that a host module writes itself. xchg formats them, so only their values stay."""
 PROJECTIONS = [(case, target) for case in CASES for target in case_spec(case)[1]]
 
 
@@ -158,6 +160,21 @@ def test_the_projection_ingests_on_its_target(case: Path, target: str) -> None:
         assert any(f.plugin == origin.name and f.subject.startswith(skill.path) for f in findings)
 
 
+def unapplied(host: str, source: ir.Marketplace) -> tuple[Finding, ...]:
+    """The one loss that a same-host projection can report: Codex cannot apply MODEL_ONLY."""
+    return tuple(
+        Finding(
+            plugin.name,
+            Code.UNSUPPORTED,
+            skill.path,
+            "MODEL_ONLY became IMPLICIT: the target cannot turn off user invocation",
+        )
+        for plugin in source.plugins
+        for skill in plugin.of(ir.Skill)
+        if host == "codex" and skill.invocation is ir.Invocation.MODEL_ONLY
+    )
+
+
 @pytest.mark.parametrize("case", INGEST_CASES, ids=lambda c: c.name)
 def test_projecting_to_the_origin_host_round_trips(case: Path, tmp_path: Path) -> None:
     origin, _ = case_spec(case)
@@ -166,14 +183,13 @@ def test_projecting_to_the_origin_host_round_trips(case: Path, tmp_path: Path) -
     projection = host.project(ingested, case / "input")
     publish(projection.files, tmp_path / "out")
 
-    # Nothing changes, so a finding can only name a policy that the host never applied.
-    assert [f for f in projection.findings if f.code is not Code.UNSUPPORTED] == []
+    assert projection.findings == unapplied(origin, ingested)
     assert ir.encode(host.ingest(tmp_path / "out")) == ir.encode(ingested)
     source, output = tree(case / "input"), tree(tmp_path / "out")
     assert output.keys() == source.keys() | {host.convention.lock_path(ingested.name)}
     for path, (data, executable) in source.items():
         assert output[path][1] == executable, path
-        if path.endswith(".json"):
+        if path.rpartition("/")[2] in MANIFESTS:
             assert json.loads(output[path][0]) == json.loads(data), path
         else:
             assert output[path][0] == data, path
@@ -185,14 +201,15 @@ def test_reprojecting_a_locked_projection_is_byte_identical(
 ) -> None:
     first = HOSTS[target].project(market(case), case / "input")
     publish(first.files, tmp_path / "first")
-    again = HOSTS[target].project(HOSTS[target].ingest(tmp_path / "first"), tmp_path / "first")
+    ingested = HOSTS[target].ingest(tmp_path / "first")
+    again = HOSTS[target].project(ingested, tmp_path / "first")
     lock = HOSTS[target].convention.lock_path(market(case).name)
 
     assert {k: v for k, v in again.files.items() if k != lock} == {
         k: v for k, v in first.files.items() if k != lock
     }
     assert _without_sources(again.files[lock].data) == _without_sources(first.files[lock].data)
-    assert again.findings == ()
+    assert again.findings == unapplied(target, ingested)
 
 
 def _without_sources(data: bytes) -> object:

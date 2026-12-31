@@ -20,8 +20,10 @@ from xchg.paths import File, Memory
 from xchg.publish import publish
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
+    from xchg.findings import Finding
     from xchg.jsonvalue import Json, JsonObject
 
 CASES = ROOT / "conformance/cases"
@@ -49,6 +51,14 @@ FACTS: dict[str, tuple[str, Json]] = {
     "notes": ("IMPLICIT", []),
     "review": ("IMPLICIT", []),
 }
+
+
+UNAPPLIED = [("UNSUPPORTED", "skills/context")]
+"""The one policy in the `*-governs` cases that Codex cannot apply."""
+
+
+def outcomes(findings: Iterable[Finding]) -> list[tuple[str, str]]:
+    return [(finding.code.value, finding.subject) for finding in findings]
 
 
 def facts(market: Marketplace) -> dict[str, tuple[str, Json]]:
@@ -80,14 +90,14 @@ def test_a_projection_ingests_to_the_same_facts(origin: str, target: str, tmp_pa
 
 @pytest.mark.parametrize("target", HOSTS)
 @pytest.mark.parametrize("origin", ORIGINS)
-def test_a_second_projection_to_the_same_host_changes_nothing(
+def test_a_second_projection_to_the_same_host_repeats_only_what_codex_cannot_apply(
     origin: str, target: str, tmp_path: Path
 ) -> None:
     source = CASES / f"{origin}-governs/input"
     publish(HOSTS[target].project(HOSTS[origin].ingest(source), source).files, tmp_path / "one")
     again = HOSTS[target].project(HOSTS[target].ingest(tmp_path / "one"), tmp_path / "one")
     publish(again.files, tmp_path / "two")
-    assert again.findings == ()
+    assert outcomes(again.findings) == (UNAPPLIED if target == "codex" else [])
     assert tree(tmp_path / "two") == tree(tmp_path / "one")
 
 
@@ -100,15 +110,14 @@ def test_a_same_host_projection_keeps_the_sidecar_bytes(origin: str) -> None:
     assert sidecars == {p: (source / p).read_bytes() for p in sidecars}
 
 
-def test_an_authored_codex_tree_reports_the_policy_that_codex_cannot_apply(tmp_path: Path) -> None:
-    """Only a projection writes a lock, and it reports the policy; the lock ends the repeats."""
-    source = CASES / "codex-governs/input"
-    projection = HOSTS["codex"].project(HOSTS["codex"].ingest(source), source)
+def test_every_codex_tree_reports_the_policy_that_codex_cannot_apply(tmp_path: Path) -> None:
+    """A finding says what holds for the target, whoever wrote the tree and however often."""
+    codex, source = HOSTS["codex"], CASES / "codex-governs/input"
+    projection = codex.project(codex.ingest(source), source)
     publish(projection.files, tmp_path / "out")
-    reported = [("UNSUPPORTED", "skills/context")]
-    assert [(f.code.value, f.subject) for f in projection.findings] == reported
-    assert [(f.code.value, f.subject) for f in check(HOSTS["codex"], source).findings] == reported
-    assert check(HOSTS["codex"], tmp_path / "out").findings == ()
+    assert outcomes(projection.findings) == UNAPPLIED
+    assert outcomes(check(codex, source).findings) == UNAPPLIED
+    assert outcomes(check(codex, tmp_path / "out").findings) == UNAPPLIED
 
 
 @pytest.mark.parametrize("formatted", [True, False])

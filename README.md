@@ -97,9 +97,9 @@ loads them.
 | `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
 | `DUPLICATE_NAME` | `check` only: two plugins with components register a skill under the same name |
 
-A same-host projection changes nothing, so it produces no findings, with one exception. A
-Codex tree that xchg did not write can hold a `skill.json` with a policy that Codex cannot
-apply, and then `convert` and `check` report `UNSUPPORTED`.
+A same-host projection changes nothing, so it produces no findings, with one exception. Codex
+cannot apply `MODEL_ONLY`, so each `convert` to Codex and each `check` of a Codex tree reports
+`UNSUPPORTED` for a skill whose `skill.json` states it.
 
 `DUPLICATE_NAME` covers only plugins whose components the IR lists. xchg does not fetch a
 `REMOTE` plugin, so it cannot see the skill names inside one.

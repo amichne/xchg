@@ -156,10 +156,10 @@ values reject at construction, so later code never checks a pattern or an exampl
 - Projection leaves every encoding that is present in agreement. One tree is the exception:
   a Codex tree projected to Codex keeps frontmatter that Codex ignores as it is.
 - Codex can apply only the nearest policy to `MODEL_ONLY`, so it cannot contradict that
-  value. Ingest keeps `MODEL_ONLY` from the file. The projection to Codex reports
-  `UNSUPPORTED`, and so does `check` or a projection of a Codex tree without a lock. A lock
-  shows that a projection wrote the tree and reported this, so it is not reported again. A `MODEL_ONLY` skill
-  without the file still comes back from Codex as `IMPLICIT`.
+  value. Ingest keeps `MODEL_ONLY` from the file. Every projection to Codex reports
+  `UNSUPPORTED` for the skill, and so does every `check` of a Codex tree that holds it. The
+  finding describes the target, so it does not depend on who wrote the tree or on a lock. A
+  `MODEL_ONLY` skill without the file still comes back from Codex as `IMPLICIT`.
 - Projection makes the file state what the IR states. It writes a missing file only when
   `governs` is not empty.
 
