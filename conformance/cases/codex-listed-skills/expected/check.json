@@ -1,0 +1,14 @@
+{
+  "type": "CHECKED",
+  "host": "codex",
+  "marketplace": "example-tools",
+  "plugins": 1,
+  "findings": [
+    {
+      "plugin": "release-kit",
+      "code": "REFERENCE_ONLY",
+      "subject": "codex.manifest.skills",
+      "detail": "Written back unchanged; the skills under these paths are carried unread, and xchg does not know which ones codex registers"
+    }
+  ]
+}

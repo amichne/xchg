@@ -1,5 +1,4 @@
 {
   "origin": "claude",
-  "targets": [],
-  "checkRejects": "INVALID_EXTENSION"
+  "targets": []
 }

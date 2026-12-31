@@ -92,15 +92,16 @@ loads them.
 | --- | --- |
 | `DERIVED` | A required target field, or a skill's `skill.json`, was synthesized, or only the target registers a skill |
 | `DROPPED` | A value has no slot on the target |
-| `REFERENCE_ONLY` | The files are copied, but the target does not register them |
+| `REFERENCE_ONLY` | The files are copied, but the target does not register them, or xchg carries a `skills` path unread |
 | `OMITTED` | A whole plugin is absent |
 | `REWRITTEN` | Payload bytes changed, such as a root variable, a skill's invocation policy, or its `skill.json` |
 | `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
 | `DUPLICATE_NAME` | `check` only: two plugins with components register a skill under the same name |
 
-A same-host projection changes nothing, so it produces no findings, with one exception. Codex
-cannot apply `MODEL_ONLY`, so each `convert` to Codex and each `check` of a Codex tree reports
-`UNSUPPORTED` for a skill whose `skill.json` states it.
+A same-host projection changes nothing, so it produces no findings, with two exceptions.
+Codex cannot apply `MODEL_ONLY`, so each `convert` to Codex and each `check` of a Codex tree
+reports `UNSUPPORTED` for a skill whose `skill.json` states it. A `skills` manifest value that
+xchg carries unread is reported as `REFERENCE_ONLY`.
 
 `DUPLICATE_NAME` covers only plugins whose components the IR lists. xchg does not fetch a
 `REMOTE` plugin, so it cannot see the skill names inside one.
@@ -177,8 +178,8 @@ A malformed file is rejected, and the message names the file:
   `schema/CheckSkillFacts.pkl` validates a file the same way.
 - [`conformance/`](conformance) holds the executable specification. Each case has
   native input trees, plus either the golden IR, projections, and findings, or the
-  code that its ingest (`"rejects"` in `case.json`) or its `check` (`"checkRejects"`)
-  must reject with. There are also IR,
+  code that its ingest (`"rejects"` in `case.json`), its `check` (`"checkRejects"`), or
+  each listed projection (`"projectRejects"`) must reject with. There are also IR,
   lock, and `skill.json` documents, and a table of patterns, that every implementation
   must accept or reject.
 - [`docs/evaluation.md`](docs/evaluation.md) explains the design, the decision to use

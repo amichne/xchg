@@ -462,6 +462,9 @@ class Pi:
         runtime = relative(runtime) if isinstance(runtime, str) else None
         if runtime is not None and runtime not in files:
             raise Rejected("MISSING_COMPONENT", f"{plugin.name}: Pi runtime {runtime} is missing")
+        if runtime is None:
+            for instruction in plugin.of(Instruction):  # native.ts reads each one as a file
+                _ = component_file(files, instruction, plugin.name)
         registered: list[Hooks] = []
         for hook in plugin.of(Hooks):
             if runtime is not None and hook.path == f"hooks/{hook.name}.hooks.json":

@@ -11,11 +11,13 @@ from support import (
     CASES,
     CHECK_REJECTED_CASES,
     INGEST_CASES,
+    PROJECTION_REJECTED_CASES,
     REJECTED_CASES,
     UPDATE,
     case_spec,
     check_rejection,
     market,
+    projection_rejection,
     rejection,
     tree,
 )
@@ -79,6 +81,17 @@ def test_check_rejects_with_the_expected_code(case: Path) -> None:
     with pytest.raises(Rejected) as outcome:
         _ = check(HOSTS[origin], case / "input")
     assert outcome.value.code == check_rejection(case)
+
+
+@pytest.mark.parametrize(
+    ("case", "target"),
+    [(case, target) for case in PROJECTION_REJECTED_CASES for target in case_spec(case)[1]],
+    ids=_ids,
+)
+def test_projection_rejects_with_the_expected_code(case: Path, target: str) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS[target].project(market(case), case / "input")
+    assert outcome.value.code == projection_rejection(case)
 
 
 @pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
@@ -184,7 +197,12 @@ def test_projecting_to_the_origin_host_round_trips(case: Path, tmp_path: Path) -
     projection = host.project(ingested, case / "input")
     publish(projection.files, tmp_path / "out")
 
-    assert projection.findings == unapplied(origin, ingested)
+    stated = [f for f in projection.findings if f.code is not Code.REFERENCE_ONLY]
+    assert tuple(stated) == unapplied(origin, ingested)
+    checked = json.loads((case / "expected/check.json").read_bytes())["findings"]
+    assert [f.to_json() for f in projection.findings] == [
+        finding for finding in checked if finding["code"] != "DUPLICATE_NAME"
+    ]
     assert ir.encode(host.ingest(tmp_path / "out")) == ir.encode(ingested)
     source, output = tree(case / "input"), tree(tmp_path / "out")
     assert output.keys() == source.keys() | {host.convention.lock_path(ingested.name)}

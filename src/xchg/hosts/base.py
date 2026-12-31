@@ -129,6 +129,19 @@ class Host(Protocol):
     def project(self, market: Marketplace, root: Path) -> Projection: ...
 
 
+@dataclass(frozen=True, slots=True)
+class SkillsScan:
+    """Where a target finds a plugin's skills, as far as xchg can tell."""
+
+    directory: str | None
+    """The one directory that xchg scans, or None."""
+    unread: bool = False
+    """The manifest keeps a `skills` value that xchg does not model, so it may register more.
+
+    No finding may then say that the target does not register a skill.
+    """
+
+
 @dataclass
 class Builder:
     target: Convention
@@ -149,6 +162,24 @@ class Builder:
     def place(self, plugin: Plugin, root: str) -> None:
         """Record where a local plugin's directory lands, so the lock can digest it."""
         self.roots.append((plugin, root))
+
+    def skills_scan(
+        self, market: Marketplace, plugin: Plugin, *, fixed: str | None = None
+    ) -> SkillsScan:
+        """Decide the skills directory; the same host gets back a value that xchg cannot model."""
+        try:
+            return SkillsScan(skills_directory(plugin, self.target, fixed=fixed))
+        except Rejected:
+            if market.origin != self.target.name:
+                raise
+        self.note(
+            plugin.name,
+            Code.REFERENCE_ONLY,
+            f"{self.target.name}.manifest.skills",
+            "Written back unchanged; the skills under these paths are carried unread, and "
+            f"xchg does not know which ones {self.target.name} registers",
+        )
+        return SkillsScan(fixed, unread=True)
 
     def done(self, market: Marketplace) -> Projection:
         self.json(
@@ -282,9 +313,9 @@ class Builder:
     def _rebase(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
         """Rewrite the origin's plugin-root variable in hook and MCP files."""
         for component in (*plugin.of(Hooks), *plugin.of(Mcp)):
-            file = component_file(result, component, plugin.name)
             if origin.root_name == self.target.root_name:
                 continue
+            file = component_file(result, component, plugin.name)
             before = utf8(file.data, f"{plugin.name}: {component.path}")
             after = origin.root_variable.sub(lambda _: self.target.root_token, before)
             if after != before:

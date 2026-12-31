@@ -24,6 +24,7 @@ from xchg.hosts.base import (
     Common,
     Convention,
     Projection,
+    component_file,
     locked,
     plugin_from,
     redundant_fields,
@@ -317,6 +318,9 @@ class Amp:
                 raise Rejected(
                     "INVALID_EXTENSION", f"{plugin.name}: {LOADER} {loader} is not a plugin file"
                 )
+        else:
+            for instruction in plugin.of(Instruction):  # the entrypoint reads each one as a file
+                _ = component_file(files, instruction, plugin.name)
         for component in plugin.components:
             match component:
                 case Skill() | Instruction():

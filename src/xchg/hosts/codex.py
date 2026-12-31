@@ -15,13 +15,13 @@ from xchg.hosts.base import (
     Builder,
     Convention,
     Projection,
+    SkillsScan,
     common,
     locked,
     manifest_fields,
     plugin_from,
     redundant_fields,
     section,
-    skills_directory,
     skills_in,
     title,
 )
@@ -183,13 +183,13 @@ class Codex:
             build.note(plugin.name, Code.DERIVED, "entry.policy", "Codex default policy")
             build.note(plugin.name, Code.DERIVED, "entry.category", DEFAULT_CATEGORY)
 
-        directory = skills_directory(plugin, CODEX)
-        files = build.payload(market, plugin, root, scanned=directory)
+        skills = build.skills_scan(market, plugin)
+        files = build.payload(market, plugin, root, scanned=skills.directory)
         for key, file in files.items():
             build.add(root_path + "/" + key, file)
         build.place(plugin, root_path)
         manifest = manifest_fields(plugin)
-        manifest.update(self._registration(build, plugin, directory))
+        manifest.update(self._registration(build, plugin, skills))
         manifest_extras = section(plugin.extensions, "codex", "manifest")
         if manifest_extras is not None:
             manifest.update(without(manifest_extras, set(manifest)))
@@ -199,12 +199,13 @@ class Codex:
         build.json(root_path + "/" + MANIFEST, manifest)
         return entry
 
-    def _registration(self, build: Builder, plugin: Plugin, chosen: str | None) -> JsonObject:
-        """Manifest fields for each registered path; `chosen` is the skills directory."""
+    def _registration(self, build: Builder, plugin: Plugin, skills: SkillsScan) -> JsonObject:
+        """Manifest fields for each registered path."""
         result: JsonObject = {}
+        chosen = skills.directory
         if chosen is not None:
             result["skills"] = "./" + chosen + "/"
-        for skill in plugin.of(Skill):
+        for skill in () if skills.unread else plugin.of(Skill):
             if chosen is None or skill.path != chosen + "/" + skill.name:
                 build.note(
                     plugin.name,

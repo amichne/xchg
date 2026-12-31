@@ -1,5 +1,4 @@
 {
   "origin": "codex",
-  "targets": [],
-  "checkRejects": "INVALID_EXTENSION"
+  "targets": []
 }
