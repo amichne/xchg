@@ -185,10 +185,10 @@ does with an unknown key is unverified.
 | Code | Meaning |
 | --- | --- |
 | `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, or the policy of a skill that only the target registers; only the target registers a stored file; or a skill's `skill.json` was written |
-| `DROPPED` | A value has no slot on the target |
+| `DROPPED` | A value has no slot on the target, or the target cannot hold a hook |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
-| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, or its `skill.json` |
+| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, or its `skill.json`; or a hook that the target file holds can do something else there |
 | `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex; the nearest one was written |
 | `DUPLICATE_NAME` | Two plugins register a skill under the same name; only `check` reports it |
 
@@ -496,7 +496,8 @@ tree for a fact that its host cannot express, and `UNSUPPORTED` reports the loss
 ## Hook bindings
 
 `src/xchg/hookbinding.py` models one hook registration without a host, and
-`schema/Hooks.pkl` is its contract. No projection uses it yet.
+`schema/Hooks.pkl` is its contract. A projection between Claude, Codex, and Copilot goes through it;
+see [Projected hook files](#projected-hook-files).
 
 | Event | What it adds |
 | --- | --- |
@@ -530,7 +531,8 @@ one line. A binding without one of these two leaves the field out; null is not l
 `parse` gives each entry as a binding with a report of what `render` would change in it, or names
 the first feature that a binding cannot hold. `render` gives a file with a note for each matcher
 that does not surely cover its tool, or refuses and names what the host cannot state.
-`src/xchg/hooktranslate.py` turns the file of one host into the file of another. No evidence
+`src/xchg/hooktranslate.py` turns the file of one host into the file of another, and a projection
+between these hosts calls it. No evidence
 states what a host does with a null matcher, timeout, or status, so none of them reads as an
 absent field.
 
@@ -640,8 +642,9 @@ plugin brings, `SESSION_START` and `TOOL_CONTEXT` those of some events, and `REM
 `REMOTE_CONTROL`, and `CLOUD_AGENT` those of some sessions. `EVERY_HOOK` covers every scope, and
 each other scope covers only itself.
 
-Projections pass event names and matchers through unread, so generated output, or a test of
-it, is never evidence for its host. The hook file of another host is no evidence either.
+A projection writes the names of this table, or passes the names of an Amp or Pi tree through
+unread. So generated output, or a test of it, is never evidence for its host. The hook file of
+another host is no evidence either.
 
 `parse` reads every spelling that has a row, and every list of session sources. Each row also states
 `written`, which has one meaning: a host has exactly one written row for each neutral value and
@@ -701,8 +704,8 @@ is the coverage of a tool's matcher before and after, which is explained below.
 | Copilot | `ROOT` | `COPILOT_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool | `SpellingOnly` |
 | Copilot | `ROOT` | `CLAUDE_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool | `SpellingOnly` |
 
-No projection uses `render` or the translator yet, and a projection to the same host keeps the
-bytes of the author.
+A projection to the same host keeps the bytes of the author, so it makes none of these rewrites. A
+projection to another of the three hosts writes that host's names through the translator.
 These rewrites need more explanation:
 
 - The page of Codex calls a matcher a "regex string" and does not say whether it must match the
@@ -1014,8 +1017,9 @@ These rules decide an outcome:
   becomes `Changed`, because the written matcher can match other tools: Codex `^Bash$` is written as
   `Bash`.
 - The kept entries never change their order. An entry that would reopen an event which the target
-  file has left is dropped with `SplitEvent`. No file leads to that today, because a file states
-  each spelling of an event once, and each payload has its own spelling of an event.
+  file has left is dropped with `SplitEvent`. No single file leads to that today, because a file
+  states each spelling of an event once, and each payload has its own spelling of an event. Several
+  files that become one can lead to it; see [Projected hook files](#projected-hook-files).
 
 The target file reads back as the kept bindings in their order, each without the parts that its
 differences name. Tests check this with generated
@@ -1041,7 +1045,7 @@ byte. No Pkl schema describes `case.json`. The translator has these limits:
 - When a JSON object has the same key twice, the reader keeps only the last one. The entries under
   the first one reach neither `parse` nor an outcome.
 - An outcome has the place of an entry in the file only when `parse` could not model it. The others
-  have the position and the binding.
+  have the position and the binding. `translate_files` adds the place of every entry.
 
 These candidates are not confirmed, so they have no row:
 
@@ -1110,6 +1114,60 @@ This is every matcher that means a set of session sources:
 
 A list of all five sources is `ONLY`, and an entry without a matcher is `EVERY`. No native host has
 run a hook with any of these lists.
+
+### Projected hook files
+
+A projection from one of Claude, Codex, and Copilot to another one translates every hook file that
+the source registers. `hook_route` in `src/xchg/hosts/base.py` decides which pairs of hosts do this.
+`translate_files` reads the bytes of the author. It gives the bindings of several files to one
+`Writer` in the order of the files, and keeps the outcomes of each file apart.
+
+| Target | One hook file | Several hook files |
+| --- | --- | --- |
+| Claude | is translated at its path | become `hooks/hooks.json` |
+| Codex | is translated at its path | are each translated at their path |
+| Copilot | becomes `hooks.json` | become `hooks.json` |
+
+When several files become one, or a file becomes `hooks.json` on Copilot, the source files stay in
+the plugin as files that the target does not register. They keep the shape and the names of the
+origin, and only their root variable is rewritten.
+
+`findings` gives each outcome one finding or none, and its subject is the path of the source file
+with the place of the entry:
+
+| Outcome | Finding | Detail |
+| --- | --- | --- |
+| `Same` | none | none |
+| `Changed` | `REWRITTEN` | each difference by its code, with its values |
+| `Dropped` with `Unmodeled` | `DROPPED` | `UNMODELED` and the feature; the subject names the part |
+| `Dropped` with `NotWritten` | `DROPPED` | `MISSING_ROWS` and each row, or `SPLIT_EVENT` and the event |
+
+The codes are those of `case.json` in `conformance/hooks/translations`. A command that names the
+root variable gets the target's spelling, and the file has a `REWRITTEN` finding for that.
+
+When the target can hold no entry of a file, the file is not written and the manifest does not name
+it. When the hook files become one document and no entry is kept, no document is written. The target
+then registers no hook. Both hooks of `copilot-basic` are dropped for Claude and Codex: one has a
+PowerShell command, and the other reads a camelCase payload.
+
+These limits apply:
+
+- A hook file that `parse` rejects as malformed fails the projection of the marketplace with the
+  code of that rejection, and the message names the file. A Copilot file without `version` 1 is one.
+  A projection to the same host copies such a file.
+- Two source files that become one can lose a hook. When the first file has `SessionStart` and then
+  `Stop`, a `SessionStart` of the second file is dropped with `SPLIT_EVENT`.
+- An entry with several commands is dropped as `UNMODELED` `SEVERAL_COMMANDS`, because a binding
+  holds one command.
+- `Same` has no finding, although the translator writes its own layout and the target's spelling of
+  each matcher.
+- A `hooks` value that the IR keeps for the target in `extensions` is written as it is, also when
+  the projection drops every hook file.
+- A stored hook file that the source does not register is copied. `codex-stored-components` has one
+  that Claude then registers by its location, with a `DERIVED` finding.
+
+A test projects every case to both other hosts. The target can read each entry of every hook file
+that stands for a component of the source.
 
 ### Hook files in the cases
 
@@ -1305,11 +1363,11 @@ edited tree on purpose, delete its lock.
 - **Governed actions.** xchg carries them and enforces nothing. No hook here reads
   `skill.json`, and no native host has loaded a skill directory that holds one. A tool that
   already uses the name `skill.json` for another format conflicts: ingest rejects the file.
-- **Hook semantics.** Event names pass through without validation, so Claude's
-  `SessionStart` reaches Copilot unchanged and Copilot's `sessionStart` reaches
-  Claude unchanged. Slopsentral publishes Claude-style names to Copilot today. The
-  `${PLUGIN_ROOT}` variable for Codex and Copilot is taken from Slopsentral's
-  current output, and native expansion is unverified, especially inside `.mcp.json`.
+- **Hook semantics.** Between Claude, Codex, and Copilot a projection writes the
+  target's names; see [Projected hook files](#projected-hook-files). From or to Amp or
+  Pi, event names and matchers pass through without validation. The `${PLUGIN_ROOT}`
+  variable for Codex and Copilot is taken from Slopsentral's current output, and native
+  expansion is unverified, especially inside `.mcp.json`.
 - **Claude custom paths.** Custom `commands`, `agents`, and `skills` paths, and
   inline `hooks` or `mcpServers` objects, are kept only as extensions. A custom `skills`
   path is carried unread by a Claude-to-Claude projection.
@@ -1331,9 +1389,10 @@ edited tree on purpose, delete its lock.
 
   The lock at `.github/plugin/xchg-lock.json` is new: Slopsentral writes no lock
   for Copilot.
-- **Hook translation.** Only command hooks cross between the Claude and Copilot
-  formats. The core fields are the command, matcher, and timeout. Anything else,
-  such as Codex `statusMessage` or Copilot `powershell`, is reported as `DROPPED`.
+- **Hook translation from or to Amp or Pi.** `hookformat.py` converts the shape of a
+  file. Only command hooks cross between the Claude and Copilot formats. The core
+  fields are the command, matcher, and timeout. Anything else, such as Codex
+  `statusMessage` or Copilot `powershell`, is reported as `DROPPED`.
   Slopsentral drops these fields from its Copilot `hooks.json` today without
   reporting them.
 - **Formatting.** Round trips are equal as JSON, not byte for byte.
