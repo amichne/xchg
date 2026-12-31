@@ -44,7 +44,7 @@ from xchg.paths import (
 from xchg.skillfacts import SkillFacts
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
     from pathlib import Path
 
     from xchg.layout import Layout
@@ -330,6 +330,25 @@ class Builder:
                 f"files state its invocation policy as {skill.invocation.value}",
             )
         return stored
+
+    def report_found(self, plugin: Plugin, stored: Iterable[str], named: Named) -> None:
+        """Report each stored file that only the target registers, because of where it is.
+
+        `stored` is what `payload` returned, without the files that the host module writes.
+        `payload` itself reports the skills, because it also states their policy, so `named`
+        does not need their directory.
+        """
+        registered = {(component.kind, component.path) for component in plugin.components}
+        for kind in Kind:
+            for path in found(stored, self.target.name, kind, named):
+                if kind is not Kind.SKILL and (kind, path) not in registered:
+                    self.note(
+                        plugin.name,
+                        Code.DERIVED,
+                        f"{kind.value} {path}",
+                        "The target registers this file because of its location, but the source "
+                        f"has no {kind.value} component at this path",
+                    )
 
     def _state_invocation(
         self, plugin: Plugin, skill: Skill, result: dict[str, File], *, own: bool

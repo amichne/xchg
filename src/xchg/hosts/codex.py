@@ -200,6 +200,7 @@ class Codex:
             manifest["interface"] = _interface(market, plugin, manifest, entry)
             build.note(plugin.name, Code.DERIVED, "manifest.interface", "From shared metadata")
         build.put_json(place, MANIFEST, manifest)
+        build.report_found(plugin, files, Named())
         return entry
 
     def _registration(self, build: Builder, plugin: Plugin, skills: SkillsScan) -> JsonObject:

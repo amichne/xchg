@@ -108,13 +108,25 @@ loads them.
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field, or a skill's `skill.json`, was synthesized, only the target registers a skill, or an Amp or Pi catalog cannot name the plugin's directory |
+| `DERIVED` | A required target field, or a skill's `skill.json`, was synthesized, only the target registers a skill or another stored file, or an Amp or Pi catalog cannot name the plugin's directory |
 | `DROPPED` | A value has no slot on the target |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, or xchg carries a `skills` path unread |
 | `OMITTED` | A whole plugin is absent |
 | `REWRITTEN` | Payload bytes changed, such as a root variable, a skill's invocation policy, or its `skill.json` |
 | `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
 | `DUPLICATE_NAME` | `check` only: two plugins with components register a skill under the same name |
+
+Some hosts register a file only because of where it is. A Codex plugin that stores
+`hooks/hooks.json` without naming it in the manifest has no such hook, but Claude runs it.
+Each stored agent, command, hook, or MCP file that a projection turns on this way gets a
+`DERIVED` finding whose subject is the kind and the path:
+
+```json
+{"plugin": "release-kit", "code": "DERIVED", "subject": "HOOKS hooks/hooks.json",
+ "detail": "The target registers this file because of its location, but the source has no HOOKS component at this path"}
+```
+
+To keep such a file off, move or remove it in the source. xchg copies it either way.
 
 A same-host projection of a native tree in normal form changes nothing, so it produces no
 findings, with two exceptions.

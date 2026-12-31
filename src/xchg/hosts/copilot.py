@@ -200,6 +200,7 @@ class Copilot:
 
         skills = build.skills_scan(market, plugin)
         files = build.payload(market, plugin, root, scanned=skills.directory)
+        stored = tuple(files)
         registration = self._registration(build, market, plugin, files, skills)
         for key, file in files.items():
             build.put(place, key, file)
@@ -209,6 +210,7 @@ class Copilot:
         if manifest_extras is not None:
             manifest.update(without(manifest_extras, set(manifest)))
         build.put_json(place, MANIFEST, manifest)
+        build.report_found(plugin, stored, Named(agents=_directory(manifest, "agents")))
         return entry
 
     def _registration(

@@ -212,6 +212,7 @@ class Claude:
         place = build.places[plugin.name]
         skills = build.skills_scan(market, plugin, fixed=CLAUDE_SKILLS)
         files = build.payload(market, plugin, root, scanned=skills.directory)
+        stored = tuple(files)
         registration = self._registration(build, plugin, files)
         _unregistered(build, plugin, skills)
         for key, file in files.items():
@@ -219,6 +220,7 @@ class Claude:
 
         if CLAUDE.name in plugin.extensions and _manifestless(plugin):
             entry.update(registration)
+            build.report_found(plugin, stored, _named({}))
             return entry
         manifest = manifest_fields(plugin)
         manifest.update(registration)
@@ -226,6 +228,7 @@ class Claude:
         if manifest_extras is not None:
             manifest.update(without(manifest_extras, set(manifest)))
         build.put_json(place, MANIFEST, manifest)
+        build.report_found(plugin, stored, _named(manifest))
         return entry
 
     def _registration(self, build: Builder, plugin: Plugin, files: dict[str, File]) -> JsonObject:

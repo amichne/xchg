@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from xchg.discovery import Named
 from xchg.findings import Code
 from xchg.hosts.base import (
     AMP,
@@ -282,6 +283,7 @@ class Amp:
         if entry_extras is not None:
             entry.update(without(entry_extras, {"name", "path"}))
         files = build.payload(market, plugin, root, scanned=None)
+        build.report_found(plugin, files, Named())
         for key, file in files.items():
             build.put(place, key, file)
         package: JsonObject = {"type": "module"}

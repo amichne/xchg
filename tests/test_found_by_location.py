@@ -26,7 +26,6 @@ type Origin = Callable[[Path, str], ir.Marketplace]
 """Builds the smallest marketplace whose plugin `kit` stores one file and does not register it."""
 
 SKILL = "---\nname: stored\ndescription: Stored.\n---\n"
-SILENT = pytest.mark.xfail(strict=True, reason="projection does not report this activation yet")
 
 
 def write(root: Path, name: str, value: Json) -> None:
@@ -132,11 +131,7 @@ def test_the_target_registers_a_file_that_the_origin_only_stores(  # noqa: PLR09
     assert activated(target, market, projection) == {(kind, path)}
 
 
-@pytest.mark.parametrize(
-    ("target", "origin", "stored", "kind", "path"),
-    [pytest.param(*pair, marks=() if pair[3] == "SKILL" else SILENT) for pair in PAIRS],
-    ids=_ids,
-)
+@pytest.mark.parametrize(("target", "origin", "stored", "kind", "path"), PAIRS, ids=_ids)
 def test_a_finding_names_the_file_that_only_the_target_registers(  # noqa: PLR0913
     target: str, origin: Origin, stored: str, kind: str, path: str, tmp_path: Path
 ) -> None:
@@ -144,6 +139,50 @@ def test_a_finding_names_the_file_that_only_the_target_registers(  # noqa: PLR09
     subject = path if kind == "SKILL" else f"{kind} {path}"
     assert [(f.plugin, f.code.value) for f in findings if f.subject == subject] == [
         ("kit", "DERIVED")
+    ]
+
+
+def test_a_registered_hook_file_does_not_keep_claude_from_the_stored_one(tmp_path: Path) -> None:
+    """Claude runs `hooks/hooks.json` beside the hook file that its manifest names."""
+    write(tmp_path, "kit/hooks/hooks.json", {"hooks": {}})
+    write(tmp_path, "kit/hooks/used.json", {"hooks": {}})
+    plugin = ir.Plugin(
+        "kit", ir.LocalSource("kit"), components=(ir.Hooks("used", "hooks/used.json"),)
+    )
+    market = ir.Marketplace("codex", "tools", (plugin,))
+    projection = HOSTS["claude"].project(market, tmp_path)
+    assert activated("claude", market, projection) == {("HOOKS", "hooks/hooks.json")}
+    assert [f.subject for f in projection.findings if f.plugin == "kit"] == [
+        "HOOKS hooks/hooks.json"
+    ]
+
+
+def test_a_registered_mcp_file_keeps_claude_from_the_stored_one(tmp_path: Path) -> None:
+    """Claude reads the MCP file that its manifest names in place of `.mcp.json`."""
+    write(tmp_path, "kit/.mcp.json", {"mcpServers": {}})
+    write(tmp_path, "kit/servers.json", {"mcpServers": {}})
+    plugin = ir.Plugin(
+        "kit", ir.LocalSource("kit"), components=(ir.Mcp("servers", "servers.json"),)
+    )
+    market = ir.Marketplace("codex", "tools", (plugin,))
+    projection = HOSTS["claude"].project(market, tmp_path)
+    assert activated("claude", market, projection) == set()
+    assert [f.subject for f in projection.findings if f.plugin == "kit"] == []
+
+
+def test_a_directory_that_only_the_target_manifest_names_is_searched(tmp_path: Path) -> None:
+    """A producer can state Copilot's agents directory for a plugin that registers no agent."""
+    write(tmp_path, "kit/helpers/stored.md", SKILL)
+    plugin = ir.Plugin(
+        "kit",
+        ir.LocalSource("kit"),
+        extensions={"copilot": {"manifest": {"agents": "./helpers/"}}},
+    )
+    market = ir.Marketplace("codex", "tools", (plugin,))
+    projection = HOSTS["copilot"].project(market, tmp_path)
+    assert activated("copilot", market, projection) == {("AGENT", "helpers/stored.md")}
+    assert [f.subject for f in projection.findings if f.plugin == "kit"] == [
+        "AGENT helpers/stored.md"
     ]
 
 

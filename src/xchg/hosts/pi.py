@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
 from xchg import hookformat
+from xchg.discovery import Named
 from xchg.findings import Code
 from xchg.hookformat import Format
 from xchg.hosts.base import (
@@ -372,6 +373,7 @@ class Pi:
             return None
         place = build.places[plugin.name]
         files = build.payload(market, plugin, root, scanned=None)
+        build.report_found(plugin, files, Named())
         prompts = self._prompts(build, market, plugin, files)
         script = self._native(build, plugin, files, report=market.origin != PI.name)
         if script is not None:
