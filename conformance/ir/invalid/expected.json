@@ -4,6 +4,7 @@
   "local-component-with-source.json": "INVALID_SHAPE",
   "local-plugin-with-files.json": "INVALID_SHAPE",
   "duplicate-plugin.json": "DUPLICATE_PLUGIN",
+  "duplicate-skill-path.json": "DUPLICATE_SKILL",
   "empty-provenance.json": "INVALID_SHAPE",
   "parent-path.json": "UNSAFE_PATH",
   "unknown-field.json": "UNKNOWN_FIELD",

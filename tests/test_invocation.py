@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import shutil
 from typing import TYPE_CHECKING, override
 
 import pytest
@@ -398,3 +400,17 @@ def test_a_sibling_of_a_registered_skill_keeps_its_policy(target: str, tmp_path:
     policies = invocations(HOSTS[target].ingest(Memory(projection.files)))
     assert policies == {"deploy": IMPLICIT, "legacy": EXPLICIT_ONLY}
     assert ("DERIVED", "skills/legacy") in [(f.code.value, f.subject) for f in projection.findings]
+
+
+def test_ingest_rejects_a_skill_that_its_host_registers_twice(tmp_path: Path) -> None:
+    """Ingest never returns a marketplace whose IR document would not decode."""
+    source = tmp_path / "market"
+    _ = shutil.copytree(CASES / "pi-basic/input", source)
+    manifest = source / ".pi/workshop/craft-lite/package.json"
+    package = json.loads(manifest.read_bytes())
+    package["pi"]["skills"] *= 2
+    _ = manifest.write_text(json.dumps(package))
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["pi"].ingest(source)
+    assert outcome.value.code == "DUPLICATE_SKILL"
+    assert outcome.value.message == "craft-lite: two SKILL components share the path 'skills/plan'"

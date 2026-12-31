@@ -337,9 +337,12 @@ def _plugin(value: Json, where: str) -> Plugin:
         repository=optional_text(raw, "repository", where),
         license=optional_text(raw, "license", where),
         keywords=texts(raw.get("keywords", []), where + ".keywords"),
-        components=tuple(
-            _component(item, f"{where}.components[{i}]")
-            for i, item in enumerate(array(raw.get("components", []), where))
+        components=distinct_skills(
+            tuple(
+                _component(item, f"{where}.components[{i}]")
+                for i, item in enumerate(array(raw.get("components", []), where))
+            ),
+            where,
         ),
         files=tuple(
             _file(item, f"{where}.files[{i}]")
@@ -406,6 +409,20 @@ def _file(value: Json, where: str) -> FileRef:
         canonical(text(raw.get("path"), where + ".path")),
         canonical(text(raw.get("source"), where + ".source")),
     )
+
+
+def distinct_skills(components: tuple[Component, ...], where: str) -> tuple[Component, ...]:
+    """One directory holds one skill, so it has one invocation policy."""
+    seen: set[str] = set()
+    for component in components:
+        if isinstance(component, Skill):
+            if component.path in seen:
+                raise Rejected(
+                    "DUPLICATE_SKILL",
+                    f"{where}: two SKILL components share the path {component.path!r}",
+                )
+            seen.add(component.path)
+    return components
 
 
 def unique(plugins: tuple[Plugin, ...]) -> tuple[Plugin, ...]:
