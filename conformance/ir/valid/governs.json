@@ -1,0 +1,35 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "claude",
+  "name": "governs",
+  "plugins": [
+    {
+      "name": "solo",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/solo"
+      },
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "deliver",
+          "path": "skills/deliver",
+          "invocation": "IMPLICIT",
+          "governs": [
+            {
+              "action": "EDIT",
+              "pattern": "\\.kts?$",
+              "example": "src/main/kotlin/Order.kt"
+            },
+            {
+              "action": "COMMAND",
+              "pattern": "\\bgit\\s+push\\b",
+              "example": "git push -u origin topic"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

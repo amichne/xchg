@@ -1,0 +1,50 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "interface.displayName",
+    "detail": "Title-cased marketplace name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Codex marketplaces have no such field"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "entry.category",
+    "detail": "Productivity"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "entry.policy",
+    "detail": "Codex default policy"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "manifest.interface",
+    "detail": "From shared metadata"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "skills/context",
+    "detail": "The target registers this skill, but the source does not; the claude files state its invocation policy as MODEL_ONLY"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "skills/context",
+    "detail": "Codex plugins do not register INSTRUCTION components"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "UNSUPPORTED",
+    "subject": "skills/context",
+    "detail": "MODEL_ONLY became IMPLICIT: the target cannot turn off user invocation"
+  }
+]

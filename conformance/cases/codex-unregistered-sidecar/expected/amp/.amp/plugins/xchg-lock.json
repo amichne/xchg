@@ -1,0 +1,23 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "amp",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "path": ".amp/plugins/release-kit",
+      "files": {
+        "abilities/review/SKILL.md": "sha256:707b25957e46b9d8a90b7171bd1eec98b5e59658bc59b0f6c764bad8b67ea3eb",
+        "index.js": "sha256:0dc7db193b245fcbc5e81f8ed5d159ca9614581eb75e9d279dabebb9968990d5",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0",
+        "skills/context/SKILL.md": "sha256:03f7b7c24e8b8b6553a882d47b277c33877668d7be89604e54366396144ba6dd",
+        "skills/context/skill.json": "sha256:9ba6351f40285477360c06d40f6d8af14fd5aae082048a9ba2c6eee3e3b504df",
+        "skills/legacy/SKILL.md": "sha256:d2bad1d88f044e720e74d896a7fb241c50125917abf52e43d9ac3dd60b651d38",
+        "skills/legacy/agents/openai.yaml": "sha256:a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+        "skills/legacy/skill.json": "sha256:84d97a796ccbba332be527bca4319ec8fce931c3d9fb4f90d69f65dc948a3848"
+      },
+      "executables": []
+    }
+  ]
+}

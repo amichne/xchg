@@ -424,6 +424,47 @@ def test_an_ir_deeper_than_any_ingest_prints_is_rejected(tmp_path: Path) -> None
     assert "past 105 levels" in result.stderr
 
 
+def sidecar(root: Path, governs: str) -> tuple[Path, str]:
+    """A tree whose one skill has a `skill.json` with this `governs`, and the file's path."""
+    source = root / "source"
+    _ = shutil.copytree(ROOT / "conformance/cases/claude-governs/input", source)
+    path = min(source.rglob("skill.json"))
+    facts = json.loads(path.read_bytes()) | {"governs": "VALUE"}
+    _ = path.write_text(json.dumps(facts).replace('"VALUE"', governs))
+    return source, path.relative_to(source / "plugins/release-kit").as_posix()
+
+
+@pytest.mark.parametrize("command", ["check", "ingest", "convert"])
+@pytest.mark.parametrize(
+    ("levels", "code"),
+    [(99, "INVALID_SHAPE"), (100, "NESTING_TOO_DEEP")],
+)
+def test_a_sidecar_has_the_depth_limit_of_every_host_file(
+    command: str, levels: int, code: str, tmp_path: Path
+) -> None:
+    """The object of the file is one level. Below the limit, the facts decide the code."""
+    source, name = sidecar(tmp_path, nested(levels))
+    actual, message = refused(command, source, tmp_path / "out")
+    assert actual == code
+    assert f"release-kit: {name}" in message
+
+
+def test_projection_applies_the_depth_limit_to_a_sidecar_it_copies(tmp_path: Path) -> None:
+    """The IR decides the facts, but projection still reads the file that it replaces."""
+    source, name = sidecar(tmp_path, "[]")
+    ingested = run("ingest", "--from", "claude", "--source", source, cwd=tmp_path)
+    assert ingested.returncode == 0, ingested.stderr
+    document = tmp_path / "market.ir.json"
+    _ = document.write_text(ingested.stdout)
+    _ = (source / "plugins/release-kit" / name).write_text(nested(101))
+    out = tmp_path / "out"
+    options = ("--ir", document, "--source", source, "--out", out)
+    result = run("project", "--to", "codex", *options, cwd=tmp_path)
+    assert rejection(result) == "NESTING_TOO_DEEP"
+    assert f"release-kit: {name}" in result.stderr
+    assert not out.exists()
+
+
 @pytest.mark.parametrize("name", ["agents/critic.md", "hooks/hooks.json"])
 def test_a_translated_file_that_is_not_utf_8_is_rejected_by_name(name: str, tmp_path: Path) -> None:
     source = claude_tree(tmp_path)

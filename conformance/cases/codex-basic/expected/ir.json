@@ -33,7 +33,8 @@
           "kind": "SKILL",
           "name": "take-notes",
           "path": "skills/take-notes",
-          "invocation": "IMPLICIT"
+          "invocation": "IMPLICIT",
+          "governs": []
         },
         {
           "kind": "HOOKS",

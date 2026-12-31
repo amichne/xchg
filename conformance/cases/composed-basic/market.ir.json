@@ -29,7 +29,8 @@
           "name": "plan",
           "path": "skills/plan",
           "source": "source/skills/plan",
-          "invocation": "IMPLICIT"
+          "invocation": "IMPLICIT",
+          "governs": []
         },
         {
           "kind": "AGENT",
@@ -102,7 +103,8 @@
           "name": "plan",
           "path": "skills/plan",
           "source": "source/skills/plan",
-          "invocation": "IMPLICIT"
+          "invocation": "IMPLICIT",
+          "governs": []
         }
       ]
     }

@@ -90,16 +90,18 @@ loads them.
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field was synthesized, or only the target registers a skill |
+| `DERIVED` | A required target field, or a skill's `skill.json`, was synthesized, or only the target registers a skill |
 | `DROPPED` | A value has no slot on the target |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, or xchg carries a `skills` path unread |
 | `OMITTED` | A whole plugin is absent |
-| `REWRITTEN` | Payload bytes changed, such as a root variable or a skill's invocation policy |
+| `REWRITTEN` | Payload bytes changed, such as a root variable, a skill's invocation policy, or its `skill.json` |
 | `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
 | `DUPLICATE_NAME` | `check` only: two plugins with components register a skill under the same name |
 
-A same-host projection produces no findings, except `REFERENCE_ONLY` for a `skills` manifest
-value that xchg carries unread.
+A same-host projection changes nothing, so it produces no findings, with two exceptions.
+Codex cannot apply `MODEL_ONLY`, so each `convert` to Codex and each `check` of a Codex tree
+reports `UNSUPPORTED` for a skill whose `skill.json` states it. A `skills` manifest value that
+xchg carries unread is reported as `REFERENCE_ONLY`.
 
 `DUPLICATE_NAME` covers only plugins whose components the IR lists. xchg does not fetch a
 `REMOTE` plugin, so it cannot see the skill names inside one.
@@ -110,7 +112,7 @@ Each `SKILL` component states who may start the skill. A component of another ki
 cannot hold the field.
 
 ```json
-{"kind": "SKILL", "name": "review", "path": "skills/review", "invocation": "EXPLICIT_ONLY"}
+{"kind": "SKILL", "name": "review", "path": "skills/review", "invocation": "EXPLICIT_ONLY", "governs": []}
 ```
 
 | `invocation` | Claude, Copilot, Amp, Pi: `SKILL.md` frontmatter | Codex: `agents/openai.yaml` |
@@ -124,12 +126,47 @@ policy is not certain:
 
 | Code | Meaning |
 | --- | --- |
-| `CONFLICTING_POLICY` | `SKILL.md` and `agents/openai.yaml` are both present and disagree |
+| `CONFLICTING_POLICY` | `SKILL.md` and `agents/openai.yaml` are both present and disagree, or [`skill.json`](#skill-facts) disagrees with either |
 | `UNINVOCABLE_SKILL` | The frontmatter stops both the user and the model |
 | `UNDECIDABLE_POLICY` | xchg cannot read the file's YAML without a guess, such as a quoted boolean, a tab as indentation, or a quote or bracket that does not close on its line |
 
 The two files must agree, so every host reads both. An `agents/openai.yaml` that xchg
 cannot decide rejects the ingest from Claude, Copilot, Amp, and Pi as well as from Codex.
+
+## Skill facts
+
+Each `SKILL` component also states the actions it governs: the edits and commands that it
+has the procedure for. `governs` is required and may be empty.
+
+```json
+{"kind": "SKILL", "name": "deliver", "path": "skills/deliver", "invocation": "IMPLICIT",
+ "governs": [{"action": "EDIT", "pattern": "\\.kts?$", "example": "src/main/kotlin/Order.kt"}]}
+```
+
+No host has a field for these actions, so they travel in `skill.json`, beside `SKILL.md`.
+The file states a skill's facts in one encoding for every host. All four keys are required,
+and no other key is accepted.
+
+```json
+{"type": "SKILL_FACTS", "schemaVersion": 1, "invocation": "EXPLICIT_ONLY", "governs": [
+  {"action": "COMMAND", "pattern": "\\bgit\\s+push\\b", "example": "git push -u origin topic"}]}
+```
+
+`pattern` is a regular expression, searched anywhere in the edited path (`EDIT`) or in the
+shell command (`COMMAND`). `example` is one line of printable ASCII that the pattern finds.
+
+Ingest reads the file on every host. A skill without one governs nothing. Projection copies
+it, writes it when the IR states governed actions and the payload has no file, and rewrites
+it when it disagrees with the IR. Codex cannot apply `MODEL_ONLY`, but `skill.json` keeps
+it: a Codex tree that has the file ingests with the policy that the author stated.
+
+A malformed file is rejected, and the message names the file:
+
+| Code | Meaning |
+| --- | --- |
+| `INVALID_PATTERN` | The pattern is malformed, outside the [portable subset](docs/evaluation.md#portable-regular-expressions), or over one of its limits on repeats and alternatives |
+| `EXAMPLE_MISMATCH` | The example is not one line of printable ASCII, has more than 256 characters, or is not found by the pattern |
+| `UNSUPPORTED_SKILL_FACTS` | `type` or `schemaVersion` is not the one above |
 
 ## Contract
 
@@ -137,11 +174,14 @@ cannot decide rejects the ingest from Claude, Copilot, Amp, and Pi as well as fr
   IR file: `pkl eval -p input=file:///abs/market.ir.json schema/Check.pkl`.
 - [`schema/Lock.pkl`](schema/Lock.pkl) defines the lock. `schema/CheckLock.pkl`
   validates a lock file the same way.
+- [`schema/SkillFacts.pkl`](schema/SkillFacts.pkl) defines `skill.json`.
+  `schema/CheckSkillFacts.pkl` validates a file the same way.
 - [`conformance/`](conformance) holds the executable specification. Each case has
   native input trees, plus either the golden IR, projections, and findings, or the
   code that its ingest (`"rejects"` in `case.json`), its `check` (`"checkRejects"`), or
-  each listed projection (`"projectRejects"`) must reject with. There are also IR
-  and lock documents that every implementation must accept or reject.
+  each listed projection (`"projectRejects"`) must reject with. There are also IR,
+  lock, and `skill.json` documents, and a table of patterns, that every implementation
+  must accept or reject.
 - [`docs/evaluation.md`](docs/evaluation.md) explains the design, the decision to use
   Pkl, the gaps in v0, and the path to a Go implementation.
 
@@ -152,5 +192,6 @@ bin/check   # uv sync, ruff format and lint, strict pyright, pytest
 ```
 
 The tests need Pkl 0.32 or later on `PATH`, or `PKL_BIN` set to its path. CI pins
-0.33.0. To regenerate the goldens after an intended change, run
+0.33.0. One test needs Go; without it on `PATH` that test is skipped, except in CI. To
+regenerate the goldens after an intended change, run
 `XCHG_UPDATE_GOLDENS=1 uv run pytest -k golden`, then review the diff.

@@ -1,0 +1,23 @@
+/// Decode a `skill.json` file named by `-p input=<uri>` and render it through the typed schema.
+@ModuleInfo { minPklVersion = "0.32.0" }
+module xchg.CheckSkillFacts
+
+import "pkl:json"
+
+import "Check.pkl"
+import "SkillFacts.pkl"
+
+function facts(raw: Dynamic): SkillFacts.SkillFacts = (
+  Check
+    .checked(raw, List("type", "schemaVersion", "invocation", "governs"))
+    .toTyped(SkillFacts.SkillFacts)
+) {
+  // A string literal type defaults to its literal, so read the input to require it.
+  type = raw.type
+  governs = Check.governs(raw.governs)
+}
+
+output {
+  value = facts((new json.Parser {}).parse(read(read("prop:input"))) as Dynamic)
+  renderer = new JsonRenderer { omitNullProperties = true }
+}

@@ -15,13 +15,15 @@
           "kind": "SKILL",
           "name": "review",
           "path": "skills/review",
-          "invocation": "IMPLICIT"
+          "invocation": "IMPLICIT",
+          "governs": []
         },
         {
           "kind": "SKILL",
           "name": "deploy",
           "path": "skills/review",
-          "invocation": "EXPLICIT_ONLY"
+          "invocation": "EXPLICIT_ONLY",
+          "governs": []
         }
       ]
     }

@@ -1,0 +1,49 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "claude",
+  "name": "tools",
+  "owner": {
+    "name": "Example"
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "description": "Release helpers.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "deliver",
+          "path": "skills/deliver",
+          "source": "source/deliver",
+          "invocation": "IMPLICIT",
+          "governs": [
+            {
+              "action": "EDIT",
+              "pattern": "\\.kts?$",
+              "example": "src/main/kotlin/Order.kt"
+            }
+          ]
+        },
+        {
+          "kind": "SKILL",
+          "name": "deploy",
+          "path": "skills/deploy",
+          "source": "source/deploy",
+          "invocation": "EXPLICIT_ONLY",
+          "governs": [
+            {
+              "action": "COMMAND",
+              "pattern": "\\bgit\\s+push\\b",
+              "example": "git push -u origin topic"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

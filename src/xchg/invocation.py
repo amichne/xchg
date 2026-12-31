@@ -3,7 +3,8 @@
 Claude, Copilot, Amp, and Pi read `disable-model-invocation` and `user-invocable` from
 the SKILL.md frontmatter. Codex reads `policy.allow_implicit_invocation` from
 `agents/openai.yaml`. `read` parses both files once, at ingest. `write` changes them to
-state a policy the IR already holds; it never decides one.
+state a policy the IR already holds; it never decides one. `confirm` compares the policy
+that a skill's host-neutral sidecar states with the one that its host reads.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
 
 SKILL_FILE = "SKILL.md"
 OPENAI_FILE = "agents/openai.yaml"
+SIDECAR_FILE = "skill.json"
 DISABLE_MODEL = "disable-model-invocation"
 USER_INVOCABLE = "user-invocable"
 POLICY = "policy"
@@ -67,6 +69,31 @@ class _Frontmatter:
     user_invocable: Flag | None
     stated: Invocation | None
     """The policy the keys state, or None when they leave model invocation unsaid."""
+
+    def against(self, wanted: Invocation) -> str | None:
+        """The key that is present and contradicts `wanted`, with its value."""
+        for key in _keys(self, wanted):
+            if key.flag is not None and key.flag.value != key.wanted:
+                return f"{key.name}: {literal(value=key.flag.value)}"
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class _Key:
+    """A frontmatter key, where the document sets it, and the value that a policy needs."""
+
+    name: str
+    flag: Flag | None
+    default: bool
+    wanted: bool
+
+
+def _keys(document: _Frontmatter, wanted: Invocation) -> tuple[_Key, _Key]:
+    explicit, model_only = wanted is Invocation.EXPLICIT_ONLY, wanted is Invocation.MODEL_ONLY
+    return (
+        _Key(DISABLE_MODEL, document.disable_model, default=False, wanted=explicit),
+        _Key(USER_INVOCABLE, document.user_invocable, default=True, wanted=not model_only),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,12 +203,52 @@ def read(files: Mapping[str, File], path: str, encoding: Encoding, plugin: str) 
     return own
 
 
-def write(
-    files: Mapping[str, File], path: str, encoding: Encoding, wanted: Invocation, plugin: str
+def confirm(
+    files: Mapping[str, File], path: str, encoding: Encoding, stated: Invocation, plugin: str
+) -> Invocation:
+    """The policy that a sidecar states, when no other policy file in the skill contradicts it.
+
+    Codex cannot state MODEL_ONLY. There the sidecar keeps what the host cannot hold. Codex
+    does not read the frontmatter, but a key that is present there must agree as well.
+    """
+    native = read(files, path, encoding, plugin)
+    if nearest(encoding, stated) is native:
+        contradiction = _parse(files, path, plugin).frontmatter.against(stated)
+        if contradiction is None:
+            return stated
+        raise Rejected(
+            "CONFLICTING_POLICY",
+            f"{plugin}: skill {path.rsplit('/', 1)[-1]!r} has two invocation policies: "
+            f"{path}/{SIDECAR_FILE} says {stated.value}, but {path}/{SKILL_FILE} says "
+            f"{contradiction}",
+        )
+    match encoding:
+        case Encoding.FRONTMATTER:
+            own = f"{path}/{SKILL_FILE}"
+        case Encoding.OPENAI:
+            own = f"{path}/{OPENAI_FILE}"
+    says = "says" if own in files else "is absent, which means"
+    raise Rejected(
+        "CONFLICTING_POLICY",
+        f"{plugin}: skill {path.rsplit('/', 1)[-1]!r} has two invocation policies: "
+        f"{path}/{SIDECAR_FILE} says {stated.value}, but {own} {says} {native.value}",
+    )
+
+
+def write(  # noqa: PLR0913 - the skill, the policy, and how much of it must agree
+    files: Mapping[str, File],
+    path: str,
+    encoding: Encoding,
+    wanted: Invocation,
+    plugin: str,
+    *,
+    ignored_frontmatter: bool = False,
 ) -> dict[str, File]:
     """The skill files that must change so that a host with this encoding reads `wanted`.
 
     The other encoding changes only when it is present and would contradict the result.
+    `ignored_frontmatter` is for a tree that Codex itself ingests without a sidecar: there
+    the frontmatter counts only beside an openai.yaml, and only for model invocation.
     """
     skill = _parse(files, path, plugin)
     model = _model_may_start(wanted)
@@ -194,6 +261,8 @@ def write(
             write_openai = openai is not None or not model
             write_frontmatter = (
                 write_openai and stated is not None and _model_may_start(stated) != model
+                if ignored_frontmatter
+                else skill.frontmatter.against(wanted) is not None
             )
     changed: dict[str, File] = {}
     if write_frontmatter:
@@ -218,15 +287,12 @@ def _with_frontmatter(document: _Frontmatter, wanted: Invocation) -> list[str]:
     lines = list(document.lines)
     eol = blockyaml.ending(lines)
     added: list[str] = []
-    for key, flag, default, value in (
-        (DISABLE_MODEL, document.disable_model, False, wanted is Invocation.EXPLICIT_ONLY),
-        (USER_INVOCABLE, document.user_invocable, True, wanted is not Invocation.MODEL_ONLY),
-    ):
-        if flag is None:
-            if value != default:
-                added.append(f"{key}: {literal(value=value)}{eol}")
-        elif flag.value != value:
-            lines[flag.line] = replaced(lines[flag.line], value=value)
+    for key in _keys(document, wanted):
+        if key.flag is None:
+            if key.wanted != key.default:
+                added.append(f"{key.name}: {literal(value=key.wanted)}{eol}")
+        elif key.flag.value != key.wanted:
+            lines[key.flag.line] = replaced(lines[key.flag.line], value=key.wanted)
     if document.end is not None:
         return [*lines[: document.end], *added, *lines[document.end :]]
     return [_DELIMITER + eol, *added, _DELIMITER + eol, *lines] if added else lines

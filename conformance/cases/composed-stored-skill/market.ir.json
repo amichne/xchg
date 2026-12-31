@@ -20,7 +20,8 @@
           "name": "deploy",
           "path": "skills/deploy",
           "source": "source/skills/deploy",
-          "invocation": "EXPLICIT_ONLY"
+          "invocation": "EXPLICIT_ONLY",
+          "governs": []
         }
       ],
       "files": [

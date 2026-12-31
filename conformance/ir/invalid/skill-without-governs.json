@@ -1,0 +1,23 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "claude",
+  "name": "invalid",
+  "plugins": [
+    {
+      "name": "solo",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/solo"
+      },
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "deliver",
+          "path": "skills/deliver",
+          "invocation": "IMPLICIT"
+        }
+      ]
+    }
+  ]
+}

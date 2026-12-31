@@ -1,0 +1,16 @@
+/// The `skill.json` sidecar, schema version 1: a skill's facts in one host-neutral encoding.
+///
+/// It sits beside SKILL.md and travels with the skill to every host.
+@ModuleInfo { minPklVersion = "0.32.0" }
+module xchg.SkillFacts
+
+import "Ir.pkl"
+
+class SkillFacts {
+  type: "SKILL_FACTS"
+  schemaVersion: Int(this == 1)
+  /// The same policy that the host reads from its own file.
+  invocation: Ir.Invocation
+  /// A `List` has no default, so a document must state an empty one.
+  governs: List<Ir.GovernedAction>
+}

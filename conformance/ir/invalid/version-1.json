@@ -15,7 +15,8 @@
           "kind": "SKILL",
           "name": "review",
           "path": "skills/review",
-          "invocation": "EXPLICIT_ONLY"
+          "invocation": "EXPLICIT_ONLY",
+          "governs": []
         }
       ]
     }
