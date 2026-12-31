@@ -18,6 +18,10 @@ function checked(raw: Dynamic, keys: List<String>): Dynamic =
 function stated(raw: Dynamic, key: String, absent: Any): Any =
   if (raw.hasProperty(key)) raw.getProperty(key) else absent
 
+/// A JSON array. The parser gives an object as `Dynamic`, and a `for` loop would read its
+/// values as if they were items.
+function array(value: Listing): Listing = value
+
 function person(raw: Dynamic): Ir.Person =
   checked(raw, List("name", "email", "url")).toTyped(Ir.Person)
 
@@ -67,13 +71,13 @@ function plugin(raw: Dynamic): Ir.Plugin = (
   source = module.source(raw.source)
   author = if (raw.getPropertyOrNull("author") == null) null else person(raw.author)
   keywords = new Listing<Ir.NonEmpty> {
-    for (k in stated(raw, "keywords", new Listing {})) { k }
+    for (k in array(stated(raw, "keywords", new Listing {}))) { k }
   }
   components = new Listing<Ir.Component> {
-    for (c in stated(raw, "components", new Listing {})) { component(c) }
+    for (c in array(stated(raw, "components", new Listing {}))) { component(c) }
   }
   files = new Listing<Ir.FileRef> {
-    for (f in stated(raw, "files", new Listing {})) { file(f) }
+    for (f in array(stated(raw, "files", new Listing {}))) { file(f) }
   }
   extensions = stated(raw, "extensions", new Dynamic {})
 }
@@ -100,7 +104,7 @@ function marketplace(raw: Dynamic): Ir.Marketplace = (
     if (raw.getPropertyOrNull("provenance") == null) null
     else checked(raw.provenance, List("sourceDigest", "generatedAt")).toTyped(Ir.Provenance)
   extensions = stated(raw, "extensions", new Dynamic {})
-  plugins = new Listing<Ir.Plugin> { for (p in raw.plugins) { plugin(p) } }
+  plugins = new Listing<Ir.Plugin> { for (p in array(raw.plugins)) { plugin(p) } }
 }
 
 output {

@@ -1,0 +1,13 @@
+{
+  "array-files.json": "INVALID_SHAPE",
+  "array-sources.json": "INVALID_SHAPE",
+  "boolean-version.json": "UNSUPPORTED_LOCK",
+  "fractional-version.json": "UNSUPPORTED_LOCK",
+  "malformed-digest.json": "LOCK_MISMATCH",
+  "missing-type.json": "UNSUPPORTED_LOCK",
+  "null-sources.json": "INVALID_SHAPE",
+  "object-executables.json": "INVALID_SHAPE",
+  "object-plugins.json": "INVALID_SHAPE",
+  "unknown-field.json": "UNKNOWN_FIELD",
+  "unsorted-executables.json": "LOCK_MISMATCH"
+}

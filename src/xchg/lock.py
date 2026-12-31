@@ -86,7 +86,9 @@ def verify(root: Root, path: str, host: str, market: Marketplace) -> Provenance 
         {"type", "schemaVersion", "host", "marketplace", "provenance", "plugins"},
         path,
     )
-    if raw.get("type") != TYPE or raw.get("schemaVersion") != SCHEMA_VERSION:
+    version = raw.get("schemaVersion")
+    # `==` alone would also accept 1.0 and true, which are not the integer 1.
+    if raw.get("type") != TYPE or type(version) is not int or version != SCHEMA_VERSION:
         raise Rejected("UNSUPPORTED_LOCK", f"Expected {TYPE} schemaVersion {SCHEMA_VERSION}")
     if raw.get("host") != host or raw.get("marketplace") != market.name:
         raise Rejected("LOCK_MISMATCH", f"{path} locks another host or marketplace")
@@ -112,11 +114,12 @@ def _verify_plugin(root: Root, item: Json, where: str, local: dict[str, str]) ->
     directory = canonical(text(entry.get("path"), where + ".path"))
     if local.get(name) != directory:
         raise Rejected("LOCK_MISMATCH", f"{name}: the catalog does not place it at {directory}")
-    files, executables = _record(read_tree(root, directory))
     expected = obj(entry.get("files"), where + ".files")
+    expected_executables = array(entry.get("executables"), where + ".executables")
+    files, executables = _record(read_tree(root, directory))
     for key in sorted(files.keys() | expected.keys()):
         if files.get(key) != expected.get(key):
             raise Rejected("LOCK_MISMATCH", f"{name}: {key} differs from the lock")
-    if executables != array(entry.get("executables"), where + ".executables"):
+    if executables != expected_executables:
         raise Rejected("LOCK_MISMATCH", f"{name}: executable files differ from the lock")
     return name

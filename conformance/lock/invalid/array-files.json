@@ -1,0 +1,17 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "invalid",
+  "plugins": [
+    {
+      "name": "solo",
+      "path": ".agents/plugins/solo",
+      "files": [],
+      "executables": [
+        "a.sh",
+        "b.sh"
+      ]
+    }
+  ]
+}

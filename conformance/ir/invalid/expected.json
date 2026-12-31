@@ -24,5 +24,13 @@
   "null-plugin-extensions.json": "INVALID_SHAPE",
   "null-extensions.json": "INVALID_SHAPE",
   "fractional-version.json": "UNSUPPORTED_IR",
-  "missing-type.json": "UNSUPPORTED_IR"
+  "missing-type.json": "UNSUPPORTED_IR",
+  "object-keywords.json": "INVALID_SHAPE",
+  "empty-object-keywords.json": "INVALID_SHAPE",
+  "empty-object-components.json": "INVALID_SHAPE",
+  "object-components.json": "INVALID_SHAPE",
+  "empty-object-files.json": "INVALID_SHAPE",
+  "array-plugin-extensions.json": "INVALID_SHAPE",
+  "object-plugins.json": "INVALID_SHAPE",
+  "array-extensions.json": "INVALID_SHAPE"
 }

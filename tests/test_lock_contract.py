@@ -1,4 +1,4 @@
-"""The Pkl lock schema accepts every lock a projection writes, and rejects malformed ones."""
+"""Pkl accepts every lock a projection writes. Pkl and Python reject the same malformed ones."""
 
 from __future__ import annotations
 
@@ -9,11 +9,18 @@ from typing import TYPE_CHECKING
 import pytest
 from support import ROOT, pkl_check, without_empty
 
+from xchg import lock
+from xchg.ir import LocalSource, Marketplace, Plugin
+from xchg.jsonvalue import Rejected
+from xchg.paths import File, Memory
+
 if TYPE_CHECKING:
     from pathlib import Path
 
 GOLDEN_LOCKS = sorted((ROOT / "conformance/cases").glob("*/expected/*/**/xchg-lock.json"))
-INVALID = sorted((ROOT / "conformance/lock/invalid").glob("*.json"))
+INVALID_DIR = ROOT / "conformance/lock/invalid"
+EXPECTED: dict[str, str] = json.loads((INVALID_DIR / "expected.json").read_bytes())
+LOCK = ".agents/plugins/xchg-lock.json"
 SCHEMA_REJECTION = re.compile(r"at xchg\.(Lock|CheckLock|Check|Ir)\b")
 
 
@@ -34,8 +41,26 @@ def test_pkl_schema_accepts_golden_locks_without_changing_them(document: Path) -
     )
 
 
-@pytest.mark.parametrize("document", INVALID, ids=_id)
-def test_pkl_schema_rejects_invalid_locks(document: Path) -> None:
-    result = pkl_check(document, "CheckLock.pkl")
+def test_every_invalid_lock_names_an_expected_code() -> None:
+    assert sorted(EXPECTED) == sorted(
+        p.name for p in INVALID_DIR.glob("*.json") if p.name != "expected.json"
+    )
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED))
+def test_pkl_schema_rejects_invalid_locks(name: str) -> None:
+    result = pkl_check(INVALID_DIR / name, "CheckLock.pkl")
     assert result.returncode != 0
     assert SCHEMA_REJECTION.search(result.stderr), result.stderr
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED))
+def test_python_rejects_invalid_locks_with_their_code(name: str) -> None:
+    """The tree holds each locked path, so only the lock itself can be at fault."""
+    directory = ".agents/plugins/solo"
+    tree = {f"{directory}/{file}": File(b"", 0o755) for file in ("SKILL.md", "a.sh", "b.sh")}
+    tree[LOCK] = File((INVALID_DIR / name).read_bytes(), 0o644)
+    market = Marketplace("codex", "invalid", (Plugin("solo", LocalSource(directory)),))
+    with pytest.raises(Rejected) as rejection:
+        _ = lock.verify(Memory(tree), LOCK, "codex", market)
+    assert rejection.value.code == EXPECTED[name]
