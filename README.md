@@ -17,6 +17,15 @@ or `COMPOSED` from files anywhere under the marketplace root. A composed plugin
 lets a producer reference shared primitives without first building a plugin
 directory. See [`conformance/cases/composed-basic`](conformance/cases/composed-basic).
 
+A `LOCAL` plugin may be in any directory below the marketplace root, with three limits:
+
+- no part of its path is `.git`;
+- it is not the directory of another plugin, and not inside one;
+- it holds no file that the origin host keeps for the marketplace, such as the catalog or
+  the lock.
+
+Any other path rejects with `UNSAFE_PATH`, on ingest and in an IR file alike.
+
 ## Use
 
 The command needs [uv](https://docs.astral.sh/uv/) and no other runtime

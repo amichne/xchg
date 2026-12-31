@@ -27,6 +27,7 @@ from xchg.ir import (
     person_json,
 )
 from xchg.jsonvalue import Json, JsonObject, Rejected, array, dumps, exact, load, obj, text
+from xchg.layout import LAYOUTS
 from xchg.paths import SKIPPED, File, PluginPath, plugin_path, read_entry, read_tree, relative, utf8
 from xchg.skillfacts import SkillFacts
 
@@ -49,14 +50,9 @@ class Convention:
     hooks: Format
     invocation: Encoding
     """Where the host reads a skill's invocation policy."""
-    lock: str
-    """Where projection writes the lock, beside the host catalog and outside every plugin.
-
-    `{name}` stands for the marketplace name, for hosts whose tree is named after it.
-    """
 
     def lock_path(self, marketplace: str) -> str:
-        return self.lock.replace("{name}", marketplace)
+        return LAYOUTS[self.name].lock_path(marketplace)
 
     @property
     def root_token(self) -> str:
@@ -77,7 +73,6 @@ CLAUDE = Convention(
     "CLAUDE_PLUGIN_ROOT",
     Format.CLAUDE,
     Encoding.FRONTMATTER,
-    ".claude-plugin/" + lock.FILE_NAME,
 )
 CODEX = Convention(
     "codex",
@@ -85,7 +80,6 @@ CODEX = Convention(
     "PLUGIN_ROOT",
     Format.CLAUDE,
     Encoding.OPENAI,
-    ".agents/plugins/" + lock.FILE_NAME,
 )
 COPILOT = Convention(
     "copilot",
@@ -93,7 +87,6 @@ COPILOT = Convention(
     "PLUGIN_ROOT",
     Format.COPILOT,
     Encoding.FRONTMATTER,
-    ".github/plugin/" + lock.FILE_NAME,
 )
 AMP = Convention(
     "amp",
@@ -101,7 +94,6 @@ AMP = Convention(
     "PLUGIN_ROOT",
     Format.CLAUDE,
     Encoding.FRONTMATTER,
-    ".amp/plugins/" + lock.FILE_NAME,
 )
 PI = Convention(
     "pi",
@@ -109,7 +101,6 @@ PI = Convention(
     "PLUGIN_ROOT",
     Format.CLAUDE,
     Encoding.FRONTMATTER,
-    ".pi/{name}/" + lock.FILE_NAME,
 )
 CONVENTIONS = {c.name: c for c in (CLAUDE, CODEX, COPILOT, AMP, PI)}
 

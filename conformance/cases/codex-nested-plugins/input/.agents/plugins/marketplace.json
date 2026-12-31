@@ -1,0 +1,19 @@
+{
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "outer",
+      "source": {
+        "source": "local",
+        "path": "./packages"
+      }
+    },
+    {
+      "name": "inner",
+      "source": {
+        "source": "local",
+        "path": "./packages/inner"
+      }
+    }
+  ]
+}

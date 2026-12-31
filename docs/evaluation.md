@@ -82,6 +82,16 @@ records every placement under `sources`, so a projected file can be traced to it
 authored origin. Ingest never produces a composed plugin: a projected tree is its
 own source.
 
+**Plugin directories.** The path of a `LOCAL` plugin is checked when a `Marketplace` is
+built, which every ingest and the IR decoder do. The rule is about the origin host, because
+only a projection to that host may write the plugin back at its own path. A path rejects
+with `UNSAFE_PATH` when it is not relative and normalized, has a `.git` part, equals or is
+inside the directory of another plugin, or is in the way of a file that the host keeps for
+the marketplace: the catalog, the lock, and Pi's aggregate package. A plugin next to the
+catalog is fine, and Codex, Copilot, Amp, and Pi conventionally put it there. `Ir.pkl` has
+the same rule and the same table of files. One consequence: a catalog that lists two plugins
+with one shared directory does not ingest.
+
 **Component paths.** A component names a file or a directory. A projection that only
 copies or references a directory keeps it. One that must read the component's text rejects
 a directory with `INVALID_SHAPE`, for example a hook file that changes format or an agent
