@@ -529,7 +529,8 @@ one line. A binding without one of these two leaves the field out; null is not l
 `src/xchg/nativehooks.py` reads and writes the hook files of Claude, Codex, and Copilot.
 `parse` gives each entry as a binding with a report of what `render` would change in it, or names
 the first feature that a binding cannot hold. `render` gives a file with a note for each matcher
-that does not surely cover its tool, or refuses and names what the host cannot state. No evidence
+that does not surely cover its tool, or refuses and names what the host cannot state.
+`src/xchg/hooktranslate.py` turns the file of one host into the file of another. No evidence
 states what a host does with a null matcher, timeout, or status, so none of them reads as an
 absent field.
 
@@ -667,7 +668,8 @@ coverage of a tool's matcher before and after, which is explained below.
 | Copilot | `ROOT` | `COPILOT_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool | `SpellingOnly` |
 | Copilot | `ROOT` | `CLAUDE_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool | `SpellingOnly` |
 
-No caller uses `render` yet, and a projection to the same host keeps the bytes of the author.
+No projection uses `render` or the translator yet, and a projection to the same host keeps the
+bytes of the author.
 These rewrites need more explanation:
 
 - The page of Codex calls a matcher a "regex string" and does not say whether it must match the
@@ -780,15 +782,144 @@ spelling of an event once, so entries of one spelling around another one do not 
 their order. `render` refuses them with `SplitEvent`, which names the event and its payload. The
 two spellings of one event on Copilot are two keys, so a file can hold both.
 
-A translator between hosts, which does not exist yet, has work that neither `parse` nor `render`
-does:
+`translate` in `src/xchg/hooktranslate.py` takes a source host, a target host, and the source file.
+It gives each entry that `parse` reads one outcome, in the order of the file and with its
+position. One entry that the target cannot hold does not stop the others:
 
-- `render` does not know which matcher the binding was read from. The translator must compare the
-  coverage that `parse` gave with the binding and the `CoverageNote` for its position, or `EXACT`
-  when it has no note, and report the difference. Each coverage counts the tools of its own host,
-  so two equal ones do not prove that the hook sees the same tools on both.
-- It must decide what to do with a hook whose payload the target host has no spelling for. No row
-  says how to give a command the fields of the other payload.
+| Outcome | Meaning |
+| --- | --- |
+| `Same` | The target file holds the entry, and the table states no difference in its meaning |
+| `Changed` | The target file holds the entry, but its hook can start for other tools; `NotProven` has the coverage that was read and the one that was written |
+| `Dropped` with `Unmodeled` | `parse` found no binding for the entry, and the reason names the feature |
+| `Dropped` with `NotWritten` | The target cannot hold the binding, and the reason has the whole refusal, such as each missing row |
+
+The result is `Translated`, with the bytes and all outcomes, or `NothingKept`, with the dropped
+entries and no bytes. A caller writes no file for `NothingKept`. A source file without entries
+gives `NothingKept` too. Neither one constructs with a position that is left out or repeated.
+
+This Claude file has an entry of each kind:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo ready"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo done"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+| Position | Entry | To Copilot | To Codex |
+| --- | --- | --- | --- |
+| 0 | `SessionStart` `startup` | `Dropped`: no row for the source `STARTUP` | `Same` |
+| 1 | `PreToolUse` `Edit\|Write` | `Changed`: `NARROWER` to `EXACT` | `Changed`: `NARROWER` to `NOT_STATED` |
+| 2 | `PostToolUse` `Bash` | `Dropped`: `UNKNOWN_EVENT` | `Dropped`: `UNKNOWN_EVENT` |
+
+Copilot gets this file:
+
+```json
+{
+  "version": 1,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "python3 ${PLUGIN_ROOT}/hooks/guard.py",
+        "matcher": "Edit|Write"
+      }
+    ]
+  }
+}
+```
+
+Codex gets this one:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo ready"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${PLUGIN_ROOT}/hooks/guard.py"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+These rules decide an outcome:
+
+- A hook whose payload the target never sends is dropped. No row says how to give a command the
+  fields of the other payload, so it is never written under the other spelling of its event.
+- Each coverage counts the tools of its own host. Only `EXACT` on both sides proves that the two
+  matchers match the same tools. `NARROWER` on both sides does not, because each one can leave out
+  another tool. An entry without a tool has no coverage to compare, so it is `Same`.
+- A file that is translated to its own host is judged by the report of `parse`. `Exact` and
+  `SpellingOnly` become `Same`, whatever their coverage is. `Respelled` becomes `Changed`, because
+  the written matcher can match other tools: Codex `^Bash$` is written as `Bash`.
+- The kept entries never change their order. An entry that would reopen an event which the target
+  file has left is dropped with `SplitEvent`. No file leads to that today, because a file states
+  each spelling of an event once, and each payload has its own spelling of an event.
+
+The target file reads back as the kept bindings in their order. Tests check this with generated
+files for each of the nine pairs of hosts. The translator has these limits:
+
+- The bytes are not the bytes of the source file, even on the same host. `render` writes its own
+  layout and the written spelling of each name.
+- `Same` speaks of what the table states. It has no coverage for session sources, no default for an
+  absent timeout, and no evidence from a native host that ran a hook.
+- A file of a shape that `parse` rejects gives no outcomes, and one malformed entry is enough, such
+  as a command hook without a command.
+- When a JSON object has the same key twice, the reader keeps only the last one. The entries under
+  the first one reach neither `parse` nor an outcome.
+- An outcome has the place of an entry in the file only when `parse` could not model it. The others
+  have the position and the binding.
 
 These candidates are not confirmed, so they have no row:
 
