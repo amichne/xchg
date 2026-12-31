@@ -36,6 +36,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | The actions a skill governs survive every host pair, with its policy | `test_a_projection_ingests_to_the_same_facts` over the `*-governs` cases |
 | A projection ingests on its target | `test_the_projection_ingests_on_its_target` over every case and target |
 | `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-without-owner` case rejects with `NOT_NORMAL`, for its owner alone |
+| `check` reports every registered hook entry that the hook model cannot read | `test_check_reports_exactly_the_entries_that_the_model_cannot_read` compares its findings with `parse` for every ingest case of Claude, Codex, and Copilot |
 | A same-host projection keeps the plugin directory that the author chose | The `claude-authored-directory` and `codex-authored-directory` cases come back byte for byte; `test_places.py` covers every pair of hosts |
 | The authored directory changes nothing for another host | `codex-authored-directory` projects to Claude and Copilot exactly like the same plugin in the conventional Codex directory |
 | A stored file that only the target registers is a finding | `test_a_finding_names_each_component_that_only_the_target_registers` ingests the projection of every case on every host; `test_found_by_location.py` has one plugin for each host and kind that is found by location, like the `codex-stored-components` and `composed-stored-agent` cases |
@@ -180,7 +181,8 @@ The rule is about keys. Projection writes `name` and the location first, and it 
 same location in another way, such as `./plugins/kit/` as `./plugins/kit`. What a native host
 does with an unknown key is unverified.
 
-**Findings, not silence.** Each projection returns findings with one of seven codes:
+**Findings, not silence.** Each projection returns findings, and `check` adds its own. There are
+eight codes:
 
 | Code | Meaning |
 | --- | --- |
@@ -191,6 +193,7 @@ does with an unknown key is unverified.
 | `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, or its `skill.json`; or a hook that the target file holds can do something else there |
 | `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex; the nearest one was written |
 | `DUPLICATE_NAME` | Two plugins register a skill under the same name; only `check` reports it |
+| `UNREAD` | xchg does not model a value of a registered hook file; only `check` reports it |
 
 **One type per component kind.** Every component has a name, a path, and, in a
 composed plugin, a source. Anything else is a fact of one kind and a required field on
@@ -361,6 +364,31 @@ payload bytes or JSON formatting, and it does not show that a host loads the tre
 host resolves a name that two plugins register is unverified natively, so `check` reports
 `DUPLICATE_NAME` and does not reject it. The finding covers only plugins with components: a
 `REMOTE` plugin has none, so a skill name that it shares goes unreported.
+
+**Hooks outside the model.** A same-host projection copies a hook file and does not read it. `check`
+also reads each hook file that a Claude, Codex, or Copilot tree registers, which is each `HOOKS`
+component of the IR. It reports one `UNREAD` finding for each value that `parse` gives as
+`Unmodeled`; see [Hook bindings](#hook-bindings). The same host gets the value back unchanged. A
+projection to another of these three hosts reports it as `DROPPED` with the same subject.
+
+- The detail has `UNMODELED` and the feature, such as `POWERSHELL` or `EXTRA_FIELD`.
+- A part of a hook makes the whole entry unread, and the subject names the first such part.
+- A field of the file that belongs to no hook is a value of its own. It stays in the file on another
+  host only when something else uses the file.
+- A hook that reads as `SpellingOnly` or `Respelled` has no finding, because a binding states it.
+- A registered hook file that `parse` rejects as malformed rejects the `check`, with the code and
+  the message of a projection to another of these hosts. `check` accepted such a file before it read
+  hook files. The `codex-malformed-hooks` case has one.
+- A hook file that the host only stores is not read. `codex-stored-components` has one, and its
+  `check` has no finding.
+- Amp and Pi register no hook file, so `check` adds nothing there.
+- `check` does not read a `hooks` value that the IR keeps in `extensions`. That is an object or a
+  list in the manifest of a Claude or Copilot plugin, or any `hooks` key of a catalog entry. No
+  finding names such a value.
+
+A consumer who allows no `UNREAD` finding has a build that refuses each hook outside the model in
+the files of the `HOOKS` components. The exit code of `check` stays 0 with findings, so the build
+must read them. The `codex-unread-hooks` case has three `UNREAD` findings in two files.
 
 **Slopsentral's policy becomes input.** Slopsentral computes a Codex category, brand
 color, or default prompt and writes it to `extensions.codex`. xchg emits it and
@@ -1179,7 +1207,7 @@ These limits apply:
 
 - A hook file that `parse` rejects as malformed fails the projection of the marketplace with the
   code of that rejection, and the message names the file. A Copilot file without `version` 1 is one.
-  A projection to the same host copies such a file.
+  A projection to the same host copies such a file, and `check` rejects it with the same code.
 - A hook file that states no hook, such as `{"hooks": {}}`, stays a registered file that states none.
   An event without an entry is not written.
 - An entry with several commands is dropped as `UNMODELED` `SEVERAL_COMMANDS`, because a binding
@@ -1211,8 +1239,8 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 10 | 7 | `ROOT_VARIABLE` 3 |
-| Codex | 15 | 15 | none |
+| Claude | 17 | 11 | `EXTRA_FIELD` 2, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1 |
+| Codex | 25 | 19 | `EXTRA_FIELD` 4, `SEVERAL_COMMANDS` 2 |
 | Copilot | 9 | 7 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
@@ -1244,10 +1272,18 @@ The files that reject are not in these totals.
 | `codex-locked/expected/claude/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-locked/expected/codex/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-locked/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
+| `codex-malformed-hooks/input/.agents/plugins/notes/hooks/session.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `codex-stored-components/expected/claude/plugins/release-kit/hooks/hooks.json` | 1 | 0 | `ROOT_VARIABLE` 1 |
 | `codex-stored-components/expected/codex/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/expected/copilot/.github/plugin/release-kit/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `codex-stored-components/input/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
+| `codex-unread-hooks/expected/claude/plugins/notes/hooks/hooks.json` | 2 | 2 | none |
+| `codex-unread-hooks/expected/claude/plugins/notes/hooks/session.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
+| `codex-unread-hooks/expected/claude/plugins/notes/hooks/turn.hooks.json` | 2 | 0 | `EXTRA_FIELD` 1, `SEVERAL_COMMANDS` 1 |
+| `codex-unread-hooks/expected/codex/.agents/plugins/notes/hooks/session.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
+| `codex-unread-hooks/expected/codex/.agents/plugins/notes/hooks/turn.hooks.json` | 2 | 0 | `EXTRA_FIELD` 1, `SEVERAL_COMMANDS` 1 |
+| `codex-unread-hooks/input/.agents/plugins/notes/hooks/session.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
+| `codex-unread-hooks/input/.agents/plugins/notes/hooks/turn.hooks.json` | 2 | 0 | `EXTRA_FIELD` 1, `SEVERAL_COMMANDS` 1 |
 | `composed-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `composed-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `composed-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |

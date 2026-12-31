@@ -205,7 +205,7 @@ def test_projecting_to_the_origin_host_round_trips(case: Path, tmp_path: Path) -
     assert tuple(stated) == unapplied(origin, ingested)
     checked = json.loads((case / "expected/check.json").read_bytes())["findings"]
     assert [f.to_json() for f in projection.findings] == [
-        finding for finding in checked if finding["code"] != "DUPLICATE_NAME"
+        finding for finding in checked if finding["code"] not in {"DUPLICATE_NAME", "UNREAD"}
     ]
     assert ir.encode(host.ingest(tmp_path / "out")) == ir.encode(ingested)
     source, output = tree(case / "input"), tree(tmp_path / "out")

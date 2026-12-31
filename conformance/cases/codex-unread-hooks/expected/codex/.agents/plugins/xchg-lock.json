@@ -1,0 +1,21 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "notebook",
+  "plugins": [
+    {
+      "name": "notes",
+      "path": ".agents/plugins/notes",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:589d84d069b60ffd16574b7c17ce383f4033d465c535d0fb5b4e7d7fb5739aea",
+        "hooks/session.hooks.json": "sha256:7f7b785d5c5edbba9ff34b136f5ffe5301813e6bee2f818e9ad4e8b785dfa2a0",
+        "hooks/start.sh": "sha256:d5789a69441be374178f196334d23afda1098d65eb4270c0981f2fd82f300d81",
+        "hooks/turn.hooks.json": "sha256:d50656b3c803f529da14f3fc8509e730b5f80ac06821a40c5248a15952d930d7"
+      },
+      "executables": [
+        "hooks/start.sh"
+      ]
+    }
+  ]
+}
