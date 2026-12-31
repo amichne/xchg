@@ -9,7 +9,7 @@ Copilot's hook format. MCP files and commands are copied as reference material.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from xchg import hookformat
 from xchg.findings import Code
@@ -210,17 +210,10 @@ class Copilot:
         hooks = self._hooks(build, market, plugin, files)
         if hooks is not None:
             result["hooks"] = hooks
-        for component in (
-            *plugin.of(Command),
-            *plugin.of(Mcp),
-            *plugin.of(Instruction),
-        ):
-            build.note(
-                plugin.name,
-                Code.REFERENCE_ONLY,
-                component.path,
-                f"Copilot plugins here do not register {component.kind.value} components",
-            )
+        for component in plugin.components:
+            reason = _unregistered_reason(component)
+            if reason is not None:
+                build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
         return result
 
     def _directories(
@@ -290,6 +283,16 @@ class Copilot:
                 agent.path,
                 "Removed the model field; its value names another host's models",
             )
+
+
+def _unregistered_reason(component: Component) -> str | None:
+    """Why Copilot never registers this kind, or None for a kind that the manifest can name."""
+    match component:
+        case Skill() | Agent() | Hooks():
+            return None
+        case Command() | Mcp() | Instruction():
+            return f"Copilot plugins here do not register {component.kind.value} components"
+    assert_never(component)
 
 
 def _components(

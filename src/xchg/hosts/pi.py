@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from xchg import hookformat
 from xchg.findings import Code
@@ -378,10 +378,10 @@ class Pi:
         script = self._native(build, plugin, files, report=market.origin != PI.name)
         if script is not None:
             files[ENTRYPOINT] = File(script, 0o644)
-        for component in (*plugin.of(Mcp),):
-            build.note(
-                plugin.name, Code.REFERENCE_ONLY, component.path, "Pi packages do not register MCP"
-            )
+        for component in plugin.components:
+            reason = _unregistered_reason(component)
+            if reason is not None:
+                build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
         skills = [c.path for c in sorted(plugin.of(Skill), key=lambda c: c.name)]
         package = self._package(build, market, plugin)
         package["pi"] = _resources(skills, prompts, extension=script is not None)
@@ -474,6 +474,16 @@ class Pi:
 
         instructions = [c.path for c in sorted(plugin.of(Instruction), key=lambda c: c.name)]
         return native(Native(plugin.name, instructions, registered, runtime), files, drop=drop)
+
+
+def _unregistered_reason(component: Component) -> str | None:
+    """Why Pi never registers this kind, or None for a kind that a package can hold."""
+    match component:
+        case Skill() | Agent() | Command() | Hooks() | Instruction():
+            return None
+        case Mcp():
+            return "Pi packages do not register MCP"
+    assert_never(component)
 
 
 def _agent(document: str, where: str) -> tuple[str | None, str]:

@@ -7,7 +7,7 @@ other component kinds are copied as reference material.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from xchg.findings import Code
 from xchg.hosts.base import (
@@ -221,18 +221,21 @@ class Codex:
             raise Rejected("INVALID_SHAPE", f"{plugin.name}: Codex accepts one MCP file")
         if mcp:
             result["mcpServers"] = "./" + mcp[0].path
-        for component in (
-            *plugin.of(Agent),
-            *plugin.of(Command),
-            *plugin.of(Instruction),
-        ):
-            build.note(
-                plugin.name,
-                Code.REFERENCE_ONLY,
-                component.path,
-                f"Codex plugins do not register {component.kind.value} components",
-            )
+        for component in plugin.components:
+            reason = _unregistered_reason(component)
+            if reason is not None:
+                build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
         return result
+
+
+def _unregistered_reason(component: Component) -> str | None:
+    """Why Codex never registers this kind, or None for a kind that the manifest can name."""
+    match component:
+        case Skill() | Hooks() | Mcp():
+            return None
+        case Agent() | Command() | Instruction():
+            return f"Codex plugins do not register {component.kind.value} components"
+    assert_never(component)
 
 
 def _interface(
