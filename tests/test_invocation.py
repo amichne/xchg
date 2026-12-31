@@ -7,7 +7,7 @@ import shutil
 from typing import TYPE_CHECKING, override
 
 import pytest
-from support import ROOT
+from support import ROOT, tree
 
 from xchg import invocation, ir
 from xchg.hosts import HOSTS
@@ -561,6 +561,86 @@ def test_the_same_host_carries_a_skills_value_that_xchg_does_not_model(
     unread = [f for f in projection.findings if f.code.value == "REFERENCE_ONLY"]
     assert [(f.plugin, f.subject) for f in unread] == [("kit", f"{target}.manifest.skills")]
     assert "unread" in unread[0].detail
+
+
+OWNED = {
+    "claude": ".claude-plugin/skills",
+    "codex": ".codex-plugin/skills",
+    "copilot": "plugin.json",
+}
+
+
+@pytest.mark.parametrize("target", MANIFESTS)
+def test_the_same_host_rejects_a_skills_path_that_projection_does_not_copy(
+    target: str, tmp_path: Path
+) -> None:
+    """The files below the path would be lost, and the manifest would still name them."""
+    owned = OWNED[target]
+    values: list[Json] = [["./abilities/", f"./{owned}/"], [owned], [f"./{owned}/deploy"]]
+    if target == "claude":  # a string is one modeled directory on the other two hosts
+        values.append(f"./{owned}/")
+    for i, kept in enumerate(values):
+        with pytest.raises(Rejected) as outcome:
+            _ = with_kept_skills(tmp_path / str(i), target, kept, origin=target)
+        assert outcome.value.code == "INVALID_EXTENSION"
+        assert outcome.value.message.startswith(
+            f"kit: extensions.{target}.manifest.skills names '{owned}"
+        )
+        assert "projection does not copy" in outcome.value.message
+
+
+@pytest.mark.parametrize(
+    "kept",
+    [
+        "../skills",
+        "/skills",
+        "",
+        ["./skills/", "../abilities/"],
+        ["./abilities/../../skills"],
+        ["/skills"],
+        ["./abilities/.git/"],
+        ["./skills/", 7],
+        [None],
+        [["./skills/"]],
+        None,
+        {"a": "./skills"},
+        True,
+    ],
+    ids=str,
+)
+@pytest.mark.parametrize("target", MANIFESTS)
+def test_the_same_host_rejects_a_skills_value_that_names_no_plugin_path(
+    target: str, kept: Json, tmp_path: Path
+) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = with_kept_skills(tmp_path, target, kept, origin=target)
+    assert outcome.value.code == "INVALID_EXTENSION"
+    assert outcome.value.message.startswith(f"kit: extensions.{target}.manifest.skills ")
+
+
+@pytest.mark.parametrize("target", MANIFESTS)
+def test_a_carried_plugin_root_reports_the_paths_that_projection_does_not_copy(
+    target: str, tmp_path: Path
+) -> None:
+    [finding] = [
+        f
+        for f in with_kept_skills(tmp_path, target, "./", origin=target).findings
+        if f.code.value == "REFERENCE_ONLY"
+    ]
+    assert f"except below {OWNED[target].split('/')[0]}" in finding.detail
+
+
+@pytest.mark.parametrize(
+    ("host", "case"), [("claude", "claude-custom-skills"), ("codex", "codex-listed-skills")]
+)
+def test_a_carried_skills_value_loses_no_input_file(host: str, case: str) -> None:
+    source = CASES / case / "input"
+    checked = check(HOSTS[host], source)
+    assert [f.subject for f in checked.findings] == [f"{host}.manifest.skills"]
+    files = HOSTS[host].project(checked.market, source).files
+    assert {path: files[path].data for path in tree(source)} == {
+        path: data for path, (data, _) in tree(source).items()
+    }
 
 
 def test_a_kept_skills_directory_that_claude_scans_is_unchanged(tmp_path: Path) -> None:

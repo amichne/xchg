@@ -1,0 +1,10 @@
+{
+  "name": "release-kit",
+  "version": "1.0.0",
+  "skills": [
+    "./.codex-plugin/skills/"
+  ],
+  "interface": {
+    "displayName": "Release Kit"
+  }
+}

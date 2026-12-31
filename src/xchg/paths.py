@@ -40,6 +40,9 @@ def utf8(data: bytes, where: str) -> str:
         raise Rejected("NOT_UTF_8", f"{where} is not UTF-8") from error
 
 
+SKIPPED = ".git"
+"""The directory that a tree read leaves out at every depth."""
+
 type Root = Path | Memory
 """Where an ingest reads a marketplace from."""
 
@@ -150,7 +153,7 @@ def _walk_disk(root: Path, rel: str) -> dict[str, File]:
             if stat.S_ISLNK(mode):
                 raise Rejected("UNSAFE_PATH", f"{rel!r} contains a symbolic link")
             if stat.S_ISDIR(mode):
-                if child.name != ".git":
+                if child.name != SKIPPED:
                     walk(child)
             elif stat.S_ISREG(mode):
                 files[child.relative_to(base).as_posix()] = File(
