@@ -133,7 +133,12 @@ code that ingest would use. A skill that the target does not scan is copied unch
 
 Codex and Copilot name that directory in the plugin manifest. It comes from the skill
 components, or else from the `skills` value that the IR keeps for the host under
-`extensions.<host>.manifest`. The scan and the written manifest use the same value.
+`extensions.<host>.manifest`. Claude always scans `skills`. A kept `skills` value must name
+that one directory on all three hosts. Any other value, such as a list or a second
+directory, rejects with `INVALID_EXTENSION`, because xchg does not model it yet and would
+register skills that it did not scan. The guarantee covers xchg's own ingest of the
+projected tree: that ingest registers only skills whose policy the projection stated. It
+does not cover what a native host loads, or a `skills` value that a catalog entry holds.
 
 The runtime has no YAML parser. `blockyaml.py` reads top-level `key: value` lines and
 rejects a document with `UNDECIDABLE_POLICY` unless every line stands alone. A quote or a
@@ -258,7 +263,8 @@ edited tree on purpose, delete its lock.
   `${PLUGIN_ROOT}` variable for Codex and Copilot is taken from Slopsentral's
   current output, and native expansion is unverified, especially inside `.mcp.json`.
 - **Claude custom paths.** Custom `commands`, `agents`, and `skills` paths, and
-  inline `hooks` or `mcpServers` objects, are kept only as extensions.
+  inline `hooks` or `mcpServers` objects, are kept only as extensions. A custom `skills`
+  path ingests, but a projection to Claude rejects it.
 - **Codex agents.** Slopsentral's `agents/*.toml` files are copied but not modeled.
 - **Provenance.** Ported as `xchg-lock.json`; see [Provenance](#provenance).
   Slopsentral's `sourcePath` mapping from authored source to plugin paths is not

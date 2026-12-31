@@ -23,6 +23,7 @@ from xchg.hosts.base import (
     plugin_from,
     redundant_fields,
     section,
+    skills_directory,
     skills_in,
 )
 from xchg.ir import (
@@ -211,7 +212,9 @@ class Claude:
             return entry
 
         prefix = "plugins/" + plugin.name + "/"
-        files = build.payload(market, plugin, root, scanned=SKILLS)
+        files = build.payload(
+            market, plugin, root, scanned=skills_directory(plugin, CLAUDE, fixed=SKILLS)
+        )
         registration = self._registration(build, plugin, files)
         for key, file in files.items():
             build.add(prefix + key, file)

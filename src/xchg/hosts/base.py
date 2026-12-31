@@ -26,7 +26,7 @@ from xchg.ir import (
     person,
     person_json,
 )
-from xchg.jsonvalue import Json, JsonObject, Rejected, array, dumps, exact, load, obj
+from xchg.jsonvalue import Json, JsonObject, Rejected, array, dumps, exact, load, obj, text
 from xchg.paths import File, read_entry, read_tree, relative, utf8
 
 if TYPE_CHECKING:
@@ -477,17 +477,41 @@ def shared_directory(members: tuple[Component, ...], default: str) -> str | None
     return (default if default in parents else parents[0]) or None
 
 
-def skills_directory(plugin: Plugin, target: Convention) -> str | None:
-    """The one skills directory that a projected manifest registers, or None without one.
+def skills_directory(plugin: Plugin, target: Convention, *, fixed: str | None = None) -> str | None:
+    """The one skills directory that the target scans and its manifest may name, or None.
 
-    The components name it, or else the manifest that the IR keeps for the target. A host
-    writes this value to the manifest and scans the same value for skills to state.
+    It is `fixed` for a host that always scans the same place. Otherwise the components
+    name it, or else the manifest that the IR keeps for the target. A kept value that
+    names anything else rejects, so no manifest registers skills that nothing scanned.
     """
-    chosen = shared_directory(plugin.of(Skill), "skills")
-    if chosen is not None:
-        return chosen
-    kept = (section(plugin.extensions, target.name, "manifest") or {}).get("skills")
-    return relative(kept) if isinstance(kept, str) else None
+    kept = _kept_skills(plugin, target)
+    chosen = fixed or shared_directory(plugin.of(Skill), "skills") or kept
+    if kept not in (None, chosen):
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{_skills_key(plugin, target)} names {kept!r}, "
+            f"but the target's skills directory is {chosen!r}",
+        )
+    return chosen
+
+
+def _skills_key(plugin: Plugin, target: Convention) -> str:
+    return f"{plugin.name}: extensions.{target.name}.manifest.skills"
+
+
+def _kept_skills(plugin: Plugin, target: Convention) -> str | None:
+    """The directory that the target manifest in the IR names, or None without the key."""
+    manifest = section(plugin.extensions, target.name, "manifest") or {}
+    if "skills" not in manifest:
+        return None
+    kept = manifest["skills"]
+    try:
+        return relative(text(kept, "skills"))
+    except Rejected as error:
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{_skills_key(plugin, target)} must be the path of one directory",
+        ) from error
 
 
 def component_file(files: Mapping[str, File], component: Component, plugin: str) -> File:
