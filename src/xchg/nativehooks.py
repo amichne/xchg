@@ -115,8 +115,6 @@ class Names:
 
 _EVERY = SessionSources(frozenset(SessionSource), "every source")
 _STARTUP = SessionSources(frozenset({SessionSource.STARTUP}), "startup")
-_EVERY_BY_NAME = "^(startup|resume|clear|compact)$"
-_FILE_EDIT = "Edit|Write|MultiEdit|NotebookEdit|apply_patch"
 
 _CLAUDE = Names(
     form=Format.CLAUDE,
@@ -125,12 +123,12 @@ _CLAUDE = Names(
     status="statusMessage",
     session_start="SessionStart",
     prompt_submit=NoRow.NO_ROW,
-    pre_tool="PreToolUse",
+    pre_tool=NoRow.NO_ROW,
     stop=NoRow.NO_ROW,
-    file_edit_tool=_FILE_EDIT,
-    shell_tool="Bash",
+    file_edit_tool=NoRow.NO_ROW,
+    shell_tool=NoRow.NO_ROW,
     sources=(
-        SourcesRow(_EVERY, None, (_EVERY_BY_NAME,)),
+        SourcesRow(_EVERY, None, ()),
         SourcesRow(_STARTUP, "startup", ()),
     ),
 )
@@ -143,9 +141,9 @@ _CODEX = Names(
     prompt_submit="UserPromptSubmit",
     pre_tool="PreToolUse",
     stop="Stop",
-    file_edit_tool=_FILE_EDIT,
+    file_edit_tool="Edit|Write|MultiEdit|NotebookEdit|apply_patch",
     shell_tool=NoRow.NO_ROW,
-    sources=(SourcesRow(_EVERY, None, (_EVERY_BY_NAME,)),),
+    sources=(SourcesRow(_EVERY, None, ("^(startup|resume|clear|compact)$",)),),
 )
 _COPILOT = Names(
     form=Format.COPILOT,

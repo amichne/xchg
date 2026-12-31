@@ -5,16 +5,19 @@
     {
       "host": "claude",
       "variable": "CLAUDE_PLUGIN_ROOT",
+      "repository": "xchg",
       "source": "conformance/cases/claude-basic/input/plugins/review-kit/hooks/hooks.json"
     },
     {
       "host": "codex",
       "variable": "PLUGIN_ROOT",
+      "repository": "xchg",
       "source": "conformance/cases/codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json"
     },
     {
       "host": "copilot",
       "variable": "PLUGIN_ROOT",
+      "repository": "xchg",
       "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
     }
   ],
@@ -23,74 +26,65 @@
       "host": "claude",
       "event": "SESSION_START",
       "native": "SessionStart",
+      "repository": "xchg",
       "source": "conformance/cases/claude-basic/input/plugins/review-kit/hooks/hooks.json"
-    },
-    {
-      "host": "claude",
-      "event": "PRE_TOOL",
-      "native": "PreToolUse",
-      "source": "tools/python_checks/test_claude_projection.py"
     },
     {
       "host": "codex",
       "event": "SESSION_START",
       "native": "SessionStart",
+      "repository": "xchg",
       "source": "conformance/cases/codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json"
     },
     {
       "host": "codex",
       "event": "PROMPT_SUBMIT",
       "native": "UserPromptSubmit",
-      "source": "tools/validate-source-graph.mjs"
+      "repository": "xchg",
+      "source": "conformance/cases/composed-basic/input/source/hooks/scope.hooks.json"
     },
     {
       "host": "codex",
       "event": "PRE_TOOL",
       "native": "PreToolUse",
+      "repository": "slopsentral",
       "source": "source/hooks/codex/generated-edit-guard.hooks.json"
     },
     {
       "host": "codex",
       "event": "STOP",
       "native": "Stop",
+      "repository": "slopsentral",
       "source": "source/hooks/codex/gradle-check-green.hooks.json"
     },
     {
       "host": "copilot",
       "event": "SESSION_START",
       "native": "sessionStart",
+      "repository": "xchg",
       "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
     },
     {
       "host": "copilot",
       "event": "PRE_TOOL",
       "native": "preToolUse",
+      "repository": "xchg",
       "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
     }
   ],
   "tools": [
     {
-      "host": "claude",
-      "tool": "FILE_EDIT",
-      "matcher": "Edit|Write|MultiEdit|NotebookEdit|apply_patch",
-      "source": "source/hooks/generated-edit-guard.hook.json"
-    },
-    {
-      "host": "claude",
-      "tool": "SHELL",
-      "matcher": "Bash",
-      "source": "tools/python_checks/test_claude_projection.py"
-    },
-    {
       "host": "codex",
       "tool": "FILE_EDIT",
       "matcher": "Edit|Write|MultiEdit|NotebookEdit|apply_patch",
+      "repository": "slopsentral",
       "source": "source/hooks/codex/generated-edit-guard.hooks.json"
     },
     {
       "host": "copilot",
       "tool": "SHELL",
       "matcher": "bash",
+      "repository": "xchg",
       "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
     }
   ],
@@ -105,19 +99,8 @@
       ],
       "matcher": null,
       "written": true,
+      "repository": "kast",
       "source": "agent-tools/hooks/hooks.json"
-    },
-    {
-      "host": "claude",
-      "sources": [
-        "STARTUP",
-        "RESUME",
-        "CLEAR",
-        "COMPACT"
-      ],
-      "matcher": "^(startup|resume|clear|compact)$",
-      "written": false,
-      "source": "source/hooks/agent-conduct-context.hook.json"
     },
     {
       "host": "claude",
@@ -126,6 +109,7 @@
       ],
       "matcher": "startup",
       "written": true,
+      "repository": "xchg",
       "source": "conformance/cases/claude-basic/input/plugins/review-kit/hooks/hooks.json"
     },
     {
@@ -138,6 +122,7 @@
       ],
       "matcher": null,
       "written": true,
+      "repository": "xchg",
       "source": "conformance/cases/codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json"
     },
     {
@@ -150,6 +135,7 @@
       ],
       "matcher": "^(startup|resume|clear|compact)$",
       "written": false,
+      "repository": "slopsentral",
       "source": "source/hooks/codex/agent-conduct-context.hooks.json"
     },
     {
@@ -162,6 +148,7 @@
       ],
       "matcher": null,
       "written": true,
+      "repository": "xchg",
       "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
     }
   ],
@@ -169,11 +156,13 @@
     {
       "host": "claude",
       "field": "statusMessage",
+      "repository": "slopsentral",
       "source": "tools/xchg_ir.py"
     },
     {
       "host": "codex",
       "field": "statusMessage",
+      "repository": "slopsentral",
       "source": "source/hooks/codex/agent-conduct-context.hooks.json"
     }
   ]

@@ -437,21 +437,33 @@ rule applies only to a command with the unbraced `$CLAUDE_PLUGIN_ROOT`. No test 
 run a command on a native host.
 
 What each host calls an event, a tool, or a set of sources is in
-`conformance/hooks/native-names.json`. Each row has a `source`: a fixture here, or a file
-of a consumer repository, Slopsentral or Kast. That is evidence that someone uses the name.
-No native host has run a rendered file. Projections pass event names and matchers through
-unread, so a file under `expected/` is never evidence for its host. These rows are absent
-for that reason:
+`conformance/hooks/native-names.json`. Each row has a `repository` (`xchg`, `slopsentral`,
+or `kast`) and a `source` in it: a hook file that someone wrote for that host, or a
+generator that writes the literal name for that host. That is evidence that someone uses
+the name. No native host has run a rendered file. The tests here open the sources of `xchg`
+rows only; nothing here checks the rows of the other two repositories.
 
-- Claude has no name for `PROMPT_SUBMIT` or `STOP`.
-- Codex has no matcher for `SHELL`, or for one session source.
-- Copilot has no name for `PROMPT_SUBMIT` or `STOP`, no matcher for `FILE_EDIT` or for one
-  session source, and no status field. Slopsentral publishes `SessionStart`, `PreToolUse`,
-  and `Stop` to Copilot, carried from its Codex files. They read as `UNKNOWN_EVENT`, because
-  the authored Copilot files use `sessionStart` and `preToolUse`.
+Projections pass event names and matchers through unread, so generated output, or a test of
+it, is never evidence for its host. The hook file of another host is no evidence either.
+These rows are absent for that reason:
 
-Two spellings mean every session source: no matcher, which `render` writes, and
-`^(startup|resume|clear|compact)$`.
+- Claude has no name for `PROMPT_SUBMIT`, `PRE_TOOL`, or `STOP`, and no matcher for
+  `FILE_EDIT` or `SHELL`. Slopsentral publishes `PreToolUse` to Claude, but its generator
+  copies the name and the matcher from a Codex file.
+- Codex has no matcher for `SHELL`.
+- Copilot has no name for `PROMPT_SUBMIT` or `STOP`, no matcher for `FILE_EDIT`, and no
+  status field. Slopsentral publishes `SessionStart`, `PreToolUse`, and `Stop` to Copilot,
+  carried from its Codex files. They read as `UNKNOWN_EVENT`, because the authored Copilot
+  files use `sessionStart` and `preToolUse`.
+
+The matchers that mean a set of session sources differ per host. `render` writes the first
+spelling of a set.
+
+| Host | Every source | One source | Sets without a row |
+| --- | --- | --- | --- |
+| Claude | no matcher | `startup` means `STARTUP` | 13: `RESUME`, `CLEAR`, or `COMPACT` alone, every pair, and every three |
+| Codex | no matcher, or `^(startup\|resume\|clear\|compact)$` | none | 14: every set except all four |
+| Copilot | no matcher | none | 14: every set except all four |
 
 Amp is outside this model because it registers no hook file, so its hooks stay
 `REFERENCE_ONLY`. Pi is outside it because a generated `native.ts` registers its hooks in

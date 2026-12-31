@@ -173,17 +173,19 @@ SAMPLE = SessionStart(
 
 def test_claude_gets_its_native_shape() -> None:
     root = "${CLAUDE_PLUGIN_ROOT}"
-    guard = PreTool(
-        tool=Tool.SHELL, command=COMMANDS[0], timeout=None, status=Status("Checking", "sample")
+    startup = SessionStart(
+        sources=SOURCES[0], command=COMMANDS[0], timeout=None, status=Status("Checking", "sample")
     )
-    written = render(HookHost.CLAUDE, [SAMPLE, guard])
+    written = render(HookHost.CLAUDE, [SAMPLE, startup])
     assert isinstance(written, bytes)
     command = f'"{root}/hooks/a.sh" --x "{root}"'
     hook = {"type": "command", "command": "true", "statusMessage": "Checking"}
     assert json.loads(written) == {
         "hooks": {
-            "SessionStart": [{"hooks": [{"type": "command", "command": command, "timeout": 5}]}],
-            "PreToolUse": [{"matcher": "Bash", "hooks": [hook]}],
+            "SessionStart": [
+                {"hooks": [{"type": "command", "command": command, "timeout": 5}]},
+                {"matcher": "startup", "hooks": [hook]},
+            ],
         }
     }
 

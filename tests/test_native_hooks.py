@@ -6,7 +6,7 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from support import ROOT
+from support import ROOT, case_spec
 
 from xchg.hookbinding import (
     Command,
@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 NAMES = json.loads((ROOT / "conformance/hooks/native-names.json").read_bytes())
 TABLES = ("roots", "events", "tools", "sources", "status")
 EDIT = "Edit|Write|MultiEdit|NotebookEdit|apply_patch"
+EVERY_BY_NAME = "^(startup|resume|clear|compact)$"
 EVERY = SessionSources(frozenset(SessionSource), "test")
 STARTUP = SessionSources(frozenset({SessionSource.STARTUP}), "test")
 TRUE = Command("true", "test")
@@ -80,7 +81,8 @@ def table_rows(host: HookHost) -> dict[str, list[JsonObject]]:
 
 @pytest.mark.parametrize("table", TABLES)
 def test_python_states_exactly_the_rows_that_have_evidence(table: str) -> None:
-    rows = [{k: v for k, v in row.items() if k != "source"} for row in NAMES[table]]
+    evidence = {"repository", "source"}
+    rows = [{k: v for k, v in row.items() if k not in evidence} for row in NAMES[table]]
     assert rows == [row for host in HookHost for row in table_rows(host)[table]]
 
 
@@ -89,14 +91,27 @@ def test_the_data_file_has_no_table_that_python_lacks() -> None:
 
 
 @pytest.mark.parametrize("table", TABLES)
-def test_a_fixture_is_evidence_only_when_its_host_wrote_it(table: str) -> None:
-    """A projection passes event names through, so a golden proves no name of its host."""
+def test_every_row_names_its_repository_and_source(table: str) -> None:
     for row in NAMES[table]:
-        assert row["source"], row
-        if row["source"].startswith("conformance/"):
-            assert row["source"].startswith(f"conformance/cases/{row['host']}-basic/input/")
-            native = row.get("native") or row.get("matcher") or row.get("variable") or "hooks"
-            assert native in (ROOT / row["source"]).read_text()
+        assert row.get("repository") in {"xchg", "slopsentral", "kast"}, row
+        assert row.get("source"), row
+
+
+def test_a_row_of_this_repository_cites_an_input_that_states_the_name_for_its_host() -> None:
+    """A projection passes event names through, so a golden proves no name of its host."""
+    rows = [row for table in TABLES for row in NAMES[table] if row.get("repository") == "xchg"]
+    assert rows
+    for row in rows:
+        conformance, cases, case, tree, *_ = row["source"].split("/")
+        assert (conformance, cases, tree) == ("conformance", "cases", "input"), row
+        assert case_spec(ROOT / conformance / cases / case)[0] == row["host"], row
+        text = (ROOT / row["source"]).read_text()
+        native = next(row[key] for key in ("variable", "native", "matcher", "field") if key in row)
+        if native is None:
+            entries = json.loads(text)["hooks"][names(HookHost(row["host"])).session_start]
+            assert any("matcher" not in entry for entry in entries), row
+        else:
+            assert native in text, row
 
 
 @pytest.mark.parametrize("host", HookHost)
@@ -153,11 +168,17 @@ def test_a_copilot_file_reads_as_a_binding() -> None:
     )
 
 
-@pytest.mark.parametrize("matcher", [None, "^(startup|resume|clear|compact)$"])
-@pytest.mark.parametrize("host", [HookHost.CLAUDE, HookHost.CODEX])
-def test_every_source_has_two_spellings(host: HookHost, matcher: str | None) -> None:
-    group: JsonObject = {} if matcher is None else {"matcher": matcher}
-    assert parse(host, grouped("SessionStart", run(), **group)) == (
+@pytest.mark.parametrize(
+    ("host", "data"),
+    [
+        (HookHost.CLAUDE, grouped("SessionStart", run())),
+        (HookHost.CODEX, grouped("SessionStart", run())),
+        (HookHost.CODEX, grouped("SessionStart", run(), matcher=EVERY_BY_NAME)),
+        (HookHost.COPILOT, flat("sessionStart")),
+    ],
+)
+def test_every_spelling_of_every_source_reads_the_same(host: HookHost, data: bytes) -> None:
+    assert parse(host, data) == (
         SessionStart(sources=EVERY, command=TRUE, timeout=None, status=None),
     )
 
@@ -166,20 +187,21 @@ CLAUDE, CODEX, COPILOT = HookHost
 UNMODELED = [
     (CLAUDE, grouped("sessionStart", run()), Feature.UNKNOWN_EVENT, "sessionStart[0]"),
     (CLAUDE, grouped("UserPromptSubmit", run()), Feature.UNKNOWN_EVENT, "UserPromptSubmit[0]"),
+    (CLAUDE, grouped("PreToolUse", run(), matcher="Bash"), Feature.UNKNOWN_EVENT, "PreToolUse[0]"),
     (COPILOT, flat("SessionStart"), Feature.UNKNOWN_EVENT, "SessionStart[0]"),
     *(
         (host, grouped(event, run(), matcher=matcher), Feature.MATCHER, f"{event}[0].matcher")
         for host, event, matcher in (
-            (CLAUDE, "PreToolUse", "Edit|Write"),
-            (CLAUDE, "PreToolUse", EDIT + "|Bash"),
-            (CLAUDE, "PreToolUse", "bash"),
-            (CLAUDE, "PreToolUse", ""),
+            (CLAUDE, "SessionStart", EVERY_BY_NAME),
             (CLAUDE, "SessionStart", "resume"),
             (CLAUDE, "SessionStart", "^startup$"),
             (CLAUDE, "SessionStart", "compact|clear|resume|startup"),
             (CLAUDE, "SessionStart", ""),
             (CODEX, "SessionStart", "startup"),
+            (CODEX, "PreToolUse", "Edit|Write"),
+            (CODEX, "PreToolUse", EDIT + "|Bash"),
             (CODEX, "PreToolUse", "Bash"),
+            (CODEX, "PreToolUse", ""),
             (CODEX, "Stop", "*"),
             (CODEX, "UserPromptSubmit", "x"),
         )
@@ -196,7 +218,7 @@ UNMODELED = [
     ),
     (COPILOT, flat("sessionStart", matcher=None), Feature.MATCHER, "sessionStart[0].matcher"),
     (CODEX, grouped("Other", run(), matcher=None), Feature.UNKNOWN_EVENT, "Other[0]"),
-    (CLAUDE, grouped("PreToolUse", run()), Feature.MATCHER, "PreToolUse[0].matcher"),
+    (CODEX, grouped("PreToolUse", run()), Feature.MATCHER, "PreToolUse[0].matcher"),
     (COPILOT, flat("preToolUse", matcher=EDIT), Feature.MATCHER, "preToolUse[0].matcher"),
     (COPILOT, flat("sessionStart", matcher="startup"), Feature.MATCHER, "sessionStart[0].matcher"),
     (
