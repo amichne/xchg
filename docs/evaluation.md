@@ -121,9 +121,10 @@ file in place, so the two must agree:
 
 Claude, Codex, and Copilot find skills by scanning a directory, so a target can register
 a skill that the origin only stored. The IR holds no component for it. Projection reads
-its policy from the origin's encoding, writes it in the target's, and reports the skill as
-`DERIVED`. If the origin's files leave that policy uncertain, projection rejects with the
-code that ingest would use. A skill that the target does not scan is copied unchanged.
+its facts from the origin's files, states its policy in the target's encoding, and reports
+the skill as `DERIVED`. If those files leave the policy uncertain, or its `skill.json` is
+malformed or disagrees, projection rejects with the code that ingest would use. A skill that
+the target does not scan is copied unchanged.
 
 The runtime has no YAML parser. `blockyaml.py` reads top-level `key: value` lines and
 rejects a document with `UNDECIDABLE_POLICY` when a line could hide a key. A quote that

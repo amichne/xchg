@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from typing import TYPE_CHECKING, override
 
 import pytest
@@ -228,6 +229,32 @@ def test_a_malformed_sidecar_is_rejected_by_name(host: str, document: str, code:
     outcome = rejection(skill(SILENT, document), HOSTS[host].convention)
     assert outcome.code == code
     assert "kit: skills/deploy/skill.json" in outcome.message
+
+
+@pytest.mark.parametrize(
+    ("document", "code"),
+    [
+        ("{", "INVALID_JSON"),
+        (sidecar("EXPLICIT_ONLY", governs=[{**KOTLIN, "pattern": "(?=x)y"}]), "INVALID_PATTERN"),
+        (sidecar("IMPLICIT"), "CONFLICTING_POLICY"),
+    ],
+)
+def test_a_bad_sidecar_stops_only_a_target_that_would_register_the_skill(
+    document: str, code: str, tmp_path: Path
+) -> None:
+    source = tmp_path / "market"
+    _ = shutil.copytree(CASES / "amp-unregistered-sidecar/input", source)
+    path = "skills/legacy/skill.json"
+    _ = (source / ".amp/plugins/release-kit" / path).write_text(document)
+    market = HOSTS["amp"].ingest(source)
+    for target in ("claude", "codex", "copilot"):
+        with pytest.raises(Rejected) as outcome:
+            _ = HOSTS[target].project(market, source)
+        assert outcome.value.code == code, target
+        assert path in outcome.value.message
+    for target in ("amp", "pi"):
+        projection = HOSTS[target].project(market, source)
+        assert not [f for f in projection.findings if "legacy" in f.subject], target
 
 
 def test_a_composed_model_only_skill_reports_what_codex_cannot_apply(tmp_path: Path) -> None:

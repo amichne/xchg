@@ -22,6 +22,7 @@ from support import (
 
 from xchg import invocation, ir
 from xchg.hosts import HOSTS
+from xchg.hosts.base import skill_at
 from xchg.jsonvalue import Rejected, dumps
 from xchg.normal import check
 from xchg.paths import Memory, read_tree
@@ -101,7 +102,7 @@ def test_a_tree_in_memory_ingests_like_the_same_tree_on_disk(
 
 @pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
 def test_the_projection_ingests_on_its_target(case: Path, target: str) -> None:
-    """A skill that only the target registers keeps the policy that its origin states."""
+    """A skill that only the target registers keeps the facts that its origin states."""
     source = market(case)
     projection = HOSTS[target].project(source, case / "input")
     projected = HOSTS[target].ingest(Memory(projection.files))
@@ -115,13 +116,13 @@ def test_the_projection_ingests_on_its_target(case: Path, target: str) -> None:
             if skill.path in registered:
                 continue
             assert isinstance(origin.source, ir.LocalSource)
-            stated = invocation.read(
-                read_tree(case / "input", origin.source.path),
-                skill.path,
-                HOSTS[source.origin].convention.invocation,
-                plugin.name,
-            )
-            assert skill.invocation is invocation.nearest(encoding, stated)
+            files = read_tree(case / "input", origin.source.path)
+            stated = skill_at(files, skill.path, HOSTS[source.origin].convention, plugin.name)
+            # Only a sidecar can keep a policy that the target's own encoding cannot state.
+            kept = f"{skill.path}/{invocation.SIDECAR_FILE}" in files
+            policy = stated.invocation
+            assert skill.invocation is (policy if kept else invocation.nearest(encoding, policy))
+            assert skill.governs == stated.governs
             assert any(
                 f.plugin == plugin.name and f.subject.startswith(skill.path)
                 for f in projection.findings

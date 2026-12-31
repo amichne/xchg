@@ -1,0 +1,9 @@
+{
+  "name": "release-kit",
+  "version": "1.0.0",
+  "description": "Release procedures",
+  "skills": "./abilities/",
+  "interface": {
+    "displayName": "Release kit"
+  }
+}
