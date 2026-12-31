@@ -826,9 +826,10 @@ position. One entry that the target cannot hold does not stop the others:
 | --- | --- |
 | `NotProven` | The hook can start for other tools; it has the coverage that was read and the one that was written |
 | `NotDocumented` | The command names a host variable, and no page says that the target sets it |
-| `NarrowerScope` | The command names a host variable that the target sets for fewer hooks; it has the scope on the source and the one on the target |
+| `NarrowerScope` | The command names a host variable that the target may not set for a hook for which the source sets it; it has the scope on the source and the one on the target |
+| `WiderScope` | The command names a host variable that the target sets for more hooks than the source; it has the scope on the source, or `NO_ROW` where no page of the source names the variable, and the one on the target |
 
-One `Changed` can have `NotProven` and one of the other two for each variable, by name. The result
+One `Changed` can have `NotProven` and one of the other three for each variable, by name. The result
 is `Translated`, with the bytes and all outcomes, or `NothingKept`, with the dropped entries and no
 bytes. A caller writes no file for `NothingKept`. A source file without entries
 gives `NothingKept` too. Neither one constructs with a position that is left out or repeated.
@@ -962,9 +963,19 @@ These rules decide an outcome:
   matchers match the same tools. `NARROWER` on both sides does not, because each one can leave out
   another tool. An entry without a tool has no coverage to compare.
 - A command that names a variable of the table `environment`, from whichever host, is `Changed`
-  unless the target has a row for that name whose scope covers the scope on the source. A source
-  without a row for the name counts as `EVERY_HOOK`, because any hook can then be the one that
-  reads it. So `CLAUDE_PLUGIN_DATA` is `Same` on each host, where both rows have `PLUGIN_HOOKS`.
+  unless both hosts have a row for that name with the same scope. A command can test whether a
+  variable is set, so a target that sets it for more hooks is a change too:
+  `[ -n "$CLAUDE_PROJECT_DIR" ]` is false on Codex and true on Claude. `CLAUDE_PLUGIN_DATA` is
+  `Same` on each host, where all rows have `PLUGIN_HOOKS`. The two rows decide the difference:
+
+  | Source | Target | Difference |
+  | --- | --- | --- |
+  | any scope or no row | no row | `NotDocumented` |
+  | no row | any scope | `WiderScope` |
+  | a scope | the same scope | none |
+  | a scope | another one that covers it | `WiderScope` |
+  | a scope | another one that does not cover it | `NarrowerScope` |
+
 - The name of a variable counts wherever it stands in the command as a whole word, so `$NAME`,
   `${NAME:-x}`, `printenv NAME`, and `env | grep NAME` all count. So does a name that a shell joins
   from parts, and one after an escape, as in `grep '\bNAME='`. Quotes make no difference:
@@ -993,8 +1004,8 @@ byte. No Pkl schema describes `case.json`. The translator has these limits:
   layout and the written spelling of each name.
 - `Same` speaks of what the table states. It does not prove that an absent timeout means the same
   default on both hosts, that a variable without a row has a value on the target, or that the
-  command itself does the same there. For a variable with a row it proves that the target is
-  documented to set it for each hook for which the source is. The table has no coverage for session
+  command itself does the same there. For a variable with a row it proves that both hosts are
+  documented to set it for the same hooks. The table has no coverage for session
   sources and no evidence from a native host that ran a hook.
 - A variable that is documented on both hosts can have another value on each one.
 - A name that the command computes when it runs is not found, as with `"${KIND}_DIR"`, and neither

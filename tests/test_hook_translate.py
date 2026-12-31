@@ -33,9 +33,12 @@ from xchg.hooktranslate import (
     NotProven,
     NotWritten,
     Same,
+    SameHooks,
     SameTools,
     Translated,
+    WiderScope,
     compared,
+    compared_scopes,
     translate,
 )
 from xchg.jsonvalue import Rejected, array, dumps, load, obj
@@ -47,6 +50,7 @@ from xchg.nativehooks import (
     Field,
     HookHost,
     MissingRows,
+    NoRow,
     NoTool,
     Rendered,
     Respelled,
@@ -432,13 +436,8 @@ VARIABLES = sorted(
     }
 )
 """Each tabled variable of any host, and one member of each family."""
-SAME_ELSEWHERE = {
-    "CLAUDE_PLUGIN_DATA": DISTINCT,
-    "CLAUDE_PROJECT_DIR": [(CODEX, CLAUDE), (COPILOT, CLAUDE)],
-    "COPILOT_HOOK_DIR": [(CLAUDE, COPILOT), (CODEX, COPILOT)],
-    "COPILOT_HOOK_DEPTH": [(CLAUDE, COPILOT), (CODEX, COPILOT)],
-}
-"""Where another host is documented to set a variable for each hook that can read it."""
+SAME_ELSEWHERE = {"CLAUDE_PLUGIN_DATA": DISTINCT}
+"""Where both hosts are documented to set a variable for the same hooks."""
 
 
 def one(host: HookHost, command: str) -> bytes:
@@ -469,13 +468,19 @@ def test_a_variable_that_only_the_source_documents_is_never_the_same() -> None:
     assert variables(CLAUDE, CODEX, PROJECT_CHECK) == ["CLAUDE_PROJECT_DIR"]
 
 
+def test_a_variable_that_only_the_target_documents_is_never_the_same() -> None:
+    """The test in the command is false where nothing sets the variable, and true on Claude."""
+    command = '[ -n "$CLAUDE_PROJECT_DIR" ] && x'
+    assert variables(CODEX, CLAUDE, command) == ["CLAUDE_PROJECT_DIR"]
+
+
 def test_a_variable_for_plugin_hooks_only_is_not_the_same_as_one_for_every_hook() -> None:
     assert variables(CLAUDE, COPILOT, PROJECT_CHECK) == ["CLAUDE_PROJECT_DIR"]
 
 
 @pytest.mark.parametrize(("source", "target"), DISTINCT)
 @pytest.mark.parametrize("variable", VARIABLES)
-def test_a_tabled_variable_is_the_same_only_where_the_target_sets_it_for_the_same_hooks(
+def test_a_tabled_variable_is_the_same_only_where_both_hosts_set_it_for_the_same_hooks(
     source: HookHost, target: HookHost, variable: str
 ) -> None:
     proven = (source, target) in SAME_ELSEWHERE.get(variable, ())
@@ -491,6 +496,32 @@ def test_a_scope_covers_only_itself_unless_it_is_every_hook(scope: Scope, other:
             _ = NarrowerScope("A", other, scope)
     else:
         assert NarrowerScope("A", other, scope).written is scope
+    if covers and scope is not other:
+        assert WiderScope("A", other, scope).written is scope
+    else:
+        with pytest.raises(ValueError, match="no wider scope"):
+            _ = WiderScope("A", other, scope)
+
+
+ROWS = (*Scope, NoRow.NO_ROW)
+
+
+@pytest.mark.parametrize(("read", "written"), tuple(product(ROWS, ROWS)))
+def test_only_two_rows_with_one_scope_prove_the_same_hooks(
+    read: Scope | NoRow, written: Scope | NoRow
+) -> None:
+    """The truth table of `compared_scopes`, with each legal pair of rows."""
+    found = compared_scopes("A", read, written)
+    if isinstance(written, NoRow):
+        assert found == NotDocumented("A")
+    elif isinstance(read, NoRow):
+        assert found == WiderScope("A", read, written)
+    elif read is written:
+        assert found is SameHooks.SAME_HOOKS
+    elif written is Scope.EVERY_HOOK:
+        assert found == WiderScope("A", read, written)
+    else:
+        assert found == NarrowerScope("A", read, written)
 
 
 def differences(source: HookHost, target: HookHost, variable: str) -> tuple[object, ...]:
@@ -515,16 +546,14 @@ def test_a_narrower_scope_and_a_missing_row_are_told_apart() -> None:
     assert differences(CLAUDE, COPILOT, data) == differences(CLAUDE, CODEX, data) == ()
 
 
-def test_a_variable_without_a_row_on_the_source_must_be_set_for_every_hook() -> None:
+def test_a_variable_that_the_target_sets_for_more_hooks_is_a_wider_scope() -> None:
     """Codex names no project directory, and Claude does not name `PLUGIN_DATA`."""
-    project, every = "CLAUDE_PROJECT_DIR", Scope.EVERY_HOOK
-    assert differences(CODEX, CLAUDE, project) == ()
-    assert differences(CODEX, COPILOT, project) == (
-        NarrowerScope(project, every, Scope.PLUGIN_HOOKS),
-    )
-    assert differences(CLAUDE, CODEX, "PLUGIN_DATA") == (
-        NarrowerScope("PLUGIN_DATA", every, Scope.PLUGIN_HOOKS),
-    )
+    project, every, plugin = "CLAUDE_PROJECT_DIR", Scope.EVERY_HOOK, Scope.PLUGIN_HOOKS
+    absent = NoRow.NO_ROW
+    assert differences(CODEX, CLAUDE, project) == (WiderScope(project, absent, every),)
+    assert differences(CODEX, COPILOT, project) == (WiderScope(project, absent, plugin),)
+    assert differences(COPILOT, CLAUDE, project) == (WiderScope(project, plugin, every),)
+    assert differences(CLAUDE, CODEX, "PLUGIN_DATA") == (WiderScope("PLUGIN_DATA", absent, plugin),)
 
 
 @pytest.mark.parametrize("host", HookHost)

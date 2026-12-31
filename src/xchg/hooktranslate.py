@@ -57,7 +57,8 @@ class NotProven:
 class NotDocumented:
     """The command names a host's variable, and the target's vendor does not say that it sets it.
 
-    The table does not say what the command does then. A shell reads an unset variable as empty.
+    The source's vendor may not say it either. The table does not say what the command does then.
+    A shell reads an unset variable as empty.
     """
 
     variable: str
@@ -72,7 +73,7 @@ class NarrowerScope:
 
     variable: str
     read: Scope
-    """The scope on the source host, or `EVERY_HOOK` when its vendor does not name the variable."""
+    """The scope on the source host."""
     written: Scope
     """The scope on the target host."""
 
@@ -81,7 +82,35 @@ class NarrowerScope:
             raise ValueError(f"{self.written} is no narrower scope than {self.read}")
 
 
-type VariableDifference = NotDocumented | NarrowerScope
+@dataclass(frozen=True, slots=True)
+class WiderScope:
+    """The target sets the host variable also for hooks for which the source may not set it.
+
+    A command that tests whether the variable is set can then do something else on the target.
+    """
+
+    variable: str
+    read: Scope | NoRow
+    """The scope on the source host, or `NO_ROW` when its vendor does not name the variable."""
+    written: Scope
+    """The scope on the target host."""
+
+    def __post_init__(self) -> None:
+        match self.read:
+            case NoRow():
+                return
+            case Scope() as read:
+                if read.covers(self.written) or not self.written.covers(read):
+                    raise ValueError(f"{self.written} is no wider scope than {read}")
+
+
+class SameHooks(Enum):
+    """Both vendors document a variable for the same hooks."""
+
+    SAME_HOOKS = "SAME_HOOKS"
+
+
+type VariableDifference = NotDocumented | NarrowerScope | WiderScope
 type Differences = (
     tuple[NotProven, *tuple[VariableDifference, ...]]
     | tuple[VariableDifference, *tuple[VariableDifference, ...]]
@@ -105,6 +134,43 @@ def compared(read: Coverage, written: Coverage) -> SameTools | NotProven:
             return NotProven(read, written)
 
 
+def compared_scopes(
+    variable: str, read: Scope | NoRow, written: Scope | NoRow
+) -> SameHooks | VariableDifference:
+    """Whether two hosts are documented to set a variable for the same hooks.
+
+    | Source | Target | Result |
+    | --- | --- | --- |
+    | any scope or no row | no row | `NotDocumented` |
+    | no row | any scope | `WiderScope` |
+    | a scope | the same scope | `SAME_HOOKS` |
+    | a scope | another one that covers it | `WiderScope` |
+    | a scope | another one that does not cover it | `NarrowerScope` |
+
+    Two scopes of which neither covers the other give `NarrowerScope`, because the target can
+    miss the variable for a hook that has it on the source.
+    """
+    match written:
+        case NoRow():
+            return NotDocumented(variable)
+        case Scope():
+            match read:
+                case NoRow():
+                    return WiderScope(variable, read, written)
+                case Scope():
+                    return _between(variable, read, written)
+
+
+def _between(variable: str, read: Scope, written: Scope) -> SameHooks | VariableDifference:
+    match written.covers(read), read.covers(written):
+        case True, True:
+            return SameHooks.SAME_HOOKS
+        case True, False:
+            return WiderScope(variable, read, written)
+        case False, (True | False):
+            return NarrowerScope(variable, read, written)
+
+
 @dataclass(frozen=True, slots=True)
 class Same:
     """The target file holds the entry, and the table states no difference in its meaning.
@@ -122,7 +188,7 @@ class Same:
 class Changed:
     """The target file holds the entry, but its hook can do something else there.
 
-    It can start for other tools, or its command can miss a variable that a host sets.
+    It can start for other tools, or a variable that its command names can be set for other hooks.
     """
 
     position: int
@@ -247,20 +313,15 @@ def _kept(
 
 
 def _variables(read: Read, source: Names, target: Names) -> tuple[VariableDifference, ...]:
-    """Each host variable of the command that the target is not documented to set for this hook.
+    """Each host variable of the command that the two hosts may not set for the same hooks.
 
-    A name counts whichever host sets it. When the source host has no row for it, any hook can
-    be the one that reads it, so the target must set it for every hook.
+    A name counts whichever host documents it.
     """
-    found: list[VariableDifference] = []
-    for name in host_variables(read.binding.command):
-        stated, written = source.scope_of(name), target.scope_of(name)
-        needed = Scope.EVERY_HOOK if isinstance(stated, NoRow) else stated
-        if isinstance(written, NoRow):
-            found.append(NotDocumented(name))
-        elif not written.covers(needed):
-            found.append(NarrowerScope(name, needed, written))
-    return tuple(found)
+    compared_names = (
+        compared_scopes(name, source.scope_of(name), target.scope_of(name))
+        for name in host_variables(read.binding.command)
+    )
+    return tuple(found for found in compared_names if not isinstance(found, SameHooks))
 
 
 def _rewritten(read: Read, notes: tuple[CoverageNote, ...]) -> SameTools | NotProven:
@@ -301,6 +362,7 @@ class DifferenceCode(StrEnum):
     TOOLS_NOT_PROVEN = "TOOLS_NOT_PROVEN"
     VARIABLE_NOT_DOCUMENTED = "VARIABLE_NOT_DOCUMENTED"
     VARIABLE_NARROWER_SCOPE = "VARIABLE_NARROWER_SCOPE"
+    VARIABLE_WIDER_SCOPE = "VARIABLE_WIDER_SCOPE"
 
 
 class ReasonCode(StrEnum):
@@ -360,6 +422,13 @@ def _encoded_difference(difference: NotProven | VariableDifference) -> JsonObjec
         case NarrowerScope(variable=variable, read=before, written=after):
             return {
                 "type": DifferenceCode.VARIABLE_NARROWER_SCOPE.value,
+                "variable": variable,
+                "read": before.value,
+                "written": after.value,
+            }
+        case WiderScope(variable=variable, read=before, written=after):
+            return {
+                "type": DifferenceCode.VARIABLE_WIDER_SCOPE.value,
                 "variable": variable,
                 "read": before.value,
                 "written": after.value,

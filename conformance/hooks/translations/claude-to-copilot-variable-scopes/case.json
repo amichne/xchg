@@ -9,7 +9,15 @@
     },
     {
       "position": 1,
-      "outcome": "SAME"
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "VARIABLE_WIDER_SCOPE",
+          "variable": "COPILOT_HOOK_DIR",
+          "read": "NO_ROW",
+          "written": "EVERY_HOOK"
+        }
+      ]
     },
     {
       "position": 2,
@@ -31,9 +39,9 @@
           "written": "PLUGIN_HOOKS"
         },
         {
-          "type": "VARIABLE_NARROWER_SCOPE",
+          "type": "VARIABLE_WIDER_SCOPE",
           "variable": "COPILOT_PLUGIN_DATA",
-          "read": "EVERY_HOOK",
+          "read": "NO_ROW",
           "written": "PLUGIN_HOOKS"
         }
       ]
