@@ -26,6 +26,13 @@ ROOT = "${XCHG_PLUGIN_ROOT}"
 """The plugin's directory in a command, in place of every host's own variable."""
 ROOT_NAME = "PLUGIN_ROOT"
 """The part that the names of all root variables share."""
+QUOTING = re.compile(r"""[\\'"\n]""")
+"""A character that a shell can delete while it reads a word.
+
+It deletes a backslash with the newline after it before it finds the words, and then each quote
+and backslash that quotes. So text without these characters holds every name that the shell
+reads, however the command splits it.
+"""
 CHARACTER = "[A-Za-z0-9_./-]"
 """A character that every shell reads as itself, in double quotes and outside them."""
 
@@ -89,15 +96,20 @@ class Tool(StrEnum):
     SHELL = "SHELL"
 
 
+def names_root(text: str) -> bool:
+    """Whether a shell can read the name of a root variable in a command."""
+    return ROOT_NAME in QUOTING.sub("", text)
+
+
 def expands_root(text: str) -> bool:
     """Whether a command names a root variable only where a shell surely expands `ROOT`.
 
     A command that names none has nothing to expand. One that names it in another way, as
     `printenv PLUGIN_ROOT` does, means something else on another host.
     """
-    if ROOT_NAME not in text:
+    if not names_root(text):
         return True
-    return ROOTED.fullmatch(text) is not None and ROOT_NAME not in text.replace(ROOT, " ")
+    return ROOTED.fullmatch(text) is not None and not names_root(text.replace(ROOT, " "))
 
 
 def _exactly(value: object, kind: type[object], where: str) -> None:

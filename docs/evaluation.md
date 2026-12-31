@@ -514,6 +514,16 @@ name and the neutral one contain. `printenv PLUGIN_ROOT` therefore reads as `ROO
 because it means something else on a host with another name, and so do another host's variable
 and a longer name such as `$MY_PLUGIN_ROOT`. A command without that text passes unchanged.
 
+That search ignores every backslash, quote, and newline (`quoting` in `schema/Hooks.pkl`),
+because a shell deletes them inside a name. It deletes a backslash and the newline after it
+before it finds the words, so a name that continues on the next line is still the name, and
+`printenv PLUGIN_"ROOT"` passes `PLUGIN_ROOT`. In single quotes, and in a here-document with a
+quoted delimiter, a shell keeps the backslash and the newline. Such a command reads as
+`ROOT_VARIABLE` too, although it does not use the variable. The search cannot find a name that
+the command computes when it runs, as with `eval`, an indirect or partial name such as
+`"${KIND}_ROOT"`, a file name pattern, or an escape such as `$'\137'`. Such a command passes
+unchanged.
+
 Claude's [plugin reference](https://code.claude.com/docs/en/plugins-reference) says that
 Claude replaces `${CLAUDE_PLUGIN_ROOT}` as text before a shell runs the command. The forms are
 the same for all three hosts, because in them the text replacement and the shell's expansion

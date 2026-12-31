@@ -10,6 +10,10 @@ const hidden root: String = "${XCHG_PLUGIN_ROOT}"
 /// The part that the names of all root variables share.
 const hidden rootName: String = "PLUGIN_ROOT"
 
+/// A character that a shell can delete while it reads a word: a backslash with the newline after
+/// it, and a quote or a backslash that quotes.
+const hidden quoting: Regex = Regex(#"[\\'"\n]"#)
+
 /// Each word of a command that uses the root variable: a plain word, or `root` alone or before a
 /// path, with or without double quotes. No other character is legal in such a command, so nothing
 /// in it can assign the variable, quote it as text, or start another command.
@@ -36,8 +40,8 @@ typealias Tool = "FILE_EDIT" | "SHELL"
 typealias Command =
   String(
     !isEmpty
-      && (!contains(rootName)
-        || (matches(rooted) && !replaceAll(root, " ").contains(rootName)))
+      && (!namesRoot(this)
+        || (matches(rooted) && !namesRoot(replaceAll(root, " "))))
   )
 
 typealias Seconds = Int(isBetween(1, maxSeconds))
@@ -77,6 +81,10 @@ class HookBindings {
   /// A `List` has no default, so a document must state an empty one.
   bindings: List<Binding>
 }
+
+/// Whether a shell can read the name of a root variable in a command.
+const function namesRoot(text: String): Boolean =
+  text.replaceAll(quoting, "").contains(rootName)
 
 const function ordered(sources: List<SessionSource>): List<SessionSource> =
   sessionSources.filter((source) -> sources.contains(source))

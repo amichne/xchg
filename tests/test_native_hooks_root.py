@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from itertools import product
@@ -178,6 +179,19 @@ def naming(text: str) -> list[str]:
     ]
 
 
+def hidden() -> list[str]:
+    """Commands that name a root variable with something inside the name that a shell deletes."""
+    split = [(name[:place], name[place:]) for name in ROOT_NAMES for place in range(1, len(name))]
+    continued = ("\\\n", "\\\n\\\n")
+    return [
+        *(f'echo "${a}{gap}{b}"' for a, b in split for gap in continued),
+        *(f'echo "${{{a}{gap}{b}}}"' for a, b in split for gap in continued),
+        *(f"cat <<EOF\n${a}{gap}{b}\nEOF" for a, b in split for gap in continued),
+        *(f"printenv {a}{gap}{b}" for a, b in split for gap in (*continued, "\\", "''", '""')),
+        *(f"printenv {quote}{a}{quote}{b}" for a, b in split for quote in "'\""),
+    ]
+
+
 def foreign(host: HookHost, text: str) -> list[str]:
     """The command with the variable of another host, or the neutral one, in place of its own."""
     return [
@@ -209,6 +223,31 @@ def test_no_mutation_of_an_accepted_command_reads_as_a_binding(host: HookHost) -
     bound = [
         text
         for text, entry in zip(mutations, entries, strict=True)
+        if not (isinstance(entry, Unmodeled) and entry.feature is Feature.ROOT_VARIABLE)
+    ]
+    assert bound == []
+
+
+def test_a_shell_finds_the_variable_in_every_hidden_name() -> None:
+    listed = hidden()
+    result = subprocess.run(
+        ["sh", "-s"],
+        input="\n".join(listed),
+        env={"PATH": os.defpath, **dict.fromkeys(ROOT_NAMES, "/opt/kit")},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.splitlines() == ["/opt/kit"] * len(listed)
+
+
+@pytest.mark.parametrize("host", HookHost)
+def test_no_hidden_name_of_a_root_variable_reads_as_a_binding(host: HookHost) -> None:
+    listed = hidden()
+    entries = parse(host, native(host, listed))
+    bound = [
+        text
+        for text, entry in zip(listed, entries, strict=True)
         if not (isinstance(entry, Unmodeled) and entry.feature is Feature.ROOT_VARIABLE)
     ]
     assert bound == []
