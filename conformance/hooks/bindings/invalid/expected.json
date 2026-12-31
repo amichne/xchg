@@ -16,6 +16,8 @@
   "named-beside-root.json": "INVALID_SHAPE",
   "named-root.json": "INVALID_SHAPE",
   "null-bindings.json": "INVALID_SHAPE",
+  "null-status.json": "INVALID_SHAPE",
+  "null-timeout.json": "INVALID_SHAPE",
   "number-status.json": "INVALID_SHAPE",
   "object-bindings.json": "INVALID_SHAPE",
   "object-sources.json": "INVALID_SHAPE",

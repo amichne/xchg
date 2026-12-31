@@ -293,17 +293,21 @@ def _command(raw: JsonObject, where: str) -> Command:
 
 
 def _timeout(raw: JsonObject, where: str) -> Seconds | None:
-    value, at = raw.get("timeout"), f"{where}.timeout"
-    if value is None:
+    """The stated timeout. Null is not an absent field, so it rejects."""
+    if "timeout" not in raw:
         return None
+    value, at = raw["timeout"], f"{where}.timeout"
     if type(value) is not int:
         raise Rejected("INVALID_SHAPE", f"{at} must be whole seconds")
     return Seconds(value, at)
 
 
 def _status(raw: JsonObject, where: str) -> Status | None:
-    value, at = raw.get("status"), f"{where}.status"
-    return None if value is None else Status(string(value, at), at)
+    """The stated status. Null is not an absent field, so it rejects."""
+    if "status" not in raw:
+        return None
+    at = f"{where}.status"
+    return Status(string(raw["status"], at), at)
 
 
 def _encoded(binding: Binding) -> JsonObject:

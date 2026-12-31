@@ -9,8 +9,15 @@ import "Hooks.pkl"
 
 local shared = List("event", "command", "timeout", "status")
 
+/// The fields of a binding. A nullable property gives an absent field and a null one the same
+/// value, so read the input to refuse null.
+function fields(raw: Dynamic, keys: List<String>): Dynamic =
+  let (nulls = raw.toMap().filter((_, value) -> value == null))
+    if (nulls.isEmpty) Check.checked(raw, keys)
+    else throw("Hook field must not be null: \(nulls.keys.first)")
+
 function sessionStart(raw: Dynamic): Hooks.SessionStart = (
-  Check.checked(raw, shared + List("sources")).toTyped(Hooks.SessionStart)
+  fields(raw, shared + List("sources")).toTyped(Hooks.SessionStart)
 ) {
   sources = Check.array(raw.sources).toList()
 }
@@ -18,9 +25,9 @@ function sessionStart(raw: Dynamic): Hooks.SessionStart = (
 function binding(raw: Dynamic): Hooks.Binding =
   let (event = raw.getPropertyOrNull("event"))
     if (event == "SESSION_START") sessionStart(raw)
-    else if (event == "PROMPT_SUBMIT") Check.checked(raw, shared).toTyped(Hooks.PromptSubmit)
-    else if (event == "PRE_TOOL") Check.checked(raw, shared + List("tool")).toTyped(Hooks.PreTool)
-    else if (event == "STOP") Check.checked(raw, shared).toTyped(Hooks.Stop)
+    else if (event == "PROMPT_SUBMIT") fields(raw, shared).toTyped(Hooks.PromptSubmit)
+    else if (event == "PRE_TOOL") fields(raw, shared + List("tool")).toTyped(Hooks.PreTool)
+    else if (event == "STOP") fields(raw, shared).toTyped(Hooks.Stop)
     else throw("Unknown hook event: \(event)")
 
 function document(raw: Dynamic): Hooks.HookBindings = (

@@ -454,7 +454,8 @@ tree for a fact that its host cannot express, and `UNSUPPORTED` reports the loss
 | `STOP` | nothing |
 
 Every binding has a `command`, and can have a `timeout` in whole seconds and a `status` of
-one line. `${XCHG_PLUGIN_ROOT}` stands for the plugin's directory in a command.
+one line. A binding without one of these two leaves the field out; null is not legal.
+`${XCHG_PLUGIN_ROOT}` stands for the plugin's directory in a command.
 
 `src/xchg/nativehooks.py` reads and writes the hook files of Claude, Codex, and Copilot.
 `parse` gives each entry as a binding, or names the first feature that a binding cannot
