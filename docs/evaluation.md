@@ -1196,6 +1196,10 @@ is the same for every reason why the file has a second use. When it makes two na
 equal, at any depth, the projection rejects with `OUTPUT_CONFLICT` and names both, because the file
 can hold only one of the two values.
 
+The spelling `COPILOT_PLUGIN_ROOT` stays in these fields without a finding, as it does in an MCP
+file. The page that states this variable is about hook commands, so only a hook command with it is
+rewritten.
+
 The IR can keep a `hooks` value for the target in the `manifest` or `entry` section of `extensions`.
 `register_hooks` in `src/xchg/hosts/base.py` decides which hook files are written, and it checks
 this value on every host other than the origin. A path stays when the projection writes a hook file

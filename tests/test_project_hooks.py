@@ -845,3 +845,15 @@ def test_two_names_that_the_rewrite_makes_equal_fail_the_projection(
         "OUTPUT_CONFLICT",
         f"kit: kit.json: the names {case.names}",
     )
+
+
+def test_a_field_keeps_the_second_spelling_that_copilot_has_for_its_root(tmp_path: Path) -> None:
+    """The evidence for `COPILOT_PLUGIN_ROOT` is about hook commands, so only the hook changes."""
+    command = "$COPILOT_PLUGIN_ROOT/a.sh"
+    servers: Json = {"s": {"command": command}}
+    held = document(HookHost.COPILOT, command, mcpServers=servers)
+    source = kit(tmp_path, HookHost.COPILOT, {"kit.json": held}, "kit.json")
+    source = with_values(source, HookHost.CODEX, mcpServers="./kit.json")
+    projection = HOSTS["codex"].project(source, tmp_path)
+    expected = document(HookHost.CODEX, "$PLUGIN_ROOT/a.sh", mcpServers=servers)
+    assert registered(projection, HookHost.CODEX) == [expected]
