@@ -38,10 +38,13 @@ local const unit = #"(?:\#(char)|\#(escape)|\.|\#(charClass))\#(repeat)"#
 /// The tokens of the regular expressions that Python, JavaScript, Go, and Pkl search alike.
 /// `docs/evaluation.md` describes the subset; `conformance/patterns.json` samples it.
 const hidden portable: Regex =
-  Regex(#"(?:\(\?i\))?(?:\#(unit)|\((?:\?:)?|\)(?:[*+?]\??)?|[|^$]|\\b)*"#)
+  Regex(#"(?:\(\?i\))?(?:\#(unit)|\((?:\?:)?|\)(?:\?\??)?|[|^$]|\\b)*"#)
+
+/// The most characters that a pattern or an example may have.
+const hidden longest: Int = 256
 
 /// A regular expression in the portable subset, searched anywhere in a path or a command.
-typealias Pattern = String(!isEmpty && matches(portable) && isRegex)
+typealias Pattern = String(!isEmpty && length <= longest && matches(portable) && isRegex)
 
 /// The matcher for a portable pattern. Pkl gives `\w`, `\d`, `\s`, `\b`, and case their
 /// Unicode meaning; the flags restore the ASCII meaning that the subset has.
@@ -54,6 +57,7 @@ class GovernedAction {
   pattern: Pattern
   example: String(
     !isEmpty
+      && length <= longest
       && !contains(Regex("[\n\r\u{85}\u{2028}\u{2029}]"))
       && contains(search(pattern))
   )

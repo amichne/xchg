@@ -163,7 +163,12 @@ accepted, and everything else is rejected with `INVALID_PATTERN`:
 | Class | `[...]` and `[^...]` with literals, ranges, and the escapes above. `\ ^ [ ]` need a backslash; a hyphen is first, last, or escaped; `&&`, `\|\|`, and `~~` are rejected. |
 | Assertion | `^` `$` `\b`, never repeated |
 | Group | `(...)` and `(?:...)`, with alternation by `\|` |
-| Repeat | `*` `+` `?`, each also lazy. `{n}` `{n,}` `{n,m}` up to 999, also lazy, after one character, escape, or class but not after a group, because RE2 limits nested counts. |
+| Repeat | After one character, escape, or class: `*` `+` `?` `{n}` `{n,}` `{n,m}`, each also lazy, with counts up to 999. After a group: only `?` and `??`. |
+| Length | At most 256 characters, for the pattern and for its example |
+
+A group takes no unbounded repeat, because a repeat inside another one, such as `(a+)+$`,
+makes a backtracking engine try every way to split the text. It takes no count, because RE2
+limits nested counts.
 
 Lookahead, lookbehind, backreferences, named groups, atomic groups, possessive
 quantifiers, and other inline flags are the common exclusions. `governs.py` and `Ir.pkl`
@@ -181,8 +186,11 @@ ASCII. These differences remain on other text:
   stops at more characters than a newline. An example is one line for this reason. A shell
   command can have several lines, so a program that searches one must choose how to split it.
 
-An engine that backtracks can need exponential time for a pattern such as `(a+)+$`. xchg
-does not detect such a pattern.
+These rules do not bound the time of every search. Repeats in a row, such as `a*a*a*a*a*$`,
+and a long row of groups such as `(a|a)` also make a backtracking engine try many splits of
+one text. Five such repeats can take minutes on 256 characters, and each such group doubles
+the time. xchg does not detect such a pattern, so ingest a tree only from an author whom you
+trust, or limit the time of the process.
 
 **Normal form.** `check` applies the same-host round trip to any tree, in memory. It
 compares the two typed marketplaces whole, so a fact added to one component kind is

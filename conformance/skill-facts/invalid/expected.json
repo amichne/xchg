@@ -20,5 +20,8 @@
   "uncompilable-pattern.json": "INVALID_PATTERN",
   "example-mismatch.json": "EXAMPLE_MISMATCH",
   "example-line-break.json": "EXAMPLE_MISMATCH",
-  "example-line-separator.json": "EXAMPLE_MISMATCH"
+  "example-line-separator.json": "EXAMPLE_MISMATCH",
+  "repeated-group.json": "INVALID_PATTERN",
+  "long-pattern.json": "INVALID_PATTERN",
+  "long-example.json": "EXAMPLE_MISMATCH"
 }

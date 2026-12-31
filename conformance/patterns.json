@@ -14,7 +14,10 @@
     {"pattern": "^\\w$", "found": ["_"], "absent": ["\u00e9"]},
     {"pattern": "\\bgit\\b", "found": ["\u00e9git"], "absent": ["agit"]},
     {"pattern": "^.$", "found": ["\ud83d\ude00"], "absent": ["ab"]},
-    {"pattern": "[^\\n\\r\\t]", "found": ["a"], "absent": ["\t"]}
+    {"pattern": "[^\\n\\r\\t]", "found": ["a"], "absent": ["\t"]},
+    {"pattern": "^(?:ab)?(c|d)??$", "found": ["ab", "abc", "d"], "absent": ["abab"]},
+    {"pattern": "^a{2,}[bc]+?\\w*$", "found": ["aab"], "absent": ["ab"]},
+    {"pattern": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "found": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "absent": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}
   ],
   "rejected": [
     {"pattern": "(?=x)y", "reason": "lookahead"},
@@ -48,6 +51,14 @@
     {"pattern": "a{1000}", "reason": "count above 999"},
     {"pattern": "a{01}", "reason": "count with a leading zero"},
     {"pattern": "(?:ab){2}", "reason": "counted group"},
+    {"pattern": "(a+)+$", "reason": "unbounded repeat of a group"},
+    {"pattern": "(ab)*", "reason": "unbounded repeat of a group"},
+    {"pattern": "(?:ab)+", "reason": "unbounded repeat of a group"},
+    {"pattern": "(ab)*?", "reason": "unbounded repeat of a group"},
+    {"pattern": "(ab)+?", "reason": "unbounded repeat of a group"},
+    {"pattern": "(ab){2,}", "reason": "counted group"},
+    {"pattern": "(ab){1,2}?", "reason": "counted group"},
+    {"pattern": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "reason": "longer than 256 characters"},
     {"pattern": "a{", "reason": "unescaped brace"},
     {"pattern": "a]", "reason": "unescaped bracket"},
     {"pattern": "[[a]", "reason": "unescaped bracket in a class"},

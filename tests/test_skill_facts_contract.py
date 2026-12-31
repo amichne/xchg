@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -74,6 +77,27 @@ def test_python_rejects_a_pattern_outside_the_portable_subset(source: str) -> No
     assert rejection.value.code == "INVALID_PATTERN"
 
 
+def test_a_group_with_an_unbounded_repeat_is_rejected_before_any_search() -> None:
+    """A backtracking search of this pair takes hours, so the pair runs in its own process."""
+    program = f"""
+from pathlib import Path
+from xchg import skillfacts
+from xchg.jsonvalue import load
+path = Path({str(INVALID_DIR / "repeated-group.json")!r})
+skillfacts.decode(load(path.read_bytes(), path.name), path.name)
+"""
+    environment = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+    result = subprocess.run(
+        [sys.executable, "-c", program],
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    assert "is '(a+)+$', not in the portable subset" in result.stderr
+
+
 def test_a_pattern_nested_too_deeply_to_compile_is_rejected() -> None:
     with pytest.raises(Rejected) as rejection:
         _ = Pattern("(" * 5000 + ")" * 5000, "test")
@@ -97,6 +121,7 @@ def test_pkl_reads_the_pattern_table_the_same_way(tmp_path: Path) -> None:
         "rejected": REJECTED,
         "absent": [t for r in ACCEPTED for t in r["absent"]],
         "grammar": governs.PORTABLE.pattern,
+        "longest": governs.LONGEST,
     }
 
 
@@ -112,4 +137,5 @@ found = rows.flatMap((r) -> r.found.toList().filter((t) -> t.contains(Ir.search(
 rejected = table.rejected.toList().map((r) -> r.pattern).filter((p) -> !(p is Ir.Pattern))
 absent = rows.flatMap((r) -> r.absent.toList().filter((t) -> !t.contains(Ir.search(r.pattern))))
 grammar = Ir.portable.pattern
+longest = Ir.longest
 """

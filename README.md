@@ -157,7 +157,7 @@ A malformed file is rejected, and the message names the file:
 | Code | Meaning |
 | --- | --- |
 | `INVALID_PATTERN` | The pattern does not compile, or it is outside the [portable subset](docs/evaluation.md#portable-regular-expressions) |
-| `EXAMPLE_MISMATCH` | The example has a line break, or the pattern does not find it |
+| `EXAMPLE_MISMATCH` | The example has a line break or more than 256 characters, or the pattern does not find it |
 | `UNSUPPORTED_SKILL_FACTS` | `type` or `schemaVersion` is not the one above |
 
 ## Contract

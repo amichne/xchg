@@ -25,9 +25,12 @@ _MEMBER = r"(?:[ -%'-,.-Z_-{}]|&(?!&)|\|(?!\|)|~(?!~)|\\[\\^$.|?*+()\[\]{}/nrt-]
 _CLASS = rf"\[\^?(?:-?(?:\\[dDwWsS]|{_MEMBER}(?:-{_MEMBER})?)+-?|-)\]"
 _REPEAT = rf"(?:[*+?]\??|\{{{_COUNT}(?:,{_COUNT}?)?\}}\??)?"
 _UNIT = rf"(?:{_CHAR}|{_ESCAPE}|\.|{_CLASS}){_REPEAT}"
-PORTABLE = re.compile(rf"(?:\(\?i\))?(?:{_UNIT}|\((?:\?:)?|\)(?:[*+?]\??)?|[|^$]|\\b)*")
+PORTABLE = re.compile(rf"(?:\(\?i\))?(?:{_UNIT}|\((?:\?:)?|\)(?:\?\??)?|[|^$]|\\b)*")
 """The tokens of the portable subset. Compiling proves the rest: that groups close, and
-that no range or count is reversed."""
+that no range or count is reversed. A group takes no unbounded repeat, because a repeat
+inside another one, such as `(a+)+$`, makes a backtracking engine try every split."""
+LONGEST = 256
+"""The most characters that a pattern or an example may have."""
 _LINE_BREAK = re.compile("[\n\r\x85\u2028\u2029]")
 
 
@@ -49,6 +52,8 @@ class Pattern:
     _compiled: re.Pattern[str] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self, where: str) -> None:
+        if len(self.source) > LONGEST:
+            raise Rejected("INVALID_PATTERN", f"{where} is longer than {LONGEST} characters")
         if not PORTABLE.fullmatch(self.source):
             raise Rejected(
                 "INVALID_PATTERN", f"{where} is {self.source!r}, not in the portable subset"
@@ -76,6 +81,10 @@ class GovernedAction:
     where: InitVar[str]
 
     def __post_init__(self, where: str) -> None:
+        if len(self.example) > LONGEST:
+            raise Rejected(
+                "EXAMPLE_MISMATCH", f"{where}.example is longer than {LONGEST} characters"
+            )
         if _LINE_BREAK.search(self.example):
             raise Rejected("EXAMPLE_MISMATCH", f"{where}.example contains a line break")
         if not self.pattern.found_in(self.example):
