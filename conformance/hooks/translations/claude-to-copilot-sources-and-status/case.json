@@ -1,0 +1,38 @@
+{
+  "source": "claude",
+  "target": "copilot",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "SOURCES_WIDENED",
+          "read": {
+            "type": "ONLY",
+            "names": [
+              "STARTUP"
+            ]
+          },
+          "written": {
+            "type": "EVERY"
+          }
+        },
+        {
+          "type": "STATUS_NOT_WRITTEN",
+          "status": "Loading"
+        }
+      ]
+    },
+    {
+      "position": 1,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "MATCHER",
+        "where": "Stop[0].matcher"
+      }
+    }
+  ]
+}

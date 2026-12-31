@@ -820,18 +820,24 @@ position. One entry that the target cannot hold does not stop the others:
 | `Same` | The target file holds the entry, and the table states no difference in its meaning |
 | `Changed` | The target file holds the entry, but its hook can do something else there; `differences` has at least one of those below |
 | `Dropped` with `Unmodeled` | `parse` found no binding for the entry, and the reason names the feature |
-| `Dropped` with `NotWritten` | The target cannot hold the binding, and the reason has the whole refusal, such as each missing row |
+| `Dropped` with `NotWritten` | The target cannot hold a needed part of the binding, and the reason has the whole refusal, such as each missing row |
 
 | Difference | Meaning |
 | --- | --- |
 | `NotProven` | The hook can start for other tools; it has the coverage that was read and the one that was written |
+| `SourcesWidened` | The hook runs on every session source, so it runs more often; it has the sources that were read |
+| `StatusNotWritten` | The target shows no status message for the hook; it has the text that was left out |
 | `NotDocumented` | The command names a host variable, and no page says that the target sets it |
 | `NarrowerScope` | The command names a host variable that the target may not set for a hook for which the source sets it; it has the scope on the source and the one on the target |
 | `WiderScope` | The command names a host variable that the target sets for more hooks than the source; it has the scope on the source, or `NO_ROW` where no page of the source names the variable, and the one on the target |
 
-One `Changed` can have `NotProven` and one of the other three for each variable, by name. The result
-is `Translated`, with the bytes and all outcomes, or `NothingKept`, with the dropped entries and no
-bytes. A caller writes no file for `NothingKept`. A source file without entries
+One `Changed` can have several differences, in the order of this table: `NotProven` or
+`SourcesWidened`, then `StatusNotWritten`, then one of the last three for each variable, by name.
+[Parts that a translation can leave out](#parts-that-a-translation-can-leave-out) states when a hook
+is kept without a part.
+
+The result is `Translated`, with the bytes and all outcomes, or `NothingKept`, with the dropped
+entries and no bytes. A caller writes no file for `NothingKept`. A source file without entries
 gives `NothingKept` too. Neither one constructs with a position that is left out or repeated.
 
 This Claude file has an entry of each kind:
@@ -878,16 +884,22 @@ This Claude file has an entry of each kind:
 
 | Position | Entry | To Copilot | To Codex |
 | --- | --- | --- | --- |
-| 0 | `SessionStart` `startup` | `Dropped`: no row for the source `STARTUP` | `Same` |
+| 0 | `SessionStart` `startup` | `Changed`: `SourcesWidened` from `STARTUP` | `Same` |
 | 1 | `PreToolUse` `Edit\|Write` | `Changed`: `NARROWER` to `EXACT` | `Changed`: `NARROWER` to `NOT_STATED` |
 | 2 | `PostToolUse` `Bash` | `Dropped`: `UNKNOWN_EVENT` | `Dropped`: `UNKNOWN_EVENT` |
 
-Copilot gets this file:
+Copilot gets this file, in which the session start has no matcher:
 
 ```json
 {
   "version": 1,
   "hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "bash": "echo ready"
+      }
+    ],
     "PreToolUse": [
       {
         "type": "command",
@@ -983,13 +995,13 @@ These rules decide an outcome:
   `sh -c '$CLAUDE_PROJECT_DIR/a'` passes the name to a program that reads it, and Claude's plugin
   reference says that `${...}` references resolve anywhere in a command. A name that is only text,
   as in `echo NAME`, counts too, and so does the end of another name, as in `$MY_NAME`. That can
-  report a change where there is none. A pattern that spells a name with more characters after it
-  is still missed: `grep 'CLAUDE_PROJECT_DIR_*='` matches the variable and is `Same`, and so is
-  `env | grep CLAUDE_PLUGIN_OPTION`, which lacks the last underscore of the tabled prefix. The
-  search goes from left to right, takes the longest name at each place, and does not search it again, so
-  `$CLAUDE_PLUGIN_DATA` holds no `PLUGIN_DATA`. A template counts with spaces inside its braces and
-  before any character, so a Copilot command with `{{project_dir}}` is `Changed` for Claude and
-  Codex.
+  report a change where there is none. The search finds the exact spelling of a name, in the same
+  case, with no letter, digit, or underscore after it. A pattern that matches the variable in
+  another way is missed and can give `Same`. Examples are `grep 'CLAUDE_PROJECT_DIR_*='`, `grep
+  CLAUDE_PROJECT`, and `grep -i claude_project_dir`. The search goes from left to right, takes the
+  longest name at each place, and does not search it again, so `$CLAUDE_PLUGIN_DATA` holds no
+  `PLUGIN_DATA`. A template counts with spaces inside its braces and before any character, so a
+  Copilot command with `{{project_dir}}` is `Changed` for Claude and Codex.
 - A variable without a row passes as the user's own, whatever its prefix is: `$CLAUDE_FOO` is
   `Same`. No page that was read reserves a prefix for its host.
 - A file that is translated to its own host is judged by the report of `parse`. `Exact` and
@@ -1000,7 +1012,8 @@ These rules decide an outcome:
   file has left is dropped with `SplitEvent`. No file leads to that today, because a file states
   each spelling of an event once, and each payload has its own spelling of an event.
 
-The target file reads back as the kept bindings in their order. Tests check this with generated
+The target file reads back as the kept bindings in their order, each without the parts that its
+differences name. Tests check this with generated
 files for each of the nine pairs of hosts. Each directory in `conformance/hooks/translations` is a
 case for every implementation: `case.json` has the two hosts, the result, and the outcome of each
 entry as codes, `input.json` is the source file, and `expected.json` is the target file byte for
@@ -1016,7 +1029,8 @@ byte. No Pkl schema describes `case.json`. The translator has these limits:
 - A variable that is documented on both hosts can have another value on each one.
 - A name that the command computes when it runs is not found, as with `"${KIND}_DIR"`, and neither
   is one that only a program or script which the command starts reads. A pattern that matches a
-  name and spells more characters after it is not found either. Then `Same` can be wrong.
+  variable in another way than by the exact spelling of its name, as in the examples above, is not
+  found either. Then `Same` can be wrong.
 - A file of a shape that `parse` rejects gives no outcomes, and one malformed entry is enough, such
   as a command hook without a command.
 - When a JSON object has the same key twice, the reader keeps only the last one. The entries under
@@ -1116,6 +1130,35 @@ The files that reject are not in these totals.
 | `pi-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `pi-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `pi-basic/expected/copilot/.github/plugin/craft/hooks.json` | 1 | 1 | none |
+
+### Parts that a translation can leave out
+
+When the target has no row for one part of a hook, `translate` keeps the hook without that part and
+names the difference, if that part is on a closed list. The list has two parts: named session
+sources and a status message. A hook is kept when every row that it lacks is for a part on the list.
+Any other missing row drops the hook. An entry that `parse` could not model and an entry that would
+split an event are dropped too. `optional_part` in `src/xchg/hooktranslate.py` decides for every
+kind of row whether its part is on the list:
+
+| Missing row | The hook | Difference |
+| --- | --- | --- |
+| named session sources | is written for every source | `SourcesWidened` |
+| a status message | is written without the message | `StatusNotWritten` |
+| a payload | is dropped, because the command reads the fields of that payload | none |
+| a tool for a payload | is dropped, because it would run for other tools | none |
+
+A tool matcher is not on the list. A hook that blocks one tool would run for every tool without its
+matcher, and could block all of them. A hook that runs on more session sources runs the same command
+more often. A command that must run only on `startup` needs a review on the target.
+
+A part with a row on the target is always written. So a translation to the same host leaves nothing
+out, and `startup` stays on Codex. Codex `startup|resume` has no row on Claude, so that hook runs on
+every source there. When a needed part has no row either, the hook is dropped and the reason names
+every missing part. No file leads to that today: only Copilot has a payload that another host never
+sends, and its files hold no session source and no status message.
+
+`render` and `Writer` leave nothing out. They refuse a binding with a part that has no row, and
+`translate` gives `Writer` the binding without it.
 
 ## Pkl as the IR contract
 

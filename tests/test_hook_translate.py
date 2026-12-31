@@ -15,6 +15,8 @@ from test_native_hooks_render import BINDINGS, KEYS, TABLE, missing, of_row, sma
 
 from xchg.hookbinding import (
     Command,
+    Event,
+    EverySource,
     Extent,
     HostVariable,
     OnlySources,
@@ -23,24 +25,34 @@ from xchg.hookbinding import (
     Scope,
     SessionSource,
     SessionStart,
+    Status,
     Tool,
     named_in,
 )
 from xchg.hooktranslate import (
+    AsRead,
     Changed,
     Dropped,
+    Held,
     NarrowerScope,
+    Needed,
     NotDocumented,
     NothingKept,
     NotProven,
     NotWritten,
+    OptionalPart,
     Same,
     SameHooks,
     SameTools,
+    SourcesWidened,
+    StatusNotWritten,
     Translated,
     WiderScope,
     compared,
     compared_scopes,
+    encode,
+    optional_part,
+    place,
     translate,
 )
 from xchg.jsonvalue import Rejected, array, dumps, load, obj
@@ -56,8 +68,10 @@ from xchg.nativehooks import (
     NoTool,
     Rendered,
     Respelled,
+    SplitEvent,
     ToolWithPayload,
     Unmodeled,
+    Writer,
     names,
     parse,
     render,
@@ -67,9 +81,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from xchg.hookbinding import Binding
-    from xchg.hooktranslate import Kept, Outcome, Translation
+    from xchg.hooktranslate import Difference, Kept, Outcome, Translation, VariableDifference
     from xchg.jsonvalue import Json, JsonObject
-    from xchg.nativehooks import Entry
+    from xchg.nativehooks import Entry, Row
 
 CLAUDE, CODEX, COPILOT = HookHost
 SNAKE, CAMEL = Payload
@@ -150,6 +164,31 @@ def accounted(outcome: Outcome) -> Entry:
             return reason if isinstance(reason, Unmodeled) else reason.read
 
 
+def is_optional(row: Row) -> bool:
+    return isinstance(row, OnlySources) or row is Field.STATUS
+
+
+def is_needed(rows: tuple[Row, ...]) -> bool:
+    return not all(map(is_optional, rows))
+
+
+def fitted(
+    target: HookHost, binding: Binding
+) -> tuple[Binding, tuple[SourcesWidened | StatusNotWritten, ...]]:
+    """The binding without each optional part that has no row, and what it lost."""
+    lost: list[SourcesWidened | StatusNotWritten] = []
+    for row in missing(target, binding):
+        if isinstance(row, OnlySources):
+            assert isinstance(binding, SessionStart)
+            binding = replace(binding, sources=EverySource())
+            lost.append(SourcesWidened(row))
+        elif row is Field.STATUS:
+            assert binding.status is not None
+            lost.append(StatusNotWritten(binding.status))
+            binding = replace(binding, status=None)
+    return binding, tuple(lost)
+
+
 @pytest.mark.parametrize(("source", "target"), PAIRS)
 def test_every_entry_has_one_outcome_at_its_position(source: HookHost, target: HookHost) -> None:
     lengths: set[int] = set()
@@ -164,7 +203,7 @@ def test_every_entry_has_one_outcome_at_its_position(source: HookHost, target: H
 
 
 @pytest.mark.parametrize(("source", "target"), PAIRS)
-def test_an_entry_is_dropped_exactly_when_the_target_lacks_a_row(
+def test_an_entry_is_dropped_exactly_when_the_target_lacks_a_needed_row(
     source: HookHost, target: HookHost
 ) -> None:
     """The reason names every missing part, and an event of a file never splits another one."""
@@ -177,23 +216,31 @@ def test_an_entry_is_dropped_exactly_when_the_target_lacks_a_row(
         for position, entry in enumerate(entries):
             if isinstance(entry, Unmodeled):
                 expected[position] = entry
-            elif rows := missing(target, entry.binding):
+            elif is_needed(rows := missing(target, entry.binding)):
                 expected[position] = NotWritten(entry, MissingRows(target, rows))
                 refused += 1
+                # Only the payload of Copilot is needed and missing, and no file of Copilot names a
+                # source or a status. So no case can state a reason with an optional part in it.
+                assert not any(map(is_optional, rows))
         assert reasons == expected
-    # Only these targets lack a row for something that the source's table can state.
-    lacking = {(CLAUDE, COPILOT), (CODEX, CLAUDE), (CODEX, COPILOT)}
-    assert bool(refused) is ((source, target) in lacking | {(COPILOT, CLAUDE), (COPILOT, CODEX)})
+    assert bool(refused) is ((source, target) in {(COPILOT, CLAUDE), (COPILOT, CODEX)})
 
 
 @pytest.mark.parametrize(("source", "target"), PAIRS)
 def test_the_target_reads_back_the_kept_bindings_in_their_order(
     source: HookHost, target: HookHost
 ) -> None:
+    """A binding that lost a part reads back without that part."""
     kinds: set[type[Translation]] = set()
+    reduced = 0
     for data in FILES[source]:
         translation = translate(source, target, data)
-        kept = [found.read.binding for found in kept_of(translation)]
+        kept: list[Binding] = []
+        for found in kept_of(translation):
+            binding, lost = fitted(target, found.read.binding)
+            assert (binding != found.read.binding) is bool(lost)
+            kept.append(binding)
+            reduced += bool(lost)
         match translation:
             case Translated(data=written):
                 read = parse(target, written)
@@ -205,10 +252,12 @@ def test_the_target_reads_back_the_kept_bindings_in_their_order(
                 assert kept == []
         kinds.add(type(translation))
     assert kinds == {Translated, NothingKept}
+    lacking = {(CLAUDE, COPILOT), (CODEX, CLAUDE), (CODEX, COPILOT)}
+    assert bool(reduced) is ((source, target) in lacking)
 
 
 @pytest.mark.parametrize(("source", "target"), [pair for pair in PAIRS if pair[0] is not pair[1]])
-def test_another_host_keeps_the_meaning_only_with_two_exact_matchers(
+def test_another_host_keeps_the_meaning_only_with_every_part_and_two_exact_matchers(
     source: HookHost, target: HookHost
 ) -> None:
     """The written coverage comes from reading the target file, and not from the translation."""
@@ -220,14 +269,16 @@ def test_another_host_keeps_the_meaning_only_with_two_exact_matchers(
         for found, back in zip(kept_of(translation), parse(target, translation.data), strict=True):
             assert not isinstance(back, Unmodeled)
             read, written = found.read.coverage, back.coverage
+            tools: list[NotProven] = []
             if isinstance(read, NoTool) or isinstance(written, NoTool):
                 assert read is written
-                assert found == Same(found.position, found.read)
-            elif (read, written) == (Coverage.EXACT, Coverage.EXACT):
-                assert found == Same(found.position, found.read)
-            else:
-                assert found == Changed(found.position, found.read, (NotProven(read, written),))
+            elif (read, written) != (Coverage.EXACT, Coverage.EXACT):
+                tools.append(NotProven(read, written))
                 changed += 1
+            _, lost = fitted(target, found.read.binding)
+            assert isinstance(found, Changed) is bool(tools or lost)
+            if isinstance(found, Changed):
+                assert found.differences == (*tools, *lost)
     assert changed
 
 
@@ -237,6 +288,9 @@ def test_the_same_host_changes_only_what_parse_reports_as_changed(host: HookHost
     assert kept
     for found in kept:
         assert isinstance(found, Changed) is isinstance(found.read, Respelled)
+        assert missing(host, found.read.binding) == ()
+        if isinstance(found, Changed):
+            assert all(isinstance(each, NotProven) for each in found.differences)
 
 
 def test_the_same_host_keeps_an_equal_matcher_that_is_not_exact() -> None:
@@ -311,14 +365,115 @@ def test_a_hook_is_never_written_under_another_payload(target: HookHost) -> None
     )
 
 
-def test_one_reason_names_the_sources_and_the_status() -> None:
-    entry = grouped("true", "startup")
-    entry["hooks"] = [{"type": "command", "command": "true", "statusMessage": "x"}]
-    translation = translate(CLAUDE, COPILOT, written_file(CLAUDE, [("SessionStart", entry)]))
-    (dropped,) = outcomes_of(translation)
-    assert isinstance(dropped, Dropped)
-    assert isinstance(dropped.reason, NotWritten)
-    assert dropped.reason.refused == MissingRows(COPILOT, (STARTUP, Field.STATUS))
+def shown(command: str, status: str, matcher: str | None = None) -> JsonObject:
+    """An entry of Claude or Codex with a status message."""
+    entry = grouped(command, matcher)
+    entry["hooks"] = [{"type": "command", "command": command, "statusMessage": status}]
+    return entry
+
+
+SOURCES_WIDENED: JsonObject = {
+    "type": "SOURCES_WIDENED",
+    "read": {"type": "ONLY", "names": ["STARTUP"]},
+    "written": {"type": "EVERY"},
+}
+STATUS_NOT_WRITTEN: JsonObject = {"type": "STATUS_NOT_WRITTEN", "status": "Loading"}
+RUN: JsonObject = {"type": "command", "bash": "true"}
+
+
+def changed(*differences: Json) -> JsonObject:
+    """A result with one entry that is kept with these differences."""
+    outcome: JsonObject = {"position": 0, "outcome": "CHANGED", "differences": list(differences)}
+    return {"result": "WRITTEN", "outcomes": [outcome]}
+
+
+def test_sources_without_a_row_are_written_as_every_source() -> None:
+    data = written_file(CLAUDE, [("SessionStart", grouped("true", "startup"))])
+    translation = translate(CLAUDE, COPILOT, data)
+    assert encode(translation) == changed(SOURCES_WIDENED)
+    assert isinstance(translation, Translated)
+    assert translation.data == written_file(COPILOT, [("SessionStart", RUN)])
+
+
+def test_a_status_without_a_row_is_left_out() -> None:
+    data = written_file(CLAUDE, [("Stop", shown("true", "Loading"))])
+    translation = translate(CLAUDE, COPILOT, data)
+    assert encode(translation) == changed(STATUS_NOT_WRITTEN)
+    assert isinstance(translation, Translated)
+    assert translation.data == written_file(COPILOT, [("Stop", RUN)])
+
+
+def test_one_change_names_the_sources_and_the_status() -> None:
+    data = written_file(CLAUDE, [("SessionStart", shown("true", "Loading", "startup"))])
+    translation = translate(CLAUDE, COPILOT, data)
+    assert encode(translation) == changed(SOURCES_WIDENED, STATUS_NOT_WRITTEN)
+    assert isinstance(translation, Translated)
+    assert translation.data == written_file(COPILOT, [("SessionStart", RUN)])
+
+
+def test_render_refuses_a_binding_that_translate_keeps_with_a_difference() -> None:
+    data = written_file(CLAUDE, [("SessionStart", shown("true", "Loading", "startup"))])
+    (kept,) = kept_of(translate(CLAUDE, COPILOT, data))
+    assert isinstance(kept, Changed)
+    refused = MissingRows(COPILOT, (STARTUP, Field.STATUS))
+    assert render(COPILOT, [kept.read.binding]) == refused
+    assert Writer(COPILOT).add(0, kept.read.binding) == refused
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        (STARTUP, OptionalPart.SOURCES),
+        (OnlySources(frozenset(SessionSource), "test"), OptionalPart.SOURCES),
+        (Field.STATUS, OptionalPart.STATUS),
+        (EverySource(), Needed.NEEDED),
+        *((payload, Needed.NEEDED) for payload in Payload),
+        *((ToolWithPayload(*pair), Needed.NEEDED) for pair in product(Tool, Payload)),
+    ],
+)
+def test_only_named_sources_and_a_status_are_optional(
+    row: Row, expected: OptionalPart | Needed
+) -> None:
+    assert optional_part(row) is expected
+
+
+@pytest.mark.parametrize("host", HookHost)
+def test_a_binding_is_placed_unless_a_needed_part_has_no_row(host: HookHost) -> None:
+    """These bindings also lack a needed and an optional part together, which no file does."""
+    both: set[tuple[Row, ...]] = set()
+    for binding in (binding for key in KEYS for binding in BINDINGS[key]):
+        writer, rows = Writer(host), missing(host, binding)
+        found = place(writer, 0, binding)
+        if is_needed(rows):
+            assert found == MissingRows(host, rows)
+            assert writer.data() == Writer(host).data()
+            if any(map(is_optional, rows)):
+                both.add(rows)
+        else:
+            assert isinstance(found, Held)
+            reduced, lost = fitted(host, binding)
+            assert found.reduced.binding == reduced
+            parts = (found.reduced.sources, found.reduced.status)
+            assert tuple(part for part in parts if not isinstance(part, AsRead)) == lost
+            assert render(host, [reduced]) == Rendered(writer.data(), found.notes)
+    one_of_each: dict[HookHost, tuple[Row, ...]] = {
+        CLAUDE: (CAMEL, OnlySources(frozenset({SessionSource.STARTUP, SessionSource.FORK}), "x")),
+        CODEX: (CAMEL, OnlySources(frozenset({SessionSource.STARTUP, SessionSource.FORK}), "x")),
+        COPILOT: (ToolWithPayload(Tool.FILE_EDIT, CAMEL), Field.STATUS),
+    }
+    assert one_of_each[host] in both
+
+
+def test_a_binding_without_its_status_can_still_split_an_event() -> None:
+    """The first refusal names the status, and the second one the event that the file has left."""
+    writer = Writer(COPILOT)
+    for position, event in enumerate((Event.STOP, Event.PROMPT_SUBMIT)):
+        assert isinstance(place(writer, position, BINDINGS[event, SNAKE][0]), Held)
+    before = writer.data()
+    last = replace(BINDINGS[Event.STOP, SNAKE][0], status=Status("Loading", "test"))
+    assert writer.add(2, last) == MissingRows(COPILOT, (Field.STATUS,))
+    assert place(writer, 2, last) == SplitEvent(COPILOT, Event.STOP, SNAKE)
+    assert writer.data() == before
 
 
 @pytest.mark.parametrize(("source", "target"), PAIRS)
@@ -377,11 +532,12 @@ CODEX_EDIT = "Edit|Write|MultiEdit|NotebookEdit|apply_patch"
 
 def test_the_example_of_the_documentation_for_copilot() -> None:
     guard = GUARD.replace("CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT")
+    start: JsonObject = {"type": "command", "bash": "echo ready"}
     entry: JsonObject = {"type": "command", "bash": guard, "matcher": "Edit|Write"}
     assert translate(CLAUDE, COPILOT, EXAMPLE) == Translated(
-        written_file(COPILOT, [("PreToolUse", entry)]),
+        written_file(COPILOT, [("SessionStart", start), ("PreToolUse", entry)]),
         (
-            Dropped(0, NotWritten(READ_START, MissingRows(COPILOT, (STARTUP,)))),
+            Changed(0, READ_START, (SourcesWidened(STARTUP),)),
             Changed(1, READ_EDIT, (NotProven(NARROWER, Coverage.EXACT),)),
             UNKNOWN,
         ),
@@ -450,6 +606,12 @@ def one(host: HookHost, command: str) -> bytes:
     return written_file(host, [("Stop", entry)])
 
 
+def of_variables(differences: tuple[Difference, ...]) -> list[VariableDifference]:
+    return [
+        each for each in differences if isinstance(each, NotDocumented | NarrowerScope | WiderScope)
+    ]
+
+
 def variables(source: HookHost, target: HookHost, command: str) -> list[str]:
     """The variables that keep a command from being the same on another host."""
     translation = translate(source, target, one(source, command))
@@ -460,7 +622,7 @@ def variables(source: HookHost, target: HookHost, command: str) -> list[str]:
         case Same():
             return []
         case Changed(differences=differences):
-            listed = [each for each in differences if not isinstance(each, NotProven)]
+            listed = of_variables(differences)
             assert len(listed) == len(differences)
             return [each.variable for each in listed]
         case Dropped():
@@ -636,6 +798,14 @@ def test_a_name_that_goes_on_does_not_count(use: str) -> None:
 
 
 @pytest.mark.parametrize(
+    "pattern", ["'CLAUDE_PROJECT_DIR_*='", "CLAUDE_PROJECT", "-i claude_project_dir"]
+)
+def test_a_pattern_without_the_exact_name_is_missed(pattern: str) -> None:
+    """A documented limit: each pattern matches the variable, and the search does not find it."""
+    assert variables(CLAUDE, CODEX, f"env | grep {pattern}") == []
+
+
+@pytest.mark.parametrize(
     ("command", "found"),
     [
         ("$CLAUDE_PLUGIN_DATA", []),
@@ -735,7 +905,7 @@ def test_no_generated_command_with_an_unproven_variable_is_the_same() -> None:
         )
         assert not isinstance(found, Dropped)
         stated_differences = found.differences if isinstance(found, Changed) else ()
-        listed = [each.variable for each in stated_differences if not isinstance(each, NotProven)]
+        listed = [each.variable for each in of_variables(stated_differences)]
         assert listed == missing, command
         seen[isinstance(found, Same)] += 1
     assert all(seen.values())
