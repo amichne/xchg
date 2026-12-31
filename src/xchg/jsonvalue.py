@@ -8,6 +8,7 @@ import re
 from typing import TYPE_CHECKING, Never
 
 if TYPE_CHECKING:
+    from collections.abc import Set as AbstractSet
     from enum import StrEnum
 
 type Json = None | bool | int | float | str | list[Json] | dict[str, Json]
@@ -137,5 +138,5 @@ def exact(raw: JsonObject, allowed: set[str], where: str) -> JsonObject:
     return raw
 
 
-def without(raw: JsonObject, keys: set[str]) -> JsonObject:
+def without(raw: JsonObject, keys: AbstractSet[str]) -> JsonObject:
     return {key: value for key, value in raw.items() if key not in keys}

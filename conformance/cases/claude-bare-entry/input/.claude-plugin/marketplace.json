@@ -1,0 +1,17 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Maintainers"
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": "./plugins/release-kit"
+    },
+    {
+      "name": "review-kit",
+      "source": "./plugins/review-kit",
+      "description": "The catalog's own words."
+    }
+  ]
+}

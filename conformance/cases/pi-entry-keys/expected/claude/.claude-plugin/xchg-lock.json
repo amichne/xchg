@@ -1,0 +1,17 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "workshop",
+  "plugins": [
+    {
+      "name": "notes",
+      "path": "plugins/notes",
+      "files": {
+        ".claude-plugin/plugin.json": "sha256:812935863642bc09b7f8f7de4a14ca22402a48f6faab3d3b9b4ebe9b8cbc03c5",
+        "instructions/style.md": "sha256:07786a12a843fd82314fa16af03c9b00517a31c2763a3f1018e982a6be8857f3"
+      },
+      "executables": []
+    }
+  ]
+}

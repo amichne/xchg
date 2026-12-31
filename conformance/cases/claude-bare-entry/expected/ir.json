@@ -1,0 +1,54 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Maintainers"
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/release-kit"
+      },
+      "version": "1.0.0",
+      "description": "Release a change.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "deploy",
+          "path": "skills/deploy",
+          "invocation": "IMPLICIT",
+          "governs": []
+        }
+      ]
+    },
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/review-kit"
+      },
+      "version": "1.0.0",
+      "description": "The manifest's words.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "entry": {
+            "description": "The catalog's own words."
+          }
+        }
+      }
+    }
+  ]
+}

@@ -18,6 +18,7 @@ from xchg.hosts.base import (
     Projection,
     SkillsScan,
     common,
+    kept_keys,
     locked,
     manifest_fields,
     modeled,
@@ -90,15 +91,13 @@ class Codex:
 
     def _plugin(self, root: Root, entry: JsonObject) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
-        extension: JsonObject = {}
-        entry_extras = without(entry, {"name", "source"})
-        if entry_extras:
-            extension["entry"] = entry_extras
         source = obj(entry.get("source"), f"{name}.source")
         if source.get("source") != "local":
+            kept = kept_keys(CODEX, entry)  # the spec holds the whole source object
             return plugin_from(
-                name, RemoteSource(CODEX.name, source), common(entry), (), {"codex": extension}
+                name, RemoteSource(CODEX.name, source), common(entry), (), {"codex": kept}
             )
+        extension = kept_keys(CODEX, entry, source)
         path = relative(text(source.get("path"), f"{name}.source.path"))
         files = read_tree(root, path)
         manifest = obj(
@@ -162,7 +161,7 @@ class Codex:
         self, build: Builder, market: Marketplace, plugin: Plugin, root: Path
     ) -> JsonObject | None:
         build.dropped(plugin.name, plugin.extensions, redundant_fields(plugin))
-        entry_extras = section(plugin.extensions, "codex", "entry")
+        entry_extras = build.held_entry(plugin)
         if isinstance(plugin.source, RemoteSource):
             if plugin.source.host != CODEX.name:
                 build.note(
@@ -175,12 +174,11 @@ class Codex:
             return {"name": plugin.name, "source": plugin.source.spec, **(entry_extras or {})}
 
         place = build.places[plugin.name]
-        entry: JsonObject = {
-            "name": plugin.name,
-            "source": {"source": "local", "path": "./" + place.path},
-        }
+        source: JsonObject = {"source": "local", "path": "./" + place.path}
+        source.update(build.held_source(plugin))
+        entry: JsonObject = {"name": plugin.name, "source": source}
         if entry_extras is not None:
-            entry.update(without(entry_extras, {"name", "source"}))
+            entry.update(entry_extras)
         else:
             entry["policy"] = {"installation": "AVAILABLE", "authentication": "ON_INSTALL"}
             entry["category"] = DEFAULT_CATEGORY

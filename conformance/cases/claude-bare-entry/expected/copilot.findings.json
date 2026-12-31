@@ -1,0 +1,8 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "claude.entry.description",
+    "detail": "No copilot field holds this claude value"
+  }
+]

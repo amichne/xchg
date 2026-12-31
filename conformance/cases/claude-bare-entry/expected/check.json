@@ -1,0 +1,7 @@
+{
+  "type": "CHECKED",
+  "host": "claude",
+  "marketplace": "example-tools",
+  "plugins": 2,
+  "findings": []
+}
