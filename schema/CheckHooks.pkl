@@ -7,7 +7,7 @@ import "pkl:json"
 import "Check.pkl"
 import "Hooks.pkl"
 
-local shared = List("event", "command", "timeout", "status")
+local shared = List("event", "payload", "command", "timeout", "status")
 
 /// The fields of a binding. A nullable property gives an absent field and a null one the same
 /// value, so read the input to refuse null.

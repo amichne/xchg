@@ -1,4 +1,4 @@
-/// Hook registrations without a host, schema version 2.
+/// Hook registrations without a host, schema version 3.
 ///
 /// Each event is its own class, so a field that only one event has cannot be stated on another.
 @ModuleInfo { minPklVersion = "0.32.0" }
@@ -51,6 +51,10 @@ class OnlySources {
 /// What the tool call that a hook precedes does: change a file, or run a shell command.
 typealias Tool = "FILE_EDIT" | "SHELL"
 
+/// How the JSON that a command receives spells its fields, as in `session_id` or `sessionId`. A
+/// command that reads the fields of one of the two finds none of the other.
+typealias Payload = "SNAKE_CASE" | "CAMEL_CASE"
+
 /// A command that names a root variable is `rooted`, and names it only as `root`.
 typealias Command =
   String(
@@ -66,6 +70,7 @@ typealias Status = String(matches(line))
 
 abstract class Binding {
   event: String
+  payload: Payload
   command: Command
   timeout: Seconds?
   status: Status?
@@ -91,7 +96,7 @@ class Stop extends Binding {
 
 class HookBindings {
   type: "HOOK_BINDINGS"
-  schemaVersion: Int(this == 2)
+  schemaVersion: Int(this == 3)
   /// A `List` has no default, so a document must state an empty one.
   bindings: List<Binding>
 }

@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from xchg.jsonvalue import Json, JsonObject
 
 TYPE = "HOOK_BINDINGS"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 NEUTRAL_NAME = "XCHG_PLUGIN_ROOT"
 """The variable for the plugin's directory in a command, in place of every host's own one."""
@@ -114,6 +114,19 @@ class Tool(StrEnum):
 
     FILE_EDIT = "FILE_EDIT"
     SHELL = "SHELL"
+
+
+class Payload(StrEnum):
+    """How the JSON that a command receives spells its fields.
+
+    A command that reads the fields of one of the two finds none of the other. Its author wrote
+    it for one of them, so a binding states which one.
+    """
+
+    SNAKE_CASE = "SNAKE_CASE"
+    """As in `session_id`."""
+    CAMEL_CASE = "CAMEL_CASE"
+    """As in `sessionId`."""
 
 
 def names_root(text: str) -> bool:
@@ -214,11 +227,13 @@ type SessionSources = EverySource | OnlySources
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Registration:
     event: ClassVar[Event]
+    payload: Payload
     command: Command
     timeout: Seconds | None
     status: Status | None
 
     def __post_init__(self) -> None:
+        _exactly(self.payload, Payload, f"{self.event} payload")
         _exactly(self.command, Command, f"{self.event} command")
         if self.timeout is not None:
             _exactly(self.timeout, Seconds, f"{self.event} timeout")
@@ -284,7 +299,7 @@ def encode(bindings: Sequence[Binding]) -> JsonObject:
     }
 
 
-_SHARED = {"event", "command", "timeout", "status"}
+_SHARED = {"event", "payload", "command", "timeout", "status"}
 
 
 def _decoded(value: Json, where: str) -> Binding:
@@ -294,6 +309,7 @@ def _decoded(value: Json, where: str) -> Binding:
             _ = exact(raw, _SHARED | {"sources"}, where)
             return SessionStart(
                 sources=decode_sources(raw.get("sources"), f"{where}.sources"),
+                payload=_payload(raw, where),
                 command=_command(raw, where),
                 timeout=_timeout(raw, where),
                 status=_status(raw, where),
@@ -301,6 +317,7 @@ def _decoded(value: Json, where: str) -> Binding:
         case Event.PROMPT_SUBMIT:
             _ = exact(raw, _SHARED, where)
             return PromptSubmit(
+                payload=_payload(raw, where),
                 command=_command(raw, where),
                 timeout=_timeout(raw, where),
                 status=_status(raw, where),
@@ -309,6 +326,7 @@ def _decoded(value: Json, where: str) -> Binding:
             _ = exact(raw, _SHARED | {"tool"}, where)
             return PreTool(
                 tool=member(Tool, raw.get("tool"), f"{where}.tool"),
+                payload=_payload(raw, where),
                 command=_command(raw, where),
                 timeout=_timeout(raw, where),
                 status=_status(raw, where),
@@ -316,6 +334,7 @@ def _decoded(value: Json, where: str) -> Binding:
         case Event.STOP:
             _ = exact(raw, _SHARED, where)
             return Stop(
+                payload=_payload(raw, where),
                 command=_command(raw, where),
                 timeout=_timeout(raw, where),
                 status=_status(raw, where),
@@ -343,6 +362,10 @@ def _only(value: Json, where: str) -> OnlySources:
 
 def in_order(sources: OnlySources) -> list[SessionSource]:
     return [source for source in SessionSource if source in sources.members]
+
+
+def _payload(raw: JsonObject, where: str) -> Payload:
+    return member(Payload, raw.get("payload"), f"{where}.payload")
 
 
 def _command(raw: JsonObject, where: str) -> Command:
@@ -378,7 +401,7 @@ def _encoded_sources(sources: SessionSources) -> JsonObject:
 
 
 def _encoded(binding: Binding) -> JsonObject:
-    result: JsonObject = {"event": binding.event.value}
+    result: JsonObject = {"event": binding.event.value, "payload": binding.payload.value}
     match binding:
         case SessionStart():
             result["sources"] = _encoded_sources(binding.sources)

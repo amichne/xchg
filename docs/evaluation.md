@@ -506,12 +506,20 @@ tree for a fact that its host cannot express, and `UNSUPPORTED` reports the loss
 | `STOP` | nothing |
 
 `EVERY` is an entry without a filter. It includes each source that a host adds later. `ONLY`
-includes the sources that it names and no other, even when it names all five. Schema version 1
-had one list, in which all four sources of that time meant every source. A document of version 1
-rejects with `UNSUPPORTED_HOOK_BINDINGS`, because its list does not say which of the two its
-author meant.
+includes the sources that it names and no other, even when it names all five.
 
-Every binding has a `command`, and can have a `timeout` in whole seconds and a `status` of
+Every binding has a `payload`, which states how the JSON that its command receives spells the
+fields: `SNAKE_CASE`, as in `session_id`, or `CAMEL_CASE`, as in `sessionId`. A command that reads
+the fields of one of the two finds none of the other, so the payload is part of what the hook
+means.
+
+The schema version is 3. A document of an earlier version rejects with
+`UNSUPPORTED_HOOK_BINDINGS`, because it does not say something that its author knew. A document of
+version 2 does not say which payload its commands read. Version 1 had one list of sources, in
+which all four sources of that time meant every source, and does not say which of `EVERY` and
+`ONLY` was meant.
+
+Every binding also has a `command`, and can have a `timeout` in whole seconds and a `status` of
 one line. A binding without one of these two leaves the field out; null is not legal.
 `${XCHG_PLUGIN_ROOT}`, or `$XCHG_PLUGIN_ROOT`, stands for the plugin's directory in a command.
 
@@ -567,9 +575,10 @@ first word of a command to see the arguments that it gets. No test here has run 
 native host.
 
 What each host calls an event, a tool, or a set of sources is in
-`conformance/hooks/native-names.json`, schema version 2. No Pkl schema describes that file;
-`cited_rows` in `src/xchg/nativehooks.py` is its only reader and rejects version 1 with
-`UNSUPPORTED_NATIVE_NAMES`. Each row has an `evidence` of one of two kinds:
+`conformance/hooks/native-names.json`, schema version 3. No Pkl schema describes that file;
+`cited_rows` in `src/xchg/nativehooks.py` is its only reader and rejects every other version with
+`UNSUPPORTED_NATIVE_NAMES`. In version 2 a neutral value had one written row on a host, and now it
+has one for each payload. Each row has an `evidence` of one of two kinds:
 
 - `FILE`: a `repository` (`xchg`, `slopsentral`, or `kast`) and a `source` in it, which is a
   hook file that someone wrote for that host, or a generator that writes the literal name for
@@ -599,24 +608,26 @@ Projections pass event names and matchers through unread, so generated output, o
 it, is never evidence for its host. The hook file of another host is no evidence either.
 
 `parse` reads every spelling that has a row. Each row also states `written`, which has one
-meaning: a host has exactly one written row for each neutral value that `render` can write there,
-and `render` uses that row. A neutral value that `render` refuses has no written row, and every
-other row is read-only. A written matcher of a tool always belongs to the written spelling of its
-event. `cited_rows` enforces this: a table with two written rows for one value of a host, or with
-written rows other than those that `render` uses, rejects with `WRITTEN_NAME_CONFLICT`. A test
-compares the written rows with the output of `render` for every host and every neutral value,
-which includes each of the 31 sets of session sources.
+meaning: a host has exactly one written row for each neutral value and payload that `render` can
+write there, and `render` uses that row. What `render` refuses has no written row, and every other
+row is read-only. The payload of an event is in its row, and a matcher of a tool has the payload
+of the event that it belongs to. A row of a root variable, of session sources, or of a status
+serves every payload that the host sends. `cited_rows` enforces this: a table with two written
+rows for one value and payload of a host, or with written rows other than those that `render`
+uses, rejects with `WRITTEN_NAME_CONFLICT`. A test compares the written rows with the output of
+`render` for every host, neutral value, and payload, which includes each of the 31 sets of session
+sources.
 
 A spelling with `FILE` evidence is preferred as the written one. `parse` reads a spelling as the
-neutral value that its row gives, and `render` writes one spelling for each value. So a file that
-uses a read-only spelling is not written back as it was. `parse` reports this with each binding,
-as one of three cases:
+neutral value that its row gives, and gives the binding the payload of the event that it read.
+`render` writes one spelling for each value and payload. So a file that uses a read-only spelling
+is not written back as it was. `parse` reports this with each binding, as one of three cases:
 
 | Case | What `render` does with the binding on the same host |
 | --- | --- |
 | `Exact` | It gives the entry back: every spelling in it is the written one |
 | `SpellingOnly` | It writes another spelling, and the table states no difference between the two |
-| `Respelled` | It refuses the entry, or writes one that can mean something else |
+| `Respelled` | It writes an entry that can mean something else |
 
 A `Respelled` has at least one of these differences:
 
@@ -624,13 +635,12 @@ A `Respelled` has at least one of these differences:
 | --- | --- |
 | `CoverageDiffers` | The two matchers have different coverages, so the hook changes its reach |
 | `CoverageNotStated` | The matcher changes and neither coverage is stated, so its reach can change |
-| `PayloadDiffers` | The hook gets a payload with other field names, so its command can break |
-| `NotWritten` | `render` refuses the value on this host |
 
 A caller that takes the binding of a `Respelled` and ignores its differences drops a reported loss.
-The function `differences` computes them from the rows of the table and nothing else. These are all
-the read-only spellings, with what it reports for each. "Covers" is the coverage of a tool's
-matcher before and after. Coverage and payload are explained below.
+The function `differences` computes them from the rows of the table and nothing else. A rewrite on
+the same host never changes the payload, and `render` refuses nothing that `parse` read there.
+These are all the read-only spellings, with what `differences` reports for each. "Covers" is the
+coverage of a tool's matcher before and after, which is explained below.
 
 | Host | Means | Read | Written as | Covers | Reported |
 | --- | --- | --- | --- | --- | --- |
@@ -650,23 +660,10 @@ matcher before and after. Coverage and payload are explained below.
 | Codex | `ONLY COMPACT` | `^compact$` | `compact` | not a tool | `SpellingOnly` |
 | Copilot | `ROOT` | `COPILOT_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool | `SpellingOnly` |
 | Copilot | `ROOT` | `CLAUDE_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool | `SpellingOnly` |
-| Copilot | `SESSION_START` | `SessionStart` | `sessionStart` | not a tool | `PayloadDiffers` `SNAKE_CASE` to `CAMEL_CASE` |
-| Copilot | `PROMPT_SUBMIT` | `UserPromptSubmit` | `userPromptSubmitted` | not a tool | `PayloadDiffers` `SNAKE_CASE` to `CAMEL_CASE` |
-| Copilot | `PRE_TOOL` | `PreToolUse` | `preToolUse` | not a tool | `PayloadDiffers` `SNAKE_CASE` to `CAMEL_CASE` |
-| Copilot | `STOP` | `Stop` | `agentStop` | not a tool | `PayloadDiffers` `SNAKE_CASE` to `CAMEL_CASE` |
-| Copilot | `FILE_EDIT` | `PreToolUse` `Edit\|Write` | refused | `EXACT` | `NotWritten` `FILE_EDIT` |
-| Copilot | `SHELL` | `PreToolUse` `Bash` | `preToolUse` `bash` | `EXACT` to `NARROWER` | `CoverageDiffers` `EXACT` to `NARROWER`, `PayloadDiffers` `SNAKE_CASE` to `CAMEL_CASE` |
 
 No caller uses `render` yet, and a projection to the same host keeps the bytes of the author.
 These rewrites need more explanation:
 
-- Copilot documents each event in camelCase and in PascalCase, and `render` writes camelCase. A
-  binding does not hold the payload, and `parse` reports it for each PascalCase entry as
-  `PayloadDiffers`. A later translator will choose the spelling for Copilot by the payload that a
-  hook expects.
-- The payload of Copilot's `PreToolUse` names the tool `Bash`, and that of `preToolUse` names it
-  `bash`. The matcher `Bash` also covers `powershell`, and `bash` does not, so the written hook
-  no longer fires for `powershell`. `parse` reports both changes.
 - The page of Codex calls a matcher a "regex string" and does not say whether it must match the
   whole name. If it need not, the written `Bash` and `Edit|Write|MultiEdit|NotebookEdit|apply_patch`
   also match a tool such as `mcp__x__Edit_page`, which `^Bash$` and `^apply_patch$` do not. The
@@ -697,8 +694,8 @@ whole name, in camelCase, or a Claude matcher under the PascalCase event.
 | Codex | `PreToolUse` | `Bash` | `SHELL` | written | `NOT_STATED` |
 | Codex | `PreToolUse` | `^Bash$` | `SHELL` | read-only | `EXACT` |
 | Copilot | `preToolUse` | `bash` | `SHELL` | written | `NARROWER` |
-| Copilot | `PreToolUse` | `Edit\|Write` | `FILE_EDIT` | read-only | `EXACT` |
-| Copilot | `PreToolUse` | `Bash` | `SHELL` | read-only | `EXACT` |
+| Copilot | `PreToolUse` | `Edit\|Write` | `FILE_EDIT` | written | `EXACT` |
+| Copilot | `PreToolUse` | `Bash` | `SHELL` | written | `EXACT` |
 
 "Covers" is the `coverage` of the row. It compares the tools that the matcher matches with the
 tools of the host that change a file (`FILE_EDIT`) or run a shell command (`SHELL`), as far as
@@ -727,10 +724,9 @@ here can prove them:
 - Copilot, `preToolUse`: the matcher must match the whole runtime name, so `bash` leaves out
   `powershell`.
 
-Each row of an event has a `payload`, which states how the host spells the fields of the JSON
-that it sends to a hook under that spelling. It is `SNAKE_CASE`, as in `session_id`, or
-`CAMEL_CASE`, as in `sessionId`. A row without it, or with another value, rejects. It rests on the
-vendor's page even where the name rests on a file:
+Each row of an event has a `payload`, which states what the host sends to a hook under that
+spelling. A row without it, or with another value, rejects. It rests on the vendor's page even
+where the name rests on a file:
 
 | Host | Spelling of the event | Payload | What the page says |
 | --- | --- | --- | --- |
@@ -739,10 +735,47 @@ vendor's page even where the name rests on a file:
 | Copilot | camelCase | `CAMEL_CASE` | "Configure the event name in camelCase (for example, `sessionStart`). Fields use camelCase." |
 | Copilot | PascalCase | `SNAKE_CASE` | "Configure the event name in PascalCase (for example, `SessionStart`). Fields use snake_case" |
 
+`render` writes the spelling of an event under which the host sends the payload of the binding.
+Copilot has one for each payload. Under `PreToolUse` its payload names the tool `Bash`, as Claude
+does, and under `preToolUse` it names it `bash`. Claude and Codex have no spelling for
+`CAMEL_CASE`. This is what `render` writes for a hook of each kind without a filter of sources and
+without a status. The host that the hook comes from matters only through the payload, which is
+`SNAKE_CASE` for a hook from Claude, from Codex, or from a PascalCase event of Copilot:
+
+| Hook | Payload | Claude | Codex | Copilot |
+| --- | --- | --- | --- | --- |
+| `SESSION_START` | `SNAKE_CASE` | `SessionStart` | `SessionStart` | `SessionStart` |
+| `PROMPT_SUBMIT` | `SNAKE_CASE` | `UserPromptSubmit` | `UserPromptSubmit` | `UserPromptSubmit` |
+| `PRE_TOOL` `FILE_EDIT` | `SNAKE_CASE` | `PreToolUse` `Edit\|Write` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `PreToolUse` `Edit\|Write` |
+| `PRE_TOOL` `SHELL` | `SNAKE_CASE` | `PreToolUse` `Bash` | `PreToolUse` `Bash` | `PreToolUse` `Bash` |
+| `STOP` | `SNAKE_CASE` | `Stop` | `Stop` | `Stop` |
+| `SESSION_START` | `CAMEL_CASE` | refused | refused | `sessionStart` |
+| `PROMPT_SUBMIT` | `CAMEL_CASE` | refused | refused | `userPromptSubmitted` |
+| `PRE_TOOL` `FILE_EDIT` | `CAMEL_CASE` | refused | refused | refused |
+| `PRE_TOOL` `SHELL` | `CAMEL_CASE` | refused | refused | `preToolUse` `bash` |
+| `STOP` | `CAMEL_CASE` | refused | refused | `agentStop` |
+
+`render` refuses with `MissingRows`, which names each part of a binding that the host has no row
+for: the payload `CAMEL_CASE` on Claude and Codex, the tool together with its payload for
+`FILE_EDIT` with `CAMEL_CASE` on Copilot, a set of sources, or a status. A file states each
+spelling of an event once, so entries of one spelling around another one do not fit into a file in
+their order. `render` refuses them with `SplitEvent`, which names the event and its payload. The
+two spellings of one event on Copilot are two keys, so a file can hold both.
+
+A translator between hosts, which does not exist yet, has work that neither `parse` nor `render`
+does:
+
+- `render` does not know which matcher the binding was read from. The translator must compare the
+  coverage of that matcher with the coverage of the one that `render` writes, and report the
+  difference.
+- It must decide what to do with a hook whose payload the target host has no spelling for. No row
+  says how to give a command the fields of the other payload.
+
 These candidates are not confirmed, so they have no row:
 
 - A camelCase Copilot matcher for `FILE_EDIT`. The documentation lists the tool names `create`
-  and `edit` but states no matcher for file edits. `render` refuses `FILE_EDIT` for Copilot.
+  and `edit` but states no matcher for file edits, so only a hook with the payload `SNAKE_CASE`
+  can ask for them.
 - A filter by session source on Copilot. The documentation lists the events that accept a
   matcher, and a session start is not one of them.
 - A status field on Copilot. A hook there prints its progress instead.

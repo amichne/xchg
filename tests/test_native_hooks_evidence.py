@@ -16,7 +16,19 @@ from typing import TYPE_CHECKING
 import pytest
 from support import ROOT, case_spec
 
-from xchg.hookbinding import Event, EverySource, OnlySources, Tool, in_order
+from xchg.hookbinding import (
+    Command,
+    Event,
+    EverySource,
+    OnlySources,
+    Payload,
+    PreTool,
+    PromptSubmit,
+    SessionStart,
+    Stop,
+    Tool,
+    in_order,
+)
 from xchg.hookformat import Format
 from xchg.jsonvalue import Rejected, array, load, obj
 from xchg.nativehooks import (
@@ -27,17 +39,18 @@ from xchg.nativehooks import (
     Field,
     FileEvidence,
     HookHost,
+    MissingRows,
     NameTable,
-    NotWritten,
     OfTool,
-    PayloadDiffers,
     Repository,
+    SplitEvent,
     Unmodeled,
     Variable,
     cited_rows,
     differences,
     names,
     parse,
+    render,
     row_of,
 )
 
@@ -45,6 +58,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
+    from xchg.hookbinding import Binding
     from xchg.jsonvalue import Json, JsonObject
     from xchg.nativehooks import Difference, Entry, Meaning, NameRow, Rewrite
 
@@ -105,7 +119,7 @@ def started(entry: JsonObject, host: HookHost) -> list[JsonObject]:
 
 def matchers(hooks: dict[str, list[JsonObject]], host: HookHost, event: Event) -> list[Json]:
     """The matcher of each entry of an event, or None for an entry without one."""
-    native = {name.native for name in names(host).event(event).all}
+    native = {row.native for row, _ in names(host).rows() if row.meaning is event}
     entries = [entry for key, listed in hooks.items() if key in native for entry in listed]
     assert all(entry.get("matcher", "") is not None for entry in entries), "a null matcher"
     return [entry.get("matcher") for entry in entries]
@@ -426,15 +440,19 @@ def test_the_document_lists_every_matcher_of_a_tool() -> None:
 
 
 def rewritten(host: HookHost, rewrite: Rewrite) -> str:
-    """The row of a spelling that `render` writes in another way, or refuses."""
+    """The row of a spelling that `render` writes in another way."""
     read, _ = row_of(rewrite)
-    rows = [name for name, _ in names(host).rows() if name.written and name.meaning == read.meaning]
-    change = [cell for name in (read, *rows) if (cell := covers(name))]
+    (after,) = [
+        name
+        for name, _ in names(host).rows()
+        if (name.meaning, name.event, name.written) == (read.meaning, read.event, True)
+    ]
+    change = [cell for name in (read, after) if (cell := covers(name))]
     cells = (
         host.value.capitalize(),
         meant(read.meaning),
         spelled(read),
-        " or ".join(map(spelled, rows)) or "refused",
+        spelled(after),
         " to ".join(change) or "not a tool",
         ", ".join(map(reported, differences(rewrite))) or "`SpellingOnly`",
     )
@@ -443,13 +461,10 @@ def rewritten(host: HookHost, rewrite: Rewrite) -> str:
 
 def reported(difference: Difference) -> str:
     match difference:
-        case CoverageDiffers() | PayloadDiffers():
-            kind = type(difference).__name__
-            return f"`{kind}` {code(difference.read.value)} to {code(difference.written.value)}"
+        case CoverageDiffers(read=read, written=written):
+            return f"`CoverageDiffers` {code(read.value)} to {code(written.value)}"
         case CoverageNotStated():
             return "`CoverageNotStated`"
-        case NotWritten():
-            return f"`NotWritten` {meant(difference.row)}"
 
 
 def test_the_document_lists_every_spelling_that_is_rewritten_and_what_parse_reports() -> None:
@@ -458,6 +473,49 @@ def test_the_document_lists_every_spelling_that_is_rewritten_and_what_parse_repo
         for host in HookHost
         for rewrite in names(host).rewrites()
         if rewrite.read != rewrite.written
+    ]
+
+
+TARGETS = "| Hook | Payload | Claude | Codex | Copilot |\n| --- | --- | --- | --- | --- |\n"
+TRUE = Command("true", "test")
+
+
+def hooks(payload: Payload) -> dict[str, Binding]:
+    """One hook of each kind, by its name in the table."""
+    starts = SessionStart(
+        sources=EverySource(), payload=payload, command=TRUE, timeout=None, status=None
+    )
+    return {
+        "`SESSION_START`": starts,
+        "`PROMPT_SUBMIT`": PromptSubmit(payload=payload, command=TRUE, timeout=None, status=None),
+        **{
+            f"`PRE_TOOL` {code(tool.value)}": PreTool(
+                tool=tool, payload=payload, command=TRUE, timeout=None, status=None
+            )
+            for tool in Tool
+        },
+        "`STOP`": Stop(payload=payload, command=TRUE, timeout=None, status=None),
+    }
+
+
+def target(host: HookHost, binding: Binding) -> str:
+    """What `render` writes for a hook: its event, and its matcher when it has one."""
+    match render(host, [binding]):
+        case bytes() as data:
+            ((event, listed),) = obj(obj(load(data, "file"), "file")["hooks"], "hooks").items()
+            (entry,) = groups(listed)
+            cells = (event, entry.get("matcher"))
+            return " ".join(code(name) for name in cells if isinstance(name, str))
+        case MissingRows() | SplitEvent():
+            return "refused"
+
+
+def test_the_document_shows_what_render_writes_for_each_kind_of_hook() -> None:
+    assert documented(TARGETS) == [
+        f"| {name} | {code(payload.value)} "
+        f"| {' | '.join(target(host, binding) for host in HookHost)} |\n"
+        for payload in Payload
+        for name, binding in hooks(payload).items()
     ]
 
 

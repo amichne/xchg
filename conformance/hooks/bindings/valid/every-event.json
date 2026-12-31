@@ -1,9 +1,10 @@
 {
   "type": "HOOK_BINDINGS",
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "bindings": [
     {
       "event": "SESSION_START",
+      "payload": "SNAKE_CASE",
       "sources": {
         "type": "EVERY"
       },
@@ -13,6 +14,7 @@
     },
     {
       "event": "SESSION_START",
+      "payload": "CAMEL_CASE",
       "sources": {
         "type": "ONLY",
         "names": [
@@ -24,6 +26,7 @@
     },
     {
       "event": "SESSION_START",
+      "payload": "SNAKE_CASE",
       "sources": {
         "type": "ONLY",
         "names": [
@@ -38,23 +41,27 @@
     },
     {
       "event": "PROMPT_SUBMIT",
+      "payload": "CAMEL_CASE",
       "command": "${XCHG_PLUGIN_ROOT}/hooks/scope.sh",
       "timeout": 2147483647
     },
     {
       "event": "PRE_TOOL",
+      "payload": "SNAKE_CASE",
       "tool": "FILE_EDIT",
       "command": "python3 ${XCHG_PLUGIN_ROOT}/hooks/guard.py --kit \"${XCHG_PLUGIN_ROOT}\"",
       "status": "Checking \u2026 \u00e9"
     },
     {
       "event": "PRE_TOOL",
+      "payload": "CAMEL_CASE",
       "tool": "SHELL",
       "command": "\"$PLUGIN_DIR/guard\" \"$ROOT\" \"${HOME}\"",
       "timeout": 1
     },
     {
       "event": "STOP",
+      "payload": "SNAKE_CASE",
       "command": "first\nsecond"
     }
   ]

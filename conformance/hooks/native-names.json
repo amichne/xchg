@@ -1,6 +1,6 @@
 {
   "type": "HOOK_NATIVE_NAMES",
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "roots": [
     {
       "host": "claude",
@@ -182,7 +182,7 @@
       "host": "copilot",
       "event": "SESSION_START",
       "native": "SessionStart",
-      "written": false,
+      "written": true,
       "payload": "SNAKE_CASE",
       "evidence": {
         "type": "DOCUMENTATION",
@@ -208,7 +208,7 @@
       "host": "copilot",
       "event": "PROMPT_SUBMIT",
       "native": "UserPromptSubmit",
-      "written": false,
+      "written": true,
       "payload": "SNAKE_CASE",
       "evidence": {
         "type": "DOCUMENTATION",
@@ -233,7 +233,7 @@
       "host": "copilot",
       "event": "PRE_TOOL",
       "native": "PreToolUse",
-      "written": false,
+      "written": true,
       "payload": "SNAKE_CASE",
       "evidence": {
         "type": "DOCUMENTATION",
@@ -259,7 +259,7 @@
       "host": "copilot",
       "event": "STOP",
       "native": "Stop",
-      "written": false,
+      "written": true,
       "payload": "SNAKE_CASE",
       "evidence": {
         "type": "DOCUMENTATION",
@@ -455,7 +455,7 @@
       "native": "PreToolUse",
       "tool": "FILE_EDIT",
       "matcher": "Edit|Write",
-      "written": false,
+      "written": true,
       "coverage": "EXACT",
       "evidence": {
         "type": "DOCUMENTATION",
@@ -469,7 +469,7 @@
       "native": "PreToolUse",
       "tool": "SHELL",
       "matcher": "Bash",
-      "written": false,
+      "written": true,
       "coverage": "EXACT",
       "evidence": {
         "type": "DOCUMENTATION",

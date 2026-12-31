@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -13,6 +14,7 @@ from xchg.hookbinding import (
     Event,
     EverySource,
     OnlySources,
+    Payload,
     PreTool,
     PromptSubmit,
     Seconds,
@@ -34,12 +36,9 @@ from xchg.nativehooks import (
     Field,
     HookHost,
     NameTable,
-    NotWritten,
-    Payload,
-    PayloadDiffers,
+    NoRow,
     Respelled,
     SpellingOnly,
-    Spellings,
     Unmodeled,
     Variable,
     cited_rows,
@@ -60,6 +59,12 @@ STARTUP = OnlySources(frozenset({SessionSource.STARTUP}), "test")
 FOUR = OnlySources(frozenset(SessionSource) - {SessionSource.FORK}, "test")
 TRUE = Command("true", "test")
 CLAUDE, CODEX, COPILOT = HookHost
+SNAKE, CAMEL = Payload
+SHELL = PreTool(tool=Tool.SHELL, payload=SNAKE, command=TRUE, timeout=None, status=None)
+EDITS = PreTool(tool=Tool.FILE_EDIT, payload=SNAKE, command=TRUE, timeout=None, status=None)
+START = SessionStart(sources=EVERY, payload=SNAKE, command=TRUE, timeout=None, status=None)
+PROMPT = PromptSubmit(payload=SNAKE, command=TRUE, timeout=None, status=None)
+STOPPED = Stop(payload=SNAKE, command=TRUE, timeout=None, status=None)
 
 
 def grouped(event: str, *hooks: JsonObject, **group: Json) -> bytes:
@@ -141,7 +146,7 @@ def test_a_row_has_evidence_of_one_of_two_kinds(evidence: Json, kind: EvidenceKi
 
 
 COPILOT_BASH: JsonObject = {"host": "copilot", "native": "preToolUse"}
-COPILOT_CLAUDE_BASH: JsonObject = {"host": "copilot", "native": "PreToolUse", "tool": "SHELL"}
+COPILOT_STOP: JsonObject = {"host": "copilot", "native": "Stop"}
 COPILOT_EDIT: JsonObject = {"host": "copilot", "tool": "FILE_EDIT"}
 WRITTEN: JsonObject = {"written": True}
 READ_ONLY: JsonObject = {"written": False}
@@ -150,16 +155,41 @@ READ_ONLY: JsonObject = {"written": False}
 @pytest.mark.parametrize(
     ("document", "stated"),
     [
-        (edited(NameTable.TOOLS, COPILOT_CLAUDE_BASH, WRITTEN), "two written rows for SHELL"),
-        (edited(NameTable.TOOLS, COPILOT_EDIT, WRITTEN), "but render writes nothing"),
-        (edited(NameTable.TOOLS, COPILOT_BASH, READ_ONLY), "writes SHELL on copilot as nothing"),
-        (edited(NameTable.TOOLS, COPILOT_BASH, {"matcher": "sh"}), "('preToolUse', 'sh')"),
-        (edited(NameTable.TOOLS, COPILOT_BASH, {"native": "PreToolUse"}), "writes SHELL"),
         (
-            edited(NameTable.EVENTS, {"host": "copilot", "native": "Stop"}, WRITTEN),
-            "two written rows for STOP",
+            edited(NameTable.TOOLS, {"host": "codex", "matcher": "^Bash$"}, WRITTEN),
+            "two written rows for SHELL with SNAKE_CASE on codex",
         ),
-        (edited(NameTable.EVENTS, STOP, {"native": "Halt"}), "writes STOP on claude"),
+        (
+            edited(NameTable.TOOLS, COPILOT_EDIT, READ_ONLY),
+            "writes FILE_EDIT with SNAKE_CASE on copilot as nothing",
+        ),
+        (
+            edited(NameTable.TOOLS, COPILOT_BASH, READ_ONLY),
+            "writes SHELL with CAMEL_CASE on copilot as nothing",
+        ),
+        (edited(NameTable.TOOLS, COPILOT_BASH, {"matcher": "sh"}), "('preToolUse', 'sh')"),
+        (
+            edited(NameTable.TOOLS, COPILOT_BASH, {"native": "PreToolUse"}),
+            "two written rows for SHELL with SNAKE_CASE",
+        ),
+        (
+            edited(NameTable.TOOLS, COPILOT_EDIT, {"native": "preToolUse"}),
+            "writes FILE_EDIT with CAMEL_CASE on copilot as ('preToolUse', 'Edit|Write'), "
+            "but render writes nothing",
+        ),
+        (
+            edited(NameTable.EVENTS, COPILOT_STOP, {"payload": "CAMEL_CASE"}),
+            "two written rows for STOP with CAMEL_CASE",
+        ),
+        (
+            edited(NameTable.EVENTS, COPILOT_STOP, READ_ONLY),
+            "writes STOP with SNAKE_CASE on copilot as nothing",
+        ),
+        (
+            edited(NameTable.EVENTS, STOP, {"payload": "CAMEL_CASE"}),
+            "writes STOP with CAMEL_CASE on claude as (None, 'Stop'), but render writes nothing",
+        ),
+        (edited(NameTable.EVENTS, STOP, {"native": "Halt"}), "writes STOP with SNAKE_CASE"),
         (
             edited(NameTable.ROOTS, {"variable": "COPILOT_PLUGIN_ROOT"}, WRITTEN),
             "two written rows for ROOT",
@@ -195,6 +225,7 @@ def test_a_table_whose_written_rows_are_not_those_of_render_rejects(
     ("document", "code"),
     [
         (names_document(FILE, schemaVersion=1), "UNSUPPORTED_NATIVE_NAMES"),
+        (names_document(FILE, schemaVersion=2), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, schemaVersion=True), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, type="OTHER"), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, other=[]), "UNKNOWN_FIELD"),
@@ -219,6 +250,8 @@ def test_a_table_whose_written_rows_are_not_those_of_render_rejects(
         (edited(NameTable.TOOLS, COPILOT_BASH, {"coverage": None}), "INVALID_SHAPE"),
         (edited(NameTable.TOOLS, COPILOT_BASH, {"coverage": "UNKNOWN"}), "INVALID_SHAPE"),
         (edited(NameTable.EVENTS, STOP, {"coverage": "EXACT"}), "UNKNOWN_FIELD"),
+        (edited(NameTable.TOOLS, COPILOT_BASH, {"native": "Nope"}), "INVALID_SHAPE"),
+        (edited(NameTable.TOOLS, COPILOT_BASH, {"native": "agentStop"}), "INVALID_SHAPE"),
         (
             names_document(PAGE, sources=[{**BARE, "sources": {"type": "EVERY"}}]),
             "INVALID_SHAPE",
@@ -275,22 +308,26 @@ def test_an_event_row_and_no_other_states_its_payload(
     assert message in rejection.value.message
 
 
-def test_a_lookup_of_an_event_gives_the_payload_of_each_spelling() -> None:
+def test_each_payload_has_its_own_spelling_of_every_event() -> None:
     for host in (CLAUDE, CODEX):
-        stated = [name.payload for event in Event for name in names(host).event(event).all]
-        assert stated == [Payload.SNAKE_CASE] * len(Event)
-    for event in Event:
-        camel, pascal = names(COPILOT).event(event).all
-        assert (camel.native[0].islower(), camel.payload) == (True, Payload.CAMEL_CASE)
-        assert (pascal.native[0].isupper(), pascal.payload) == (True, Payload.SNAKE_CASE)
+        assert names(host).events(CAMEL) is NoRow.NO_ROW
+    for payload, lower in ((CAMEL, True), (SNAKE, False)):
+        events = names(COPILOT).events(payload)
+        assert not isinstance(events, NoRow)
+        assert {events.event(event).native[0].islower() for event in Event} == {lower}
 
 
-def test_a_lookup_of_a_tool_gives_the_coverage_of_each_matcher() -> None:
-    shell = names(COPILOT).pre_tool.written.shell
-    assert isinstance(shell, Spellings)
-    assert (shell.written.native, shell.written.coverage) == ("bash", Coverage.NARROWER)
-    (pascal,) = names(COPILOT).pre_tool.also_read
-    assert [(name.native, name.coverage) for name in pascal.shell] == [("Bash", Coverage.EXACT)]
+@pytest.mark.parametrize(
+    ("payload", "stated"), [(CAMEL, ("bash", Coverage.NARROWER)), (SNAKE, ("Bash", Coverage.EXACT))]
+)
+def test_a_lookup_of_a_tool_gives_the_coverage_of_each_matcher(
+    payload: Payload, stated: tuple[str, Coverage]
+) -> None:
+    events = names(COPILOT).events(payload)
+    assert not isinstance(events, NoRow)
+    shell = events.tool(Tool.SHELL)
+    assert not isinstance(shell, NoRow)
+    assert [(name.native, name.coverage) for name in shell.all] == [stated]
 
 
 @pytest.mark.parametrize("host", HookHost)
@@ -306,6 +343,7 @@ def test_a_claude_file_reads_as_a_binding() -> None:
     )
     binding = SessionStart(
         sources=STARTUP,
+        payload=SNAKE,
         command=Command('"${XCHG_PLUGIN_ROOT}/a" "$XCHG_PLUGIN_ROOT"', "test"),
         timeout=Seconds(10, "test"),
         status=Status("Loading", "test"),
@@ -322,42 +360,47 @@ def test_codex_entries_keep_the_order_of_the_file() -> None:
             "PreToolUse": [{"matcher": EDIT, "hooks": [run("d")]}],
         }
     }
-    shared = {"timeout": None, "status": None}
     assert parse(HookHost.CODEX, json.dumps(document).encode()) == (
-        Exact(Stop(command=Command("a", "test"), **shared)),
-        Exact(Stop(command=Command("b", "test"), **shared)),
+        Exact(replace(STOPPED, command=Command("a", "test"))),
+        Exact(replace(STOPPED, command=Command("b", "test"))),
         Unmodeled(Feature.UNKNOWN_EVENT, "PostToolUse[0]"),
-        Exact(PromptSubmit(command=Command("$XCHG_PLUGIN_ROOT/c", "test"), **shared)),
-        Exact(PreTool(tool=Tool.FILE_EDIT, command=Command("d", "test"), **shared)),
+        Exact(replace(PROMPT, command=Command("$XCHG_PLUGIN_ROOT/c", "test"))),
+        Exact(replace(EDITS, command=Command("d", "test"))),
     )
 
 
 def test_a_copilot_file_reads_as_a_binding() -> None:
     assert parse(HookHost.COPILOT, flat("preToolUse", matcher="bash", timeoutSec=5)) == (
-        Exact(PreTool(tool=Tool.SHELL, command=TRUE, timeout=Seconds(5, "test"), status=None)),
+        Exact(
+            PreTool(
+                tool=Tool.SHELL,
+                payload=CAMEL,
+                command=TRUE,
+                timeout=Seconds(5, "test"),
+                status=None,
+            )
+        ),
     )
 
 
 @pytest.mark.parametrize(
-    ("host", "data"),
+    ("host", "data", "payload"),
     [
-        (HookHost.CLAUDE, grouped("SessionStart", run())),
-        (HookHost.CODEX, grouped("SessionStart", run())),
-        (HookHost.COPILOT, flat("sessionStart")),
+        (HookHost.CLAUDE, grouped("SessionStart", run()), SNAKE),
+        (HookHost.CODEX, grouped("SessionStart", run()), SNAKE),
+        (HookHost.COPILOT, flat("sessionStart"), CAMEL),
+        (HookHost.COPILOT, flat("SessionStart"), SNAKE),
     ],
 )
-def test_an_entry_without_a_matcher_means_every_source(host: HookHost, data: bytes) -> None:
-    assert parse(host, data) == (
-        Exact(SessionStart(sources=EVERY, command=TRUE, timeout=None, status=None)),
-    )
+def test_an_entry_without_a_matcher_means_every_source(
+    host: HookHost, data: bytes, payload: Payload
+) -> None:
+    assert parse(host, data) == (Exact(replace(START, payload=payload)),)
 
 
 def test_a_matcher_that_lists_sources_leaves_out_every_other_one() -> None:
     (entry,) = parse(HookHost.CODEX, grouped("SessionStart", run(), matcher=FOUR_BY_NAME))
-    assert entry == Exact(SessionStart(sources=FOUR, command=TRUE, timeout=None, status=None))
-
-
-BOUND = {"timeout": None, "status": None}
+    assert entry == Exact(replace(START, sources=FOUR))
 
 
 def only(*sources: SessionSource) -> OnlySources:
@@ -367,12 +410,12 @@ def only(*sources: SessionSource) -> OnlySources:
 EACH_SOURCE = tuple((source.value.lower(), only(source)) for source in SessionSource)
 READ = [
     *(
-        (host, "SessionStart", m, SessionStart(sources=s, command=TRUE, **BOUND))
+        (host, "SessionStart", m, replace(START, sources=s))
         for host in (CLAUDE, CODEX)
         for m, s in (*EACH_SOURCE, ("*", EVERY), ("", EVERY))
     ),
     *(
-        (CODEX, "SessionStart", m, SessionStart(sources=s, command=TRUE, **BOUND))
+        (CODEX, "SessionStart", m, replace(START, sources=s))
         for m, s in (
             ("startup|resume", only(SessionSource.STARTUP, SessionSource.RESUME)),
             ("^compact$", only(SessionSource.COMPACT)),
@@ -380,21 +423,21 @@ READ = [
         )
     ),
     *(
-        (host, event, None, kind(command=TRUE, **BOUND))
-        for host, event, kind in (
-            (CLAUDE, "UserPromptSubmit", PromptSubmit),
-            (CLAUDE, "Stop", Stop),
-            (CODEX, "UserPromptSubmit", PromptSubmit),
-            (CODEX, "Stop", Stop),
-            (COPILOT, "userPromptSubmitted", PromptSubmit),
-            (COPILOT, "UserPromptSubmit", PromptSubmit),
-            (COPILOT, "agentStop", Stop),
-            (COPILOT, "Stop", Stop),
+        (host, event, None, binding)
+        for host, event, binding in (
+            (CLAUDE, "UserPromptSubmit", PROMPT),
+            (CLAUDE, "Stop", STOPPED),
+            (CODEX, "UserPromptSubmit", PROMPT),
+            (CODEX, "Stop", STOPPED),
+            (COPILOT, "UserPromptSubmit", PROMPT),
+            (COPILOT, "Stop", STOPPED),
         )
     ),
-    (COPILOT, "SessionStart", None, SessionStart(sources=EVERY, command=TRUE, **BOUND)),
+    (COPILOT, "userPromptSubmitted", None, replace(PROMPT, payload=CAMEL)),
+    (COPILOT, "agentStop", None, replace(STOPPED, payload=CAMEL)),
+    (COPILOT, "SessionStart", None, START),
     *(
-        (host, "PreToolUse", m, PreTool(tool=Tool.SHELL, command=TRUE, **BOUND))
+        (host, "PreToolUse", m, SHELL)
         for host, m in (
             (CLAUDE, "Bash"),
             (CLAUDE, "^Bash$"),
@@ -404,7 +447,7 @@ READ = [
         )
     ),
     *(
-        (host, "PreToolUse", m, PreTool(tool=Tool.FILE_EDIT, command=TRUE, **BOUND))
+        (host, "PreToolUse", m, EDITS)
         for host, m in (
             (CLAUDE, "Edit|Write"),
             (CLAUDE, "Edit, Write"),
@@ -444,27 +487,12 @@ def test_each_documented_root_variable_reads_as_the_neutral_one(
     text = f'"${{{variable}}}/a" $PLUGIN_ROOT/b'
     data = flat("agentStop", bash=text) if host is COPILOT else grouped("Stop", run(text))
     command = Command('"${XCHG_PLUGIN_ROOT}/a" $XCHG_PLUGIN_ROOT/b', "test")
-    assert parse(host, data) == (SpellingOnly(Stop(command=command, timeout=None, status=None)),)
+    payload = CAMEL if host is COPILOT else SNAKE
+    binding = replace(STOPPED, payload=payload, command=command)
+    assert parse(host, data) == (SpellingOnly(binding),)
 
 
-SHELL = PreTool(tool=Tool.SHELL, command=TRUE, **BOUND)
-EDITS = PreTool(tool=Tool.FILE_EDIT, command=TRUE, **BOUND)
-START = SessionStart(sources=EVERY, command=TRUE, **BOUND)
-TO_CAMEL = PayloadDiffers(Payload.SNAKE_CASE, Payload.CAMEL_CASE)
 CHANGED: list[tuple[HookHost, bytes, Binding, tuple[Difference, ...]]] = [
-    (
-        COPILOT,
-        flat("PreToolUse", matcher="Bash"),
-        SHELL,
-        (CoverageDiffers(Coverage.EXACT, Coverage.NARROWER), TO_CAMEL),
-    ),
-    (COPILOT, flat("SessionStart"), START, (TO_CAMEL,)),
-    (
-        COPILOT,
-        flat("PreToolUse", matcher="Edit|Write"),
-        EDITS,
-        (NotWritten(Tool.FILE_EDIT),),
-    ),
     (
         CODEX,
         grouped("PreToolUse", run(), matcher="^Bash$"),
@@ -487,8 +515,12 @@ def test_a_spelling_that_render_would_change_is_reported_with_each_difference(
 @pytest.mark.parametrize(
     ("host", "data", "binding"),
     [
-        (COPILOT, flat("preToolUse", matcher="bash"), SHELL),
-        (COPILOT, flat("sessionStart"), START),
+        (COPILOT, flat("preToolUse", matcher="bash"), replace(SHELL, payload=CAMEL)),
+        (COPILOT, flat("PreToolUse", matcher="Bash"), SHELL),
+        (COPILOT, flat("PreToolUse", matcher="Edit|Write"), EDITS),
+        (COPILOT, flat("SessionStart"), START),
+        (COPILOT, flat("UserPromptSubmit"), PROMPT),
+        (COPILOT, flat("Stop"), STOPPED),
         # A matcher without a stated coverage changes nothing when it is written as it was.
         (CODEX, grouped("PreToolUse", run(), matcher="Bash"), SHELL),
     ],
@@ -663,11 +695,9 @@ def test_a_command_without_a_root_variable_reads_as_its_own_text(host: HookHost,
     data = (
         flat("sessionStart", bash=text) if host is COPILOT else grouped("SessionStart", run(text))
     )
-    assert parse(host, data) == (
-        Exact(
-            SessionStart(sources=EVERY, command=Command(text, "test"), timeout=None, status=None)
-        ),
-    )
+    payload = CAMEL if host is COPILOT else SNAKE
+    binding = replace(START, payload=payload, command=Command(text, "test"))
+    assert parse(host, data) == (Exact(binding),)
 
 
 def test_every_feature_has_a_native_entry_that_shows_it() -> None:
@@ -678,7 +708,7 @@ def test_a_file_level_field_is_named_beside_the_entries() -> None:
     document = {"description": "x", "hooks": {"Stop": [{"hooks": [run()]}]}}
     assert parse(HookHost.CODEX, json.dumps(document).encode()) == (
         Unmodeled(Feature.EXTRA_FIELD, "description"),
-        Exact(Stop(command=TRUE, timeout=None, status=None)),
+        Exact(STOPPED),
     )
 
 

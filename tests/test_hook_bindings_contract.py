@@ -14,6 +14,7 @@ from xchg.hookbinding import (
     Command,
     EverySource,
     OnlySources,
+    Payload,
     PreTool,
     PromptSubmit,
     Seconds,
@@ -85,7 +86,12 @@ def test_pkl_and_python_state_the_same_rules(tmp_path: Path) -> None:
 
 
 COMMAND = Command("true", "test")
-SHARED: dict[str, object] = {"command": COMMAND, "timeout": None, "status": None}
+SHARED: dict[str, object] = {
+    "payload": Payload.SNAKE_CASE,
+    "command": COMMAND,
+    "timeout": None,
+    "status": None,
+}
 COMPLETE: list[tuple[Callable[..., object], dict[str, object]]] = [
     (SessionStart, {**SHARED, "sources": EverySource()}),
     (PromptSubmit, SHARED),
@@ -140,6 +146,8 @@ ILLEGAL: list[tuple[Callable[..., object], dict[str, object]]] = [
         (kind, {**fields, name: value})
         for kind, fields in COMPLETE
         for name, value in (
+            ("payload", "SNAKE_CASE"),
+            ("payload", None),
             ("command", "true"),
             ("command", None),
             ("timeout", 1),

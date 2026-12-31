@@ -19,6 +19,7 @@ from xchg.hookbinding import (
     Command,
     EverySource,
     Part,
+    Payload,
     Root,
     SessionStart,
     Word,
@@ -84,10 +85,20 @@ def native(host: HookHost, texts: Iterable[str]) -> bytes:
             return json.dumps({"version": 1, "hooks": {"sessionStart": runs}}).encode()
 
 
-def bindings(texts: Iterable[str]) -> tuple[SessionStart, ...]:
+def bindings(host: HookHost, texts: Iterable[str]) -> tuple[SessionStart, ...]:
+    """What the file of `native` reads as."""
+    match host:
+        case HookHost.CLAUDE | HookHost.CODEX:
+            payload = Payload.SNAKE_CASE
+        case HookHost.COPILOT:
+            payload = Payload.CAMEL_CASE
     return tuple(
         SessionStart(
-            sources=EverySource(), command=Command(text, "test"), timeout=None, status=None
+            sources=EverySource(),
+            payload=payload,
+            command=Command(text, "test"),
+            timeout=None,
+            status=None,
         )
         for text in texts
     )
@@ -114,7 +125,7 @@ def test_the_two_alphabets_and_the_space_are_all_of_ascii() -> None:
 
 @pytest.mark.parametrize("host", HookHost)
 def test_every_accepted_command_reads_back(host: HookHost) -> None:
-    listed = bindings(ACCEPTED)
+    listed = bindings(host, ACCEPTED)
     written = render(host, listed)
     assert isinstance(written, bytes), written
     assert parse(host, written) == tuple(map(Exact, listed))
@@ -342,4 +353,4 @@ def test_every_command_of_the_cases_reads_as_a_binding() -> None:
     for text in listed:
         host = HookHost.CLAUDE if "CLAUDE_PLUGIN_ROOT" in text else HookHost.CODEX
         neutral = renamed(text, NEUTRAL_NAME, own=names(host).root.written.native)
-        assert parse(host, native(host, [text])) == tuple(map(Exact, bindings([neutral])))
+        assert parse(host, native(host, [text])) == tuple(map(Exact, bindings(host, [neutral])))
