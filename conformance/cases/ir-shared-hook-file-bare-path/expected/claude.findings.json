@@ -1,0 +1,8 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "kit.json:SessionEnd[0]",
+    "detail": "UNMODELED UNKNOWN_EVENT: xchg cannot translate this part, so the target file has no such entry"
+  }
+]

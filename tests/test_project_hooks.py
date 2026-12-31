@@ -22,7 +22,7 @@ from xchg.hosts import HOSTS
 from xchg.hosts.base import CONVENTIONS
 from xchg.jsonvalue import Rejected
 from xchg.nativehooks import Feature, HookHost, Unmodeled, parse
-from xchg.paths import Memory
+from xchg.paths import Memory, PluginPath, plugin_path
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -463,24 +463,28 @@ def test_a_value_for_the_target_stays_when_it_names_a_file_that_is_its_own(
     assert len(dropped) == len(listed) - len(left)
 
 
-def named(document: JsonObject) -> list[str]:
-    """Each path that a manifest or a catalog entry names for hooks or MCP, with its key."""
-    values = [(key, document[key]) for key in ("hooks", "mcpServers") if key in document]
-    listed = [(key, value if isinstance(value, list) else [value]) for key, value in values]
-    return [f"{key} {item}" for key, items in listed for item in items if isinstance(item, str)]
+def named(document: JsonObject, target: HookHost) -> list[tuple[str, str]]:
+    """Each path that a manifest or a catalog entry names in a path field of its host."""
+    fields = sorted(CONVENTIONS[target].path_fields & document.keys())
+    listed = [
+        (key, value if isinstance(value, list) else [value])
+        for key in fields
+        for value in [document[key]]
+    ]
+    return [(key, item) for key, items in listed for item in items if isinstance(item, str)]
 
 
 def absent(projection: Projection, target: HookHost) -> list[str]:
-    """Each of these paths that has no file in the output."""
+    """Each of these paths that is no file and no directory with a file in the output."""
     entries: list[JsonObject] = json.loads(projection.files[CATALOG[target]].data)["plugins"]
     missing: list[str] = []
     for entry in entries:
         held = files(projection, target, str(entry["name"]))
         manifest: JsonObject = json.loads(held.get(MANIFEST[target], b"{}"))
         missing += [
-            f"{entry['name']}: {name}"
-            for name in (*named(entry), *named(manifest))
-            if name.partition(" ")[2].removeprefix("./") not in held
+            f"{entry['name']}: {field} {path}"
+            for field, path in (*named(entry, target), *named(manifest, target))
+            if not any(PluginPath.of_key(key).within(plugin_path(path)) for key in held)
         ]
     return missing
 
@@ -488,9 +492,7 @@ def absent(projection: Projection, target: HookHost) -> list[str]:
 @pytest.mark.parametrize(
     ("case", "target"), PAIRS, ids=lambda v: v.value if isinstance(v, HookHost) else v.name
 )
-def test_every_file_that_a_manifest_names_for_hooks_or_mcp_exists(
-    case: Path, target: HookHost
-) -> None:
+def test_every_path_that_a_manifest_names_exists(case: Path, target: HookHost) -> None:
     try:
         projection = HOSTS[target].project(market(case), case / "input")
     except Rejected as error:
@@ -865,3 +867,66 @@ def test_a_field_keeps_the_second_spelling_that_copilot_has_for_its_root(tmp_pat
     projection = HOSTS["codex"].project(source, tmp_path)
     expected = document(HookHost.CODEX, "$PLUGIN_ROOT/a.sh", mcpServers=servers)
     assert registered(projection, HookHost.CODEX) == [expected]
+
+
+READ = {
+    HookHost.CLAUDE: [
+        "agents",
+        "commands",
+        "lspServers",
+        "mcpServers",
+        "monitors",
+        "outputStyles",
+        "themes",
+        "types",
+        "workflows",
+    ],
+    HookHost.CODEX: ["apps", "mcpServers", "onboardingSkill"],
+    HookHost.COPILOT: ["agents", "commands", "extensions", "lspServers", "mcpServers"],
+}
+"""The fields besides `hooks` and `skills` that a host reads as a path."""
+UNREAD = {
+    HookHost.CLAUDE: ["apps", "category", "onboardingSkill"],
+    HookHost.CODEX: ["agents", "category", "commands", "lspServers", "outputStyles"],
+    HookHost.COPILOT: ["apps", "category", "outputStyles"],
+}
+"""Fields that it does not read as one. Another host reads most of them."""
+
+
+def lost(target: HookHost, field: str, value: str, root: Path) -> set[str]:
+    """What the target loses of a hook file `kit.json` with a field `s` and a hook it cannot hold.
+
+    On Copilot the file always stays, so only the finding tells whether something names it.
+    """
+    origin = HookHost.CLAUDE if target is HookHost.CODEX else HookHost.CODEX
+    held: Json = {"hooks": {"SessionEnd": [grouped("true")]}, "s": 1}
+    source = with_values(
+        kit(root, origin, {"kit.json": held}, "kit.json"), target, **{field: value}
+    )
+    projection = HOSTS[target].project(source, root)
+    dropped = {f.subject for f in projection.findings if f.code is Code.DROPPED}
+    gone = set[str]() if "kit.json" in files(projection, target, "kit") else {"kit.json"}
+    return gone | {subject for subject in dropped if subject.startswith("kit.json")}
+
+
+@pytest.mark.parametrize("value", ["kit.json", "./kit.json"])
+@pytest.mark.parametrize(
+    ("target", "field"), [(target, field) for target, listed in READ.items() for field in listed]
+)
+def test_a_hook_file_that_a_path_field_of_the_target_names_stays(
+    target: HookHost, field: str, value: str, tmp_path: Path
+) -> None:
+    assert lost(target, field, value, tmp_path) == {"kit.json:SessionEnd[0]"}
+
+
+@pytest.mark.parametrize(
+    ("target", "field"), [(target, field) for target, listed in UNREAD.items() for field in listed]
+)
+def test_a_word_in_another_field_of_the_target_names_no_hook_file(
+    target: HookHost, field: str, tmp_path: Path
+) -> None:
+    """The nearest value that is a path starts with `./`."""
+    whole = {"kit.json:SessionEnd[0]", "kit.json.s"}
+    gone = set[str]() if target is HookHost.COPILOT else {"kit.json"}
+    assert lost(target, field, "kit.json", tmp_path) == whole | gone
+    assert lost(target, field, "./kit.json", tmp_path) == {"kit.json:SessionEnd[0]"}
