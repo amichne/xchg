@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, assert_never
 
+from xchg.discovery import Named
 from xchg.findings import Code
 from xchg.hosts.base import (
     CODEX,
@@ -110,7 +111,7 @@ class Codex:
         components: list[Component] = []
         if isinstance(manifest.get("skills"), str):
             directory = relative(str(manifest["skills"]))
-            skills = skills_in(files, directory, CODEX, name)
+            skills = skills_in(files, Named(skills=directory), CODEX, name)
             if modeled(skills, directory, CODEX):
                 consumed.add("skills")
             components += skills
@@ -199,6 +200,7 @@ class Codex:
             manifest["interface"] = _interface(market, plugin, manifest, entry)
             build.note(plugin.name, Code.DERIVED, "manifest.interface", "From shared metadata")
         build.put_json(place, MANIFEST, manifest)
+        build.report_found(plugin, files, Named())
         return entry
 
     def _registration(self, build: Builder, plugin: Plugin, skills: SkillsScan) -> JsonObject:

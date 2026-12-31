@@ -1,6 +1,18 @@
 [
   {
     "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "COMMAND commands/release/publish.md",
+    "detail": "The target registers this file because of its location, but the source has no COMMAND component at this path"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "COMMAND commands/release/tag.md",
+    "detail": "The target registers this file because of its location, but the source has no COMMAND component at this path"
+  },
+  {
+    "plugin": "release-kit",
     "code": "REFERENCE_ONLY",
     "subject": "commands/release",
     "detail": "Claude does not discover a COMMAND at this path"

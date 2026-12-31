@@ -307,6 +307,75 @@ def test_every_known_loss_belongs_to_a_case_with_an_input_tree() -> None:
     assert KNOWN_LOSSES.keys() <= {case.name for case in ALL_CASES if ir_document(case) is None}
 
 
+WRITTEN = {ir.Kind.HOOKS: "single hooks document", ir.Kind.COMMAND: "to a Pi prompt"}
+"""How a `REWRITTEN` finding names the kind of a component file that xchg writes itself."""
+
+NOT_A_FILE = (
+    "the generated entrypoint reads each instruction as a file, and this one is a directory"
+)
+REFUSED = {
+    ("composed-directories", "amp"): NOT_A_FILE,
+    ("composed-directories", "pi"): NOT_A_FILE,
+    ("composed-directory-sidecar", "amp"): NOT_A_FILE,
+    ("composed-directory-sidecar", "pi"): NOT_A_FILE,
+}
+"""Projections that reject with a code that the case does not declare, each with its reason.
+
+Such a pair has no output to compare. This table may only shrink: an entry whose projection
+no longer rejects fails the test.
+"""
+
+
+def names(finding: Finding, component: ir.Component, *, stored: bool) -> bool:
+    """Whether a finding tells the reader that the target registers this component."""
+    kind, path = component.kind, component.path
+    if finding.code is Code.DERIVED:
+        return finding.subject == (path if kind is ir.Kind.SKILL else f"{kind.value} {path}")
+    written = finding.code is Code.REWRITTEN and finding.subject == path and not stored
+    return written and kind in WRITTEN and WRITTEN[kind] in finding.detail
+
+
+def silent_activations(case: Path, target: str) -> set[str] | None:
+    """The components that only the target registers and no finding names.
+
+    None stands for a rejection whose code the case does not declare.
+    """
+    try:
+        source = market(case)
+        projection = HOSTS[target].project(source, case / "input")
+    except Rejected as error:
+        declared = (rejection(case), check_rejection(case), projection_rejection(case))
+        return set() if error.code in declared else None
+    origins = {plugin.name: plugin for plugin in source.plugins}
+    silent: set[str] = set()
+    for plugin in HOSTS[target].ingest(Memory(projection.files)).plugins:
+        known = {(component.kind, component.path) for component in origins[plugin.name].components}
+        files = stored(case / "input", origins[plugin.name])
+        findings = [f for f in projection.findings if f.plugin == plugin.name]
+        silent |= {
+            f"{plugin.name}: {component.kind.value} {component.path}"
+            for component in plugin.components
+            if (component.kind, component.path) not in known
+            and not any(names(f, component, stored=component.path in files) for f in findings)
+        }
+    return silent
+
+
+@pytest.mark.parametrize("target", HOSTS)
+@pytest.mark.parametrize("case", ALL_CASES, ids=lambda c: c.name)
+def test_a_finding_names_each_component_that_only_the_target_registers(
+    case: Path, target: str
+) -> None:
+    """Every case goes to every host, also to one that the case does not list."""
+    expected = None if (case.name, target) in REFUSED else set[str]()
+    assert silent_activations(case, target) == expected
+
+
+def test_every_refused_projection_belongs_to_a_case_and_a_host() -> None:
+    """A renamed or removed case must take its entries along."""
+    assert REFUSED.keys() <= {(case.name, target) for case in ALL_CASES for target in HOSTS}
+
+
 @pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
 def test_reprojecting_a_locked_projection_is_byte_identical(
     case: Path, target: str, tmp_path: Path
