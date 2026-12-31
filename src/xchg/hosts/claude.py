@@ -16,6 +16,7 @@ from xchg.hosts.base import (
     Builder,
     Convention,
     Projection,
+    SkillsScan,
     common,
     locked,
     manifest_fields,
@@ -23,7 +24,6 @@ from xchg.hosts.base import (
     plugin_from,
     redundant_fields,
     section,
-    skills_directory,
     skills_in,
 )
 from xchg.ir import (
@@ -212,10 +212,10 @@ class Claude:
             return entry
 
         prefix = "plugins/" + plugin.name + "/"
-        files = build.payload(
-            market, plugin, root, scanned=skills_directory(plugin, CLAUDE, fixed=SKILLS)
-        )
+        skills = build.skills_scan(market, plugin, fixed=SKILLS)
+        files = build.payload(market, plugin, root, scanned=skills.directory)
         registration = self._registration(build, plugin, files)
+        _unregistered(build, plugin, skills)
         for key, file in files.items():
             build.add(prefix + key, file)
         build.place(plugin, prefix.rstrip("/"))
@@ -252,13 +252,14 @@ class Claude:
             raise Rejected("INVALID_SHAPE", f"{plugin.name}: Claude accepts one MCP file")
         if mcp and mcp[0].path != DEFAULT_MCP:
             registration["mcpServers"] = "./" + mcp[0].path
-        _unregistered(build, plugin)
         return registration
 
 
-def _unregistered(build: Builder, plugin: Plugin) -> None:
+def _unregistered(build: Builder, plugin: Plugin, skills: SkillsScan) -> None:
     """Report components outside Claude's default discovery locations."""
     for component in plugin.components:
+        if skills.unread and isinstance(component, Skill):
+            continue
         reason = _unregistered_reason(component)
         if reason is not None:
             build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)

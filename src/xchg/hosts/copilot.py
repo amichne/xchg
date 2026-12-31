@@ -20,6 +20,7 @@ from xchg.hosts.base import (
     Builder,
     Convention,
     Projection,
+    SkillsScan,
     common,
     component_file,
     locked,
@@ -28,7 +29,6 @@ from xchg.hosts.base import (
     redundant_fields,
     section,
     shared_directory,
-    skills_directory,
     skills_in,
 )
 from xchg.ir import (
@@ -190,9 +190,9 @@ class Copilot:
             entry.update(without(manifest_fields(plugin), {"name"}))
 
         root_path = TREE + "/" + plugin.name
-        directory = skills_directory(plugin, COPILOT)
-        files = build.payload(market, plugin, root, scanned=directory)
-        registration = self._registration(build, market, plugin, files, directory)
+        skills = build.skills_scan(market, plugin)
+        files = build.payload(market, plugin, root, scanned=skills.directory)
+        registration = self._registration(build, market, plugin, files, skills)
         for key, file in files.items():
             build.add(root_path + "/" + key, file)
         manifest = manifest_fields(plugin)
@@ -210,7 +210,7 @@ class Copilot:
         market: Marketplace,
         plugin: Plugin,
         files: dict[str, File],
-        skills: str | None,
+        skills: SkillsScan,
     ) -> JsonObject:
         """Manifest fields for each registered directory; may write hooks.json and agents."""
         result = self._directories(build, market, plugin, files, skills)
@@ -229,13 +229,13 @@ class Copilot:
         market: Marketplace,
         plugin: Plugin,
         files: dict[str, File],
-        skills: str | None,
+        skills: SkillsScan,
     ) -> JsonObject:
         """Register one skills and one agents directory; other members are reference-only."""
         result: JsonObject = {}
         agents = shared_directory(plugin.of(Agent), "agents")
-        for kind, field, chosen in ((Skill, "skills", skills), (Agent, "agents", agents)):
-            members = plugin.of(kind)
+        for kind, field, chosen in ((Skill, "skills", skills.directory), (Agent, "agents", agents)):
+            members = () if kind is Skill and skills.unread else plugin.of(kind)
             if chosen is not None:
                 result[field] = "./" + chosen
             for component in members:

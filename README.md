@@ -92,13 +92,14 @@ loads them.
 | --- | --- |
 | `DERIVED` | A required target field was synthesized, or only the target registers a skill |
 | `DROPPED` | A value has no slot on the target |
-| `REFERENCE_ONLY` | The files are copied, but the target does not register them |
+| `REFERENCE_ONLY` | The files are copied, but the target does not register them, or xchg carries a `skills` path unread |
 | `OMITTED` | A whole plugin is absent |
 | `REWRITTEN` | Payload bytes changed, such as a root variable or a skill's invocation policy |
 | `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
 | `DUPLICATE_NAME` | `check` only: two plugins with components register a skill under the same name |
 
-A same-host projection produces no findings.
+A same-host projection produces no findings, except `REFERENCE_ONLY` for a `skills` manifest
+value that xchg carries unread.
 
 `DUPLICATE_NAME` covers only plugins whose components the IR lists. xchg does not fetch a
 `REMOTE` plugin, so it cannot see the skill names inside one.
@@ -138,8 +139,8 @@ cannot decide rejects the ingest from Claude, Copilot, Amp, and Pi as well as fr
   validates a lock file the same way.
 - [`conformance/`](conformance) holds the executable specification. Each case has
   native input trees, plus either the golden IR, projections, and findings, or the
-  code that its ingest (`"rejects"` in `case.json`) or its `check` (`"checkRejects"`)
-  must reject with. There are also IR
+  code that its ingest (`"rejects"` in `case.json`), its `check` (`"checkRejects"`), or
+  each listed projection (`"projectRejects"`) must reject with. There are also IR
   and lock documents that every implementation must accept or reject.
 - [`docs/evaluation.md`](docs/evaluation.md) explains the design, the decision to use
   Pkl, the gaps in v0, and the path to a Go implementation.

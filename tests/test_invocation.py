@@ -486,7 +486,9 @@ def test_a_skills_directory_from_an_extension_states_each_policy(
     assert outcome.value.code == "UNDECIDABLE_POLICY"
 
 
-def with_kept_skills(root: Path, target: str, kept: Json, *components: Skill) -> Projection:
+def with_kept_skills(
+    root: Path, target: str, kept: Json, *components: Skill, origin: str = "pi"
+) -> Projection:
     """Project a plugin whose IR keeps `kept` as the target manifest's `skills` value."""
     path = root / "kit/skills/deploy/SKILL.md"
     path.parent.mkdir(parents=True)
@@ -495,7 +497,7 @@ def with_kept_skills(root: Path, target: str, kept: Json, *components: Skill) ->
     plugin = Plugin(
         "kit", LocalSource("kit"), version="1.0.0", components=components, extensions=extensions
     )
-    return HOSTS[target].project(Marketplace("pi", "tools", (plugin,)), root)
+    return HOSTS[target].project(Marketplace(origin, "tools", (plugin,)), root)
 
 
 DEPLOY = Skill("deploy", "skills/deploy", invocation=Invocation.IMPLICIT)
@@ -526,6 +528,39 @@ def test_a_kept_skills_directory_that_is_not_scanned_is_rejected(
         f"kit: extensions.{target}.manifest.skills names 'abilities', "
         "but the target's skills directory is 'skills'"
     )
+
+
+MANIFESTS = {
+    "claude": "plugins/kit/.claude-plugin/plugin.json",
+    "codex": ".agents/plugins/kit/.codex-plugin/plugin.json",
+    "copilot": ".github/plugin/kit/plugin.json",
+}
+
+
+@pytest.mark.parametrize(
+    "components",
+    [(), (DEPLOY,), (Skill("x", "abilities/x", invocation=Invocation.IMPLICIT),)],
+    ids=["no component", "a component", "a component below the value"],
+)
+@pytest.mark.parametrize(
+    ("target", "kept"),
+    [
+        *((target, kept) for target in MANIFESTS for kept in (["./skills/", "./abilities/"], "./")),
+        ("claude", "./.claude/skills/"),
+    ],
+)
+def test_the_same_host_carries_a_skills_value_that_xchg_does_not_model(
+    target: str, kept: Json, components: tuple[Skill, ...], tmp_path: Path
+) -> None:
+    """The finding names the value once and nothing says which skills the host registers."""
+    below = tmp_path / "kit/abilities/x/SKILL.md"
+    below.parent.mkdir(parents=True)
+    _ = below.write_text(SILENT)
+    projection = with_kept_skills(tmp_path, target, kept, *components, origin=target)
+    assert json.loads(projection.files[MANIFESTS[target]].data)["skills"] == kept
+    unread = [f for f in projection.findings if f.code.value == "REFERENCE_ONLY"]
+    assert [(f.plugin, f.subject) for f in unread] == [("kit", f"{target}.manifest.skills")]
+    assert "unread" in unread[0].detail
 
 
 def test_a_kept_skills_directory_that_claude_scans_is_unchanged(tmp_path: Path) -> None:
