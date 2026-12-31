@@ -580,10 +580,11 @@ first word of a command to see the arguments that it gets. No test here has run 
 native host.
 
 What each host calls an event, a tool, or a set of sources is in
-`conformance/hooks/native-names.json`, schema version 3. No Pkl schema describes that file;
-`cited_rows` in `src/xchg/nativehooks.py` is its only reader and rejects every other version with
-`UNSUPPORTED_NATIVE_NAMES`. In version 2 a neutral value had one written row on a host, and now it
-has one for each payload. Each row has an `evidence` of one of two kinds:
+`conformance/hooks/native-names.json`, schema version 4. No Pkl schema describes that file;
+`cited_names` in `src/xchg/nativehooks.py` is its only reader and rejects every other version with
+`UNSUPPORTED_NATIVE_NAMES`. In version 2 a neutral value had one written row on a host, and since
+version 3 it has one for each payload. Version 4 adds the table `environment`, which a reader of
+version 3 rejects as an unknown field. Each row has an `evidence` of one of two kinds:
 
 - `FILE`: a `repository` (`xchg`, `slopsentral`, or `kast`) and a `source` in it, which is a
   hook file that someone wrote for that host, or a generator that writes the literal name for
@@ -608,6 +609,23 @@ The pages of a vendor are a closed list:
 | Claude | `https://code.claude.com/docs/` |
 | Codex | `https://learn.chatgpt.com/docs/`, `https://developers.openai.com/` |
 | Copilot | `github/docs` and `github/copilot-cli` under `https://raw.githubusercontent.com/` |
+
+The table `environment` has the environment variables that a vendor says its host sets for hook
+commands, besides the root variables:
+
+| Host | Variables |
+| --- | --- |
+| Claude | `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_DATA`, `CLAUDE_ENV_FILE`, `CLAUDE_EFFORT`, `CLAUDE_CODE_REMOTE`, `CLAUDE_CODE_BRIDGE_SESSION_ID`, `CLAUDE_PLUGIN_OPTION_<KEY>` |
+| Codex | `PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA` |
+| Copilot | `COPILOT_PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA`, `CLAUDE_PROJECT_DIR`, `COPILOT_HOOK_DIR`, `COPILOT_HOOK_DEPTH`, `GITHUB_COPILOT_API_TOKEN`, `GITHUB_COPILOT_GIT_TOKEN`, `COPILOT_AGENT_PROMPT` |
+
+Such a row has no `written`, because a variable has no neutral value here and `render` keeps it as
+its author wrote it. Its evidence is always `DOCUMENTATION`: a file can show only that someone
+reads a variable. Its `extent` is `NAME` for one variable, or `PREFIX` for each name that starts
+with the text, which only `CLAUDE_PLUGIN_OPTION_` needs. The table answers one question: whether
+the vendor says that the host sets this name. It does not state where the variable is set.
+Claude sets `CLAUDE_ENV_FILE` for a session start but not for a stop, the `PLUGIN_DATA` names
+belong to plugin hooks, and Copilot sets the last three of its row in the cloud agent only.
 
 Projections pass event names and matchers through unread, so generated output, or a test of
 it, is never evidence for its host. The hook file of another host is no evidence either.
@@ -789,12 +807,17 @@ position. One entry that the target cannot hold does not stop the others:
 | Outcome | Meaning |
 | --- | --- |
 | `Same` | The target file holds the entry, and the table states no difference in its meaning |
-| `Changed` | The target file holds the entry, but its hook can start for other tools; `NotProven` has the coverage that was read and the one that was written |
+| `Changed` | The target file holds the entry, but its hook can do something else there; `differences` has at least one of the two below |
 | `Dropped` with `Unmodeled` | `parse` found no binding for the entry, and the reason names the feature |
 | `Dropped` with `NotWritten` | The target cannot hold the binding, and the reason has the whole refusal, such as each missing row |
 
-The result is `Translated`, with the bytes and all outcomes, or `NothingKept`, with the dropped
-entries and no bytes. A caller writes no file for `NothingKept`. A source file without entries
+| Difference | Meaning |
+| --- | --- |
+| `NotProven` | The hook can start for other tools; it has the coverage that was read and the one that was written |
+| `NotDocumented` | The command names a host variable, and no page says that the target sets it; there is one for each variable, by name |
+
+One `Changed` can have both. The result is `Translated`, with the bytes and all outcomes, or
+`NothingKept`, with the dropped entries and no bytes. A caller writes no file for `NothingKept`. A source file without entries
 gives `NothingKept` too. Neither one constructs with a position that is left out or repeated.
 
 This Claude file has an entry of each kind:
@@ -893,16 +916,48 @@ Codex gets this one:
 }
 ```
 
+The command of this Claude entry names a variable that Claude sets for its hooks:
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check.sh"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+For Codex it is `Changed` with `NotDocumented` `CLAUDE_PROJECT_DIR`. No page of Codex names that
+variable, and where it is not set the command runs `/.claude/hooks/check.sh`. The file holds the
+command as its author wrote it. For Copilot the entry is `Same`, because the changelog of Copilot
+CLI says that plugin hooks receive the variable.
+
 These rules decide an outcome:
 
 - A hook whose payload the target never sends is dropped. No row says how to give a command the
   fields of the other payload, so it is never written under the other spelling of its event.
 - Each coverage counts the tools of its own host. Only `EXACT` on both sides proves that the two
   matchers match the same tools. `NARROWER` on both sides does not, because each one can leave out
-  another tool. An entry without a tool has no coverage to compare, so it is `Same`.
+  another tool. An entry without a tool has no coverage to compare.
+- A command that names a variable of the table `environment`, from whichever host, is `Changed`
+  unless the target has a row for that name. The name counts wherever it stands as a whole word,
+  so `$NAME`, `${NAME:-x}`, `printenv NAME`, and `env | grep NAME` all count. So does a name
+  that a shell joins from parts. In single quotes a name is text and does not count. Quotes are
+  not trusted in a command with a second line, a command substitution, a `$'` string, or a quote
+  in the default of an expansion, so there every name counts.
+- A variable without a row passes as the user's own, whatever its prefix is: `$CLAUDE_FOO` is
+  `Same`. No page that was read reserves a prefix for its host.
 - A file that is translated to its own host is judged by the report of `parse`. `Exact` and
-  `SpellingOnly` become `Same`, whatever their coverage is. `Respelled` becomes `Changed`, because
-  the written matcher can match other tools: Codex `^Bash$` is written as `Bash`.
+  `SpellingOnly` become `Same`, whatever their coverage and their variables are. `Respelled`
+  becomes `Changed`, because the written matcher can match other tools: Codex `^Bash$` is written as `Bash`.
 - The kept entries never change their order. An entry that would reopen an event which the target
   file has left is dropped with `SplitEvent`. No file leads to that today, because a file states
   each spelling of an event once, and each payload has its own spelling of an event.
@@ -912,8 +967,15 @@ files for each of the nine pairs of hosts. The translator has these limits:
 
 - The bytes are not the bytes of the source file, even on the same host. `render` writes its own
   layout and the written spelling of each name.
-- `Same` speaks of what the table states. It has no coverage for session sources, no default for an
-  absent timeout, and no evidence from a native host that ran a hook.
+- `Same` speaks of what the table states. It does not prove that an absent timeout means the same
+  default on both hosts, that a variable without a row has a value on the target, or that the
+  command itself does the same there. The table has no coverage for session sources and no
+  evidence from a native host that ran a hook.
+- A variable that is documented on both hosts can have another value on each one.
+- A name in single quotes can still be read, and then `Same` is wrong. The program that gets the
+  text can read it, as in `sh -c '$CLAUDE_PROJECT_DIR/a'`. Claude's plugin reference also says that
+  `${...}` references resolve anywhere in a command, which includes single quotes. A name that the
+  command computes when it runs is not found either.
 - A file of a shape that `parse` rejects gives no outcomes, and one malformed entry is enough, such
   as a command hook without a command.
 - When a JSON object has the same key twice, the reader keeps only the last one. The entries under

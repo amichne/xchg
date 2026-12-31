@@ -88,6 +88,16 @@ _WORD = "(?:" + "|".join(word.pattern for word in Word) + ")"
 ROOTED = re.compile(f"{_WORD}(?: {_WORD})*")
 """A whole command in which a shell surely puts the plugin's directory in place of a `Root`."""
 _ROOTS = re.compile(Part.ROOT.value)
+_GAP = r"""(?:\\\n|[\\'"])*"""
+"""What a shell can delete between two characters of one name. A bare newline ends a name."""
+_QUOTED = re.compile(r"""\\.|"(?:[^"\\]|\\.)*"|'[^']*'""", re.DOTALL)
+"""A quoted character, or a whole quotation. A single quote in double quotes starts none."""
+_NESTING = re.compile(r"""[\n`]|\$[('"]|\$\{[^}]*['"]""")
+"""What can start a place with quotes of its own, or one in which a quote is only text.
+
+Those are another line, such as one of a here-document, a command substitution, a `$'` string,
+and the default of an expansion.
+"""
 STATUS = re.compile(r"[^\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 MAX_SECONDS = 2**31 - 1
 
@@ -143,6 +153,63 @@ def expands_root(text: str) -> bool:
     if not names_root(text):
         return True
     return ROOTED.fullmatch(text) is not None and not names_root(_ROOTS.sub(" ", text))
+
+
+class Extent(StrEnum):
+    """Which names a documented spelling of an environment variable stands for."""
+
+    NAME = "NAME"
+    """The one that it spells."""
+    PREFIX = "PREFIX"
+    """Each one that starts with it."""
+
+
+VARIABLE = re.compile("[A-Za-z_][A-Za-z0-9_]*")
+
+
+@dataclass(frozen=True, slots=True)
+class HostVariable:
+    """An environment variable that a host sets for the command of a hook, or a family of them."""
+
+    spelling: str
+    extent: Extent
+    where: InitVar[str]
+
+    def __post_init__(self, where: str) -> None:
+        _exactly(self.spelling, str, where)
+        _exactly(self.extent, Extent, where)
+        if not VARIABLE.fullmatch(self.spelling):
+            raise Rejected("INVALID_SHAPE", f"{where} must be the name of a variable")
+
+    def includes(self, name: str) -> bool:
+        match self.extent:
+            case Extent.NAME:
+                return name == self.spelling
+            case Extent.PREFIX:
+                return name.startswith(self.spelling)
+
+    def named_in(self, command: str) -> frozenset[str]:
+        """Each name of this variable that a command holds as a whole word.
+
+        The word counts wherever it stands, as in `$NAME`, `${NAME:-x}`, and `printenv NAME`,
+        because no list of the ways to read a variable is complete. In single quotes it is text.
+        """
+        spelled = _GAP.join(self.spelling)
+        match self.extent:
+            case Extent.NAME:
+                word = spelled
+            case Extent.PREFIX:
+                word = f"{spelled}(?:{_GAP}[A-Za-z0-9_])*"
+        whole = f"(?<![A-Za-z0-9_]){word}(?![A-Za-z0-9_])"
+        found = re.finditer(whole, _without_text(command))
+        return frozenset(QUOTING.sub("", match[0]) for match in found)
+
+
+def _without_text(command: str) -> str:
+    """A command with nothing in its single quotes, or as it is where quotes can nest."""
+    if _NESTING.search(command):
+        return command
+    return _QUOTED.sub(lambda found: "''" if found[0].startswith("'") else found[0], command)
 
 
 def _exactly(value: object, kind: type[object], where: str) -> None:

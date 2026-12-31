@@ -20,6 +20,7 @@ from xchg.hookbinding import (
     Command,
     Event,
     EverySource,
+    Extent,
     OnlySources,
     Payload,
     PreTool,
@@ -47,6 +48,7 @@ from xchg.nativehooks import (
     SplitEvent,
     Unmodeled,
     Variable,
+    cited_names,
     cited_rows,
     differences,
     names,
@@ -205,6 +207,18 @@ def test_every_row_has_evidence_as_far_as_this_repository_can_check() -> None:
                 case Documentation():
                     assert documents(row.host, row.name.native, row.evidence), row
     assert opened
+
+
+def test_the_page_of_a_variable_quotes_its_whole_name() -> None:
+    """A page can write a variable with its `$`, and a family with a placeholder after it."""
+    path = ROOT / "conformance/hooks/native-names.json"
+    for row in cited_names(load(path.read_bytes(), path.name), path.name).environment:
+        cited, spelling = row.evidence, row.variable.spelling
+        after = {Extent.NAME: "(?![A-Za-z0-9_])", Extent.PREFIX: "<"}[row.variable.extent]
+        assert cited.url.startswith(pages(row.host)), row
+        assert plain(cited.url), row
+        assert cited.retrieved <= TODAY, row
+        assert re.search(f"(?<![A-Za-z0-9_]){spelling}{after}", cited.quotation), row
 
 
 def page(quotation: str, url: str = "https://code.claude.com/docs/en/hooks.md") -> Documentation:

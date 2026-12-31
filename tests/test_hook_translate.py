@@ -15,6 +15,7 @@ from test_native_hooks_render import BINDINGS, KEYS, TABLE, missing, of_row, sma
 
 from xchg.hookbinding import (
     Command,
+    Extent,
     OnlySources,
     Payload,
     PreTool,
@@ -25,6 +26,7 @@ from xchg.hookbinding import (
 from xchg.hooktranslate import (
     Changed,
     Dropped,
+    NotDocumented,
     NothingKept,
     NotProven,
     NotWritten,
@@ -48,11 +50,14 @@ from xchg.nativehooks import (
     Respelled,
     ToolWithPayload,
     Unmodeled,
+    names,
     parse,
     render,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from xchg.hookbinding import Binding
     from xchg.hooktranslate import Kept, Outcome, Translation
     from xchg.jsonvalue import Json, JsonObject
@@ -213,7 +218,7 @@ def test_another_host_keeps_the_meaning_only_with_two_exact_matchers(
             elif (read, written) == (Coverage.EXACT, Coverage.EXACT):
                 assert found == Same(found.position, found.read)
             else:
-                assert found == Changed(found.position, found.read, NotProven(read, written))
+                assert found == Changed(found.position, found.read, (NotProven(read, written),))
                 changed += 1
     assert changed
 
@@ -235,7 +240,7 @@ def test_a_rewritten_codex_matcher_is_a_change_on_codex_too() -> None:
     data = written_file(CODEX, [("PreToolUse", grouped("true", "apply_patch"))])
     translation = translate(CODEX, CODEX, data)
     read = Respelled(edits("true", NOT_STATED).binding, NOT_STATED, (CoverageNotStated(),))
-    assert outcomes_of(translation) == (Changed(0, read, NotProven(NOT_STATED, NOT_STATED)),)
+    assert outcomes_of(translation) == (Changed(0, read, (NotProven(NOT_STATED, NOT_STATED),)),)
 
 
 @pytest.mark.parametrize(("read", "written"), tuple(product(Coverage, Coverage)))
@@ -363,7 +368,7 @@ def test_the_example_of_the_documentation_for_copilot() -> None:
         written_file(COPILOT, [("PreToolUse", entry)]),
         (
             Dropped(0, NotWritten(READ_START, MissingRows(COPILOT, (STARTUP,)))),
-            Changed(1, READ_EDIT, NotProven(NARROWER, Coverage.EXACT)),
+            Changed(1, READ_EDIT, (NotProven(NARROWER, Coverage.EXACT),)),
             UNKNOWN,
         ),
     )
@@ -379,7 +384,7 @@ def test_the_example_of_the_documentation_for_codex() -> None:
         written_file(CODEX, kept),
         (
             Same(0, READ_START),
-            Changed(1, READ_EDIT, NotProven(NARROWER, NOT_STATED)),
+            Changed(1, READ_EDIT, (NotProven(NARROWER, NOT_STATED),)),
             UNKNOWN,
         ),
     )
@@ -393,3 +398,177 @@ def test_the_documentation_shows_the_example_and_both_files() -> None:
         assert isinstance(translation, Translated)
         assert json.loads(translation.data) in shown
     assert json.loads(EXAMPLE) in shown
+    assert json.loads(one(CLAUDE, PROJECT_CHECK)) in shown
+
+
+def test_the_documentation_lists_the_variables_of_each_host() -> None:
+    page = (ROOT / "docs/evaluation.md").read_text(encoding="utf-8")
+    for host in HookHost:
+        listed = ", ".join(
+            f"`{variable.spelling}{'<KEY>' if variable.extent is Extent.PREFIX else ''}`"
+            for variable in names(host).environment
+        )
+        assert f"| {host.value.capitalize()} | {listed} |\n" in page
+
+
+PROJECT_CHECK = '"$CLAUDE_PROJECT_DIR"/.claude/hooks/check.sh'
+DISTINCT = [pair for pair in PAIRS if pair[0] is not pair[1]]
+VARIABLES = sorted(
+    {
+        variable.spelling + ("KEY" if variable.extent is Extent.PREFIX else "")
+        for host in HookHost
+        for variable in names(host).environment
+    }
+)
+"""Each tabled variable of any host, and one member of each family."""
+
+
+def one(host: HookHost, command: str) -> bytes:
+    """A file with one command that starts on an event which every host has with this payload."""
+    flat: JsonObject = {"type": "command", "bash": command}
+    entry = flat if host is COPILOT else grouped(command)
+    return written_file(host, [("Stop", entry)])
+
+
+def variables(source: HookHost, target: HookHost, command: str) -> list[str]:
+    """The variables that keep a command from being the same on another host."""
+    translation = translate(source, target, one(source, command))
+    assert isinstance(translation, Translated)
+    assert parse(target, translation.data) == parse(target, one(target, command))
+    (found,) = translation.outcomes
+    match found:
+        case Same():
+            return []
+        case Changed(differences=differences):
+            listed = [each.variable for each in differences if isinstance(each, NotDocumented)]
+            assert len(listed) == len(differences)
+            return listed
+        case Dropped():
+            raise AssertionError(found)
+
+
+def test_a_variable_that_only_the_source_documents_is_never_the_same() -> None:
+    assert variables(CLAUDE, CODEX, PROJECT_CHECK) == ["CLAUDE_PROJECT_DIR"]
+
+
+@pytest.mark.parametrize(("source", "target"), DISTINCT)
+@pytest.mark.parametrize("variable", VARIABLES)
+def test_a_tabled_variable_is_the_same_exactly_where_the_target_documents_it(
+    source: HookHost, target: HookHost, variable: str
+) -> None:
+    documented = any(
+        variable == row.spelling or (row.extent is Extent.PREFIX and row.spelling in variable)
+        for row in names(target).environment
+    )
+    assert variables(source, target, f'"${variable}/a"') == ([] if documented else [variable])
+
+
+@pytest.mark.parametrize("host", HookHost)
+@pytest.mark.parametrize("variable", VARIABLES)
+def test_a_variable_changes_nothing_on_the_same_host(host: HookHost, variable: str) -> None:
+    assert variables(host, host, f"${variable}/a") == []
+
+
+USES = (
+    "$NAME/a",
+    "${NAME}/a",
+    "${NAME:-x}",
+    "${#NAME}",
+    '"it\'s $NAME"',
+    "echo 'a' \"$NAME\" 'b'",
+    "echo \\' $NAME \\'",
+    "echo hi\n$NAME\necho b",
+    "printenv NAME",
+    "env | grep NAME",
+    "[ -v NAME ]",
+    "cat <<EOF\nit's $NAME, isn't it\nEOF",
+    "true # don't\n$NAME # don't",
+    '"$(echo "a\'")" $NAME \'b\'',
+    '"`echo "a\'"`" $NAME \'b\'',
+    "echo $'it\\'s' $NAME 'b'",
+    '"${A:-"it\'s"}" $NAME \'b\'',
+)
+"""Commands in which a shell or a program reads the variable."""
+NO_USES = ("echo '$NAME'", "echo '${NAME:-x}' \"$HOME\"", "$MY_NAME/a", "$NAMES/a", "$NAME_X/a")
+
+
+@pytest.mark.parametrize("use", USES)
+def test_every_way_to_name_a_variable_counts(use: str) -> None:
+    command = use.replace("NAME", "CLAUDE_PROJECT_DIR")
+    assert variables(CLAUDE, CODEX, command) == ["CLAUDE_PROJECT_DIR"]
+
+
+@pytest.mark.parametrize("use", NO_USES)
+def test_quoted_text_and_a_longer_name_do_not_count(use: str) -> None:
+    assert variables(CLAUDE, CODEX, use.replace("NAME", "CLAUDE_PROJECT_DIR")) == []
+
+
+@pytest.mark.parametrize("gap", ["\\\n", '""', "''", "\\"])
+def test_a_name_that_a_shell_joins_counts(gap: str) -> None:
+    command = f"printenv CLAUDE_PROJECT{gap}_DIR"
+    assert variables(CLAUDE, CODEX, command) == ["CLAUDE_PROJECT_DIR"]
+
+
+@pytest.mark.parametrize("variable", ["CLAUDE_FOO", "CODEX_HOME", "COPILOT_X", "HOME"])
+@pytest.mark.parametrize(("source", "target"), DISTINCT)
+def test_a_name_without_a_row_passes_as_the_variable_of_the_user(
+    source: HookHost, target: HookHost, variable: str
+) -> None:
+    """No vendor's page reserves a prefix, so no name is a host's variable by its prefix."""
+    assert variables(source, target, f"${variable}/a") == []
+
+
+def test_a_change_names_the_tools_and_each_variable() -> None:
+    command = "$CLAUDE_PROJECT_DIR/a $CLAUDE_EFFORT $CLAUDE_PLUGIN_DATA $CLAUDE_PLUGIN_OPTION_A"
+    data = written_file(CLAUDE, [("PreToolUse", grouped(command, "Edit|Write"))])
+    assert outcomes_of(translate(CLAUDE, CODEX, data)) == (
+        Changed(
+            0,
+            edits(command, NARROWER),
+            (
+                NotProven(NARROWER, NOT_STATED),
+                NotDocumented("CLAUDE_EFFORT"),
+                NotDocumented("CLAUDE_PLUGIN_OPTION_A"),
+                NotDocumented("CLAUDE_PROJECT_DIR"),
+            ),
+        ),
+    )
+
+
+def test_the_data_variable_of_codex_is_only_documented_there() -> None:
+    assert variables(CODEX, CLAUDE, "$PLUGIN_DATA/a") == ["PLUGIN_DATA"]
+    assert variables(CODEX, COPILOT, "$PLUGIN_DATA/a") == ["PLUGIN_DATA"]
+    assert variables(CLAUDE, CODEX, "$PLUGIN_DATA/a") == []
+
+
+def test_no_generated_command_with_an_undocumented_variable_is_the_same() -> None:
+    random = Random(FIXED)  # noqa: S311 - a fixed seed gives every run the same commands.
+    shapes: tuple[Callable[[str], str], ...] = (
+        lambda name: f"${name}",
+        lambda name: f"${{{name}}}/a",
+        lambda name: f'"${{{name}:-x}}/a"',
+        lambda name: f"printenv {name}",
+    )
+    fillers = ("echo ready", "'a b'", '"it\'s"', "$HOME", "\\'", "&&", "\n", "$(date)", "#")
+    seen = {True: 0, False: 0}
+    for _ in range(4000):
+        used = random.sample(VARIABLES, k=random.randrange(3))
+        parts = [random.choice(shapes)(name) for name in used]
+        parts += random.choices(fillers, k=random.randrange(4))
+        random.shuffle(parts)
+        command = " ".join(["run", *parts])
+        source, target = random.choice(DISTINCT)
+        matcher = random.choice(("Bash", None))
+        event = "PreToolUse" if matcher else "Stop"
+        entry: JsonObject = grouped(command, matcher)
+        if source is COPILOT:
+            stated: JsonObject = {"matcher": matcher} if matcher else {}
+            entry = {"type": "command", "bash": command, **stated}
+        (found,) = outcomes_of(translate(source, target, written_file(source, [(event, entry)])))
+        missing = sorted(name for name in used if not names(target).documents(name))
+        assert not isinstance(found, Dropped)
+        differences = found.differences if isinstance(found, Changed) else ()
+        listed = [each.variable for each in differences if isinstance(each, NotDocumented)]
+        assert listed == missing, command
+        seen[isinstance(found, Same)] += 1
+    assert all(seen.values())

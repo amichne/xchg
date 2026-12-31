@@ -42,6 +42,7 @@ from xchg.nativehooks import (
     SpellingOnly,
     Unmodeled,
     Variable,
+    cited_names,
     cited_rows,
     names,
     parse,
@@ -96,6 +97,20 @@ def test_python_states_exactly_the_rows_that_have_evidence(table: NameTable) -> 
     ]
 
 
+def test_python_states_exactly_the_variables_that_have_evidence() -> None:
+    cited = [
+        (row.host, row.variable) for row in cited_names(load(NAMES, "names"), "names").environment
+    ]
+    assert cited == [(host, found) for host in HookHost for found in names(host).environment]
+    assert len(cited) == len(set(cited))
+
+
+def test_a_root_variable_is_rewritten_and_never_only_compared() -> None:
+    roots = {name.native for host in HookHost for name in names(host).root.all}
+    for host in HookHost:
+        assert not any(map(names(host).documents, roots))
+
+
 def table_of(meaning: Meaning) -> NameTable:
     match meaning:
         case Variable():
@@ -130,6 +145,8 @@ def edited(table: NameTable, spelled: JsonObject, change: JsonObject) -> JsonObj
 
 BARE: JsonObject = {"host": "claude", "written": True, "evidence": FILE}
 """What every row has, and nothing that it states."""
+SET: JsonObject = {"host": "claude", "variable": "A", "extent": "NAME", "evidence": PAGE}
+"""A variable that a host sets."""
 STOP: JsonObject = {"host": "claude", "native": "Stop"}
 
 
@@ -228,10 +245,17 @@ def test_a_table_whose_written_rows_are_not_those_of_render_rejects(
     [
         (names_document(FILE, schemaVersion=1), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, schemaVersion=2), "UNSUPPORTED_NATIVE_NAMES"),
+        (names_document(FILE, schemaVersion=3), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, schemaVersion=True), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, type="OTHER"), "UNSUPPORTED_NATIVE_NAMES"),
         (names_document(FILE, other=[]), "UNKNOWN_FIELD"),
         (names_document(FILE, roots=None), "INVALID_SHAPE"),
+        (names_document(FILE, environment=None), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "evidence": FILE}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "variable": "A-B"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "extent": "ANY"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "host": "amp"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "written": False}]), "UNKNOWN_FIELD"),
         (names_document(None), "INVALID_SHAPE"),
         (names_document({**FILE, "type": "HEARSAY"}), "INVALID_SHAPE"),
         (names_document({**FILE, "repository": "other"}), "INVALID_SHAPE"),

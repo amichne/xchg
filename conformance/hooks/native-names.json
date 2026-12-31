@@ -1,6 +1,6 @@
 {
   "type": "HOOK_NATIVE_NAMES",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "roots": [
     {
       "host": "claude",
@@ -839,6 +839,195 @@
         "type": "FILE",
         "repository": "slopsentral",
         "source": "source/hooks/codex/agent-conduct-context.hooks.json"
+      }
+    }
+  ],
+  "environment": [
+    {
+      "host": "claude",
+      "variable": "CLAUDE_PROJECT_DIR",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "In either form, your script can read the `CLAUDE_PROJECT_DIR` environment variable.",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "variable": "CLAUDE_PLUGIN_DATA",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "A plugin's hook scripts can also read the `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA` variables.",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "variable": "CLAUDE_ENV_FILE",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "SessionStart hooks have access to the `CLAUDE_ENV_FILE` environment variable, which provides a file path",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "variable": "CLAUDE_EFFORT",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "`$CLAUDE_EFFORT` holds the same level.",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "variable": "CLAUDE_CODE_REMOTE",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "The `$CLAUDE_CODE_REMOTE` environment variable is `\"true\"` in remote web environments and not set in the local CLI.",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "variable": "CLAUDE_CODE_BRIDGE_SESSION_ID",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "Claude Code v2.1.199 and later sets [`$CLAUDE_CODE_BRIDGE_SESSION_ID`](https://code.claude.com/docs/en/env-vars)",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "variable": "CLAUDE_PLUGIN_OPTION_",
+      "extent": "PREFIX",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "To use an option value from a shell-form hook, read the `$CLAUDE_PLUGIN_OPTION_<KEY>` environment variable",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "variable": "PLUGIN_DATA",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "- `PLUGIN_DATA` is a Codex-specific extension that points to the plugin's",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "variable": "CLAUDE_PLUGIN_DATA",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "- Codex also sets `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA` for",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "variable": "COPILOT_PLUGIN_DATA",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
+        "quotation": "a plugin hook can write to its data directory (`$COPILOT_PLUGIN_DATA`).",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "variable": "CLAUDE_PLUGIN_DATA",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/copilot-cli/49a60cb4d6059c23a7b1d78e3a436dda4abc21b3/changelog.md",
+        "quotation": "- Plugin hooks now receive CLAUDE_PROJECT_DIR and CLAUDE_PLUGIN_DATA environment variables, and support {{project_dir}} and {{plugin_data_dir}} template variables in hook configurations",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "variable": "CLAUDE_PROJECT_DIR",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/copilot-cli/49a60cb4d6059c23a7b1d78e3a436dda4abc21b3/changelog.md",
+        "quotation": "- Plugin hooks now receive CLAUDE_PROJECT_DIR and CLAUDE_PLUGIN_DATA environment variables, and support {{project_dir}} and {{plugin_data_dir}} template variables in hook configurations",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "variable": "COPILOT_HOOK_DIR",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/copilot-cli/49a60cb4d6059c23a7b1d78e3a436dda4abc21b3/changelog.md",
+        "quotation": "- Command hooks can find scripts next to their hook file via `COPILOT_HOOK_DIR`",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "variable": "COPILOT_HOOK_DEPTH",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/copilot-cli/49a60cb4d6059c23a7b1d78e3a436dda4abc21b3/changelog.md",
+        "quotation": "- Command hooks receive COPILOT_HOOK_DEPTH so hook-launched sessions can stop recursive agentStop chains",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "variable": "GITHUB_COPILOT_API_TOKEN",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
+        "quotation": "`GITHUB_COPILOT_API_TOKEN` and `GITHUB_COPILOT_GIT_TOKEN` are set in the sandbox.",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "variable": "GITHUB_COPILOT_GIT_TOKEN",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
+        "quotation": "`GITHUB_COPILOT_API_TOKEN` and `GITHUB_COPILOT_GIT_TOKEN` are set in the sandbox.",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "variable": "COPILOT_AGENT_PROMPT",
+      "extent": "NAME",
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
+        "quotation": "`COPILOT_AGENT_PROMPT` holds the prompt the job was invoked with.",
+        "retrieved": "2026-12-31"
       }
     }
   ]

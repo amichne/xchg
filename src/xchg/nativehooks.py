@@ -1,7 +1,7 @@
 """Read a host's hook file as bindings, and write bindings as a host's hook file.
 
 What a host calls each event, tool, and session source is data in `names`. Each row has its
-evidence in `conformance/hooks/native-names.json`, which `cited_rows` reads, and `names` says
+evidence in `conformance/hooks/native-names.json`, which `cited_names` reads, and `names` says
 which kind of evidence that is. A name without a row is reported as unmodeled and never guessed.
 """
 
@@ -20,6 +20,8 @@ from xchg.hookbinding import (
     Command,
     Event,
     EverySource,
+    Extent,
+    HostVariable,
     OnlySources,
     Payload,
     PreTool,
@@ -175,15 +177,42 @@ class CitedRow:
 
 
 NAMES_TYPE = "HOOK_NATIVE_NAMES"
-NAMES_VERSION = 3
+NAMES_VERSION = 4
+ENVIRONMENT = "environment"
+
+
+@dataclass(frozen=True, slots=True)
+class CitedVariable:
+    """A variable that a host sets for hook commands, and the text that says so.
+
+    It has no neutral value, so it is no `NameRow`, and `render` keeps it as its author wrote
+    it. A file can show only that someone reads a variable, so it is no evidence here.
+    """
+
+    host: HookHost
+    variable: HostVariable
+    evidence: Documentation
+
+
+@dataclass(frozen=True, slots=True)
+class CitedNames:
+    """Everything that `native-names.json` states."""
+
+    rows: dict[NameTable, tuple[CitedRow, ...]]
+    environment: tuple[CitedVariable, ...]
 
 
 def cited_rows(value: Json, where: str) -> dict[NameTable, tuple[CitedRow, ...]]:
-    """The rows of a `native-names.json` document. Nothing else reads its evidence.
+    """The rows of the document that have a neutral value."""
+    return cited_names(value, where).rows
+
+
+def cited_names(value: Json, where: str) -> CitedNames:
+    """The content of a `native-names.json` document. Nothing else reads its evidence.
 
     A document whose written rows are not the ones that `render` uses rejects.
     """
-    raw = exact(obj(value, where), {"type", "schemaVersion", *NameTable}, where)
+    raw = exact(obj(value, where), {"type", "schemaVersion", *NameTable, ENVIRONMENT}, where)
     version = raw.get("schemaVersion")
     if raw.get("type") != NAMES_TYPE or type(version) is not int or version != NAMES_VERSION:
         raise Rejected(
@@ -199,7 +228,26 @@ def cited_rows(value: Json, where: str) -> dict[NameTable, tuple[CitedRow, ...]]
     for host in HookHost:
         rows = [row.name for table in tables.values() for row in table if row.host is host]
         _check_written(host, rows, where)
-    return tables
+    listed = f"{where}.{ENVIRONMENT}"
+    environment = tuple(
+        _cited_variable(item, f"{listed}[{i}]")
+        for i, item in enumerate(array(raw.get(ENVIRONMENT), listed))
+    )
+    return CitedNames(tables, environment)
+
+
+def _cited_variable(value: Json, where: str) -> CitedVariable:
+    raw = exact(obj(value, where), {"host", "variable", "extent", "evidence"}, where)
+    evidence = _evidence(raw.get("evidence"), f"{where}.evidence")
+    if isinstance(evidence, FileEvidence):
+        raise Rejected("INVALID_SHAPE", f"{where}.evidence must be a page of the vendor")
+    spelling = text(raw.get("variable"), f"{where}.variable")
+    extent = member(Extent, raw.get("extent"), f"{where}.extent")
+    return CitedVariable(
+        member(HookHost, raw.get("host"), f"{where}.host"),
+        HostVariable(spelling, extent, f"{where}.variable"),
+        evidence,
+    )
 
 
 type _Slot = tuple[Meaning, Payload | None]
@@ -535,6 +583,12 @@ class Names:
     snake_case: EventNames
     camel_case: EventNames | NoRow
     sources: tuple[SourcesRow, ...]
+    environment: tuple[HostVariable, ...]
+    """What the vendor says that the host sets for hook commands, besides the root variables."""
+
+    def documents(self, name: str) -> bool:
+        """Whether the vendor says that the host sets an environment variable of this name."""
+        return any(variable.includes(name) for variable in self.environment)
 
     def events(self, payload: Payload) -> EventNames | NoRow:
         """The spellings of the events under which the host sends a payload."""
@@ -635,6 +689,10 @@ def _tool(name: Name[str], coverage: Coverage) -> ToolName:
     return ToolName(name.native, name.evidence, coverage)
 
 
+def _variables(*spellings: str) -> tuple[HostVariable, ...]:
+    return tuple(HostVariable(spelling, Extent.NAME, "names") for spelling in spellings)
+
+
 _EVERY = SourcesRow(EverySource(), Spellings(_file(None), (_documented("*"), _documented(""))))
 _STARTUP = _only(SessionSource.STARTUP)
 _RESUME = _only(SessionSource.RESUME)
@@ -672,6 +730,17 @@ _CLAUDE = Names(
         SourcesRow(_CLEAR, Spellings(_documented("clear"))),
         SourcesRow(_COMPACT, Spellings(_documented("compact"))),
         SourcesRow(_FORK, Spellings(_documented("fork"))),
+    ),
+    environment=(
+        *_variables(
+            "CLAUDE_PROJECT_DIR",
+            "CLAUDE_PLUGIN_DATA",
+            "CLAUDE_ENV_FILE",
+            "CLAUDE_EFFORT",
+            "CLAUDE_CODE_REMOTE",
+            "CLAUDE_CODE_BRIDGE_SESSION_ID",
+        ),
+        HostVariable("CLAUDE_PLUGIN_OPTION_", Extent.PREFIX, "names"),
     ),
 )
 _CODEX = Names(
@@ -715,6 +784,7 @@ _CODEX = Names(
         SourcesRow(_COMPACT, Spellings(_documented("compact"), (_documented("^compact$"),))),
         SourcesRow(_FORK, Spellings(_documented("fork"))),
     ),
+    environment=_variables("PLUGIN_DATA", "CLAUDE_PLUGIN_DATA"),
 )
 _COPILOT = Names(
     form=Format.COPILOT,
@@ -740,6 +810,16 @@ _COPILOT = Names(
         shell=Spellings(_tool(_file("bash"), Coverage.NARROWER)),
     ),
     sources=(SourcesRow(EverySource(), Spellings(_file(None))),),
+    environment=_variables(
+        "COPILOT_PLUGIN_DATA",
+        "CLAUDE_PLUGIN_DATA",
+        "CLAUDE_PROJECT_DIR",
+        "COPILOT_HOOK_DIR",
+        "COPILOT_HOOK_DEPTH",
+        "GITHUB_COPILOT_API_TOKEN",
+        "GITHUB_COPILOT_GIT_TOKEN",
+        "COPILOT_AGENT_PROMPT",
+    ),
 )
 
 
@@ -751,6 +831,15 @@ def names(host: HookHost) -> Names:
             return _CODEX
         case HookHost.COPILOT:
             return _COPILOT
+
+
+def host_variables(command: Command) -> tuple[str, ...]:
+    """Each environment variable in a command that the vendor of some host says it sets.
+
+    No vendor reserves a prefix for such names, so a name without a row belongs to the user.
+    """
+    known = {variable for host in HookHost for variable in names(host).environment}
+    return tuple(sorted({name for variable in known for name in variable.named_in(command.text)}))
 
 
 class Feature(StrEnum):

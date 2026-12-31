@@ -21,6 +21,8 @@ from xchg.nativehooks import (
     SplitEvent,
     Unmodeled,
     Writer,
+    host_variables,
+    names,
     parse,
 )
 
@@ -46,6 +48,22 @@ class NotProven:
     """What the matcher in the target file covers."""
 
 
+@dataclass(frozen=True, slots=True)
+class NotDocumented:
+    """The command names a host's variable, and the target's vendor does not say that it sets it.
+
+    The table does not say what the command does then. A shell reads an unset variable as empty.
+    """
+
+    variable: str
+
+
+type Differences = (
+    tuple[NotProven, *tuple[NotDocumented, ...]] | tuple[NotDocumented, *tuple[NotDocumented, ...]]
+)
+"""Everything that is not proven the same: at least one part, and the tools at most once."""
+
+
 def compared(read: Coverage, written: Coverage) -> SameTools | NotProven:
     """Whether two matchers surely match the same tools.
 
@@ -64,7 +82,11 @@ def compared(read: Coverage, written: Coverage) -> SameTools | NotProven:
 
 @dataclass(frozen=True, slots=True)
 class Same:
-    """The target file holds the entry, and the table states no difference in its meaning."""
+    """The target file holds the entry, and the table states no difference in its meaning.
+
+    The table does not state the default of an absent timeout, a variable without a row, or what
+    the command itself does, so this proves nothing about them.
+    """
 
     position: int
     """The index of the entry in what `parse` gives for the source file."""
@@ -73,11 +95,14 @@ class Same:
 
 @dataclass(frozen=True, slots=True)
 class Changed:
-    """The target file holds the entry, but its hook can start for other tools."""
+    """The target file holds the entry, but its hook can do something else there.
+
+    It can start for other tools, or its command can miss a variable that a host sets.
+    """
 
     position: int
     read: Read
-    reach: NotProven
+    differences: Differences
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,7 +174,7 @@ def translate(source: HookHost, target: HookHost, data: bytes) -> Translation:
     """
     writer = Writer(target)
     outcomes = tuple(
-        _outcome(position, entry, writer, onto_itself=source is target)
+        _outcome(position, entry, writer, target, onto_itself=source is target)
         for position, entry in enumerate(parse(source, data))
     )
     dropped = tuple(found for found in outcomes if isinstance(found, Dropped))
@@ -158,7 +183,9 @@ def translate(source: HookHost, target: HookHost, data: bytes) -> Translation:
     return Translated(writer.data(), outcomes)
 
 
-def _outcome(position: int, entry: Entry, writer: Writer, *, onto_itself: bool) -> Outcome:
+def _outcome(
+    position: int, entry: Entry, writer: Writer, target: HookHost, *, onto_itself: bool
+) -> Outcome:
     match entry:
         case Unmodeled():
             return Dropped(position, entry)
@@ -168,30 +195,55 @@ def _outcome(position: int, entry: Entry, writer: Writer, *, onto_itself: bool) 
                     return Dropped(position, NotWritten(entry, refused))
                 case Placed(notes=notes):
                     if onto_itself:
-                        return _rewritten(position, entry, notes)
-                    return _carried(position, entry, notes)
+                        return _kept(position, entry, _rewritten(entry, notes), ())
+                    missing = _not_documented(entry, target)
+                    return _kept(position, entry, _carried(entry, notes), missing)
 
 
-def _rewritten(position: int, read: Read, notes: tuple[CoverageNote, ...]) -> Kept:
-    """An entry on its own host, where `parse` already states whether `render` changes it."""
+def _kept(
+    position: int, read: Read, tools: SameTools | NotProven, missing: tuple[NotDocumented, ...]
+) -> Kept:
+    """The only place that decides between `Same` and `Changed`."""
+    match tools:
+        case NotProven():
+            return Changed(position, read, (tools, *missing))
+        case SameTools():
+            if not missing:
+                return Same(position, read)
+            first, *others = missing
+            return Changed(position, read, (first, *others))
+
+
+def _not_documented(read: Read, target: HookHost) -> tuple[NotDocumented, ...]:
+    """Each host variable of the command that the target is not documented to set.
+
+    It counts whichever host sets it. A variable that neither of the two sets has no value that
+    the table knows on either one, so nothing proves that the command means the same.
+    """
+    table = names(target)
+    return tuple(
+        NotDocumented(name)
+        for name in host_variables(read.binding.command)
+        if not table.documents(name)
+    )
+
+
+def _rewritten(read: Read, notes: tuple[CoverageNote, ...]) -> SameTools | NotProven:
+    """The tools on the entry's own host, where `parse` states whether `render` changes them."""
     match read:
         case Exact() | SpellingOnly():
-            return Same(position, read)
+            return SameTools.SAME_TOOLS
         case Respelled():
-            return _carried(position, read, notes)
+            return _carried(read, notes)
 
 
-def _carried(position: int, read: Read, notes: tuple[CoverageNote, ...]) -> Kept:
-    """An entry whose matcher changed, judged by what the old and the new one cover."""
+def _carried(read: Read, notes: tuple[CoverageNote, ...]) -> SameTools | NotProven:
+    """The tools of a changed matcher, judged by what the old and the new one cover."""
     match read.coverage:
         case NoTool():
-            return Same(position, read)
+            return SameTools.SAME_TOOLS
         case Coverage() as covers:
-            match compared(covers, _written(notes)):
-                case SameTools():
-                    return Same(position, read)
-                case NotProven() as reach:
-                    return Changed(position, read, reach)
+            return compared(covers, _written(notes))
 
 
 def _written(notes: tuple[CoverageNote, ...]) -> Coverage:
