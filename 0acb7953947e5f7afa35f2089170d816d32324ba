@@ -1,0 +1,1 @@
+{"version":4,"files":{"src/xchg/hookbinding.py":{"blob":"6141aa6e7172da1a8b1a9c97010a6310537e2d99","ranges":[{"start":1,"end":282,"author":"human","identity":"austin"}]},"tests/test_hook_bindings_contract.py":{"blob":"b0e8198104c5f7a74895047159e05b8ea785b21e","ranges":[{"start":1,"end":170,"author":"human","identity":"austin"}]}},"sessions":{}}
