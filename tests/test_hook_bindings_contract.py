@@ -12,11 +12,12 @@ from support import ROOT, pkl_check, pkl_eval
 from xchg import hookbinding
 from xchg.hookbinding import (
     Command,
+    EverySource,
+    OnlySources,
     PreTool,
     PromptSubmit,
     Seconds,
     SessionSource,
-    SessionSources,
     SessionStart,
     Status,
     Stop,
@@ -84,10 +85,9 @@ def test_pkl_and_python_state_the_same_rules(tmp_path: Path) -> None:
 
 
 COMMAND = Command("true", "test")
-EVERY = SessionSources(frozenset(SessionSource), "test")
 SHARED: dict[str, object] = {"command": COMMAND, "timeout": None, "status": None}
 COMPLETE: list[tuple[Callable[..., object], dict[str, object]]] = [
-    (SessionStart, {**SHARED, "sources": EVERY}),
+    (SessionStart, {**SHARED, "sources": EverySource()}),
     (PromptSubmit, SHARED),
     (PreTool, {**SHARED, "tool": Tool.SHELL}),
     (Stop, SHARED),
@@ -126,7 +126,7 @@ ILLEGAL: list[tuple[Callable[..., object], dict[str, object]]] = [
         for text in ("", "a\nb", "a\u2028b", "\ud800", b"a", None)
     ),
     *(
-        (SessionSources, {"members": members, "where": "test"})
+        (OnlySources, {"members": members, "where": "test"})
         for members in (
             frozenset[SessionSource](),
             {SessionSource.STARTUP},
@@ -150,7 +150,7 @@ ILLEGAL: list[tuple[Callable[..., object], dict[str, object]]] = [
     ),
     *(
         (SessionStart, {**SHARED, "sources": sources})
-        for sources in (frozenset({SessionSource.STARTUP}), None)
+        for sources in (frozenset({SessionSource.STARTUP}), EverySource, None)
     ),
     *((PreTool, {**SHARED, "tool": tool}) for tool in ("SHELL", SessionSource.STARTUP, None)),
 ]

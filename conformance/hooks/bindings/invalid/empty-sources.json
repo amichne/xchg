@@ -1,10 +1,13 @@
 {
   "type": "HOOK_BINDINGS",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "bindings": [
     {
       "event": "SESSION_START",
-      "sources": [],
+      "sources": {
+        "type": "ONLY",
+        "names": []
+      },
       "command": "true"
     }
   ]

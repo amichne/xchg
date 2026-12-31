@@ -17,10 +17,9 @@ from xchg.hookbinding import (
     NEUTRAL_NAME,
     ROOT_NAME,
     Command,
+    EverySource,
     Part,
     Root,
-    SessionSource,
-    SessionSources,
     SessionStart,
     Word,
 )
@@ -41,7 +40,6 @@ CONTROLS = [chr(code) for code in (*range(32), 127)]
 EXCLUDED = [*PRINTABLE, *CONTROLS, "é", "\u0663", "\u00a0", "\u2028"]
 """No character here is legal. The space is absent, because it separates two words."""
 ROOT_NAMES = ("PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT", "XCHG_PLUGIN_ROOT")
-EVERY = SessionSources(frozenset(SessionSource), "test")
 
 
 def words(word: Word, run: str) -> list[str]:
@@ -88,7 +86,9 @@ def native(host: HookHost, texts: Iterable[str]) -> bytes:
 
 def bindings(texts: Iterable[str]) -> tuple[SessionStart, ...]:
     return tuple(
-        SessionStart(sources=EVERY, command=Command(text, "test"), timeout=None, status=None)
+        SessionStart(
+            sources=EverySource(), command=Command(text, "test"), timeout=None, status=None
+        )
         for text in texts
     )
 

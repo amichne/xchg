@@ -11,6 +11,8 @@ from support import ROOT
 from xchg.hookbinding import (
     Command,
     Event,
+    EverySource,
+    OnlySources,
     PreTool,
     PromptSubmit,
     Seconds,
@@ -42,9 +44,10 @@ if TYPE_CHECKING:
 
 NAMES = (ROOT / "conformance/hooks/native-names.json").read_bytes()
 EDIT = "Edit|Write|MultiEdit|NotebookEdit|apply_patch"
-EVERY_BY_NAME = "^(startup|resume|clear|compact)$"
-EVERY = SessionSources(frozenset(SessionSource), "test")
-STARTUP = SessionSources(frozenset({SessionSource.STARTUP}), "test")
+FOUR_BY_NAME = "^(startup|resume|clear|compact)$"
+EVERY = EverySource()
+STARTUP = OnlySources(frozenset({SessionSource.STARTUP}), "test")
+FOUR = OnlySources(frozenset(SessionSource) - {SessionSource.FORK}, "test")
 TRUE = Command("true", "test")
 
 
@@ -67,15 +70,23 @@ def stated(name: Name[str] | Name[str | None], key: str, **fields: Json) -> Json
     return {**fields, key: name.native, "evidence": name.evidence.value}
 
 
+def stated_sources(sources: SessionSources) -> JsonObject:
+    match sources:
+        case EverySource():
+            return {"type": "EVERY"}
+        case OnlySources():
+            return {"type": "ONLY", "names": [source.value for source in in_order(sources)]}
+
+
 def table_rows(host: HookHost) -> dict[NameTable, list[JsonObject]]:
     """What Python states for a host, in the form of the data file and with the evidence kinds."""
     table = names(host)
     sources: list[JsonObject] = []
     for row in table.sources:
-        members: list[Json] = [source.value for source in in_order(row.sources)]
-        sources.append(stated(row.written, "matcher", sources=members, written=True))
+        meaning = stated_sources(row.sources)
+        sources.append(stated(row.written, "matcher", sources=meaning, written=True))
         sources += [
-            stated(name, "matcher", sources=members, written=False) for name in row.also_read
+            stated(name, "matcher", sources=meaning, written=False) for name in row.also_read
         ]
     return {
         NameTable.ROOTS: [stated(table.root, "variable")],
@@ -219,14 +230,18 @@ def test_a_copilot_file_reads_as_a_binding() -> None:
     [
         (HookHost.CLAUDE, grouped("SessionStart", run())),
         (HookHost.CODEX, grouped("SessionStart", run())),
-        (HookHost.CODEX, grouped("SessionStart", run(), matcher=EVERY_BY_NAME)),
         (HookHost.COPILOT, flat("sessionStart")),
     ],
 )
-def test_every_spelling_of_every_source_reads_the_same(host: HookHost, data: bytes) -> None:
+def test_an_entry_without_a_matcher_means_every_source(host: HookHost, data: bytes) -> None:
     assert parse(host, data) == (
         SessionStart(sources=EVERY, command=TRUE, timeout=None, status=None),
     )
+
+
+def test_a_matcher_that_lists_sources_leaves_out_every_other_one() -> None:
+    (entry,) = parse(HookHost.CODEX, grouped("SessionStart", run(), matcher=FOUR_BY_NAME))
+    assert entry == SessionStart(sources=FOUR, command=TRUE, timeout=None, status=None)
 
 
 CLAUDE, CODEX, COPILOT = HookHost
@@ -238,7 +253,7 @@ UNMODELED = [
     *(
         (host, grouped(event, run(), matcher=matcher), Feature.MATCHER, f"{event}[0].matcher")
         for host, event, matcher in (
-            (CLAUDE, "SessionStart", EVERY_BY_NAME),
+            (CLAUDE, "SessionStart", FOUR_BY_NAME),
             (CLAUDE, "SessionStart", "resume"),
             (CLAUDE, "SessionStart", "^startup$"),
             (CLAUDE, "SessionStart", "compact|clear|resume|startup"),

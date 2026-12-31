@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from xchg.jsonvalue import Json, JsonObject
 
 TYPE = "HOOK_BINDINGS"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 NEUTRAL_NAME = "XCHG_PLUGIN_ROOT"
 """The variable for the plugin's directory in a command, in place of every host's own one."""
@@ -100,12 +100,13 @@ class Event(StrEnum):
 
 
 class SessionSource(StrEnum):
-    """Why a session starts."""
+    """Each reason for a session's start that a host names today. A host can add one later."""
 
     STARTUP = "STARTUP"
     RESUME = "RESUME"
     CLEAR = "CLEAR"
     COMPACT = "COMPACT"
+    FORK = "FORK"
 
 
 class Tool(StrEnum):
@@ -182,9 +183,19 @@ class Status:
             raise Rejected("INVALID_SHAPE", f"{where} must be one line of text")
 
 
+class SourcesType(StrEnum):
+    EVERY = "EVERY"
+    ONLY = "ONLY"
+
+
 @dataclass(frozen=True, slots=True)
-class SessionSources:
-    """At least one source. All of them mean every source."""
+class EverySource:
+    """No filter: every reason that a host has now, and each one that it adds later."""
+
+
+@dataclass(frozen=True, slots=True)
+class OnlySources:
+    """At least one source by name. Even a list of every `SessionSource` is not `EverySource`."""
 
     members: frozenset[SessionSource]
     where: InitVar[str]
@@ -195,6 +206,9 @@ class SessionSources:
             raise Rejected("INVALID_SHAPE", f"{where} must name a source")
         for source in self.members:
             _exactly(source, SessionSource, where)
+
+
+type SessionSources = EverySource | OnlySources
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -220,7 +234,8 @@ class SessionStart(_Registration):
     @override
     def __post_init__(self) -> None:
         _Registration.__post_init__(self)
-        _exactly(self.sources, SessionSources, f"{self.event} sources")
+        if type(self.sources) is not EverySource:
+            _exactly(self.sources, OnlySources, f"{self.event} sources")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -308,14 +323,25 @@ def _decoded(value: Json, where: str) -> Binding:
 
 
 def _sources(value: Json, where: str) -> SessionSources:
+    raw = obj(value, where)
+    match member(SourcesType, raw.get("type"), f"{where}.type"):
+        case SourcesType.EVERY:
+            _ = exact(raw, {"type"}, where)
+            return EverySource()
+        case SourcesType.ONLY:
+            _ = exact(raw, {"type", "names"}, where)
+            return _only(raw.get("names"), f"{where}.names")
+
+
+def _only(value: Json, where: str) -> OnlySources:
     listed = [member(SessionSource, item, f"{where}[]") for item in array(value, where)]
-    sources = SessionSources(frozenset(listed), where)
+    sources = OnlySources(frozenset(listed), where)
     if listed != in_order(sources):
         raise Rejected("INVALID_SHAPE", f"{where} must list each source once and in order")
     return sources
 
 
-def in_order(sources: SessionSources) -> list[SessionSource]:
+def in_order(sources: OnlySources) -> list[SessionSource]:
     return [source for source in SessionSource if source in sources.members]
 
 
@@ -342,11 +368,20 @@ def _status(raw: JsonObject, where: str) -> Status | None:
     return Status(string(raw["status"], at), at)
 
 
+def _encoded_sources(sources: SessionSources) -> JsonObject:
+    match sources:
+        case EverySource():
+            return {"type": SourcesType.EVERY.value}
+        case OnlySources():
+            names: list[Json] = [source.value for source in in_order(sources)]
+            return {"type": SourcesType.ONLY.value, "names": names}
+
+
 def _encoded(binding: Binding) -> JsonObject:
     result: JsonObject = {"event": binding.event.value}
     match binding:
         case SessionStart():
-            result["sources"] = [source.value for source in in_order(binding.sources)]
+            result["sources"] = _encoded_sources(binding.sources)
         case PreTool():
             result["tool"] = binding.tool.value
         case PromptSubmit() | Stop():

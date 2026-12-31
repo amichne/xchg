@@ -16,10 +16,22 @@ function fields(raw: Dynamic, keys: List<String>): Dynamic =
     if (nulls.isEmpty) Check.checked(raw, keys)
     else throw("Hook field must not be null: \(nulls.keys.first)")
 
+function only(raw: Dynamic): Hooks.OnlySources = (
+  fields(raw, List("type", "names")).toTyped(Hooks.OnlySources)
+) {
+  names = Check.array(raw.names).toList()
+}
+
+function sources(raw: Dynamic): Hooks.EverySource | Hooks.OnlySources =
+  let (type = raw.getPropertyOrNull("type"))
+    if (type == "EVERY") fields(raw, List("type")).toTyped(Hooks.EverySource)
+    else if (type == "ONLY") only(raw)
+    else throw("Unknown type of session sources: \(type)")
+
 function sessionStart(raw: Dynamic): Hooks.SessionStart = (
   fields(raw, shared + List("sources")).toTyped(Hooks.SessionStart)
 ) {
-  sources = Check.array(raw.sources).toList()
+  sources = module.sources(raw.sources)
 }
 
 function binding(raw: Dynamic): Hooks.Binding =

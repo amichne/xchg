@@ -19,12 +19,13 @@ from xchg.hookbinding import (
     STATUS,
     Command,
     Event,
+    EverySource,
+    OnlySources,
     PreTool,
     PromptSubmit,
     Root,
     Seconds,
     SessionSource,
-    SessionSources,
     SessionStart,
     Status,
     Stop,
@@ -37,7 +38,7 @@ from xchg.jsonvalue import Rejected, array, dumps, exact, load, member, obj, str
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from xchg.hookbinding import Binding
+    from xchg.hookbinding import Binding, SessionSources
     from xchg.jsonvalue import Json, JsonObject
 
 
@@ -245,8 +246,16 @@ class Names:
         return next(written, NoRow.NO_ROW)
 
 
-_EVERY = SessionSources(frozenset(SessionSource), "every source")
-_STARTUP = SessionSources(frozenset({SessionSource.STARTUP}), "startup")
+def _only(*sources: SessionSource) -> OnlySources:
+    return OnlySources(frozenset(sources), "names")
+
+
+_EVERY = EverySource()
+_STARTUP = _only(SessionSource.STARTUP)
+_BEFORE_FORK = _only(
+    SessionSource.STARTUP, SessionSource.RESUME, SessionSource.CLEAR, SessionSource.COMPACT
+)
+"""What a hook file lists that was written before hosts had `fork`."""
 
 
 def _file[Native: str | None](native: Native) -> Name[Native]:
@@ -278,7 +287,10 @@ _CODEX = Names(
     stop=_file("Stop"),
     file_edit_tool=_file("Edit|Write|MultiEdit|NotebookEdit|apply_patch"),
     shell_tool=NoRow.NO_ROW,
-    sources=(SourcesRow(_EVERY, _file(None), (_file("^(startup|resume|clear|compact)$"),)),),
+    sources=(
+        SourcesRow(_EVERY, _file(None), ()),
+        SourcesRow(_BEFORE_FORK, _file("^(startup|resume|clear|compact)$"), ()),
+    ),
 )
 _COPILOT = Names(
     form=Format.COPILOT,

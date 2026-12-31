@@ -500,10 +500,16 @@ tree for a fact that its host cannot express, and `UNSUPPORTED` reports the loss
 
 | Event | What it adds |
 | --- | --- |
-| `SESSION_START` | `sources`: at least one of `STARTUP`, `RESUME`, `CLEAR`, `COMPACT`; all four mean every source |
+| `SESSION_START` | `sources`: `EVERY`, or `ONLY` with at least one of `STARTUP`, `RESUME`, `CLEAR`, `COMPACT`, `FORK` |
 | `PROMPT_SUBMIT` | nothing |
 | `PRE_TOOL` | `tool`: `FILE_EDIT` or `SHELL` |
 | `STOP` | nothing |
+
+`EVERY` is an entry without a filter. It includes each source that a host adds later. `ONLY`
+includes the sources that it names and no other, even when it names all five. Schema version 1
+had one list, in which all four sources of that time meant every source. A document of version 1
+rejects with `UNSUPPORTED_HOOK_BINDINGS`, because its list does not say which of the two its
+author meant.
 
 Every binding has a `command`, and can have a `timeout` in whole seconds and a `status` of
 one line. A binding without one of these two leaves the field out; null is not legal.
@@ -601,14 +607,13 @@ These rows are absent for that reason:
   carried from its Codex files. They read as `UNKNOWN_EVENT`, because the authored Copilot
   files use `sessionStart` and `preToolUse`.
 
-The matchers that mean a set of session sources differ per host. `render` writes the first
-spelling of a set.
+The matchers that mean a set of session sources differ per host.
 
-| Host | Every source | One source | Sets without a row |
+| Host | Every source | Named sources | Sets of names without a row |
 | --- | --- | --- | --- |
-| Claude | no matcher | `startup` means `STARTUP` | 13: `RESUME`, `CLEAR`, or `COMPACT` alone, every pair, and every three |
-| Codex | no matcher, or `^(startup\|resume\|clear\|compact)$` | none | 14: every set except all four |
-| Copilot | no matcher | none | 14: every set except all four |
+| Claude | no matcher | `startup` means `STARTUP` | the other 30 |
+| Codex | no matcher | `^(startup\|resume\|clear\|compact)$` means those four | the other 30 |
+| Copilot | no matcher | none | all 31 |
 
 Amp is outside this model because it registers no hook file, so its hooks stay
 `REFERENCE_ONLY`. Pi is outside it because a generated `native.ts` registers its hooks in

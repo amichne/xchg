@@ -5,12 +5,15 @@ from __future__ import annotations
 import json
 from itertools import combinations, product
 from random import Random
+from typing import TYPE_CHECKING
 
 import pytest
 
 from xchg.hookbinding import (
     Command,
     Event,
+    EverySource,
+    OnlySources,
     PreTool,
     PromptSubmit,
     Seconds,
@@ -21,6 +24,7 @@ from xchg.hookbinding import (
     Stop,
     Tool,
 )
+from xchg.jsonvalue import dumps
 from xchg.nativehooks import (
     Field,
     HookHost,
@@ -32,6 +36,9 @@ from xchg.nativehooks import (
     parse,
     render,
 )
+
+if TYPE_CHECKING:
+    from xchg.jsonvalue import JsonObject
 
 type Binding = SessionStart | PromptSubmit | PreTool | Stop
 
@@ -47,10 +54,13 @@ COMMANDS = tuple(
 )
 TIMEOUTS = (None, Seconds(1, "sample"), Seconds(2**31 - 1, "sample"))
 STATUSES = (None, Status("Loading … é", "sample"))
-SOURCES = tuple(
-    SessionSources(frozenset(chosen), "sample")
-    for size in range(1, len(SessionSource) + 1)
-    for chosen in combinations(SessionSource, size)
+SOURCES: tuple[SessionSources, ...] = (
+    EverySource(),
+    *(
+        OnlySources(frozenset(chosen), "sample")
+        for size in range(1, len(SessionSource) + 1)
+        for chosen in combinations(SessionSource, size)
+    ),
 )
 
 
@@ -133,6 +143,27 @@ def test_a_list_of_bindings_reads_back_in_its_order(host: HookHost) -> None:
     assert {0, 1, 2} < lengths
 
 
+def session_file(matcher: str | None) -> bytes:
+    """A Codex file, in the layout that `render` writes."""
+    stated: JsonObject = {} if matcher is None else {"matcher": matcher}
+    group: JsonObject = {**stated, "hooks": [{"type": "command", "command": "true"}]}
+    return dumps({"hooks": {"SessionStart": [group]}})
+
+
+@pytest.mark.parametrize("matcher", [None, "^(startup|resume|clear|compact)$"])
+def test_a_codex_session_matcher_is_written_back_byte_for_byte(matcher: str | None) -> None:
+    data = session_file(matcher)
+    (entry,) = parse(HookHost.CODEX, data)
+    assert isinstance(entry, SessionStart), entry
+    assert render(HookHost.CODEX, [entry]) == data
+
+
+@pytest.mark.parametrize("sources", SOURCES[1:])
+def test_copilot_has_no_file_for_a_list_of_sources(sources: SessionSources) -> None:
+    binding = SessionStart(sources=sources, command=COMMANDS[0], timeout=None, status=None)
+    assert render(HookHost.COPILOT, [binding]) == MissingRows(HookHost.COPILOT, (sources,))
+
+
 def test_an_event_around_another_one_is_refused() -> None:
     stop, prompt = BINDINGS[Event.STOP][0], BINDINGS[Event.PROMPT_SUBMIT][0]
     assert render(HookHost.CODEX, [stop, prompt, stop]) == SplitEvent(HookHost.CODEX, Event.STOP)
@@ -146,14 +177,17 @@ def test_missing_rows_of_several_bindings_are_named_once() -> None:
 
 
 SAMPLE = SessionStart(
-    sources=SOURCES[-1], command=COMMANDS[1], timeout=Seconds(5, "sample"), status=None
+    sources=EverySource(), command=COMMANDS[1], timeout=Seconds(5, "sample"), status=None
 )
 
 
 def test_claude_gets_its_native_shape() -> None:
     root = "${CLAUDE_PLUGIN_ROOT}"
     startup = SessionStart(
-        sources=SOURCES[0], command=COMMANDS[0], timeout=None, status=Status("Checking", "sample")
+        sources=OnlySources(frozenset({SessionSource.STARTUP}), "sample"),
+        command=COMMANDS[0],
+        timeout=None,
+        status=Status("Checking", "sample"),
     )
     written = render(HookHost.CLAUDE, [SAMPLE, startup])
     assert isinstance(written, bytes)

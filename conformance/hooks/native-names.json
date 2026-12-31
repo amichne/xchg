@@ -127,12 +127,9 @@
   "sources": [
     {
       "host": "claude",
-      "sources": [
-        "STARTUP",
-        "RESUME",
-        "CLEAR",
-        "COMPACT"
-      ],
+      "sources": {
+        "type": "EVERY"
+      },
       "matcher": null,
       "written": true,
       "evidence": {
@@ -143,9 +140,12 @@
     },
     {
       "host": "claude",
-      "sources": [
-        "STARTUP"
-      ],
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "STARTUP"
+        ]
+      },
       "matcher": "startup",
       "written": true,
       "evidence": {
@@ -156,12 +156,9 @@
     },
     {
       "host": "codex",
-      "sources": [
-        "STARTUP",
-        "RESUME",
-        "CLEAR",
-        "COMPACT"
-      ],
+      "sources": {
+        "type": "EVERY"
+      },
       "matcher": null,
       "written": true,
       "evidence": {
@@ -172,14 +169,17 @@
     },
     {
       "host": "codex",
-      "sources": [
-        "STARTUP",
-        "RESUME",
-        "CLEAR",
-        "COMPACT"
-      ],
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "STARTUP",
+          "RESUME",
+          "CLEAR",
+          "COMPACT"
+        ]
+      },
       "matcher": "^(startup|resume|clear|compact)$",
-      "written": false,
+      "written": true,
       "evidence": {
         "type": "FILE",
         "repository": "slopsentral",
@@ -188,12 +188,9 @@
     },
     {
       "host": "copilot",
-      "sources": [
-        "STARTUP",
-        "RESUME",
-        "CLEAR",
-        "COMPACT"
-      ],
+      "sources": {
+        "type": "EVERY"
+      },
       "matcher": null,
       "written": true,
       "evidence": {
