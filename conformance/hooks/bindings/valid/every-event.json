@@ -1,0 +1,47 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 1,
+  "bindings": [
+    {
+      "event": "SESSION_START",
+      "sources": [
+        "STARTUP",
+        "RESUME",
+        "CLEAR",
+        "COMPACT"
+      ],
+      "command": "python3 \"${XCHG_PLUGIN_ROOT}/hooks/context.py\"",
+      "timeout": 10,
+      "status": "Loading policy"
+    },
+    {
+      "event": "SESSION_START",
+      "sources": [
+        "STARTUP",
+        "COMPACT"
+      ],
+      "command": "true"
+    },
+    {
+      "event": "PROMPT_SUBMIT",
+      "command": "${XCHG_PLUGIN_ROOT}/hooks/scope.sh",
+      "timeout": 2147483647
+    },
+    {
+      "event": "PRE_TOOL",
+      "tool": "FILE_EDIT",
+      "command": "python3 ${XCHG_PLUGIN_ROOT}/hooks/guard.py --kit \"${XCHG_PLUGIN_ROOT}\"",
+      "status": "Checking \u2026 \u00e9"
+    },
+    {
+      "event": "PRE_TOOL",
+      "tool": "SHELL",
+      "command": "\"$PLUGIN_DIR/guard\" \"$ROOT\" \"${HOME}\"",
+      "timeout": 1
+    },
+    {
+      "event": "STOP",
+      "command": "first\nsecond"
+    }
+  ]
+}

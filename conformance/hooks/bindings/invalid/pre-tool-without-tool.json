@@ -1,0 +1,10 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 1,
+  "bindings": [
+    {
+      "event": "PRE_TOOL",
+      "command": "true"
+    }
+  ]
+}
