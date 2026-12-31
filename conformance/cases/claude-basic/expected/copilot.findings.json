@@ -64,5 +64,11 @@
     "code": "REWRITTEN",
     "subject": "hooks/hooks.json",
     "detail": "${CLAUDE_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json:SessionStart[0]",
+    "detail": "SOURCES_WIDENED STARTUP to EVERY: the hook runs on every session source"
   }
 ]

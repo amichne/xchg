@@ -11,16 +11,17 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, assert_never
 
-from xchg import hookformat
 from xchg.discovery import Named, found
 from xchg.findings import Code
-from xchg.hookformat import Format
 from xchg.hosts.base import (
-    CONVENTIONS,
     COPILOT,
     Builder,
     Convention,
+    InPlace,
+    OneDocument,
+    Payload,
     Projection,
+    RegisteredHooks,
     SkillsScan,
     common,
     component_file,
@@ -197,16 +198,18 @@ class Copilot:
             entry.update(without(manifest_fields(plugin), {"name"}))
 
         skills = build.skills_scan(market, plugin)
-        files = build.payload(market, plugin, root, scanned=skills.directory)
+        payload = build.unpack(market, plugin, root, scanned=skills.directory)
+        files = payload.files
         stored = tuple(files)
         registration = self._registration(build, market, plugin, files, skills)
+        hooks = self._hooks(build, market, plugin, payload, entry)
+        for path in hooks.paths:
+            registration["hooks"] = "./" + path
         for key, file in files.items():
             build.put(place, key, file)
         manifest = manifest_fields(plugin)
         manifest.update(registration)
-        manifest_extras = section(plugin.extensions, "copilot", "manifest")
-        if manifest_extras is not None:
-            manifest.update(without(manifest_extras, set(manifest)))
+        manifest.update(without(hooks.manifest, set(manifest)))
         build.put_json(place, MANIFEST, manifest)
         build.report_found(plugin, stored, Named(agents=_directory(manifest, "agents")))
         return entry
@@ -219,11 +222,8 @@ class Copilot:
         files: dict[str, File],
         skills: SkillsScan,
     ) -> JsonObject:
-        """Manifest fields for each registered directory; may write hooks.json and agents."""
+        """Manifest fields for each registered directory; may write agents."""
         result = self._directories(build, market, plugin, files, skills)
-        hooks = self._hooks(build, market, plugin, files)
-        if hooks is not None:
-            result["hooks"] = hooks
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:
@@ -258,29 +258,24 @@ class Copilot:
         return result
 
     def _hooks(
-        self, build: Builder, market: Marketplace, plugin: Plugin, files: dict[str, File]
-    ) -> str | None:
-        """Return the registered hooks path, merging foreign hook files into hooks.json."""
+        self,
+        build: Builder,
+        market: Marketplace,
+        plugin: Plugin,
+        payload: Payload,
+        entry: JsonObject,
+    ) -> RegisteredHooks:
+        """The hook file that Copilot registers, if any. Foreign hook files become hooks.json."""
         hooks = plugin.of(Hooks)
-        if not hooks:
-            return None
-        if market.origin == COPILOT.name:
-            first, *rest = hooks
-            if rest:
-                raise Rejected("INVALID_SHAPE", f"{plugin.name}: Copilot accepts one hooks file")
-            return "./" + first.path
-        if HOOKS in files:
+        if market.origin == COPILOT.name and len(hooks) > 1:
+            raise Rejected("INVALID_SHAPE", f"{plugin.name}: Copilot accepts one hooks file")
+        if market.origin == COPILOT.name or not hooks:
+            return build.register_hooks(plugin, payload, InPlace.IN_PLACE, entry)
+        if HOOKS in payload.files:
             raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {HOOKS} is not a hook file")
-        origin = CONVENTIONS[market.origin].hooks
-        commands = [c for h in hooks for c in build.hook_commands(plugin, h, files, origin)]
-        files[HOOKS] = File(hookformat.write(commands, Format.COPILOT), 0o644)
-        build.note(
-            plugin.name,
-            Code.REWRITTEN,
-            HOOKS,
-            f"Translated {len(hooks)} hook file(s) to Copilot's single hooks document",
-        )
-        return "./" + HOOKS
+        files = len({component.path for component in hooks})
+        detail = f"Translated {files} hook file(s) to Copilot's single hooks document"
+        return build.register_hooks(plugin, payload, OneDocument(HOOKS, detail), entry)
 
     def _strip_model(
         self, build: Builder, plugin: Plugin, agent: Agent, files: dict[str, File]

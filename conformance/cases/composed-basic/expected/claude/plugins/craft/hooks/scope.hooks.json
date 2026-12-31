@@ -5,9 +5,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/scope.py\"",
-            "statusMessage": "Checking scope",
-            "timeout": 20
+            "command": "python3 \"$CLAUDE_PLUGIN_ROOT/hooks/scope.py\"",
+            "timeout": 20,
+            "statusMessage": "Checking scope"
           }
         ]
       }

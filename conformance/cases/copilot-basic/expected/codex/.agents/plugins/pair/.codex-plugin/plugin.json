@@ -11,9 +11,6 @@
     "handoff"
   ],
   "skills": "./skills/",
-  "hooks": [
-    "./hooks.json"
-  ],
   "interface": {
     "displayName": "Pair",
     "shortDescription": "Hand work between a driver and a navigator.",

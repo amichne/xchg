@@ -16,13 +16,16 @@ from xchg.hosts.base import (
     CLAUDE,
     Builder,
     Convention,
+    InPlace,
+    OneDocument,
+    Payload,
     Projection,
+    RegisteredHooks,
     SkillsScan,
     common,
     kept_keys,
     locked,
     manifest_fields,
-    merge_hooks,
     plugin_from,
     redundant_fields,
     section,
@@ -62,7 +65,7 @@ from xchg.paths import read_optional, read_required, read_tree, relative
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from xchg.paths import File, Root
+    from xchg.paths import Root
 
 CATALOG = CLAUDE.layout.catalog
 MANIFEST = ".claude-plugin/plugin.json"
@@ -209,9 +212,11 @@ class Claude:
 
         place = build.places[plugin.name]
         skills = build.skills_scan(market, plugin, fixed=CLAUDE_SKILLS)
-        files = build.payload(market, plugin, root, scanned=skills.directory)
+        payload = build.unpack(market, plugin, root, scanned=skills.directory)
+        files = payload.files
         stored = tuple(files)
-        registration = self._registration(build, plugin, files)
+        hooks = self._hooks(build, plugin, payload, entry)
+        registration = self._registration(plugin, hooks.paths)
         _unregistered(build, plugin, skills)
         for key, file in files.items():
             build.put(place, key, file)
@@ -222,35 +227,35 @@ class Claude:
             return entry
         manifest = manifest_fields(plugin)
         manifest.update(registration)
-        manifest_extras = section(plugin.extensions, "claude", "manifest")
-        if manifest_extras is not None:
-            manifest.update(without(manifest_extras, set(manifest)))
+        manifest.update(without(hooks.manifest, set(manifest)))
         build.put_json(place, MANIFEST, manifest)
         build.report_found(plugin, stored, _named(manifest))
         return entry
 
-    def _registration(self, build: Builder, plugin: Plugin, files: dict[str, File]) -> JsonObject:
-        """Manifest fields for non-default component paths; may merge hook files in place."""
+    def _registration(self, plugin: Plugin, hooks: tuple[str, ...]) -> JsonObject:
+        """Manifest fields for non-default component paths. `hooks` has at most one path."""
         registration: JsonObject = {}
-        hooks = plugin.of(Hooks)
-        if len(hooks) == 1 and hooks[0].path != CLAUDE_HOOKS:
-            registration["hooks"] = "./" + hooks[0].path
-        elif len(hooks) > 1:
-            if CLAUDE_HOOKS in files and CLAUDE_HOOKS not in {h.path for h in hooks}:
-                raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {CLAUDE_HOOKS} is not a hook")
-            files[CLAUDE_HOOKS] = merge_hooks(files, hooks, plugin.name)
-            build.note(
-                plugin.name,
-                Code.REWRITTEN,
-                CLAUDE_HOOKS,
-                f"Merged {len(hooks)} hook files into Claude's single hooks document",
-            )
+        for path in hooks:
+            if path != CLAUDE_HOOKS:
+                registration["hooks"] = "./" + path
         mcp = plugin.of(Mcp)
         if len(mcp) > 1:
             raise Rejected("INVALID_SHAPE", f"{plugin.name}: Claude accepts one MCP file")
         if mcp and mcp[0].path != CLAUDE_MCP:
             registration["mcpServers"] = "./" + mcp[0].path
         return registration
+
+    def _hooks(
+        self, build: Builder, plugin: Plugin, payload: Payload, entry: JsonObject
+    ) -> RegisteredHooks:
+        """The hook file that Claude registers, if any. Several files become one document."""
+        hooks = {component.path for component in plugin.of(Hooks)}
+        if len(hooks) <= 1:
+            return build.register_hooks(plugin, payload, InPlace.IN_PLACE, entry)
+        if CLAUDE_HOOKS in payload.files and CLAUDE_HOOKS not in hooks:
+            raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {CLAUDE_HOOKS} is not a hook")
+        detail = f"Merged {len(hooks)} hook files into Claude's single hooks document"
+        return build.register_hooks(plugin, payload, OneDocument(CLAUDE_HOOKS, detail), entry)
 
 
 def _named(manifest: JsonObject) -> Named:

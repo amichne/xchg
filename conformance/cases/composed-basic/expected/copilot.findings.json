@@ -8,12 +8,6 @@
   {
     "plugin": "craft",
     "code": "DROPPED",
-    "subject": "hooks/scope.hooks.json:UserPromptSubmit[0].hooks[0].statusMessage",
-    "detail": "No hook field in the target format holds this value"
-  },
-  {
-    "plugin": "craft",
-    "code": "DROPPED",
     "subject": "pi.entrypoint.runtime",
     "detail": "No copilot field holds this pi value"
   },
@@ -34,6 +28,12 @@
     "code": "REWRITTEN",
     "subject": "hooks.json",
     "detail": "Translated 1 hook file(s) to Copilot's single hooks document"
+  },
+  {
+    "plugin": "craft",
+    "code": "REWRITTEN",
+    "subject": "hooks/scope.hooks.json:UserPromptSubmit[0]",
+    "detail": "STATUS_NOT_WRITTEN \"Checking scope\": the target shows no status message for the hook"
   },
   {
     "plugin": "notes",

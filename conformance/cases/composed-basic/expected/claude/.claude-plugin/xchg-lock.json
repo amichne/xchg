@@ -15,7 +15,7 @@
         ".claude-plugin/plugin.json": "sha256:ca7a25f4abe32c6c62f0c3181e3c044aea6947797fd48a3285966b77ca435809",
         "agents/critic.md": "sha256:bd506c3c71f09a4b143e0e6fc05b5c3bd554fdef90493ed59383adc3e95f63d5",
         "hooks/pi-adapter.ts": "sha256:d9875f80b850e3f7fb7493a2388ff7a1888ed0f44ab95f41bd442a0608953df4",
-        "hooks/scope.hooks.json": "sha256:ecad06b6172f9fd4541fdee7d451d4e4c14fbbbe720db71ff1bc7ced2777302f",
+        "hooks/scope.hooks.json": "sha256:acf510e1973b94d6f80c5194524fdfa91d707d4eddddb90bb08005119176577b",
         "hooks/scope.py": "sha256:d580bbb3d498c925f86299126102632284fe753cc97948f4af12fc6f99f9891c",
         "instructions/style.md": "sha256:07786a12a843fd82314fa16af03c9b00517a31c2763a3f1018e982a6be8857f3",
         "skills/plan/SKILL.md": "sha256:a7ace9b19e2a29e2db76da7d67de391aca305bcd5e31acb5d70e4c8a8dc5df07",

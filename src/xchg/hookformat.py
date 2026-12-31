@@ -1,4 +1,8 @@
-"""Translate hook documents between the Claude-style and Copilot hook formats.
+"""Translate hook documents between the Claude-style and Copilot hook formats, for Amp and Pi.
+
+`hooktranslate` does this between Claude, Codex, and Copilot, and also translates the names. Amp
+and Pi have no table of names, so a projection from or to one of them takes each event and
+matcher as text.
 
 Claude Code and Codex share one shape:
 `{"hooks": {Event: [{"matcher"?, "hooks": [{"type": "command", "command", "timeout"?}]}]}}`.

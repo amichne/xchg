@@ -15,6 +15,7 @@ from xchg.hosts.base import (
     CODEX,
     Builder,
     Convention,
+    InPlace,
     Projection,
     SkillsScan,
     common,
@@ -186,14 +187,14 @@ class Codex:
             build.note(plugin.name, Code.DERIVED, "entry.category", DEFAULT_CATEGORY)
 
         skills = build.skills_scan(market, plugin)
-        files = build.payload(market, plugin, root, scanned=skills.directory)
+        payload = build.unpack(market, plugin, root, scanned=skills.directory)
+        files = payload.files
+        hooks = build.register_hooks(plugin, payload, InPlace.IN_PLACE, entry)
         for key, file in files.items():
             build.put(place, key, file)
         manifest = manifest_fields(plugin)
-        manifest.update(self._registration(build, plugin, skills))
-        manifest_extras = section(plugin.extensions, "codex", "manifest")
-        if manifest_extras is not None:
-            manifest.update(without(manifest_extras, set(manifest)))
+        manifest.update(self._registration(build, plugin, skills, hooks.paths))
+        manifest.update(without(hooks.manifest, set(manifest)))
         if "interface" not in manifest:
             manifest["interface"] = _interface(market, plugin, manifest, entry)
             build.note(plugin.name, Code.DERIVED, "manifest.interface", "From shared metadata")
@@ -201,8 +202,10 @@ class Codex:
         build.report_found(plugin, files, Named())
         return entry
 
-    def _registration(self, build: Builder, plugin: Plugin, skills: SkillsScan) -> JsonObject:
-        """Manifest fields for each registered path."""
+    def _registration(
+        self, build: Builder, plugin: Plugin, skills: SkillsScan, hooks: tuple[str, ...]
+    ) -> JsonObject:
+        """Manifest fields for each registered path. `hooks` are the hook files that were kept."""
         result: JsonObject = {}
         chosen = skills.directory
         if chosen is not None and not skills.kept:
@@ -215,9 +218,8 @@ class Codex:
                     skill.path,
                     "Codex registers one skills directory per plugin",
                 )
-        hooks = plugin.of(Hooks)
         if hooks:
-            result["hooks"] = ["./" + h.path for h in hooks]
+            result["hooks"] = ["./" + path for path in hooks]
         mcp = plugin.of(Mcp)
         if len(mcp) > 1:
             raise Rejected("INVALID_SHAPE", f"{plugin.name}: Codex accepts one MCP file")

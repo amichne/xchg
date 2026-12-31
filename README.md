@@ -109,10 +109,10 @@ loads them.
 | Code | Meaning |
 | --- | --- |
 | `DERIVED` | A required target field, or a skill's `skill.json`, was synthesized, only the target registers a skill or another stored file, or an Amp or Pi catalog cannot name the plugin's directory |
-| `DROPPED` | A value has no slot on the target |
+| `DROPPED` | A value has no slot on the target, or the target cannot hold a hook |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, or xchg carries a `skills` path unread |
 | `OMITTED` | A whole plugin is absent |
-| `REWRITTEN` | Payload bytes changed, such as a root variable, a skill's invocation policy, or its `skill.json` |
+| `REWRITTEN` | Payload bytes changed, such as a root variable, a skill's invocation policy, or its `skill.json`, or a kept hook can do something else on the target |
 | `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
 | `DUPLICATE_NAME` | `check` only: two plugins with components register a skill under the same name |
 
@@ -127,6 +127,24 @@ Each stored agent, command, hook, or MCP file that a projection turns on this wa
 ```
 
 To keep such a file off, move or remove it in the source. xchg copies it either way.
+
+Between Claude, Codex, and Copilot a projection translates each registered hook file entry by entry.
+The target file has the target's names for events, tools, and the plugin root. Each entry that the
+target cannot hold is `DROPPED`. Each kept entry that can do something else there is `REWRITTEN`.
+The subject is the file and the entry, and the detail names the reason or each difference:
+
+```json
+{"plugin": "review-kit", "code": "REWRITTEN", "subject": "hooks/hooks.json:SessionStart[0]",
+ "detail": "SOURCES_WIDENED STARTUP to EVERY: the hook runs on every session source"}
+```
+
+When the target can hold no hook of a plugin, its manifest names no hook file. A hook file that
+would be translated at its own path is then absent, unless something else in the plugin uses it.
+Copilot gets no `hooks.json`, and the source hook files stay in the plugin as files that it does not
+register. Claude keeps the source files in the same way when a plugin has several, except one at
+`hooks/hooks.json`, which Claude would load by its location. A registered hook file that xchg cannot
+read as its host's format fails the projection.
+[Projected hook files](docs/evaluation.md#projected-hook-files) has the rules and the limits.
 
 A same-host projection of a native tree in normal form changes nothing, so it produces no
 findings, with two exceptions.

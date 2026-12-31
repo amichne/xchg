@@ -74,19 +74,19 @@
   {
     "plugin": "pair",
     "code": "DROPPED",
+    "subject": "hooks.json:preToolUse[0]",
+    "detail": "MISSING_ROWS PAYLOAD CAMEL_CASE, TOOL SHELL CAMEL_CASE: xchg knows no codex form for this, so the target file has no such entry"
+  },
+  {
+    "plugin": "pair",
+    "code": "DROPPED",
     "subject": "hooks.json:sessionStart[0].powershell",
-    "detail": "No hook field in the target format holds this value"
+    "detail": "UNMODELED POWERSHELL: xchg cannot translate this part, so the target file has no such entry"
   },
   {
     "plugin": "pair",
     "code": "REFERENCE_ONLY",
     "subject": "agents/navigator.agent.md",
     "detail": "Codex plugins do not register AGENT components"
-  },
-  {
-    "plugin": "pair",
-    "code": "REWRITTEN",
-    "subject": "hooks.json",
-    "detail": "Translated copilot hooks to the claude format"
   }
 ]

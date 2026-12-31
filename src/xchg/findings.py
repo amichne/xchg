@@ -28,7 +28,11 @@ class Code(StrEnum):
     OMITTED = "OMITTED"
     """A whole plugin is absent because the target cannot express its source."""
     REWRITTEN = "REWRITTEN"
-    """A payload file's bytes were changed to follow target conventions."""
+    """A payload file's bytes were changed to follow target conventions.
+
+    A hook that the target file holds, and that can do something else there, is one too. The
+    detail names each difference.
+    """
     UNSUPPORTED = "UNSUPPORTED"
     """The target cannot apply a component's policy; the nearest policy was written."""
     DUPLICATE_NAME = "DUPLICATE_NAME"
