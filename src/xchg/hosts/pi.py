@@ -34,6 +34,7 @@ from xchg.hosts.base import (
     Projection,
     common,
     component_file,
+    kept_keys,
     locked,
     plugin_from,
     redundant_fields,
@@ -277,7 +278,7 @@ class Pi:
             raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: native.ts is not generated")
         if _resources(skills, prompts, extension=has_native) != resources:
             raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: package.json pi is not generated")
-        extension: JsonObject = {}
+        extension = kept_keys(PI, entry)
         extras = without(package, {*GENERATED, "author", *NPM_FIELDS})
         if package.get("name") != f"{market}-pi-{name}":
             extras["name"] = package.get("name")
@@ -320,7 +321,9 @@ class Pi:
             projected = self._project_plugin(build, market, plugin, root)
             if projected is not None:
                 path = build.places[plugin.name].path.removeprefix(base + "/")
-                entries.append({"name": plugin.name, "path": path})
+                entry: JsonObject = {"name": plugin.name, "path": path}
+                entry.update(build.held_entry(plugin) or {})
+                entries.append(entry)
                 packages.append((plugin, path, projected))
         catalog["plugins"] = entries
         build.json(base + "/" + CATALOG, catalog)

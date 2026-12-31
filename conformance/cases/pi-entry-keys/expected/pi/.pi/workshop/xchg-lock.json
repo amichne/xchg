@@ -1,0 +1,18 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "workshop",
+  "plugins": [
+    {
+      "name": "notes",
+      "path": ".pi/workshop/notes",
+      "files": {
+        "instructions/style.md": "sha256:07786a12a843fd82314fa16af03c9b00517a31c2763a3f1018e982a6be8857f3",
+        "native.ts": "sha256:2974291e398368e72a72b43db1112093d4f92c7549911b4f9429936a5a8ba303",
+        "package.json": "sha256:0ce0e5876c9ca31c0ddb165a010c96503bdd0e0262251dbecb13febb6672b2a8"
+      },
+      "executables": []
+    }
+  ]
+}

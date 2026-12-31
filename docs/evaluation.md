@@ -24,6 +24,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | Claude and Codex marketplaces ingest into one IR | `conformance/cases/*/expected/ir.json` |
 | The IR projects to either host | Golden trees under `conformance/cases/*/expected/<host>/` |
 | A same-host projection is lossless | `test_projecting_to_the_origin_host_round_trips` re-ingests to an identical IR, and reports only what the case states: a policy that the host cannot apply, or a `skills` value that xchg carries unread |
+| A catalog entry comes back on its own host with exactly its keys | `test_each_key_of_a_catalog_entry_comes_back_or_is_rejected_by_name` leaves out each optional key and adds unknown ones, on every host; the `*-bare-entry`, `codex-source-keys`, and `pi-entry-keys` cases |
 | Cross-host losses are reported | Golden `<host>.findings.json` per case |
 | Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept the valid documents and reject every document in `conformance/ir/invalid` |
 | Python and the Pkl schema agree on `skill.json` and on its patterns | `test_skill_facts_contract.py`: both read every document in `conformance/skill-facts` and every row of `conformance/patterns.json` the same way |
@@ -34,7 +35,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | Every set of policy files has one stated result on each host | `test_policy_table.py` compares the table in [What each host accepts](#what-each-host-accepts) with ingest |
 | The actions a skill governs survive every host pair, with its policy | `test_a_projection_ingests_to_the_same_facts` over the `*-governs` cases |
 | A projection ingests on its target | `test_the_projection_ingests_on_its_target` over every case and target |
-| `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-without-owner` case rejects with `NOT_NORMAL` |
+| `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-without-owner` case rejects with `NOT_NORMAL`, for its owner alone |
 | A same-host projection keeps the plugin directory that the author chose | The `claude-authored-directory` and `codex-authored-directory` cases come back byte for byte; `test_places.py` covers every pair of hosts |
 | The authored directory changes nothing for another host | `codex-authored-directory` projects to Claude and Copilot exactly like the same plugin in the conventional Codex directory |
 | A stored file that only the target registers is a finding | `test_a_finding_names_each_component_that_only_the_target_registers` ingests the projection of every case on every host; `test_found_by_location.py` has one plugin for each host and kind that is found by location, like the `codex-stored-components` and `composed-stored-agent` cases |
@@ -155,6 +156,29 @@ keywords, and components. Everything else is kept verbatim under
 `extensions.<host>.<section>`. A same-host projection restores those values. A
 cross-host projection reports each one as `DROPPED`, unless an IR field already
 holds the same value.
+
+**No key of a catalog entry is lost or invented.** Every key of a native catalog entry, and
+of its `source` object, is one of three: modeled by the IR, kept in the host's extension and
+written back by a same-host projection, or rejected by name. A same-host projection adds no
+key to an entry. The `entry_keys` of each host's `Convention` list the modeled keys, and
+ingest and projection both read that list:
+
+| Host | Modeled | Any other entry key | Any other key of a `source` object |
+| --- | --- | --- | --- |
+| Claude, Copilot | `name`, `source` | `extensions.<host>.entry` | Kept whole: every object is a `REMOTE` source |
+| Codex | `name`, `source`; `source` and `path` in a local `source` | `extensions.codex.entry` | `extensions.codex.source`; a remote object is kept whole |
+| Amp, Pi | `name`, `path` | `extensions.<host>.entry` | An object as `path` rejects with `INVALID_SHAPE` |
+
+An entry is not a copy of the manifest. It may leave out a `description` that the manifest
+has, or word it differently: the IR's `description` is the manifest's, and
+`extensions.<host>.entry` holds what the entry says. For a `LOCAL` plugin of the target's own
+host, an absent section says that the entry holds nothing more, so projection fills nothing. A
+plugin from another host, or a composed one, has no entry yet, and projection fills a new one:
+a description on Claude, the shared fields on Copilot, and a policy and a category on Codex.
+
+The rule is about keys. Projection writes `name` and the location first, and it may spell the
+same location in another way, such as `./plugins/kit/` as `./plugins/kit`. What a native host
+does with an unknown key is unverified.
 
 **Findings, not silence.** Each projection returns findings with one of seven codes:
 

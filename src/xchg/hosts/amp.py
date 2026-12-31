@@ -26,6 +26,7 @@ from xchg.hosts.base import (
     Convention,
     Projection,
     component_file,
+    kept_keys,
     locked,
     plugin_from,
     redundant_fields,
@@ -193,10 +194,7 @@ class Amp:
     def _plugin(self, root: Root, entry: JsonObject) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
         path = AMP.layout.plugins + "/" + relative(text(entry.get("path"), f"{name}.path"))
-        extension: JsonObject = {}
-        entry_extras = without(entry, {"name", "path"})
-        if entry_extras:
-            extension["entry"] = entry_extras
+        extension = kept_keys(AMP, entry)
         files = read_tree(root, path)
         package = obj(load(read_required(root, path + "/" + PACKAGE), f"{path}/{PACKAGE}"), PACKAGE)
         version = package.get("version")
@@ -279,9 +277,7 @@ class Amp:
         place = build.places[plugin.name]
         path = place.path.removeprefix(AMP.layout.plugins + "/")
         entry: JsonObject = {"name": plugin.name, "path": path}
-        entry_extras = section(plugin.extensions, "amp", "entry")
-        if entry_extras is not None:
-            entry.update(without(entry_extras, {"name", "path"}))
+        entry.update(build.held_entry(plugin) or {})
         files = build.payload(market, plugin, root, scanned=None)
         build.report_found(plugin, files, Named())
         for key, file in files.items():

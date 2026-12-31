@@ -24,6 +24,7 @@ from xchg.hosts.base import (
     SkillsScan,
     common,
     component_file,
+    kept_keys,
     locked,
     manifest_fields,
     modeled,
@@ -109,10 +110,7 @@ class Copilot:
 
     def _plugin(self, root: Root, entry: JsonObject, plugin_root: str | None) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
-        extension: JsonObject = {}
-        entry_extras = without(entry, {"name", "source"})
-        if entry_extras:
-            extension["entry"] = entry_extras
+        extension = kept_keys(COPILOT, entry)
         source = entry.get("source")
         if isinstance(source, dict):
             return plugin_from(
@@ -179,7 +177,7 @@ class Copilot:
     ) -> JsonObject | None:
         market = build.market
         build.dropped(plugin.name, plugin.extensions, redundant_fields(plugin))
-        entry_extras = section(plugin.extensions, "copilot", "entry")
+        entry_extras = build.held_entry(plugin)
         if isinstance(plugin.source, RemoteSource):
             if plugin.source.host != COPILOT.name:
                 build.note(
@@ -194,7 +192,7 @@ class Copilot:
         place = build.places[plugin.name]
         entry: JsonObject = {"name": plugin.name, "source": _spelled(place, plugin_root)}
         if entry_extras is not None:
-            entry.update(without(entry_extras, {"name", "source"}))
+            entry.update(entry_extras)
         else:
             entry.update(without(manifest_fields(plugin), {"name"}))
 
