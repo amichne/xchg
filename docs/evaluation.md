@@ -28,6 +28,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept the valid documents and reject every document in `conformance/ir/invalid` |
 | Python and the Pkl schema agree on `skill.json` and on its patterns | `test_skill_facts_contract.py`: both read every document in `conformance/skill-facts` and every row of `conformance/patterns.json` the same way |
 | No pattern can hold an ingest | `test_pattern_cost.py`: patterns at every limit decode against 256 characters in a process with a time limit |
+| xchg's own search answers like Python `re` for every part of the grammar | `test_pattern_grammar.py`: patterns made from the grammar text are searched in every ASCII character, and a part of the grammar that no pattern uses fails |
 | JavaScript and Go search the portable patterns like Python and Pkl | `tests/engines`: JavaScript reads every row of `conformance/patterns.json` and of a generated table, and Go every accepted row |
 | A skill's invocation policy survives every host pair, or the loss is a finding | `test_projection_writes_the_policy_in_the_target_encoding` over the `*-invocation` cases |
 | Every set of policy files has one stated result on each host | `test_policy_table.py` compares the table in [What each host accepts](#what-each-host-accepts) with ingest |
