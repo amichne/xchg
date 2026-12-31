@@ -91,10 +91,6 @@ _SIMPLE_FORM = re.compile(
 )
 
 
-def tree(market: str) -> str:
-    return ".pi/" + market
-
-
 def _ignore(_subject: str, _detail: str) -> None:
     return None
 
@@ -216,7 +212,7 @@ class Pi:
             raise Rejected(
                 "MISSING_FILE", "Expected exactly one .pi/<marketplace>/marketplace.json"
             )
-        base = tree(identity(candidates[0], ".pi/<marketplace>"))
+        base = PI.layout.tree(identity(candidates[0], ".pi/<marketplace>"))
         raw = obj(load(read_required(root, base + "/" + CATALOG), f"{base}/{CATALOG}"), CATALOG)
         name = identity(raw.get("name"), CATALOG + ".name")
         if name != candidates[0]:
@@ -308,8 +304,8 @@ class Pi:
         )
 
     def project(self, market: Marketplace, root: Path) -> Projection:
-        build = Builder(PI)
-        base = tree(market.name)
+        build = Builder(PI, market)
+        base = PI.layout.tree(market.name)
         catalog: JsonObject = {"name": market.name}
         extras = section(market.extensions, "pi", "marketplace")
         if extras is not None:
@@ -318,35 +314,34 @@ class Pi:
             build.note("", Code.DROPPED, "owner", "Pi catalogs have no such field")
         build.dropped("", market.extensions, {})
         entries: list[Json] = []
-        packages: list[tuple[Plugin, JsonObject]] = []
+        packages: list[tuple[Plugin, str, JsonObject]] = []
         for plugin in market.plugins:
             projected = self._project_plugin(build, market, plugin, root)
             if projected is not None:
-                entries.append({"name": plugin.name, "path": plugin.name})
-                packages.append((plugin, projected))
+                path = build.places[plugin.name].path.removeprefix(base + "/")
+                entries.append({"name": plugin.name, "path": path})
+                packages.append((plugin, path, projected))
         catalog["plugins"] = entries
         build.json(base + "/" + CATALOG, catalog)
         build.json(base + "/" + PACKAGE, self._aggregate(build, market, packages))
-        return build.done(market)
+        return build.done()
 
     def _aggregate(
-        self, build: Builder, market: Marketplace, packages: list[tuple[Plugin, JsonObject]]
+        self, build: Builder, market: Marketplace, packages: list[tuple[Plugin, str, JsonObject]]
     ) -> JsonObject:
-        """One package that installs every plugin; a skill name registers once."""
-        versions = sorted({p.version for p, _ in packages if p.version is not None})
+        """One package that installs every plugin from its path; a skill name registers once."""
+        versions = sorted({p.version for p, _, _ in packages if p.version is not None})
         if len(versions) > 1:
             raise Rejected("INVALID_SHAPE", "A Pi aggregate package needs one shared version")
         skills: dict[str, Json] = {}
         prompts: list[str] = []
         extensions: list[Json] = []
-        for plugin, package in packages:
+        for _, path, package in packages:
             resources = obj(package["pi"], "pi")
             for skill in texts(resources["skills"], "pi.skills"):
-                _ = skills.setdefault(skill.rsplit("/", 1)[-1], f"./{plugin.name}/" + skill[2:])
-            prompts += [f"./{plugin.name}/" + p[2:] for p in texts(resources["prompts"], "pi")]
-            extensions += [
-                f"./{plugin.name}/" + e[2:] for e in texts(resources["extensions"], "pi")
-            ]
+                _ = skills.setdefault(skill.rsplit("/", 1)[-1], f"./{path}/" + skill[2:])
+            prompts += [f"./{path}/" + p[2:] for p in texts(resources["prompts"], "pi")]
+            extensions += [f"./{path}/" + e[2:] for e in texts(resources["extensions"], "pi")]
         if not versions:
             build.note(
                 "", Code.DERIVED, "package.version", "Pi packages need a version; used 0.0.0"
@@ -375,7 +370,7 @@ class Pi:
         if isinstance(plugin.source, RemoteSource):
             build.note(plugin.name, Code.OMITTED, "source", "Pi catalogs list only local packages")
             return None
-        root_path = tree(market.name) + "/" + plugin.name
+        place = build.places[plugin.name]
         files = build.payload(market, plugin, root, scanned=None)
         prompts = self._prompts(build, market, plugin, files)
         script = self._native(build, plugin, files, report=market.origin != PI.name)
@@ -389,9 +384,8 @@ class Pi:
         package = self._package(build, market, plugin)
         package["pi"] = _resources(skills, prompts, extension=script is not None)
         for key, file in files.items():
-            build.add(root_path + "/" + key, file)
-        build.json(root_path + "/" + PACKAGE, package)
-        build.place(plugin, root_path)
+            build.put(place, key, file)
+        build.put_json(place, PACKAGE, package)
         return package
 
     def _package(self, build: Builder, market: Marketplace, plugin: Plugin) -> JsonObject:

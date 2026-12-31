@@ -60,8 +60,7 @@ if TYPE_CHECKING:
 
     from xchg.paths import Root
 
-TREE = ".agents/plugins"
-CATALOG = TREE + "/marketplace.json"
+CATALOG = CODEX.layout.catalog
 MANIFEST = ".codex-plugin/plugin.json"
 SHORT_DESCRIPTION = 72
 DEFAULT_CATEGORY = "Productivity"
@@ -137,7 +136,7 @@ class Codex:
         )
 
     def project(self, market: Marketplace, root: Path) -> Projection:
-        build = Builder(CODEX)
+        build = Builder(CODEX, market)
         catalog: JsonObject = {"name": market.name}
         extras = section(market.extensions, "codex", "marketplace")
         if extras is not None:
@@ -156,7 +155,7 @@ class Codex:
                 entries.append(entry)
         catalog["plugins"] = entries
         build.json(CATALOG, catalog)
-        return build.done(market)
+        return build.done()
 
     def _project_plugin(
         self, build: Builder, market: Marketplace, plugin: Plugin, root: Path
@@ -174,10 +173,10 @@ class Codex:
                 return None
             return {"name": plugin.name, "source": plugin.source.spec, **(entry_extras or {})}
 
-        root_path = TREE + "/" + plugin.name
+        place = build.places[plugin.name]
         entry: JsonObject = {
             "name": plugin.name,
-            "source": {"source": "local", "path": "./" + root_path},
+            "source": {"source": "local", "path": "./" + place.path},
         }
         if entry_extras is not None:
             entry.update(without(entry_extras, {"name", "source"}))
@@ -190,8 +189,7 @@ class Codex:
         skills = build.skills_scan(market, plugin)
         files = build.payload(market, plugin, root, scanned=skills.directory)
         for key, file in files.items():
-            build.add(root_path + "/" + key, file)
-        build.place(plugin, root_path)
+            build.put(place, key, file)
         manifest = manifest_fields(plugin)
         manifest.update(self._registration(build, plugin, skills))
         manifest_extras = section(plugin.extensions, "codex", "manifest")
@@ -200,7 +198,7 @@ class Codex:
         if "interface" not in manifest:
             manifest["interface"] = _interface(market, plugin, manifest, entry)
             build.note(plugin.name, Code.DERIVED, "manifest.interface", "From shared metadata")
-        build.json(root_path + "/" + MANIFEST, manifest)
+        build.put_json(place, MANIFEST, manifest)
         return entry
 
     def _registration(self, build: Builder, plugin: Plugin, skills: SkillsScan) -> JsonObject:

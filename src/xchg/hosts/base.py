@@ -20,6 +20,7 @@ from xchg.ir import (
     Mcp,
     Person,
     Plugin,
+    RemoteSource,
     Skill,
     Source,
     distinct_skills,
@@ -28,13 +29,24 @@ from xchg.ir import (
 )
 from xchg.jsonvalue import Json, JsonObject, Rejected, array, dumps, exact, load, obj, text
 from xchg.layout import LAYOUTS
-from xchg.paths import SKIPPED, File, PluginPath, plugin_path, read_entry, read_tree, relative, utf8
+from xchg.paths import (
+    SKIPPED,
+    File,
+    PluginPath,
+    first_nested,
+    plugin_path,
+    read_entry,
+    read_tree,
+    relative,
+    utf8,
+)
 from xchg.skillfacts import SkillFacts
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
+    from xchg.layout import Layout
     from xchg.paths import Root
 
 
@@ -51,8 +63,9 @@ class Convention:
     invocation: Encoding
     """Where the host reads a skill's invocation policy."""
 
-    def lock_path(self, marketplace: str) -> str:
-        return LAYOUTS[self.name].lock_path(marketplace)
+    @property
+    def layout(self) -> Layout:
+        return LAYOUTS[self.name]
 
     @property
     def root_token(self) -> str:
@@ -154,26 +167,81 @@ class SkillsScan:
         return self.carried is not None
 
 
+@dataclass(frozen=True, slots=True)
+class Place:
+    """The directory where a target keeps one plugin. Only `decide_place` makes one."""
+
+    path: str
+
+
+def decide_place(target: Convention, market: Marketplace, plugin: Plugin) -> Place:
+    """Keep the directory that the author chose for this host, or use the conventional one."""
+    layout = target.layout
+    tree = layout.tree(market.name)
+    if market.origin == target.name and isinstance(plugin.source, LocalSource):
+        authored = PluginPath.of_key(plugin.source.path)
+        if not layout.confined or authored.within(PluginPath.of_key(tree)):
+            return Place(plugin.source.path)
+    return Place(tree + "/" + plugin.name)
+
+
 @dataclass
 class Builder:
     target: Convention
+    market: Marketplace
     files: dict[str, File] = field(default_factory=dict[str, File])
     findings: list[Finding] = field(default_factory=list[Finding])
-    roots: list[tuple[Plugin, str]] = field(default_factory=list[tuple[Plugin, str]])
+    places: dict[str, Place] = field(init=False)
+    """The place of each plugin that has files, by its name."""
 
-    def add(self, path: str, file: File) -> None:
+    def __post_init__(self) -> None:
+        self.places = {
+            plugin.name: self._place(plugin)
+            for plugin in self.market.plugins
+            if not isinstance(plugin.source, RemoteSource)
+        }
+        nested = first_nested(
+            (PluginPath.of_key(place.path), name) for name, place in self.places.items()
+        )
+        if nested is not None:
+            (outer, holder), (inner, name) = nested
+            raise Rejected(
+                "OUTPUT_CONFLICT", f"{name} goes to {inner}, which is in {outer}, for {holder}"
+            )
+
+    def _place(self, plugin: Plugin) -> Place:
+        """Decide the place, and report an authored one that the target cannot name."""
+        place = decide_place(self.target, self.market, plugin)
+        source = plugin.source
+        own = self.market.origin == self.target.name
+        if own and isinstance(source, LocalSource) and source.path != place.path:
+            self.note(
+                plugin.name,
+                Code.DERIVED,
+                "source.path",
+                f"The catalog names only directories below "
+                f"{self.target.layout.tree(self.market.name)}, so the plugin moved from "
+                f"{source.path} to {place.path}",
+            )
+        return place
+
+    def put(self, place: Place, key: str, file: File) -> None:
+        """Add a file of a plugin. A plain path is no place, so nothing else can choose one."""
+        self._add(place.path + "/" + key, file)
+
+    def put_json(self, place: Place, key: str, value: Json) -> None:
+        self.put(place, key, File(dumps(value), 0o644))
+
+    def _add(self, path: str, file: File) -> None:
         if self.files.setdefault(path, file) != file:
             raise Rejected("OUTPUT_CONFLICT", f"Two outputs claim {path!r}")
 
     def json(self, path: str, value: Json) -> None:
-        self.add(path, File(dumps(value), 0o644))
+        """Add a file that the host keeps for the marketplace, outside every plugin."""
+        self._add(path, File(dumps(value), 0o644))
 
     def note(self, plugin: str, code: Code, subject: str, detail: str) -> None:
         self.findings.append(Finding(plugin, code, subject, detail))
-
-    def place(self, plugin: Plugin, root: str) -> None:
-        """Record where a local plugin's directory lands, so the lock can digest it."""
-        self.roots.append((plugin, root))
 
     def skills_scan(
         self, market: Marketplace, plugin: Plugin, *, fixed: str | None = None
@@ -191,10 +259,10 @@ class Builder:
         self.note(plugin.name, Code.REFERENCE_ONLY, subject, carried.detail())
         return SkillsScan(fixed, carried, kept=True)
 
-    def done(self, market: Marketplace) -> Projection:
+    def done(self) -> Projection:
         self.json(
-            self.target.lock_path(market.name),
-            lock.build(self.target.name, market, self.roots, self.files),
+            self.target.layout.lock_path(self.market.name),
+            lock.build(self.target.name, self.market, self.places, self.files),
         )
         return Projection(dict(sorted(self.files.items())), tuple(sorted(self.findings)))
 
@@ -401,7 +469,7 @@ def _compose(plugin: Plugin, root: Path) -> dict[str, File]:
 
 def locked(root: Root, convention: Convention, market: Marketplace) -> Marketplace:
     """Verify the tree's lock, if any, and carry its provenance into the IR."""
-    path = convention.lock_path(market.name)
+    path = convention.layout.lock_path(market.name)
     return replace(market, provenance=lock.verify(root, path, convention.name, market))
 
 

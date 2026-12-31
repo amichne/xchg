@@ -1,0 +1,17 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "path": "packages/release-kit",
+      "files": {
+        ".claude-plugin/plugin.json": "sha256:4e70aef295469aa88e55463a0d0fd907e50f6aac584e81b0a6af6e7f873f0850",
+        "skills/deploy/SKILL.md": "sha256:8a0f8a154b21cb4d0f5e44c1d552c503f5423cadd025b8b311325eba84e40509"
+      },
+      "executables": []
+    }
+  ]
+}

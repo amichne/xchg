@@ -4,13 +4,20 @@ Move agent plugin marketplaces between hosts. xchg ingests a native
 marketplace into a host-neutral IR and projects that IR to any supported host. It
 reports every value the target cannot hold.
 
-| Host | Catalog | Plugin manifest |
+| Host | Catalog | Plugin manifest, in the conventional directory |
 | --- | --- | --- |
 | `claude` | `.claude-plugin/marketplace.json` | `plugins/<name>/.claude-plugin/plugin.json` |
 | `codex` | `.agents/plugins/marketplace.json` | `.agents/plugins/<name>/.codex-plugin/plugin.json` |
 | `copilot` | `.github/plugin/marketplace.json` | `.github/plugin/<name>/plugin.json` |
 | `amp` | `.amp/plugins/marketplace.json` | `.amp/plugins/<name>/index.js` (generated) and `package.json` |
 | `pi` | `.pi/<marketplace>/marketplace.json` | `.pi/<marketplace>/<name>/package.json` and `native.ts` (generated) |
+
+A projection to another host puts each plugin in the conventional directory of the table. A
+projection to the host that the marketplace came from keeps the directory that the author
+chose, such as `agent-tools/` beside a Codex catalog in `.agents/plugins/`. Amp and Pi
+catalogs name only directories below their own tree. An IR file with origin `amp` or `pi`
+can state another directory; such a plugin goes to the conventional one, with a `DERIVED`
+finding.
 
 An IR plugin is either a directory (`LOCAL`), a host-native remote spec (`REMOTE`),
 or `COMPOSED` from files anywhere under the marketplace root. A composed plugin
@@ -24,7 +31,9 @@ A `LOCAL` plugin may be in any directory below the marketplace root, with three 
 - it holds no file that the origin host keeps for the marketplace, such as the catalog or
   the lock.
 
-Any other path rejects with `UNSAFE_PATH`, on ingest and in an IR file alike.
+Any other path rejects with `UNSAFE_PATH`, on ingest and in an IR file alike. In an IR file,
+a kept directory can also overlap the conventional one of a `COMPOSED` plugin; that
+projection rejects with `OUTPUT_CONFLICT`.
 
 ## Use
 
@@ -99,7 +108,7 @@ loads them.
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field, or a skill's `skill.json`, was synthesized, or only the target registers a skill |
+| `DERIVED` | A required target field, or a skill's `skill.json`, was synthesized, only the target registers a skill, or an Amp or Pi catalog cannot name the plugin's directory |
 | `DROPPED` | A value has no slot on the target |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, or xchg carries a `skills` path unread |
 | `OMITTED` | A whole plugin is absent |
@@ -107,7 +116,8 @@ loads them.
 | `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
 | `DUPLICATE_NAME` | `check` only: two plugins with components register a skill under the same name |
 
-A same-host projection changes nothing, so it produces no findings, with two exceptions.
+A same-host projection of a native tree in normal form changes nothing, so it produces no
+findings, with two exceptions.
 Codex cannot apply `MODEL_ONLY`, so each `convert` to Codex and each `check` of a Codex tree
 reports `UNSUPPORTED` for a skill whose `skill.json` states it. A `skills` manifest value that
 xchg carries unread is reported as `REFERENCE_ONLY`.

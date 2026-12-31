@@ -61,7 +61,7 @@ if TYPE_CHECKING:
 
     from xchg.paths import File, Root
 
-CATALOG = ".claude-plugin/marketplace.json"
+CATALOG = CLAUDE.layout.catalog
 MANIFEST = ".claude-plugin/plugin.json"
 SKILLS = "skills"
 DEFAULT_HOOKS = "hooks/hooks.json"
@@ -165,7 +165,7 @@ class Claude:
         )
 
     def project(self, market: Marketplace, root: Path) -> Projection:
-        build = Builder(CLAUDE)
+        build = Builder(CLAUDE, market)
         owner = market.owner
         if owner is None:
             owner = Person(market.name)
@@ -184,7 +184,7 @@ class Claude:
                 entries.append(entry)
         catalog["plugins"] = entries
         build.json(CATALOG, catalog)
-        return build.done(market)
+        return build.done()
 
     def _project_plugin(
         self, build: Builder, market: Marketplace, plugin: Plugin, root: Path
@@ -201,7 +201,7 @@ class Claude:
                 return None
             source: Json = plugin.source.spec
         else:
-            source = "./plugins/" + plugin.name
+            source = "./" + build.places[plugin.name].path
         entry: JsonObject = {"name": plugin.name, "source": source}
         entry_extras = section(plugin.extensions, "claude", "entry")
         if entry_extras is not None:
@@ -211,14 +211,13 @@ class Claude:
         if isinstance(plugin.source, RemoteSource):
             return entry
 
-        prefix = "plugins/" + plugin.name + "/"
+        place = build.places[plugin.name]
         skills = build.skills_scan(market, plugin, fixed=SKILLS)
         files = build.payload(market, plugin, root, scanned=skills.directory)
         registration = self._registration(build, plugin, files)
         _unregistered(build, plugin, skills)
         for key, file in files.items():
-            build.add(prefix + key, file)
-        build.place(plugin, prefix.rstrip("/"))
+            build.put(place, key, file)
 
         if CLAUDE.name in plugin.extensions and _manifestless(plugin):
             entry.update(registration)
@@ -228,7 +227,7 @@ class Claude:
         manifest_extras = section(plugin.extensions, "claude", "manifest")
         if manifest_extras is not None:
             manifest.update(without(manifest_extras, set(manifest)))
-        build.json(prefix + MANIFEST, manifest)
+        build.put_json(place, MANIFEST, manifest)
         return entry
 
     def _registration(self, build: Builder, plugin: Plugin, files: dict[str, File]) -> JsonObject:
