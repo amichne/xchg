@@ -26,7 +26,17 @@ from xchg.hookbinding import (
 )
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import dumps
-from xchg.nativehooks import Exact, Feature, HookHost, Rendered, Unmodeled, names, parse, render
+from xchg.nativehooks import (
+    Exact,
+    Feature,
+    HookHost,
+    NoTool,
+    Rendered,
+    Unmodeled,
+    names,
+    parse,
+    render,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -104,6 +114,10 @@ def bindings(host: HookHost, texts: Iterable[str]) -> tuple[SessionStart, ...]:
     )
 
 
+def exact(listed: Iterable[SessionStart]) -> tuple[Exact, ...]:
+    return tuple(Exact(binding, NoTool.NO_TOOL) for binding in listed)
+
+
 def renamed(text: str, name: str, own: str = NEUTRAL_NAME) -> str:
     """The command with another root variable, in the spellings of the original."""
     for root in Root:
@@ -128,7 +142,7 @@ def test_every_accepted_command_reads_back(host: HookHost) -> None:
     listed = bindings(host, ACCEPTED)
     written = render(host, listed)
     assert isinstance(written, Rendered), written
-    assert parse(host, written.data) == tuple(map(Exact, listed))
+    assert parse(host, written.data) == exact(listed)
 
 
 @pytest.mark.parametrize("host", HookHost)
@@ -353,4 +367,4 @@ def test_every_command_of_the_cases_reads_as_a_binding() -> None:
     for text in listed:
         host = HookHost.CLAUDE if "CLAUDE_PLUGIN_ROOT" in text else HookHost.CODEX
         neutral = renamed(text, NEUTRAL_NAME, own=names(host).root.written.native)
-        assert parse(host, native(host, [text])) == tuple(map(Exact, bindings(host, [neutral])))
+        assert parse(host, native(host, [text])) == exact(bindings(host, [neutral]))

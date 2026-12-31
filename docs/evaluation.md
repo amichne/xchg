@@ -630,7 +630,9 @@ is not written back as it was. `parse` reports this with each binding, as one of
 | `SpellingOnly` | It writes another spelling, and the table states no difference between the two |
 | `Respelled` | It writes an entry that can mean something else |
 
-A `Respelled` has at least one of these differences:
+Each case also has the `coverage` of the matcher that was read, or `NO_TOOL` for an entry whose
+event starts for no tool. Coverage is explained below. A `Respelled` has at least one of these
+differences:
 
 | Difference | Meaning |
 | --- | --- |
@@ -775,8 +777,9 @@ A translator between hosts, which does not exist yet, has work that neither `par
 does:
 
 - `render` does not know which matcher the binding was read from. The translator must compare the
-  coverage of that matcher with the coverage of the one that `render` writes, and report the
-  difference.
+  coverage that `parse` gave with the binding and the `CoverageNote` for its position, or `EXACT`
+  when it has no note, and report the difference. Each coverage counts the tools of its own host,
+  so two equal ones do not prove that the hook sees the same tools on both.
 - It must decide what to do with a hook whose payload the target host has no spelling for. No row
   says how to give a command the fields of the other payload.
 

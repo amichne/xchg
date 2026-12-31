@@ -782,11 +782,18 @@ class Unmodeled:
     where: str
 
 
+class NoTool(Enum):
+    """The event starts for no tool, so the entry has no matcher with a coverage."""
+
+    NO_TOOL = "NO_TOOL"
+
+
 @dataclass(frozen=True, slots=True)
 class Exact:
     """Each spelling is the written one, so `render` gives the entry back to its host."""
 
     binding: Binding
+    coverage: Coverage | NoTool
 
 
 @dataclass(frozen=True, slots=True)
@@ -794,6 +801,7 @@ class SpellingOnly:
     """`render` writes another spelling, and the table states no difference between the two."""
 
     binding: Binding
+    coverage: Coverage | NoTool
 
 
 @dataclass(frozen=True, slots=True)
@@ -801,13 +809,16 @@ class Respelled:
     """`render` writes an entry that can mean something else on its host."""
 
     binding: Binding
+    coverage: Coverage | NoTool
     differences: tuple[Difference, *tuple[Difference, ...]]
 
 
 type Read = Exact | SpellingOnly | Respelled
 """An entry that a binding states, and what `render` would do to it on the same host.
 
-A caller that takes the binding of a `Respelled` and ignores its differences drops a reported loss.
+Its coverage is the one of the matcher that was read, so a caller that writes the binding for
+another host can compare it with a `CoverageNote`. A caller that takes the binding of a `Respelled`
+and ignores its differences drops a reported loss.
 """
 type Entry = Read | Unmodeled
 
@@ -1003,6 +1014,7 @@ def _bound(event: str, matcher: str | None, run: _Run, place: _Place, table: Nam
     if spelled is None:
         return Unmodeled(Feature.UNKNOWN_EVENT, place.spot)
     payload = spelled.payload
+    coverage: Coverage | NoTool = NoTool.NO_TOOL
     match spelled.event:
         case Event.SESSION_START:
             found = table.sources_of(matcher)
@@ -1023,6 +1035,7 @@ def _bound(event: str, matcher: str | None, run: _Run, place: _Place, table: Nam
             binding = PreTool(
                 tool=found.tool, payload=payload, command=command, timeout=seconds, status=status
             )
+            coverage = found.read.coverage
             rewrites = (spelled, found)
         case Event.PROMPT_SUBMIT:
             if matcher is not None:
@@ -1034,17 +1047,17 @@ def _bound(event: str, matcher: str | None, run: _Run, place: _Place, table: Nam
                 return unmatched
             binding = Stop(payload=payload, command=command, timeout=seconds, status=status)
             rewrites = (spelled,)
-    return _read(binding, *rewrites, *run.roots)
+    return _read(binding, coverage, *rewrites, *run.roots)
 
 
-def _read(binding: Binding, *rewrites: Rewrite) -> Read:
+def _read(binding: Binding, coverage: Coverage | NoTool, *rewrites: Rewrite) -> Read:
     """The binding of an entry, with what `render` would do to each spelling in it."""
     found = [difference for rewrite in rewrites for difference in differences(rewrite)]
     if found:
         first, *others = found
-        return Respelled(binding, (first, *others))
+        return Respelled(binding, coverage, (first, *others))
     kept = all(rewrite.read == rewrite.written for rewrite in rewrites)
-    return Exact(binding) if kept else SpellingOnly(binding)
+    return Exact(binding, coverage) if kept else SpellingOnly(binding, coverage)
 
 
 @dataclass(frozen=True, slots=True)

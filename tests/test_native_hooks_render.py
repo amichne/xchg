@@ -38,6 +38,7 @@ from xchg.nativehooks import (
     HookHost,
     MissingRows,
     NoRow,
+    NoTool,
     OfTool,
     Rendered,
     Respelled,
@@ -177,6 +178,19 @@ def missing(host: HookHost, binding: Binding) -> tuple[Row, ...]:
     return tuple(rows)
 
 
+def exact(host: HookHost, binding: Binding) -> Exact:
+    """What a written binding reads as, with the coverage of the written matcher of its tool."""
+    match binding:
+        case SessionStart() | PromptSubmit() | Stop():
+            return Exact(binding, NoTool.NO_TOOL)
+        case PreTool():
+            events = names(host).events(binding.payload)
+            assert not isinstance(events, NoRow)
+            found = events.tool(binding.tool)
+            assert not isinstance(found, NoRow)
+            return Exact(binding, found.written.coverage)
+
+
 @pytest.mark.parametrize("host", HookHost)
 def test_every_binding_reads_back_or_names_what_the_host_cannot_state(host: HookHost) -> None:
     stated = 0
@@ -186,7 +200,7 @@ def test_every_binding_reads_back_or_names_what_the_host_cannot_state(host: Hook
             assert written == MissingRows(host, rows)
             continue
         assert isinstance(written, Rendered), written
-        assert parse(host, written.data) == (Exact(binding),)
+        assert parse(host, written.data) == (exact(host, binding),)
         stated += 1
     assert stated
 
@@ -204,7 +218,7 @@ def test_a_list_of_bindings_reads_back_in_its_order(host: HookHost) -> None:
         )
         written = render(host, listed)
         assert isinstance(written, Rendered), written
-        assert parse(host, written.data) == tuple(map(Exact, listed))
+        assert parse(host, written.data) == tuple(exact(host, binding) for binding in listed)
         lengths.add(len(listed))
     assert {0, 1, 2} < lengths
 
@@ -447,12 +461,14 @@ def expected(host: HookHost, row: NameRow) -> tuple[Difference, ...]:
 )
 def test_what_parse_says_of_each_row_is_what_render_does(host: HookHost, row: NameRow) -> None:
     stated, payloads = expected(host, row), of_row(host, row)
+    read = matcher_under(host, row) if row.meaning is Event.PRE_TOOL else row
     assert payloads
     for payload in payloads:
         data = smallest(host, row, payload)
         (entry,) = parse(host, data)
         assert not isinstance(entry, Unmodeled), entry
         assert entry.binding.payload is payload
+        assert entry.coverage is covered(read)
         again = render(host, [entry.binding])
         assert isinstance(again, Rendered), again
         assert (again.data == data) is row.written
@@ -481,8 +497,8 @@ def test_every_coverage_that_changes_is_a_difference(host: HookHost) -> None:
         assert reported == ([] if read is after else [(read, after)]), row
 
 
-def covered(row: NameRow) -> Coverage | None:
-    return row.detail.coverage if isinstance(row.detail, OfTool) else None
+def covered(row: NameRow) -> Coverage | NoTool:
+    return row.detail.coverage if isinstance(row.detail, OfTool) else NoTool.NO_TOOL
 
 
 @pytest.mark.parametrize(("host", "payload"), SERVED)
@@ -610,7 +626,7 @@ def test_a_file_can_hold_both_spellings_of_an_event_but_neither_one_twice() -> N
         ("Stop", 2),
         ("agentStop", 1),
     ]
-    assert parse(COPILOT, written.data) == tuple(map(Exact, both))
+    assert parse(COPILOT, written.data) == tuple(exact(COPILOT, binding) for binding in both)
     split = SplitEvent(COPILOT, Event.STOP, SNAKE)
     assert render(COPILOT, [*both, stop(SNAKE)]) == split
 

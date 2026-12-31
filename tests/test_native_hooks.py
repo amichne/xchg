@@ -37,6 +37,7 @@ from xchg.nativehooks import (
     HookHost,
     NameTable,
     NoRow,
+    NoTool,
     Respelled,
     SpellingOnly,
     Unmodeled,
@@ -64,6 +65,7 @@ SHELL = PreTool(tool=Tool.SHELL, payload=SNAKE, command=TRUE, timeout=None, stat
 EDITS = PreTool(tool=Tool.FILE_EDIT, payload=SNAKE, command=TRUE, timeout=None, status=None)
 START = SessionStart(sources=EVERY, payload=SNAKE, command=TRUE, timeout=None, status=None)
 PROMPT = PromptSubmit(payload=SNAKE, command=TRUE, timeout=None, status=None)
+NO_TOOL = NoTool.NO_TOOL
 STOPPED = Stop(payload=SNAKE, command=TRUE, timeout=None, status=None)
 
 
@@ -348,7 +350,7 @@ def test_a_claude_file_reads_as_a_binding() -> None:
         timeout=Seconds(10, "test"),
         status=Status("Loading", "test"),
     )
-    assert parse(HookHost.CLAUDE, data) == (Exact(binding),)
+    assert parse(HookHost.CLAUDE, data) == (Exact(binding, NO_TOOL),)
 
 
 def test_codex_entries_keep_the_order_of_the_file() -> None:
@@ -361,11 +363,11 @@ def test_codex_entries_keep_the_order_of_the_file() -> None:
         }
     }
     assert parse(HookHost.CODEX, json.dumps(document).encode()) == (
-        Exact(replace(STOPPED, command=Command("a", "test"))),
-        Exact(replace(STOPPED, command=Command("b", "test"))),
+        Exact(replace(STOPPED, command=Command("a", "test")), NO_TOOL),
+        Exact(replace(STOPPED, command=Command("b", "test")), NO_TOOL),
         Unmodeled(Feature.UNKNOWN_EVENT, "PostToolUse[0]"),
-        Exact(replace(PROMPT, command=Command("$XCHG_PLUGIN_ROOT/c", "test"))),
-        Exact(replace(EDITS, command=Command("d", "test"))),
+        Exact(replace(PROMPT, command=Command("$XCHG_PLUGIN_ROOT/c", "test")), NO_TOOL),
+        Exact(replace(EDITS, command=Command("d", "test")), Coverage.NOT_STATED),
     )
 
 
@@ -378,7 +380,8 @@ def test_a_copilot_file_reads_as_a_binding() -> None:
                 command=TRUE,
                 timeout=Seconds(5, "test"),
                 status=None,
-            )
+            ),
+            Coverage.NARROWER,
         ),
     )
 
@@ -395,12 +398,12 @@ def test_a_copilot_file_reads_as_a_binding() -> None:
 def test_an_entry_without_a_matcher_means_every_source(
     host: HookHost, data: bytes, payload: Payload
 ) -> None:
-    assert parse(host, data) == (Exact(replace(START, payload=payload)),)
+    assert parse(host, data) == (Exact(replace(START, payload=payload), NO_TOOL),)
 
 
 def test_a_matcher_that_lists_sources_leaves_out_every_other_one() -> None:
     (entry,) = parse(HookHost.CODEX, grouped("SessionStart", run(), matcher=FOUR_BY_NAME))
-    assert entry == Exact(replace(START, sources=FOUR))
+    assert entry == Exact(replace(START, sources=FOUR), NO_TOOL)
 
 
 def only(*sources: SessionSource) -> OnlySources:
@@ -489,7 +492,7 @@ def test_each_documented_root_variable_reads_as_the_neutral_one(
     command = Command('"${XCHG_PLUGIN_ROOT}/a" $XCHG_PLUGIN_ROOT/b', "test")
     payload = CAMEL if host is COPILOT else SNAKE
     binding = replace(STOPPED, payload=payload, command=command)
-    assert parse(host, data) == (SpellingOnly(binding),)
+    assert parse(host, data) == (SpellingOnly(binding, NO_TOOL),)
 
 
 CHANGED: list[tuple[HookHost, bytes, Binding, tuple[Difference, ...]]] = [
@@ -513,20 +516,27 @@ def test_a_spelling_that_render_would_change_is_reported_with_each_difference(
 
 
 @pytest.mark.parametrize(
-    ("host", "data", "binding"),
+    ("host", "data", "binding", "coverage"),
     [
-        (COPILOT, flat("preToolUse", matcher="bash"), replace(SHELL, payload=CAMEL)),
-        (COPILOT, flat("PreToolUse", matcher="Bash"), SHELL),
-        (COPILOT, flat("PreToolUse", matcher="Edit|Write"), EDITS),
-        (COPILOT, flat("SessionStart"), START),
-        (COPILOT, flat("UserPromptSubmit"), PROMPT),
-        (COPILOT, flat("Stop"), STOPPED),
+        (
+            COPILOT,
+            flat("preToolUse", matcher="bash"),
+            replace(SHELL, payload=CAMEL),
+            Coverage.NARROWER,
+        ),
+        (COPILOT, flat("PreToolUse", matcher="Bash"), SHELL, Coverage.EXACT),
+        (COPILOT, flat("PreToolUse", matcher="Edit|Write"), EDITS, Coverage.EXACT),
+        (COPILOT, flat("SessionStart"), START, NO_TOOL),
+        (COPILOT, flat("UserPromptSubmit"), PROMPT, NO_TOOL),
+        (COPILOT, flat("Stop"), STOPPED, NO_TOOL),
         # A matcher without a stated coverage changes nothing when it is written as it was.
-        (CODEX, grouped("PreToolUse", run(), matcher="Bash"), SHELL),
+        (CODEX, grouped("PreToolUse", run(), matcher="Bash"), SHELL, Coverage.NOT_STATED),
     ],
 )
-def test_the_written_spelling_reads_as_exact(host: HookHost, data: bytes, binding: Binding) -> None:
-    assert parse(host, data) == (Exact(binding),)
+def test_the_written_spelling_reads_as_exact(
+    host: HookHost, data: bytes, binding: Binding, coverage: Coverage | NoTool
+) -> None:
+    assert parse(host, data) == (Exact(binding, coverage),)
 
 
 UNMODELED = [
@@ -697,7 +707,7 @@ def test_a_command_without_a_root_variable_reads_as_its_own_text(host: HookHost,
     )
     payload = CAMEL if host is COPILOT else SNAKE
     binding = replace(START, payload=payload, command=Command(text, "test"))
-    assert parse(host, data) == (Exact(binding),)
+    assert parse(host, data) == (Exact(binding, NO_TOOL),)
 
 
 def test_every_feature_has_a_native_entry_that_shows_it() -> None:
@@ -708,7 +718,7 @@ def test_a_file_level_field_is_named_beside_the_entries() -> None:
     document = {"description": "x", "hooks": {"Stop": [{"hooks": [run()]}]}}
     assert parse(HookHost.CODEX, json.dumps(document).encode()) == (
         Unmodeled(Feature.EXTRA_FIELD, "description"),
-        Exact(STOPPED),
+        Exact(STOPPED, NO_TOOL),
     )
 
 
