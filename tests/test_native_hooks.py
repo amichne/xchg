@@ -222,7 +222,19 @@ UNMODELED = [
             (CLAUDE, "SessionStart", "${CLAUDE_PLUGIN_ROOT%/}/a"),
             (CODEX, "Stop", "${CLAUDE_PLUGIN_ROOT}/a"),
             (CODEX, "Stop", "${XCHG_PLUGIN_ROOT}/a"),
+            (CODEX, "Stop", "echo $$PLUGIN_ROOT"),
+            (CODEX, "Stop", "echo '$PLUGIN_ROOT'"),
+            (CODEX, "Stop", "echo '${PLUGIN_ROOT}'"),
+            (CODEX, "Stop", 'echo "\\$PLUGIN_ROOT"'),
+            (CLAUDE, "SessionStart", "echo '$CLAUDE_PLUGIN_ROOT'"),
+            (CLAUDE, "SessionStart", "echo $$CLAUDE_PLUGIN_ROOT ${CLAUDE_PLUGIN_ROOT}"),
         )
+    ),
+    (
+        COPILOT,
+        flat("sessionStart", bash="echo '$PLUGIN_ROOT'"),
+        Feature.ROOT_VARIABLE,
+        "sessionStart[0].bash",
     ),
     *(
         (CODEX, grouped("Stop", run(timeout=value)), Feature.TIMEOUT, "Stop[0].hooks[0].timeout")
@@ -242,6 +254,22 @@ def test_what_a_binding_cannot_state_is_named(
     host: HookHost, data: bytes, feature: Feature, where: str
 ) -> None:
     assert parse(host, data) == (Unmodeled(feature, where),)
+
+
+@pytest.mark.parametrize(
+    ("host", "native", "neutral"),
+    [
+        (CODEX, "echo '$HOME' $$ \\a", "echo '$HOME' $$ \\a"),
+        (CODEX, '"$PLUGIN_ROOT/a" "$HOME"', '"${XCHG_PLUGIN_ROOT}/a" "$HOME"'),
+        (CLAUDE, "'${CLAUDE_PLUGIN_ROOT}/a'", "'${XCHG_PLUGIN_ROOT}/a'"),
+    ],
+)
+def test_quoting_hides_only_a_root_variable_that_a_shell_expands(
+    host: HookHost, native: str, neutral: str
+) -> None:
+    assert parse(host, grouped("SessionStart", run(native))) == (
+        SessionStart(sources=EVERY, command=Command(neutral, "test"), timeout=None, status=None),
+    )
 
 
 def test_every_feature_has_a_native_entry_that_shows_it() -> None:

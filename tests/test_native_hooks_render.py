@@ -24,6 +24,7 @@ from xchg.hookbinding import (
 from xchg.nativehooks import (
     Field,
     HookHost,
+    LiteralRoot,
     MissingRows,
     NoRow,
     Row,
@@ -40,10 +41,20 @@ COMMANDS = tuple(
     for text in (
         "true",
         '"${XCHG_PLUGIN_ROOT}/hooks/a.sh" --x "${XCHG_PLUGIN_ROOT}"',
-        "${XCHG_PLUGIN_ROOT}é$${XCHG_PLUGIN_ROOT}{${XCHG_PLUGIN_ROOT}}",
-        'PLUGIN_ROOT="${XCHG_PLUGIN_ROOT}" $MY_PLUGIN_ROOT/a "$PLUGIN_ROOTS" \\1 \\g<0>\n\t"',
+        "${XCHG_PLUGIN_ROOT}é{${XCHG_PLUGIN_ROOT}}",
+        'PLUGIN_ROOT="${XCHG_PLUGIN_ROOT}" $MY_PLUGIN_ROOT/a "$PLUGIN_ROOTS"\n\t"',
+        "echo '$HOME' $$ \\1 \\g<0>",
     )
 )
+QUOTED = tuple(
+    Command(text, "sample")
+    for text in (
+        "${XCHG_PLUGIN_ROOT}é$${XCHG_PLUGIN_ROOT}{${XCHG_PLUGIN_ROOT}}",
+        "'${XCHG_PLUGIN_ROOT}/a'",
+        '"${XCHG_PLUGIN_ROOT}" \\1 \\g<0>',
+    )
+)
+"""Commands whose root variable a shell can read as text."""
 TIMEOUTS = (None, Seconds(1, "sample"), Seconds(2**31 - 1, "sample"))
 STATUSES = (None, Status("Loading … é", "sample"))
 SOURCES = tuple(
@@ -56,7 +67,7 @@ SOURCES = tuple(
 def of_event(event: Event) -> list[Binding]:
     """Every binding of an event over the sample values."""
     result: list[Binding] = []
-    for command, timeout, status in product(COMMANDS, TIMEOUTS, STATUSES):
+    for command, timeout, status in product(COMMANDS + QUOTED, TIMEOUTS, STATUSES):
         match event:
             case Event.SESSION_START:
                 result += [
@@ -98,13 +109,21 @@ def missing(host: HookHost, binding: Binding) -> tuple[Row, ...]:
     return tuple(rows)
 
 
+def quoted(host: HookHost, binding: Binding) -> bool:
+    """Whether a shell of the host can read the root variable of a binding as text."""
+    return host is not HookHost.CLAUDE and binding.command in QUOTED
+
+
 @pytest.mark.parametrize("host", HookHost)
-def test_every_binding_reads_back_or_names_its_missing_rows(host: HookHost) -> None:
+def test_every_binding_reads_back_or_names_what_the_host_cannot_state(host: HookHost) -> None:
     stated = 0
     for binding in (binding for event in Event for binding in BINDINGS[event]):
         rows, written = missing(host, binding), render(host, [binding])
         if rows:
             assert written == MissingRows(host, rows)
+            continue
+        if quoted(host, binding):
+            assert written == LiteralRoot(host, binding.command)
             continue
         assert isinstance(written, bytes), written
         assert parse(host, written) == (binding,)
@@ -116,7 +135,7 @@ def test_every_binding_reads_back_or_names_its_missing_rows(host: HookHost) -> N
 def test_a_list_of_bindings_reads_back_in_its_order(host: HookHost) -> None:
     random = Random(20261231)  # noqa: S311 - a fixed seed gives every run the same lists.
     pools = {
-        event: [binding for binding in BINDINGS[event] if not missing(host, binding)]
+        event: [b for b in BINDINGS[event] if not missing(host, b) and not quoted(host, b)]
         for event in Event
     }
     lengths: set[int] = set()

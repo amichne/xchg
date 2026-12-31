@@ -425,7 +425,16 @@ one line. `${XCHG_PLUGIN_ROOT}` stands for the plugin's directory in a command.
 
 `src/xchg/nativehooks.py` reads and writes the hook files of Claude, Codex, and Copilot.
 `parse` gives each entry as a binding, or names the first feature that a binding cannot
-hold. `render` writes bindings back, or refuses and names what the host's table lacks.
+hold. `render` writes bindings back, or refuses and names what the host cannot state.
+
+A shell does not expand a variable in single quotes, after a backslash, or after `$$`. On
+Codex and Copilot, a command that holds the root variable and any of these three reads as
+`ROOT_VARIABLE`, and `render` refuses to write one. The rule ignores where the quoting is,
+so it also refuses some commands that a shell would expand. Claude's
+[plugin reference](https://code.claude.com/docs/en/plugins-reference) says that Claude
+replaces `${CLAUDE_PLUGIN_ROOT}` as text before a shell runs the command, so on Claude the
+rule applies only to a command with the unbraced `$CLAUDE_PLUGIN_ROOT`. No test here has
+run a command on a native host.
 
 What each host calls an event, a tool, or a set of sources is in
 `conformance/hooks/native-names.json`. Each row has a `source`: a fixture here, or a file
