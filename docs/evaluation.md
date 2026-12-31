@@ -995,8 +995,10 @@ These rules decide an outcome:
   `sh -c '$CLAUDE_PROJECT_DIR/a'` passes the name to a program that reads it, and Claude's plugin
   reference says that `${...}` references resolve anywhere in a command. A name that is only text,
   as in `echo NAME`, counts too, and so does the end of another name, as in `$MY_NAME`. That can
-  report a change where there is none, but it misses no name that the text holds. The search goes
-  from left to right, takes the longest name at each place, and does not search it again, so
+  report a change where there is none. A pattern that spells a name with more characters after it
+  is still missed: `grep 'CLAUDE_PROJECT_DIR_*='` matches the variable and is `Same`, and so is
+  `env | grep CLAUDE_PLUGIN_OPTION`, which lacks the last underscore of the tabled prefix. The
+  search goes from left to right, takes the longest name at each place, and does not search it again, so
   `$CLAUDE_PLUGIN_DATA` holds no `PLUGIN_DATA`. A template counts with spaces inside its braces and
   before any character, so a Copilot command with `{{project_dir}}` is `Changed` for Claude and
   Codex.
@@ -1026,7 +1028,8 @@ byte. No Pkl schema describes `case.json`. The translator has these limits:
   sources and no evidence from a native host that ran a hook.
 - A variable that is documented on both hosts can have another value on each one.
 - A name that the command computes when it runs is not found, as with `"${KIND}_DIR"`, and neither
-  is one that only a program or script which the command starts reads. Then `Same` can be wrong.
+  is one that only a program or script which the command starts reads. A pattern that matches a
+  name and spells more characters after it is not found either. Then `Same` can be wrong.
 - A file of a shape that `parse` rejects gives no outcomes, and one malformed entry is enough, such
   as a command hook without a command.
 - When a JSON object has the same key twice, the reader keeps only the last one. The entries under
