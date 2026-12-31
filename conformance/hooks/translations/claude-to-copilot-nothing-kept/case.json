@@ -7,21 +7,9 @@
       "position": 0,
       "outcome": "DROPPED",
       "reason": {
-        "type": "MISSING_ROWS",
-        "rows": [
-          {
-            "type": "SOURCES",
-            "sources": {
-              "type": "ONLY",
-              "names": [
-                "STARTUP"
-              ]
-            }
-          },
-          {
-            "type": "STATUS"
-          }
-        ]
+        "type": "UNMODELED",
+        "feature": "HOOK_TYPE",
+        "where": "SessionStart[0].hooks[0]"
       }
     },
     {

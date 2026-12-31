@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "bash": "echo ready"
+      },
+      {
+        "type": "command",
+        "bash": "echo ready"
+      },
+      {
+        "type": "command",
+        "bash": "echo A=1 >> \"$CLAUDE_ENV_FILE\""
+      }
+    ]
+  }
+}

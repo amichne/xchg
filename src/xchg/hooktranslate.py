@@ -1,16 +1,28 @@
 """Translate one host's hook file into another host's, and account for each entry of it.
 
-`parse` reads the entries and `Writer` writes them. This module adds only the decision about
-each entry, from the coverage that `parse` gave with it and the note that `Writer` gave for it.
+`parse` reads the entries and `Writer` writes them. This module adds the decision about each
+entry, from the coverage that `parse` gave with it and the note that `Writer` gave for it. It also
+decides which parts of a hook can be left out for a host that has no row for them.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
-from xchg.hookbinding import EverySource, OnlySources, Payload, Scope, encode_sources
+from xchg.hookbinding import (
+    EverySource,
+    OnlySources,
+    Payload,
+    PreTool,
+    PromptSubmit,
+    Scope,
+    SessionStart,
+    Status,
+    Stop,
+    encode_sources,
+)
 from xchg.nativehooks import (
     Coverage,
     Exact,
@@ -33,6 +45,7 @@ from xchg.nativehooks import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from xchg.hookbinding import Binding
     from xchg.jsonvalue import JsonObject
     from xchg.nativehooks import CoverageNote, Entry, HookHost, Names, Read, Refused, Row
 
@@ -110,12 +123,37 @@ class SameHooks(Enum):
     SAME_HOOKS = "SAME_HOOKS"
 
 
+@dataclass(frozen=True, slots=True)
+class SourcesWidened:
+    """The written hook runs on every session source, so it runs more often than the one read.
+
+    The target has no matcher for the sources. The hook also runs on a source that a host adds
+    later.
+    """
+
+    read: OnlySources
+    """The only sources that start the hook on the source host."""
+
+
+@dataclass(frozen=True, slots=True)
+class StatusNotWritten:
+    """The target has no field for a status message, so it does not show this one."""
+
+    status: Status
+
+
+type StartDifference = NotProven | SourcesWidened
+"""What can start the hook at another time. A tool and a session source never start one hook."""
 type VariableDifference = NotDocumented | NarrowerScope | WiderScope
+type Difference = StartDifference | StatusNotWritten | VariableDifference
 type Differences = (
-    tuple[NotProven, *tuple[VariableDifference, ...]]
+    tuple[StartDifference, *tuple[VariableDifference, ...]]
+    | tuple[StartDifference, StatusNotWritten, *tuple[VariableDifference, ...]]
+    | tuple[StatusNotWritten, *tuple[VariableDifference, ...]]
     | tuple[VariableDifference, *tuple[VariableDifference, ...]]
 )
-"""Everything that is not proven the same: at least one part, and the tools at most once."""
+"""Everything that is not proven the same, in this order: at least one part, and the start and the
+status at most once each."""
 
 
 def compared(read: Coverage, written: Coverage) -> SameTools | NotProven:
@@ -188,7 +226,8 @@ class Same:
 class Changed:
     """The target file holds the entry, but its hook can do something else there.
 
-    It can start for other tools, or a variable that its command names can be set for other hooks.
+    It can start for other tools or for more session sources, it can lack its status message, or a
+    variable that its command names can be set for other hooks.
     """
 
     position: int
@@ -261,11 +300,116 @@ def _check_positions(outcomes: Sequence[Outcome]) -> None:
         raise ValueError(f"there must be one outcome for each entry in order, not {positions}")
 
 
+class OptionalPart(Enum):
+    """A part without which a hook still runs its command as written. This list is closed."""
+
+    SOURCES = "SOURCES"
+    """The hook is written for every session source."""
+    STATUS = "STATUS"
+    """The hook is written without its status message."""
+
+
+class Needed(Enum):
+    """A hook without the part is another hook, or its command cannot run as written."""
+
+    NEEDED = "NEEDED"
+
+
+def optional_part(row: Row) -> OptionalPart | Needed:
+    """Whether a hook is kept without a part that the target has no row for.
+
+    | Missing row | Result |
+    | --- | --- |
+    | `OnlySources` | `SOURCES` |
+    | `Field.STATUS` | `STATUS` |
+    | `EverySource` | `NEEDED`: nothing is wider |
+    | `Payload` | `NEEDED`: the command reads the fields of that payload |
+    | `ToolWithPayload` | `NEEDED`: a hook that blocks one tool would run for every tool |
+    """
+    match row:
+        case OnlySources():
+            return OptionalPart.SOURCES
+        case Field.STATUS:
+            return OptionalPart.STATUS
+        case EverySource() | Payload() | ToolWithPayload():
+            return Needed.NEEDED
+
+
+class AsRead(Enum):
+    """The written binding has this part as it was read."""
+
+    AS_READ = "AS_READ"
+
+
+@dataclass(frozen=True, slots=True)
+class Reduced:
+    """A binding to write, and each part in which it differs from the one that was read."""
+
+    binding: Binding
+    sources: SourcesWidened | AsRead
+    status: StatusNotWritten | AsRead
+
+
+@dataclass(frozen=True, slots=True)
+class Held:
+    """The file holds the binding of `reduced`. The notes are the ones of `Writer` for it."""
+
+    reduced: Reduced
+    notes: tuple[CoverageNote, ...]
+
+
+def place(writer: Writer, position: int, binding: Binding) -> Held | Refused:
+    """Put a binding into the file, without the optional parts that the host has no row for.
+
+    When a needed part has no row too, the refusal names every missing part. `Writer` gets each
+    binding exactly as it is to be written, and never leaves out a part itself.
+    """
+    reduced = Reduced(binding, AsRead.AS_READ, AsRead.AS_READ)
+    match writer.add(position, binding):
+        case Placed(notes=notes):
+            return Held(reduced, notes)
+        case SplitEvent() as refused:
+            return refused
+        case MissingRows(rows=rows) as refused:
+            for row in rows:
+                match optional_part(row):
+                    case Needed.NEEDED:
+                        return refused
+                    case OptionalPart.SOURCES:
+                        reduced = _for_every_source(reduced)
+                    case OptionalPart.STATUS:
+                        reduced = _without_status(reduced)
+    match writer.add(position, reduced.binding):
+        case Placed(notes=notes):
+            return Held(reduced, notes)
+        case MissingRows() | SplitEvent() as refused:
+            return refused
+
+
+def _for_every_source(reduced: Reduced) -> Reduced:
+    match reduced.binding:
+        case SessionStart(sources=OnlySources() as read) as binding:
+            widened = replace(binding, sources=EverySource())
+            return Reduced(widened, SourcesWidened(read), reduced.status)
+        case SessionStart() | PromptSubmit() | PreTool() | Stop():
+            return reduced
+
+
+def _without_status(reduced: Reduced) -> Reduced:
+    match reduced.binding.status:
+        case Status() as status:
+            silent = replace(reduced.binding, status=None)
+            return Reduced(silent, reduced.sources, StatusNotWritten(status))
+        case None:
+            return reduced
+
+
 def translate(source: HookHost, target: HookHost, data: bytes) -> Translation:
     """The target host's file for a source host's file, and what becomes of each entry.
 
-    An entry that the target cannot hold is dropped with its reason, and the others stay. Only a
-    file that `parse` cannot read rejects.
+    An entry stays without a part of `OptionalPart` that the target has no row for, and the
+    difference names the part. An entry that the target cannot hold even so is dropped with its
+    reason, and the others stay. Only a file that `parse` cannot read rejects.
     """
     writer = Writer(target)
     outcomes = tuple(
@@ -285,31 +429,46 @@ def _outcome(
         case Unmodeled():
             return Dropped(position, entry)
         case Exact() | SpellingOnly() | Respelled():
-            match writer.add(position, entry.binding):
+            match place(writer, position, entry.binding):
                 case MissingRows() | SplitEvent() as refused:
                     return Dropped(position, NotWritten(entry, refused))
-                case Placed(notes=notes):
+                case Held(reduced=reduced, notes=notes):
                     if source is target:
-                        return _kept(position, entry, _rewritten(entry, notes), ())
+                        return _kept(position, entry, reduced, _rewritten(entry, notes), ())
                     variables = _variables(entry, names(source), names(target))
-                    return _kept(position, entry, _carried(entry, notes), variables)
+                    return _kept(position, entry, reduced, _carried(entry, notes), variables)
 
 
 def _kept(
     position: int,
     read: Read,
+    reduced: Reduced,
     tools: SameTools | NotProven,
     variables: tuple[VariableDifference, ...],
 ) -> Kept:
     """The only place that decides between `Same` and `Changed`."""
-    match tools:
-        case NotProven():
-            return Changed(position, read, (tools, *variables))
-        case SameTools():
+    start, status = _start(reduced, tools), reduced.status
+    match start, status:
+        case ((NotProven() | SourcesWidened()), StatusNotWritten()):
+            return Changed(position, read, (start, status, *variables))
+        case ((NotProven() | SourcesWidened()), AsRead()):
+            return Changed(position, read, (start, *variables))
+        case SameTools(), StatusNotWritten():
+            return Changed(position, read, (status, *variables))
+        case SameTools(), AsRead():
             if not variables:
                 return Same(position, read)
             first, *others = variables
             return Changed(position, read, (first, *others))
+
+
+def _start(reduced: Reduced, tools: SameTools | NotProven) -> SameTools | StartDifference:
+    """What starts the hook. Only a session start has widened sources, and it has no tool."""
+    match reduced.sources:
+        case SourcesWidened() as widened:
+            return widened
+        case AsRead():
+            return tools
 
 
 def _variables(read: Read, source: Names, target: Names) -> tuple[VariableDifference, ...]:
@@ -360,6 +519,8 @@ class OutcomeCode(StrEnum):
 
 class DifferenceCode(StrEnum):
     TOOLS_NOT_PROVEN = "TOOLS_NOT_PROVEN"
+    SOURCES_WIDENED = "SOURCES_WIDENED"
+    STATUS_NOT_WRITTEN = "STATUS_NOT_WRITTEN"
     VARIABLE_NOT_DOCUMENTED = "VARIABLE_NOT_DOCUMENTED"
     VARIABLE_NARROWER_SCOPE = "VARIABLE_NARROWER_SCOPE"
     VARIABLE_WIDER_SCOPE = "VARIABLE_WIDER_SCOPE"
@@ -409,7 +570,7 @@ def _encoded(found: Outcome) -> JsonObject:
             }
 
 
-def _encoded_difference(difference: NotProven | VariableDifference) -> JsonObject:
+def _encoded_difference(difference: Difference) -> JsonObject:
     match difference:
         case NotProven(read=read, written=written):
             return {
@@ -417,6 +578,14 @@ def _encoded_difference(difference: NotProven | VariableDifference) -> JsonObjec
                 "read": read.value,
                 "written": written.value,
             }
+        case SourcesWidened(read=sources):
+            return {
+                "type": DifferenceCode.SOURCES_WIDENED.value,
+                "read": encode_sources(sources),
+                "written": encode_sources(EverySource()),
+            }
+        case StatusNotWritten(status=status):
+            return {"type": DifferenceCode.STATUS_NOT_WRITTEN.value, "status": status.text}
         case NotDocumented(variable=variable):
             return {"type": DifferenceCode.VARIABLE_NOT_DOCUMENTED.value, "variable": variable}
         case NarrowerScope(variable=variable, read=before, written=after):

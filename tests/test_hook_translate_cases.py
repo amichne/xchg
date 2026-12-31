@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from support import ROOT
 
-from xchg.hookbinding import Event, Payload
+from xchg.hookbinding import Event, OnlySources, Payload, SessionSource
 from xchg.hooktranslate import (
     DifferenceCode,
     Dropped,
@@ -22,7 +22,15 @@ from xchg.hooktranslate import (
     translate,
 )
 from xchg.jsonvalue import array, load, member, obj, string
-from xchg.nativehooks import Coverage, HookHost, SplitEvent, Unmodeled, parse
+from xchg.nativehooks import (
+    Coverage,
+    Field,
+    HookHost,
+    MissingRows,
+    SplitEvent,
+    Unmodeled,
+    parse,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -61,7 +69,11 @@ def test_a_translation_is_the_one_that_its_case_states(case: Path) -> None:
 
 
 def test_the_cases_cover_every_decision() -> None:
-    """No file leads to `SPLIT_EVENT`, because `parse` gives the entries of an event together."""
+    """No file leads to `SPLIT_EVENT`, because `parse` gives the entries of an event together.
+
+    None leads to a reason with a row for `SOURCES` or `STATUS` either: such a row alone drops no
+    entry, and a file that names a source or a status has a payload that every host sends.
+    """
     outcomes = [outcome for case in CASES for outcome in listed(stated(case), "outcomes")]
     changes = [listed(outcome, "differences") for outcome in outcomes if "differences" in outcome]
     reasons = [obj(outcome["reason"], "reason") for outcome in outcomes if "reason" in outcome]
@@ -69,14 +81,17 @@ def test_the_cases_cover_every_decision() -> None:
     assert {coded(stated(case), "result") for case in CASES} == set(ResultCode)
     assert {coded(outcome, "outcome") for outcome in outcomes} == set(OutcomeCode)
     assert {coded(reason) for reason in reasons} == set(ReasonCode) - {ReasonCode.SPLIT_EVENT}
-    assert {coded(row) for row in rows} == set(RowCode)
+    assert {coded(row) for row in rows} == {RowCode.PAYLOAD, RowCode.TOOL}
     assert {coded(each) for change in changes for each in change} == set(DifferenceCode)
-    tools, *variables = DifferenceCode
+    tools, sources, status, *variables = DifferenceCode
     kinds = {frozenset(map(coded, change)) for change in changes}
     assert frozenset({tools}) in kinds
-    for code in variables:
+    for code in (status, *variables):
         assert frozenset({code}) in kinds
         assert any({tools, code} <= kind for kind in kinds)
+    assert {frozenset({sources}), frozenset({sources, status})} <= kinds
+    for part in (sources, status):
+        assert any(part in kind and kind & set(variables) for kind in kinds)
     reached = {
         (coded(each, "read"), coded(each, "written"))
         for change in changes
@@ -111,5 +126,21 @@ def test_a_split_event_has_a_code_although_no_file_leads_to_it() -> None:
                 "outcome": "DROPPED",
                 "reason": {"type": "SPLIT_EVENT", "event": "STOP", "payload": "SNAKE_CASE"},
             }
+        ],
+    }
+
+
+def test_a_reason_names_an_optional_part_although_no_file_leads_to_it() -> None:
+    (read,) = parse(HookHost.CLAUDE, (CASES_ROOT / PROJECT / "input.json").read_bytes())
+    assert not isinstance(read, Unmodeled)
+    sources = OnlySources(frozenset({SessionSource.RESUME, SessionSource.STARTUP}), "test")
+    missing = MissingRows(HookHost.COPILOT, (Payload.CAMEL_CASE, sources, Field.STATUS))
+    (outcome,) = listed(encode(NothingKept((Dropped(0, NotWritten(read, missing)),))), "outcomes")
+    assert outcome["reason"] == {
+        "type": "MISSING_ROWS",
+        "rows": [
+            {"type": "PAYLOAD", "payload": "CAMEL_CASE"},
+            {"type": "SOURCES", "sources": {"type": "ONLY", "names": ["STARTUP", "RESUME"]}},
+            {"type": "STATUS"},
         ],
     }

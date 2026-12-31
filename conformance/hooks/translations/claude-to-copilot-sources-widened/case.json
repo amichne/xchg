@@ -1,0 +1,51 @@
+{
+  "source": "claude",
+  "target": "copilot",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "SOURCES_WIDENED",
+          "read": {
+            "type": "ONLY",
+            "names": [
+              "STARTUP"
+            ]
+          },
+          "written": {
+            "type": "EVERY"
+          }
+        }
+      ]
+    },
+    {
+      "position": 1,
+      "outcome": "SAME"
+    },
+    {
+      "position": 2,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "SOURCES_WIDENED",
+          "read": {
+            "type": "ONLY",
+            "names": [
+              "CLEAR"
+            ]
+          },
+          "written": {
+            "type": "EVERY"
+          }
+        },
+        {
+          "type": "VARIABLE_NOT_DOCUMENTED",
+          "variable": "CLAUDE_ENV_FILE"
+        }
+      ]
+    }
+  ]
+}

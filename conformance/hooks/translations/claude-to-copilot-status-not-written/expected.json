@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "hooks": {
+    "Stop": [
+      {
+        "type": "command",
+        "bash": "true"
+      },
+      {
+        "type": "command",
+        "bash": "\"$CLAUDE_PROJECT_DIR\"/a"
+      }
+    ],
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "true",
+        "matcher": "Edit|Write"
+      }
+    ]
+  }
+}
