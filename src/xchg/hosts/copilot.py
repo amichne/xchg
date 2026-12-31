@@ -19,6 +19,7 @@ from xchg.hosts.base import (
     Convention,
     InPlace,
     OneDocument,
+    Payload,
     Projection,
     RegisteredHooks,
     SkillsScan,
@@ -197,10 +198,11 @@ class Copilot:
             entry.update(without(manifest_fields(plugin), {"name"}))
 
         skills = build.skills_scan(market, plugin)
-        files = build.payload(market, plugin, root, scanned=skills.directory)
+        payload = build.unpack(market, plugin, root, scanned=skills.directory)
+        files = payload.files
         stored = tuple(files)
         registration = self._registration(build, market, plugin, files, skills)
-        hooks = self._hooks(build, market, plugin, files, entry)
+        hooks = self._hooks(build, market, plugin, payload, entry)
         for path in hooks.paths:
             registration["hooks"] = "./" + path
         for key, file in files.items():
@@ -260,7 +262,7 @@ class Copilot:
         build: Builder,
         market: Marketplace,
         plugin: Plugin,
-        files: dict[str, File],
+        payload: Payload,
         entry: JsonObject,
     ) -> RegisteredHooks:
         """The hook file that Copilot registers, if any. Foreign hook files become hooks.json."""
@@ -268,11 +270,12 @@ class Copilot:
         if market.origin == COPILOT.name and len(hooks) > 1:
             raise Rejected("INVALID_SHAPE", f"{plugin.name}: Copilot accepts one hooks file")
         if market.origin == COPILOT.name or not hooks:
-            return build.register_hooks(plugin, files, InPlace.IN_PLACE, entry)
-        if HOOKS in files:
+            return build.register_hooks(plugin, payload, InPlace.IN_PLACE, entry)
+        if HOOKS in payload.files:
             raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {HOOKS} is not a hook file")
-        detail = f"Translated {len(hooks)} hook file(s) to Copilot's single hooks document"
-        return build.register_hooks(plugin, files, OneDocument(HOOKS, detail), entry)
+        files = len({component.path for component in hooks})
+        detail = f"Translated {files} hook file(s) to Copilot's single hooks document"
+        return build.register_hooks(plugin, payload, OneDocument(HOOKS, detail), entry)
 
     def _strip_model(
         self, build: Builder, plugin: Plugin, agent: Agent, files: dict[str, File]

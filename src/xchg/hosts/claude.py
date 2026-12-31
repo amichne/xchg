@@ -18,6 +18,7 @@ from xchg.hosts.base import (
     Convention,
     InPlace,
     OneDocument,
+    Payload,
     Projection,
     RegisteredHooks,
     SkillsScan,
@@ -64,7 +65,7 @@ from xchg.paths import read_optional, read_required, read_tree, relative
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from xchg.paths import File, Root
+    from xchg.paths import Root
 
 CATALOG = CLAUDE.layout.catalog
 MANIFEST = ".claude-plugin/plugin.json"
@@ -211,9 +212,10 @@ class Claude:
 
         place = build.places[plugin.name]
         skills = build.skills_scan(market, plugin, fixed=CLAUDE_SKILLS)
-        files = build.payload(market, plugin, root, scanned=skills.directory)
+        payload = build.unpack(market, plugin, root, scanned=skills.directory)
+        files = payload.files
         stored = tuple(files)
-        hooks = self._hooks(build, plugin, files, entry)
+        hooks = self._hooks(build, plugin, payload, entry)
         registration = self._registration(plugin, hooks.paths)
         _unregistered(build, plugin, skills)
         for key, file in files.items():
@@ -244,16 +246,16 @@ class Claude:
         return registration
 
     def _hooks(
-        self, build: Builder, plugin: Plugin, files: dict[str, File], entry: JsonObject
+        self, build: Builder, plugin: Plugin, payload: Payload, entry: JsonObject
     ) -> RegisteredHooks:
         """The hook file that Claude registers, if any. Several files become one document."""
-        hooks = plugin.of(Hooks)
+        hooks = {component.path for component in plugin.of(Hooks)}
         if len(hooks) <= 1:
-            return build.register_hooks(plugin, files, InPlace.IN_PLACE, entry)
-        if CLAUDE_HOOKS in files and CLAUDE_HOOKS not in {h.path for h in hooks}:
+            return build.register_hooks(plugin, payload, InPlace.IN_PLACE, entry)
+        if CLAUDE_HOOKS in payload.files and CLAUDE_HOOKS not in hooks:
             raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {CLAUDE_HOOKS} is not a hook")
         detail = f"Merged {len(hooks)} hook files into Claude's single hooks document"
-        return build.register_hooks(plugin, files, OneDocument(CLAUDE_HOOKS, detail), entry)
+        return build.register_hooks(plugin, payload, OneDocument(CLAUDE_HOOKS, detail), entry)
 
 
 def _named(manifest: JsonObject) -> Named:

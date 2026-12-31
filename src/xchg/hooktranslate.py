@@ -663,16 +663,31 @@ class Accounted:
 
 
 @dataclass(frozen=True, slots=True)
+class ExtraField:
+    """A top-level field of a source file that belongs to no hook, so no target file has it."""
+
+    name: str
+    entry: Accounted
+
+
+@dataclass(frozen=True, slots=True)
 class FileOutcomes:
     """What becomes of each entry of one source file, in its order."""
 
     path: str
+    fields: tuple[ExtraField, ...]
+    """What `parse` gives before the entries of the events."""
     entries: tuple[Accounted, ...]
     roots: tuple[str, ...]
     """Each root variable that a kept command names and that the target file spells otherwise."""
 
     def __post_init__(self) -> None:
-        _check_positions([entry.outcome for entry in self.entries])
+        _check_positions([entry.outcome for entry in self.accounted])
+
+    @property
+    def accounted(self) -> tuple[Accounted, ...]:
+        """Everything that `parse` gives for the file, in its order."""
+        return (*(extra.entry for extra in self.fields), *self.entries)
 
 
 @dataclass(frozen=True, slots=True)
@@ -687,6 +702,8 @@ class FilesTranslated:
 class NoFileKept:
     """There is no file to write, because no source file has an entry that the target can hold."""
 
+    data: bytes
+    """The target's form of a file without a hook, for a file that stays for another reason."""
     files: tuple[FileOutcomes, ...]
 
 
@@ -713,7 +730,7 @@ def translate_files(
         for index, (file, entries) in enumerate(zip(files, parsed, strict=True))
     )
     if all(isinstance(entry.outcome, Dropped) for file in accounted for entry in file.entries):
-        return NoFileKept(accounted)
+        return NoFileKept(writer.data(), accounted)
     return FilesTranslated(writer.data(), accounted)
 
 
@@ -751,16 +768,18 @@ def _accounted(
     source: HookHost, target: HookHost, file: SourceFile, outcomes: tuple[Outcome, ...]
 ) -> FileOutcomes:
     items = _items(file)
-    fields = len(outcomes) - len(items)
-    entries = [
-        Accounted(f"{file.path}.{_place(found, 'field')}", found) for found in outcomes[:fields]
+    first = len(outcomes) - len(items)
+    fields = [
+        ExtraField(name := _place(found, "field"), Accounted(f"{file.path}.{name}", found))
+        for found in outcomes[:first]
     ]
+    entries: list[Accounted] = []
     roots: set[str] = set()
-    for (spot, item), found in zip(items, outcomes[fields:], strict=True):
+    for (spot, item), found in zip(items, outcomes[first:], strict=True):
         entries.append(Accounted(f"{file.path}:{_place(found, spot)}", found))
         if not isinstance(found, Dropped):
             roots |= _respelled_roots(source, target, _command(names(source).form, item, spot))
-    return FileOutcomes(file.path, tuple(entries), tuple(sorted(roots)))
+    return FileOutcomes(file.path, tuple(fields), tuple(entries), tuple(sorted(roots)))
 
 
 def _items(file: SourceFile) -> list[tuple[str, Json]]:

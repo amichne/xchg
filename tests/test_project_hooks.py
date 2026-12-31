@@ -452,3 +452,160 @@ def test_a_value_for_the_target_stays_when_it_names_a_file_that_is_its_own(
     left = expected if isinstance(expected, list) else [] if expected is None else [expected]
     dropped = of_hooks(projection, "codex.manifest.hooks")
     assert len(dropped) == len(listed) - len(left)
+
+
+def named(document: JsonObject) -> list[str]:
+    """Each path that a manifest or a catalog entry names for hooks or MCP, with its key."""
+    values = [(key, document[key]) for key in ("hooks", "mcpServers") if key in document]
+    listed = [(key, value if isinstance(value, list) else [value]) for key, value in values]
+    return [f"{key} {item}" for key, items in listed for item in items if isinstance(item, str)]
+
+
+def absent(projection: Projection, target: HookHost) -> list[str]:
+    """Each of these paths that has no file in the output."""
+    entries: list[JsonObject] = json.loads(projection.files[CATALOG[target]].data)["plugins"]
+    missing: list[str] = []
+    for entry in entries:
+        held = files(projection, target, str(entry["name"]))
+        manifest: JsonObject = json.loads(held.get(MANIFEST[target], b"{}"))
+        missing += [
+            f"{entry['name']}: {name}"
+            for name in (*named(entry), *named(manifest))
+            if name.partition(" ")[2].removeprefix("./") not in held
+        ]
+    return missing
+
+
+@pytest.mark.parametrize(
+    ("case", "target"), PAIRS, ids=lambda v: v.value if isinstance(v, HookHost) else v.name
+)
+def test_every_file_that_a_manifest_names_for_hooks_or_mcp_exists(
+    case: Path, target: HookHost
+) -> None:
+    try:
+        projection = HOSTS[target].project(market(case), case / "input")
+    except Rejected as error:
+        if error.code not in (rejection(case), check_rejection(case), projection_rejection(case)):
+            raise
+        return
+    assert absent(projection, target) == []
+
+
+ROOTED = {
+    HookHost.CLAUDE: "${CLAUDE_PLUGIN_ROOT}/a.sh",
+    HookHost.CODEX: "${PLUGIN_ROOT}/a.sh",
+    HookHost.COPILOT: "${PLUGIN_ROOT}/a.sh",
+}
+
+
+def document(host: HookHost, command: str, **fields: Json) -> JsonObject:
+    """A hook file of a host with one hook that every host can hold."""
+    if host is HookHost.COPILOT:
+        return {"version": 1, "hooks": {"Stop": [flat(command)]}, **fields}
+    return {"hooks": {"Stop": [grouped(command)]}, **fields}
+
+
+def registered(projection: Projection, target: HookHost) -> list[JsonObject]:
+    """The content of each hook file that the target registers for the plugin."""
+    (plugin,) = HOSTS[target].ingest(Memory(projection.files)).plugins
+    held = files(projection, target, "kit")
+    return [json.loads(held[hooks.path]) for hooks in plugin.of(ir.Hooks)]
+
+
+@pytest.mark.parametrize("path", ["hooks/hooks.json", "hooks/h.json"])
+@pytest.mark.parametrize(("origin", "target"), OTHERS)
+def test_a_file_that_two_components_name_is_translated_once(
+    origin: HookHost, target: HookHost, path: str, tmp_path: Path
+) -> None:
+    source = kit(tmp_path, origin, {path: document(origin, ROOTED[origin])}, path)
+    (plugin,) = source.plugins
+    twice = replace(plugin, components=(ir.Hooks("a", path), ir.Hooks("b", path)))
+    source = ir.decode(ir.encode(replace(source, plugins=(twice,))))
+    projection = HOSTS[target].project(source, tmp_path)
+    assert absent(projection, target) == []
+    assert registered(projection, target) == [document(target, ROOTED[target])]
+    assert [f for f in projection.findings if f.code is Code.DROPPED and path in f.subject] == []
+
+
+SERVERS = [(HookHost.CLAUDE, HookHost.CODEX), (HookHost.CODEX, HookHost.CLAUDE)]
+"""The hosts whose manifest can name an MCP file."""
+
+
+def shared(root: Path, origin: HookHost, hooks: JsonObject) -> ir.Marketplace:
+    """A plugin whose `kit.json` is its hook file and its MCP file."""
+    servers: Json = {"s": {"command": ROOTED[origin]}}
+    _ = kit(root, origin, {"kit.json": {**hooks, "mcpServers": servers}}, "kit.json")
+    manifest = root / PLUGIN[origin].format("kit") / MANIFEST[origin]
+    fields = {**json.loads(manifest.read_bytes()), "mcpServers": "./kit.json"}
+    _ = manifest.write_text(json.dumps(fields))
+    return HOSTS[origin].ingest(root)
+
+
+@pytest.mark.parametrize(("origin", "target"), SERVERS)
+def test_a_file_that_is_also_the_mcp_file_holds_the_hook_and_the_servers(
+    origin: HookHost, target: HookHost, tmp_path: Path
+) -> None:
+    source = shared(tmp_path, origin, document(origin, ROOTED[origin]))
+    projection = HOSTS[target].project(source, tmp_path)
+    assert absent(projection, target) == []
+    servers: Json = {"s": {"command": ROOTED[target]}}
+    expected = document(target, ROOTED[target], mcpServers=servers)
+    assert registered(projection, target) == [expected]
+    manifest = json.loads(files(projection, target, "kit")[MANIFEST[target]])
+    assert manifest["mcpServers"] == "./kit.json"
+    root = f"{ROOTED[origin].removesuffix('/a.sh')} -> {ROOTED[target].removesuffix('/a.sh')}"
+    assert [(f.code.value, f.detail) for f in projection.findings if "kit.json" in f.subject] == [
+        ("REWRITTEN", f"{root}; target expansion is unverified")
+    ]
+
+
+@pytest.mark.parametrize(("origin", "target"), SERVERS)
+def test_a_shared_file_without_a_kept_hook_stays_for_the_other_component(
+    origin: HookHost, target: HookHost, tmp_path: Path
+) -> None:
+    source = shared(tmp_path, origin, {"hooks": {"SessionEnd": [grouped("true")]}})
+    projection = HOSTS[target].project(source, tmp_path)
+    assert absent(projection, target) == []
+    assert registered(projection, target) == []
+    held = json.loads(files(projection, target, "kit")["kit.json"])
+    assert held == {"hooks": {}, "mcpServers": {"s": {"command": ROOTED[target]}}}
+    dropped = [f.subject for f in projection.findings if f.code is Code.DROPPED]
+    assert [subject for subject in dropped if "kit.json" in subject] == ["kit.json:SessionEnd[0]"]
+
+
+def test_a_merged_document_keeps_the_servers_of_the_file_that_it_replaces(tmp_path: Path) -> None:
+    """Claude finds `hooks/hooks.json` by itself, and here that is also the MCP file."""
+    path = "hooks/hooks.json"
+    both = {"a.json": document(HookHost.CODEX, "a"), path: document(HookHost.CODEX, "b", s={})}
+    source = kit(tmp_path, HookHost.CODEX, {**both}, "a.json", path)
+    (plugin,) = source.plugins
+    components = (*plugin.components, ir.Mcp("mcp", path))
+    source = replace(source, plugins=(replace(plugin, components=components),))
+    projection = HOSTS["claude"].project(source, tmp_path)
+    assert absent(projection, HookHost.CLAUDE) == []
+    merged: Json = {"Stop": [grouped("a"), grouped("b")]}
+    assert registered(projection, HookHost.CLAUDE) == [{"hooks": merged, "s": {}}]
+
+
+def test_a_file_that_another_value_for_the_target_names_is_not_removed(tmp_path: Path) -> None:
+    source = kit(tmp_path, HookHost.CLAUDE, {"kit.json": UNKNOWN}, "kit.json")
+    (plugin,) = source.plugins
+    extensions: JsonObject = {"codex": {"manifest": {"mcpServers": "./kit.json"}}}
+    source = replace(source, plugins=(replace(plugin, extensions=extensions),))
+    projection = HOSTS["codex"].project(source, tmp_path)
+    assert absent(projection, HookHost.CODEX) == []
+    assert registered(projection, HookHost.CODEX) == []
+
+
+@pytest.mark.parametrize("target", [HookHost.CLAUDE, HookHost.CODEX])
+def test_a_hook_file_in_the_directory_of_another_component_is_not_removed(
+    target: HookHost, tmp_path: Path
+) -> None:
+    origin = HookHost.CODEX if target is HookHost.CLAUDE else HookHost.CLAUDE
+    source = kit(tmp_path, origin, {"style/h.json": UNKNOWN}, "style/h.json")
+    (plugin,) = source.plugins
+    components = (*plugin.components, ir.Instruction("style", "style"))
+    source = replace(source, plugins=(replace(plugin, components=components),))
+    projection = HOSTS[target].project(source, tmp_path)
+    assert json.loads(files(projection, target, "kit")["style/h.json"]) == {"hooks": {}}
+    assert registered(projection, target) == []

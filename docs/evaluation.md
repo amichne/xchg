@@ -1119,10 +1119,11 @@ run a hook with any of these lists.
 
 A projection from one of Claude, Codex, and Copilot to another one translates every hook file that
 the source registers. `hook_route` in `src/xchg/hosts/base.py` decides which pairs of hosts do this.
-`translate_files` reads the bytes of the author, and keeps the outcomes of each file apart. When
-several files become one, it groups their hooks by event. The events stand in the order in which the
-files first name them, and the hooks of one event in the order of the files. So no hook is lost
-because of another file.
+`translate_files` reads the bytes of the author, and keeps the outcomes of each file apart. A
+projection takes these bytes before it changes any file, and it takes each path once, also when
+several components name it. When several files become one, it groups their hooks by event. The
+events stand in the order in which the files first name them, and the hooks of one event in the
+order of the files. So no hook is lost because of another file.
 
 | Target | One hook file | Several hook files |
 | --- | --- | --- |
@@ -1151,16 +1152,24 @@ When the target can hold no entry of a file, the file is not written and the man
 it. When the hook files become one document and no entry is kept, no document is written. The target
 then registers no hook.
 
-The IR can keep a `hooks` value for the target in the `manifest` or `entry` section of
-`extensions`. `register_hooks` in `src/xchg/hosts/base.py` decides which hook files are written,
-and it checks this value on every host other than the origin. A path stays when the projection
-writes a hook file for the target there, or when it is another file of the plugin, because the
-author of the IR wrote that one for the target. Every other path is removed and reported as
-`DROPPED`. That includes a source hook file that only lies beside `hooks.json`, because it has the
-names of the origin. An inline value names no file and stays.
+A hook file can have a second use: another component names it or a directory that holds it, or a
+value that the IR keeps for the target does. One file can be the hook file and the MCP file of a
+Claude plugin, for example. A projection never removes such a file. It writes the translated `hooks`
+into it, or an empty object when the target can hold no hook. The other fields stay as the rewrite
+of the root variable left them, and no finding calls them dropped. The file is then registered as a
+hook file only when a hook is kept. No page that was read says whether a host accepts such other
+fields in a hook file.
 
-Both hooks of `copilot-basic` are dropped for Claude and Codex: one has a
-PowerShell command, and the other reads a camelCase payload.
+The IR can keep a `hooks` value for the target in the `manifest` or `entry` section of `extensions`.
+`register_hooks` in `src/xchg/hosts/base.py` decides which hook files are written, and it checks
+this value on every host other than the origin. A path stays when the projection writes a hook file
+for the target there, or when it is another file of the plugin, because the author of the IR wrote
+that one for the target. Every other path is removed and reported as `DROPPED`. That includes a
+source hook file that only lies beside `hooks.json`, because it has the names of the origin. An
+inline value names no file and stays.
+
+Both hooks of `copilot-basic` are dropped for Claude and Codex: one has a PowerShell command, and
+the other reads a camelCase payload.
 
 These limits apply:
 
@@ -1175,7 +1184,8 @@ These limits apply:
   that Claude then registers by its location, with a `DERIVED` finding.
 
 A test projects every case to both other hosts. The target can read each entry of every hook file
-that stands for a component of the source.
+that stands for a component of the source. Every file that a manifest or a catalog entry names for
+hooks or MCP exists.
 
 ### Hook files in the cases
 

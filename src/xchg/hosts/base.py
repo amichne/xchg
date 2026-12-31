@@ -11,7 +11,13 @@ from xchg import hookformat, invocation, lock, skillfacts
 from xchg.discovery import HostName, Named, found
 from xchg.findings import Code, Finding
 from xchg.hookformat import Format
-from xchg.hooktranslate import FilesTranslated, NoFileKept, SourceFile, findings, translate_files
+from xchg.hooktranslate import (
+    FilesTranslated,
+    NoFileKept,
+    SourceFile,
+    findings,
+    translate_files,
+)
 from xchg.invocation import Encoding
 from xchg.ir import (
     Component,
@@ -58,7 +64,7 @@ from xchg.paths import (
 from xchg.skillfacts import SkillFacts
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
     from xchg.layout import Layout
@@ -181,6 +187,27 @@ def hook_route(origin: Convention, target: Convention) -> HookRoute | NoRoute:
     if isinstance(source, NoHookFile) or isinstance(written, NoHookFile) or source is written:
         return NoRoute.NO_ROUTE
     return HookRoute(source, written)
+
+
+@dataclass(frozen=True, slots=True)
+class AuthoredHooks:
+    """The hook files to translate, each distinct path once, with the bytes of its author.
+
+    `Builder.unpack` makes it before any step changes a file, and nothing else does. So the
+    translator never reads what a projection wrote, however many components name a file.
+    """
+
+    route: HookRoute
+    files: tuple[SourceFile, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Payload:
+    """The files of one plugin for the target, before the host module registers them."""
+
+    files: dict[str, File]
+    """The host module and `Builder.register_hooks` still change these."""
+    hooks: AuthoredHooks | NoRoute
 
 
 class InPlace(Enum):
@@ -376,10 +403,15 @@ class Builder:
     def payload(
         self, market: Marketplace, plugin: Plugin, root: Path, *, scanned: str | None
     ) -> dict[str, File]:
+        """The files of `unpack`, for a target that registers no hook file."""
+        return self.unpack(market, plugin, root, scanned=scanned).files
+
+    def unpack(
+        self, market: Marketplace, plugin: Plugin, root: Path, *, scanned: str | None
+    ) -> Payload:
         """Return the plugin's files with origin-owned manifests removed and roots translated.
 
-        Each hook file of a `HookRoute` still has the bytes of its author. The host module gives
-        the files to `register_hooks`, which translates them.
+        The host module gives the payload to `register_hooks`, which translates its hook files.
 
         `scanned` is the directory where the target finds skills by their location, or None
         for a target that registers each skill by its path.
@@ -410,14 +442,29 @@ class Builder:
                     f"{plugin.name}: {component.path} is in a path that {origin.name} owns, "
                     "which projection does not copy",
                 )
+        hooks = self._authored_hooks(plugin, origin, result)
         if origin != self.target:
-            self._follow_target(plugin, origin, result)
+            self._follow_target(plugin, origin, hooks, result)
         stored = self._found_by_target(plugin, origin, scanned, result)
         own = origin == self.target and isinstance(plugin.source, LocalSource)
         for skill in (*plugin.of(Skill), *stored):
             self._state_invocation(plugin, skill, result, own=own)
             self._state_facts(plugin, skill, result)
-        return result
+        return Payload(result, hooks)
+
+    def _authored_hooks(
+        self, plugin: Plugin, origin: Convention, files: Mapping[str, File]
+    ) -> AuthoredHooks | NoRoute:
+        match hook_route(origin, self.target):
+            case NoRoute() as none:
+                return none
+            case HookRoute() as route:
+                sources: dict[str, SourceFile] = {}
+                for component in plugin.of(Hooks):
+                    data = component_file(files, component, plugin.name).data
+                    _ = utf8(data, f"{plugin.name}: {component.path}")
+                    sources[component.path] = SourceFile(component.path, data)
+                return AuthoredHooks(route, tuple(sources.values()))
 
     def _found_by_target(
         self, plugin: Plugin, origin: Convention, scanned: str | None, result: dict[str, File]
@@ -519,7 +566,7 @@ class Builder:
     def register_hooks(
         self,
         plugin: Plugin,
-        files: dict[str, File],
+        payload: Payload,
         form: InPlace | OneDocument,
         entry: JsonObject,
     ) -> RegisteredHooks:
@@ -530,12 +577,13 @@ class Builder:
         """
         match form:
             case InPlace():
-                paths = self._hooks_in_place(plugin, files)
+                paths = self._hooks_in_place(plugin, payload)
             case OneDocument():
-                paths = self._hooks_in_one(plugin, form, files)
+                paths = self._hooks_in_one(plugin, form, payload)
         manifest = dict(section(plugin.extensions, self.target.name, "manifest") or {})
         if self.market.origin != self.target.name:
-            own = files.keys() - {component.path for component in plugin.of(Hooks)} | set(paths)
+            translated = {component.path for component in plugin.of(Hooks)}
+            own = (payload.files.keys() - translated) | set(paths)
             self._keep_named(plugin, "manifest", manifest, own)
             self._keep_named(plugin, "entry", entry, own)
         return RegisteredHooks(paths, manifest)
@@ -563,53 +611,88 @@ class Builder:
         elif kept:
             fields["hooks"] = kept
 
-    def _hooks_in_place(self, plugin: Plugin, files: dict[str, File]) -> tuple[str, ...]:
-        """Translate each hook file at its path, and give the paths that the target registers.
-
-        A file of which the target keeps no hook is removed from `files`.
-        """
-        origin = CONVENTIONS[self.market.origin]
-        match hook_route(origin, self.target):
+    def _hooks_in_place(self, plugin: Plugin, payload: Payload) -> tuple[str, ...]:
+        """Translate each hook file at its path, and give the paths that the target registers."""
+        match payload.hooks:
             case NoRoute():
                 return tuple(component.path for component in plugin.of(Hooks))
-            case HookRoute() as route:
+            case AuthoredHooks(route=route, files=sources):
                 kept: list[str] = []
-                for component in plugin.of(Hooks):
-                    path, mode = component.path, component_file(files, component, plugin.name).mode
-                    match self._translated(plugin, route, (component,), files):
-                        case NoFileKept():
-                            del files[path]
-                        case FilesTranslated(data=data):
-                            files[path] = File(data, mode)
-                            self._note_format(plugin, origin, path)
-                            kept.append(path)
+                for source in sources:
+                    translated = self._translated(plugin, route, (source,))
+                    if self._write_hooks(plugin, source.path, translated, payload.files):
+                        self._note_format(plugin, CONVENTIONS[self.market.origin], source.path)
+                        kept.append(source.path)
                 return tuple(kept)
 
     def _hooks_in_one(
-        self, plugin: Plugin, document: OneDocument, files: dict[str, File]
+        self, plugin: Plugin, document: OneDocument, payload: Payload
     ) -> tuple[str, ...]:
         """Write one document for all hook files, and give its path if the target keeps a hook.
 
         The files of the origin stay beside it. The target does not register them.
         """
-        hooks = plugin.of(Hooks)
-        origin = CONVENTIONS[self.market.origin]
-        match hook_route(origin, self.target):
+        origin, files = CONVENTIONS[self.market.origin], payload.files
+        match payload.hooks:
             case NoRoute():
-                file = self._merged(plugin, origin, files)
-            case HookRoute() as route:
-                translated = self._translated(plugin, route, hooks, files)
-                self._rebase(plugin, origin, hooks, files)
-                match translated:
-                    case NoFileKept():
-                        # One of the files can be at the path that the target finds by itself.
-                        _ = files.pop(document.path, None)
-                        return ()
-                    case FilesTranslated(data=data):
-                        file = File(data, 0o644)
-        files[document.path] = file
+                files[document.path] = self._merged(plugin, origin, files)
+            case AuthoredHooks(route=route, files=sources):
+                translated = self._translated(plugin, route, sources)
+                self._rebase(plugin, origin, plugin.of(Hooks), files)
+                if not self._write_hooks(plugin, document.path, translated, files):
+                    return ()
         self.note(plugin.name, Code.REWRITTEN, document.path, document.detail)
         return (document.path,)
+
+    def _write_hooks(
+        self,
+        plugin: Plugin,
+        path: str,
+        translated: FilesTranslated | NoFileKept,
+        files: dict[str, File],
+    ) -> bool:
+        """Put the hooks at a path, and give whether the target keeps one.
+
+        Nothing else removes a hook file. One that something else names too stays without its
+        hooks, and it keeps each field that belongs to no hook, as the rebase wrote it.
+        """
+        kept, before = isinstance(translated, FilesTranslated), files.get(path)
+        if before is None or not self._shared(plugin, path):
+            if kept:
+                files[path] = File(translated.data, 0o644 if before is None else before.mode)
+            else:
+                _ = files.pop(path, None)
+            return kept
+        fields = obj(load(before.data, path), path)
+        extra = [
+            each.name for file in translated.files if file.path == path for each in file.fields
+        ]
+        others: JsonObject = {name: fields[name] for name in extra}
+        hooks = obj(load(translated.data, path), path)
+        files[path] = File(dumps({**others, **hooks}), before.mode)
+        return kept
+
+    def _shared(self, plugin: Plugin, path: str) -> bool:
+        """Whether something else than a hook component names a file, or a directory that holds it.
+
+        That is another component, or a value that the IR keeps for the manifest of the target.
+        """
+        if any(
+            (path + "/").startswith(component.path + "/")
+            for component in plugin.components
+            if not isinstance(component, Hooks)
+        ):
+            return True
+        kept = (
+            section(plugin.extensions, self.target.name, part) for part in ("manifest", "entry")
+        )
+        values = [
+            item
+            for fields in kept
+            for value in without(fields or {}, {"hooks"}).values()
+            for item in (value if isinstance(value, list) else [value])
+        ]
+        return any(isinstance(item, str) and _names_one(item, {path}) for item in values)
 
     def _merged(self, plugin: Plugin, origin: Convention, files: dict[str, File]) -> File:
         """One document for all hook files of a pair of hosts that has no `HookRoute`."""
@@ -623,21 +706,15 @@ class Builder:
                 return File(hookformat.write(commands, Format.COPILOT), 0o644)
 
     def _translated(
-        self,
-        plugin: Plugin,
-        route: HookRoute,
-        hooks: tuple[Hooks, ...],
-        files: Mapping[str, File],
+        self, plugin: Plugin, route: HookRoute, sources: Sequence[SourceFile]
     ) -> FilesTranslated | NoFileKept:
-        """Translate the bytes of the author, and report what becomes of every entry."""
-        sources: list[SourceFile] = []
-        for component in hooks:
-            data = component_file(files, component, plugin.name).data
-            _ = utf8(data, f"{plugin.name}: {component.path}")
-            sources.append(SourceFile(component.path, data))
+        """Translate the bytes of the author, and report what becomes of every entry.
+
+        A field that belongs to no hook is lost only when nothing else names its file.
+        """
         translated = translate_files(route.source, route.target, sources)
         for file in translated.files:
-            for entry in file.entries:
+            for entry in file.entries if self._shared(plugin, file.path) else file.accounted:
                 self.findings += findings(plugin.name, entry)
             for variable in file.roots:
                 self._note_root(plugin, file.path, variable)
@@ -677,11 +754,17 @@ class Builder:
                 result[component.path] = File(after.encode(), file.mode)
                 self._note_root(plugin, component.path, origin.root_name)
 
-    def _follow_target(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
+    def _follow_target(
+        self,
+        plugin: Plugin,
+        origin: Convention,
+        hooks: AuthoredHooks | NoRoute,
+        result: dict[str, File],
+    ) -> None:
         """Rewrite MCP files, and the hook files that have no `HookRoute`."""
         self._rebase(plugin, origin, plugin.of(Mcp), result)
-        match hook_route(origin, self.target):
-            case HookRoute():
+        match hooks:
+            case AuthoredHooks():
                 return
             case NoRoute():
                 self._rebase(plugin, origin, plugin.of(Hooks), result)

@@ -52,7 +52,7 @@ def reported(source: HookHost, target: HookHost, *files: SourceFile) -> list[tup
     return [
         (finding.code.value, finding.subject, finding.detail)
         for each in translate_files(source, target, files).files
-        for entry in each.entries
+        for entry in each.accounted
         for finding in findings("kit", entry)
     ]
 
@@ -206,7 +206,7 @@ def test_one_file_gives_the_same_as_translate_and_a_finding_for_each_loss(case: 
             assert not isinstance(translation, Translated)
     (outcomes,) = result.files
     for entry, encoded in zip(
-        outcomes.entries, array(encode(translation)["outcomes"], "outcomes"), strict=True
+        outcomes.accounted, array(encode(translation)["outcomes"], "outcomes"), strict=True
     ):
         lost = obj(encoded, "outcome")["outcome"] != "SAME"
         found = findings("kit", entry)
