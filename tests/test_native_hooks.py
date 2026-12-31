@@ -147,6 +147,7 @@ BARE: JsonObject = {"host": "claude", "written": True, "evidence": FILE}
 """What every row has, and nothing that it states."""
 SET: JsonObject = {"host": "claude", "variable": "A", "extent": "NAME", "evidence": PAGE}
 """A variable that a host sets."""
+AB: JsonObject = {**SET, "variable": "AB"}
 STOP: JsonObject = {"host": "claude", "native": "Stop"}
 
 
@@ -253,6 +254,9 @@ def test_a_table_whose_written_rows_are_not_those_of_render_rejects(
         (names_document(FILE, environment=None), "INVALID_SHAPE"),
         (names_document(FILE, environment=[{**SET, "evidence": FILE}]), "INVALID_SHAPE"),
         (names_document(FILE, environment=[{**SET, "variable": "A-B"}]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[SET, SET]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[{**SET, "extent": "PREFIX"}, AB]), "INVALID_SHAPE"),
+        (names_document(FILE, environment=[AB, {**SET, "extent": "PREFIX"}]), "INVALID_SHAPE"),
         (names_document(FILE, environment=[{**SET, "extent": "ANY"}]), "INVALID_SHAPE"),
         (names_document(FILE, environment=[{**SET, "host": "amp"}]), "INVALID_SHAPE"),
         (names_document(FILE, environment=[{**SET, "written": False}]), "UNKNOWN_FIELD"),
@@ -288,6 +292,14 @@ def test_a_table_of_another_shape_rejects(document: Json, code: str) -> None:
     with pytest.raises(Rejected) as rejection:
         _ = cited_rows(document, "names")
     assert rejection.value.code == code
+
+
+def test_a_repeated_variable_is_named_with_its_host() -> None:
+    other: JsonObject = {**SET, "host": "codex"}
+    assert cited_names(names_document(FILE, environment=[SET, other, AB]), "names")
+    with pytest.raises(Rejected) as rejection:
+        _ = cited_names(names_document(FILE, environment=[SET, other, SET]), "names")
+    assert "names.environment[2] states 'A' of claude again" in rejection.value.message
 
 
 @pytest.mark.parametrize("host", HookHost)

@@ -233,7 +233,22 @@ def cited_names(value: Json, where: str) -> CitedNames:
         _cited_variable(item, f"{listed}[{i}]")
         for i, item in enumerate(array(raw.get(ENVIRONMENT), listed))
     )
+    _check_repeated(environment, listed)
     return CitedNames(tables, environment)
+
+
+def _check_repeated(rows: tuple[CitedVariable, ...], where: str) -> None:
+    """Refuse a second row of a host for one name, also under a prefix that includes it."""
+    for i, row in enumerate(rows):
+        own, spelling = row.variable, row.variable.spelling
+        for earlier in rows[:i]:
+            other = earlier.variable
+            if earlier.host is row.host and (
+                other.includes(spelling) or own.includes(other.spelling)
+            ):
+                raise Rejected(
+                    "INVALID_SHAPE", f"{where}[{i}] states {spelling!r} of {row.host} again"
+                )
 
 
 def _cited_variable(value: Json, where: str) -> CitedVariable:

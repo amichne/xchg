@@ -108,6 +108,10 @@ class Changed:
     read: Read
     differences: Differences
 
+    def __post_init__(self) -> None:
+        if not self.differences:
+            raise ValueError("a changed entry has at least one difference")
+
 
 @dataclass(frozen=True, slots=True)
 class NotWritten:

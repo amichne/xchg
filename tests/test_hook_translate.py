@@ -340,6 +340,12 @@ def test_outcomes_that_skip_or_repeat_an_entry_do_not_construct(
         _ = Translated(b"", (replace(KEPT, position=outcomes[0].position), *outcomes[1:]))
 
 
+@pytest.mark.parametrize("build", [Changed])
+def test_a_change_without_a_difference_does_not_construct(build: Callable[..., object]) -> None:
+    with pytest.raises(ValueError, match="at least one difference"):
+        _ = build(0, KEPT.read, ())
+
+
 def test_a_file_without_a_kept_entry_does_not_construct() -> None:
     with pytest.raises(ValueError, match="holds no entry"):
         _ = Translated(b"", (FIRST, SECOND))
