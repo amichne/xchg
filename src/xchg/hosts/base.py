@@ -64,7 +64,7 @@ from xchg.paths import (
 from xchg.skillfacts import SkillFacts
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from pathlib import Path
 
     from xchg.layout import Layout
@@ -225,12 +225,22 @@ class OneDocument:
     """What the finding about the document says."""
 
 
+class NoFile(Enum):
+    """No hook file of the source is at the path."""
+
+    NO_FILE = "NO_FILE"
+
+
+@dataclass(frozen=True, slots=True)
+class OwnFile:
+    """A hook file that only hook components name."""
+
+    mode: int
+
+
 @dataclass(frozen=True, slots=True)
 class SharedFile:
-    """A hook file that something else names too. `Builder.shared_file` makes it.
-
-    The two parts have no key in common, and neither one is read by a name of the other.
-    """
+    """A hook file that something else names too. `Builder.held_file` makes it."""
 
     fields: JsonObject
     """What belongs to no hook, with the root variable of the target in its names and values."""
@@ -239,6 +249,22 @@ class SharedFile:
     def holding(self, hooks: bytes, path: str) -> File:
         """The file with these translated hooks. They are a whole hook file of the target."""
         return File(dumps({**self.fields, **obj(load(hooks, path), path)}), self.mode)
+
+
+@dataclass(frozen=True, slots=True)
+class Respelled[T: Json]:
+    """A value of which every name and every string got its new spelling, and none was lost."""
+
+    value: T
+
+
+@dataclass(frozen=True, slots=True)
+class NameCollision:
+    """Two names of one object that have the same new spelling."""
+
+    first: str
+    second: str
+    written: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -636,7 +662,7 @@ class Builder:
                 kept: list[str] = []
                 for source in sources:
                     translated = self._translated(plugin, route, (source,))
-                    if self._write_hooks(plugin, source.path, translated, payload.files):
+                    if self._write_hooks(plugin, source.path, (source,), translated, payload.files):
                         self._note_format(plugin, CONVENTIONS[self.market.origin], source.path)
                         kept.append(source.path)
                 return tuple(kept)
@@ -655,7 +681,7 @@ class Builder:
             case AuthoredHooks(route=route, files=sources):
                 translated = self._translated(plugin, route, sources)
                 self._rebase(plugin, origin, plugin.of(Hooks), files)
-                if not self._write_hooks(plugin, document.path, translated, files):
+                if not self._write_hooks(plugin, document.path, sources, translated, files):
                     return ()
         self.note(plugin.name, Code.REWRITTEN, document.path, document.detail)
         return (document.path,)
@@ -664,6 +690,7 @@ class Builder:
         self,
         plugin: Plugin,
         path: str,
+        sources: Sequence[SourceFile],
         translated: FilesTranslated | NoFileKept,
         files: dict[str, File],
     ) -> bool:
@@ -672,36 +699,52 @@ class Builder:
         Nothing else removes a hook file. One that something else names too stays without its
         hooks, and it keeps each field that belongs to no hook.
         """
-        match translated, self.shared_file(plugin, path, files):
-            case FilesTranslated(data=data), None:
-                before = files.get(path)
-                files[path] = File(data, 0o644 if before is None else before.mode)
+        match translated, self.held_file(plugin, path, sources, files):
+            case FilesTranslated(data=data), NoFile():
+                files[path] = File(data, 0o644)
+                return True
+            case FilesTranslated(data=data), OwnFile(mode=mode):
+                files[path] = File(data, mode)
                 return True
             case FilesTranslated(data=data), SharedFile() as shared:
                 files[path] = shared.holding(data, path)
                 return True
-            case NoFileKept(), None:
-                _ = files.pop(path, None)
+            case NoFileKept(), NoFile():
+                return False
+            case NoFileKept(), OwnFile():
+                del files[path]
                 return False
             case NoFileKept(data=data), SharedFile() as shared:
                 files[path] = shared.holding(data, path)
                 return False
 
-    def shared_file(
-        self, plugin: Plugin, path: str, files: Mapping[str, File]
-    ) -> SharedFile | None:
-        """What stays of the hook file at a path, or None when only hook components name it.
+    def held_file(
+        self, plugin: Plugin, path: str, sources: Sequence[SourceFile], files: Mapping[str, File]
+    ) -> NoFile | OwnFile | SharedFile:
+        """What the source has at a path where the target gets a hook file.
 
-        This rewrites the root variable in the fields for every reason why a file is shared. The
-        finding is about these fields only, because the translator reports the one for the hooks.
+        The fields of a shared file come from the bytes of its author, and only this rewrites
+        their root variable. The finding is about these fields only, because the translator
+        reports the one for the hooks.
         """
-        file = files.get(path)
-        if file is None or not self._shared(plugin, path):
-            return None
-        origin = CONVENTIONS[self.market.origin]
-        fields = without(obj(load(file.data, path), path), _own_fields(origin.hooks))
-        rebased = self._rebased(plugin, origin, path, File(dumps(fields), file.mode))
-        return SharedFile(obj(load(rebased.data, path), path), rebased.mode)
+        source = next((source for source in sources if source.path == path), None)
+        if source is None:
+            return NoFile.NO_FILE
+        mode = files[path].mode
+        if not self._shared(plugin, path):
+            return OwnFile(mode)
+        origin, where = CONVENTIONS[self.market.origin], f"{plugin.name}: {path}"
+        before = without(obj(load(source.data, where), where), _own_fields(origin.hooks))
+        match _respelled_object(before, lambda text: self._with_root(origin, text)):
+            case NameCollision(first=first, second=second, written=written):
+                raise Rejected(
+                    "OUTPUT_CONFLICT",
+                    f"{where}: the names {first!r} and {second!r} both become {written!r}",
+                )
+            case Respelled(value=after):
+                if after != before:
+                    self._note_root(plugin, path, origin.root_name)
+                return SharedFile(after, mode)
 
     def _shared(self, plugin: Plugin, path: str) -> bool:
         """Whether something else than a hook component names a file, or a directory that holds it.
@@ -777,22 +820,21 @@ class Builder:
         result: dict[str, File],
     ) -> None:
         """Rewrite the origin's plugin-root variable in hook or MCP files that xchg copies."""
-        if origin.root_name == self.target.root_name:
-            return
         for component in components:
+            if origin.root_name == self.target.root_name:
+                continue
             file = component_file(result, component, plugin.name)
-            result[component.path] = self._rebased(plugin, origin, component.path, file)
+            before = utf8(file.data, f"{plugin.name}: {component.path}")
+            after = self._with_root(origin, before)
+            if after != before:
+                result[component.path] = File(after.encode(), file.mode)
+                self._note_root(plugin, component.path, origin.root_name)
 
-    def _rebased(self, plugin: Plugin, origin: Convention, path: str, file: File) -> File:
-        """The file with the plugin-root variable of the target, and a finding if it changed."""
+    def _with_root(self, origin: Convention, text: str) -> str:
+        """The text with the target's spelling of the root variable, if the hosts differ in it."""
         if origin.root_name == self.target.root_name:
-            return file
-        before = utf8(file.data, f"{plugin.name}: {path}")
-        after = origin.root_variable.sub(lambda _: self.target.root_token, before)
-        if after == before:
-            return file
-        self._note_root(plugin, path, origin.root_name)
-        return File(after.encode(), file.mode)
+            return text
+        return origin.root_variable.sub(lambda _: self.target.root_token, text)
 
     def _follow_target(
         self,
@@ -1140,6 +1182,43 @@ def _own_fields(form: Format) -> frozenset[str]:
             return frozenset({"hooks"})
         case Format.COPILOT:
             return frozenset({"version", "hooks"})
+
+
+def _respelled(value: Json, spell: Callable[[str], str]) -> Respelled[Json] | NameCollision:
+    """The value with each name and string spelled anew, or two names that become equal."""
+    match value:
+        case dict():
+            return _respelled_object(value, spell)
+        case list():
+            items: list[Json] = []
+            for item in value:
+                match _respelled(item, spell):
+                    case NameCollision() as collision:
+                        return collision
+                    case Respelled(value=inner):
+                        items.append(inner)
+            return Respelled(items)
+        case str():
+            return Respelled(spell(value))
+        case None | bool() | int() | float():
+            return Respelled(value)
+
+
+def _respelled_object(
+    value: JsonObject, spell: Callable[[str], str]
+) -> Respelled[JsonObject] | NameCollision:
+    written: JsonObject = {}
+    names: dict[str, str] = {}
+    for name, item in value.items():
+        spelled = spell(name)
+        if spelled in names:
+            return NameCollision(names[spelled], name, spelled)
+        match _respelled(item, spell):
+            case NameCollision() as collision:
+                return collision
+            case Respelled(value=inner):
+                names[spelled], written[spelled] = name, inner
+    return Respelled(written)
 
 
 def merge_hooks(files: dict[str, File], hooks: tuple[Hooks, ...], plugin: str) -> File:

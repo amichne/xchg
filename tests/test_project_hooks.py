@@ -794,3 +794,54 @@ def test_a_word_for_the_target_is_no_directory(value: Json, tmp_path: Path) -> N
     source = replace(source, plugins=(replace(plugin, extensions=extensions),))
     projection = HOSTS["claude"].project(source, tmp_path)
     assert path not in files(projection, HookHost.CLAUDE, "kit")
+
+
+@dataclass(frozen=True, slots=True)
+class Colliding:
+    """Fields with two names that differ only in how they spell the root variable."""
+
+    origin: HookHost
+    target: HookHost
+    fields: JsonObject
+    names: str
+
+
+COLLISIONS = {
+    "claude": Colliding(
+        HookHost.CLAUDE,
+        HookHost.CODEX,
+        {"$CLAUDE_PLUGIN_ROOT": {"a": 1}, "${PLUGIN_ROOT}": {"b": 2}},
+        "'$CLAUDE_PLUGIN_ROOT' and '${PLUGIN_ROOT}' both become '${PLUGIN_ROOT}'",
+    ),
+    "codex": Colliding(
+        HookHost.CODEX,
+        HookHost.CLAUDE,
+        {"$PLUGIN_ROOT": 1, "${PLUGIN_ROOT}": 2},
+        "'$PLUGIN_ROOT' and '${PLUGIN_ROOT}' both become '${CLAUDE_PLUGIN_ROOT}'",
+    ),
+    "nested": Colliding(
+        HookHost.CODEX,
+        HookHost.CLAUDE,
+        {"servers": [{"env": {"$PLUGIN_ROOT/a": 1, "${PLUGIN_ROOT}/a": 2}}]},
+        "'$PLUGIN_ROOT/a' and '${PLUGIN_ROOT}/a' both become '${CLAUDE_PLUGIN_ROOT}/a'",
+    ),
+}
+
+
+@pytest.mark.parametrize("component", [False, True], ids=["a value", "an MCP component"])
+@pytest.mark.parametrize("case", COLLISIONS.values(), ids=COLLISIONS.keys())
+def test_two_names_that_the_rewrite_makes_equal_fail_the_projection(
+    case: Colliding, tmp_path: Path, *, component: bool
+) -> None:
+    held: Json = {**document(case.origin, "true"), **case.fields}
+    source = kit(tmp_path, case.origin, {"kit.json": held}, "kit.json")
+    if component:
+        source = with_component(source, ir.Mcp("mcp", "kit.json"))
+    else:
+        source = with_values(source, case.target, mcpServers="./kit.json")
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS[case.target].project(source, tmp_path)
+    assert (outcome.value.code, outcome.value.message) == (
+        "OUTPUT_CONFLICT",
+        f"kit: kit.json: the names {case.names}",
+    )
