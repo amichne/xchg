@@ -71,6 +71,21 @@ A skill name that two plugins register is a finding:
    "detail": "Skill registered by craft and craft-lite"}]}
 ```
 
+`check` also reads each hook file that a Claude, Codex, or Copilot tree registers. A value that
+xchg does not model is an `UNREAD` finding. The same host gets it back unchanged, and a projection
+to another of these hosts drops it:
+
+```json
+{"plugin": "notes", "code": "UNREAD",
+ "subject": "hooks/session.hooks.json:SessionStart[2].hooks[0].additionalContextLimit",
+ "detail": "UNMODELED EXTRA_FIELD: xchg does not model this part, so a projection to another host with hook files drops the entry"}
+```
+
+A build that allows no `UNREAD` finding refuses each hook outside the model in these files. `check`
+exits 0 with findings, so the build must read them. A registered hook file that xchg cannot read as
+its host's format rejects. `check` does not read hooks that a manifest holds inline or names in a
+list on Claude and Copilot, or a `hooks` key of a catalog entry.
+
 A rejection prints `{"type": "REJECTED", "code": ..., "message": ...}` to stderr and
 exits 1, leaving no output behind. Usage errors exit 2.
 
@@ -115,6 +130,7 @@ loads them.
 | `REWRITTEN` | Payload bytes changed, such as a root variable, a skill's invocation policy, or its `skill.json`, or a kept hook can do something else on the target |
 | `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
 | `DUPLICATE_NAME` | `check` only: two plugins with components register a skill under the same name |
+| `UNREAD` | `check` only: xchg does not model a value of a registered hook file |
 
 Some hosts register a file only because of where it is. A Codex plugin that stores
 `hooks/hooks.json` without naming it in the manifest has no such hook, but Claude runs it.
@@ -143,7 +159,7 @@ would be translated at its own path is then absent, unless something else in the
 Copilot gets no `hooks.json`, and the source hook files stay in the plugin as files that it does not
 register. Claude keeps the source files in the same way when a plugin has several, except one at
 `hooks/hooks.json`, which Claude would load by its location. A registered hook file that xchg cannot
-read as its host's format fails the projection.
+read as its host's format fails the projection, and `check` rejects it.
 [Projected hook files](docs/evaluation.md#projected-hook-files) has the rules and the limits.
 
 A same-host projection of a native tree in normal form changes nothing, so it produces no

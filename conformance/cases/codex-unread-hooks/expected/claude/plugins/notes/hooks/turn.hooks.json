@@ -1,0 +1,19 @@
+{
+  "description": "Runs at the end of a turn.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/start.sh\" --save"
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/start.sh\" --notify"
+          }
+        ]
+      }
+    ]
+  }
+}
