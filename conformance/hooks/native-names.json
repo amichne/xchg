@@ -1,0 +1,180 @@
+{
+  "type": "HOOK_NATIVE_NAMES",
+  "schemaVersion": 1,
+  "roots": [
+    {
+      "host": "claude",
+      "variable": "CLAUDE_PLUGIN_ROOT",
+      "source": "conformance/cases/claude-basic/input/plugins/review-kit/hooks/hooks.json"
+    },
+    {
+      "host": "codex",
+      "variable": "PLUGIN_ROOT",
+      "source": "conformance/cases/codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json"
+    },
+    {
+      "host": "copilot",
+      "variable": "PLUGIN_ROOT",
+      "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+    }
+  ],
+  "events": [
+    {
+      "host": "claude",
+      "event": "SESSION_START",
+      "native": "SessionStart",
+      "source": "conformance/cases/claude-basic/input/plugins/review-kit/hooks/hooks.json"
+    },
+    {
+      "host": "claude",
+      "event": "PRE_TOOL",
+      "native": "PreToolUse",
+      "source": "tools/python_checks/test_claude_projection.py"
+    },
+    {
+      "host": "codex",
+      "event": "SESSION_START",
+      "native": "SessionStart",
+      "source": "conformance/cases/codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json"
+    },
+    {
+      "host": "codex",
+      "event": "PROMPT_SUBMIT",
+      "native": "UserPromptSubmit",
+      "source": "tools/validate-source-graph.mjs"
+    },
+    {
+      "host": "codex",
+      "event": "PRE_TOOL",
+      "native": "PreToolUse",
+      "source": "source/hooks/codex/generated-edit-guard.hooks.json"
+    },
+    {
+      "host": "codex",
+      "event": "STOP",
+      "native": "Stop",
+      "source": "source/hooks/codex/gradle-check-green.hooks.json"
+    },
+    {
+      "host": "copilot",
+      "event": "SESSION_START",
+      "native": "sessionStart",
+      "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+    },
+    {
+      "host": "copilot",
+      "event": "PRE_TOOL",
+      "native": "preToolUse",
+      "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+    }
+  ],
+  "tools": [
+    {
+      "host": "claude",
+      "tool": "FILE_EDIT",
+      "matcher": "Edit|Write|MultiEdit|NotebookEdit|apply_patch",
+      "source": "source/hooks/generated-edit-guard.hook.json"
+    },
+    {
+      "host": "claude",
+      "tool": "SHELL",
+      "matcher": "Bash",
+      "source": "tools/python_checks/test_claude_projection.py"
+    },
+    {
+      "host": "codex",
+      "tool": "FILE_EDIT",
+      "matcher": "Edit|Write|MultiEdit|NotebookEdit|apply_patch",
+      "source": "source/hooks/codex/generated-edit-guard.hooks.json"
+    },
+    {
+      "host": "copilot",
+      "tool": "SHELL",
+      "matcher": "bash",
+      "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+    }
+  ],
+  "sources": [
+    {
+      "host": "claude",
+      "sources": [
+        "STARTUP",
+        "RESUME",
+        "CLEAR",
+        "COMPACT"
+      ],
+      "matcher": null,
+      "written": true,
+      "source": "agent-tools/hooks/hooks.json"
+    },
+    {
+      "host": "claude",
+      "sources": [
+        "STARTUP",
+        "RESUME",
+        "CLEAR",
+        "COMPACT"
+      ],
+      "matcher": "^(startup|resume|clear|compact)$",
+      "written": false,
+      "source": "source/hooks/agent-conduct-context.hook.json"
+    },
+    {
+      "host": "claude",
+      "sources": [
+        "STARTUP"
+      ],
+      "matcher": "startup",
+      "written": true,
+      "source": "conformance/cases/claude-basic/input/plugins/review-kit/hooks/hooks.json"
+    },
+    {
+      "host": "codex",
+      "sources": [
+        "STARTUP",
+        "RESUME",
+        "CLEAR",
+        "COMPACT"
+      ],
+      "matcher": null,
+      "written": true,
+      "source": "conformance/cases/codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json"
+    },
+    {
+      "host": "codex",
+      "sources": [
+        "STARTUP",
+        "RESUME",
+        "CLEAR",
+        "COMPACT"
+      ],
+      "matcher": "^(startup|resume|clear|compact)$",
+      "written": false,
+      "source": "source/hooks/codex/agent-conduct-context.hooks.json"
+    },
+    {
+      "host": "copilot",
+      "sources": [
+        "STARTUP",
+        "RESUME",
+        "CLEAR",
+        "COMPACT"
+      ],
+      "matcher": null,
+      "written": true,
+      "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+    }
+  ],
+  "status": [
+    {
+      "host": "claude",
+      "field": "statusMessage",
+      "source": "tools/xchg_ir.py"
+    },
+    {
+      "host": "codex",
+      "field": "statusMessage",
+      "source": "source/hooks/codex/agent-conduct-context.hooks.json"
+    }
+  ]
+}
