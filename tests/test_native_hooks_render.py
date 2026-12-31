@@ -28,22 +28,34 @@ from xchg.hookbinding import (
 from xchg.hookformat import Format
 from xchg.jsonvalue import dumps, load
 from xchg.nativehooks import (
+    Coverage,
+    CoverageDiffers,
+    Exact,
     Field,
     HookHost,
     MissingRows,
     NoRow,
+    NotWritten,
+    OfTool,
+    Payload,
+    PayloadDiffers,
+    Respelled,
     Row,
+    SpellingOnly,
     SplitEvent,
+    Unmodeled,
     Variable,
     cited_rows,
+    differences,
     names,
     parse,
     render,
+    row_of,
 )
 
 if TYPE_CHECKING:
     from xchg.jsonvalue import JsonObject
-    from xchg.nativehooks import Meaning, NameRow
+    from xchg.nativehooks import Difference, Meaning, NameRow
 
 type Binding = SessionStart | PromptSubmit | PreTool | Stop
 
@@ -121,7 +133,7 @@ def test_every_binding_reads_back_or_names_what_the_host_cannot_state(host: Hook
             assert written == MissingRows(host, rows)
             continue
         assert isinstance(written, bytes), written
-        assert parse(host, written) == (binding,)
+        assert parse(host, written) == (Exact(binding),)
         stated += 1
     assert stated
 
@@ -141,7 +153,7 @@ def test_a_list_of_bindings_reads_back_in_its_order(host: HookHost) -> None:
         )
         written = render(host, listed)
         assert isinstance(written, bytes), written
-        assert parse(host, written) == listed
+        assert parse(host, written) == tuple(map(Exact, listed))
         lengths.add(len(listed))
     assert {0, 1, 2} < lengths
 
@@ -157,8 +169,8 @@ def session_file(matcher: str | None) -> bytes:
 def test_a_codex_session_matcher_is_written_back_byte_for_byte(matcher: str | None) -> None:
     data = session_file(matcher)
     (entry,) = parse(HookHost.CODEX, data)
-    assert isinstance(entry, SessionStart), entry
-    assert render(HookHost.CODEX, [entry]) == data
+    assert isinstance(entry, Exact), entry
+    assert render(HookHost.CODEX, [entry.binding]) == data
 
 
 @pytest.mark.parametrize("sources", SOURCES[1:])
@@ -264,9 +276,123 @@ def test_a_read_only_spelling_is_written_back_as_the_written_one(host: HookHost)
         assert isinstance(data, bytes)
         read = respelled(data, base, name)
         assert shown(host, name.meaning, read) == name.spelling
-        assert parse(host, read) == (binding,)
+        (entry,) = parse(host, read)
+        assert isinstance(entry, SpellingOnly | Respelled), entry
+        assert entry.binding == binding
         again = render(host, [binding])
         assert again == (data if after else MissingRows(host, (Tool.FILE_EDIT,))), name
+
+
+TABLE = [(host, row) for host in HookHost for row, _ in names(host).rows()]
+
+
+def spelled_event(host: HookHost, event: Event) -> str:
+    return names(host).event(event).written.native
+
+
+def smallest(host: HookHost, row: NameRow) -> bytes:
+    """The smallest file that uses one row, in the layout that `render` writes."""
+    event, matcher, command = spelled_event(host, Event.STOP), None, "true"
+    status: JsonObject = {}
+    match row.meaning:
+        case Variable():
+            command = f"${{{row.native}}}"
+        case Field():
+            assert row.native is not None
+            status = {row.native: "x"}
+        case Tool():
+            assert row.event is not None
+            event, matcher = row.event, row.native
+        case EverySource() | OnlySources():
+            event, matcher = spelled_event(host, Event.SESSION_START), row.native
+        case Event():
+            assert row.native is not None
+            event = row.native
+            if row.meaning is Event.PRE_TOOL:
+                matcher = matcher_under(host, row).native
+    filtered: JsonObject = {} if matcher is None else {"matcher": matcher}
+    match names(host).form:
+        case Format.CLAUDE:
+            run: JsonObject = {"type": "command", "command": command, **status}
+            return dumps({"hooks": {event: [{**filtered, "hooks": [run]}]}})
+        case Format.COPILOT:
+            run = {"type": "command", "bash": command, **filtered, **status}
+            return dumps({"version": 1, "hooks": {event: [run]}})
+
+
+def matcher_under(host: HookHost, event: NameRow) -> NameRow:
+    """A matcher of a tool that `render` can write, under one spelling of the event."""
+    rows = [row for row, _ in names(host).rows()]
+    written = [row.meaning for row in rows if row.written]
+    return next(row for row in rows if row.event == event.native and row.meaning in written)
+
+
+def expected(host: HookHost, row: NameRow) -> tuple[Difference, ...]:
+    """What the smallest file for a row must report. A tool's row decides for its event too."""
+    if isinstance(row.meaning, Field):
+        assert row.written, "no host reads a second name of a field"
+        return ()
+    decides = matcher_under(host, row) if row.meaning is Event.PRE_TOOL else row
+    (rewrite,) = [found for found in names(host).rewrites() if row_of(found)[0] == decides]
+    return differences(rewrite)
+
+
+@pytest.mark.parametrize(
+    ("host", "row"), TABLE, ids=[f"{host}-{row.native}-{row.event}" for host, row in TABLE]
+)
+def test_what_parse_says_of_each_row_is_what_render_does(host: HookHost, row: NameRow) -> None:
+    data, stated = smallest(host, row), expected(host, row)
+    (entry,) = parse(host, data)
+    assert not isinstance(entry, Unmodeled), entry
+    again = render(host, [entry.binding])
+    match entry:
+        case Exact():
+            assert (row.written, stated) == (True, ())
+            assert again == data
+        case SpellingOnly():
+            assert (row.written, stated) == (False, ())
+            assert isinstance(again, bytes)
+            assert again != data
+        case Respelled():
+            assert not row.written
+            assert entry.differences == stated
+            refused = tuple(found.row for found in stated if isinstance(found, NotWritten))
+            assert again != data
+            assert again == MissingRows(host, refused) if refused else isinstance(again, bytes)
+
+
+@pytest.mark.parametrize("host", HookHost)
+def test_every_payload_and_coverage_that_changes_is_a_difference(host: HookHost) -> None:
+    """Compares the rows themselves, so that `differences` cannot leave out one of the facts."""
+    written = {row.meaning: row for at, row in TABLE if at is host and row.written}
+    for rewrite in names(host).rewrites():
+        row, _ = row_of(rewrite)
+        if row.meaning not in written:
+            assert differences(rewrite) == (NotWritten(Tool.FILE_EDIT),)
+            continue
+        pairs = zip(facts(host, row), facts(host, written[row.meaning]), strict=True)
+        reported = [
+            (found.read, found.written)
+            for found in differences(rewrite)
+            if isinstance(found, CoverageDiffers | PayloadDiffers)
+        ]
+        assert reported == [(before, after) for before, after in pairs if before is not after], row
+
+
+def facts(host: HookHost, row: NameRow) -> tuple[Coverage | Payload, ...]:
+    """The coverage and the payload that a row states, in the order of a report."""
+    match row.detail:
+        case None:
+            return ()
+        case Payload():
+            return (row.detail,)
+        case OfTool():
+            payloads = [
+                name.payload
+                for name in names(host).pre_tool.event.all
+                if name.native == row.detail.event
+            ]
+            return (row.detail.coverage, *payloads)
 
 
 NO_SOURCE_FILTER = [

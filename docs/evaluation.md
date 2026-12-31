@@ -516,10 +516,10 @@ one line. A binding without one of these two leaves the field out; null is not l
 `${XCHG_PLUGIN_ROOT}`, or `$XCHG_PLUGIN_ROOT`, stands for the plugin's directory in a command.
 
 `src/xchg/nativehooks.py` reads and writes the hook files of Claude, Codex, and Copilot.
-`parse` gives each entry as a binding, or names the first feature that a binding cannot
-hold. `render` writes bindings back, or refuses and names what the host cannot state. No
-evidence states what a host does with a null matcher, timeout, or status, so none of them
-reads as an absent field.
+`parse` gives each entry as a binding with a report of what `render` would change in it, or names
+the first feature that a binding cannot hold. `render` writes bindings back, or refuses and names
+what the host cannot state. No evidence states what a host does with a null matcher, timeout, or
+status, so none of them reads as an absent field.
 
 A command that uses a root variable is legal only in a closed set of forms, because no list of
 the ways to hide or reassign a variable is complete. The whole command is one line of words
@@ -608,53 +608,70 @@ compares the written rows with the output of `render` for every host and every n
 which includes each of the 31 sets of session sources.
 
 A spelling with `FILE` evidence is preferred as the written one. `parse` reads a spelling as the
-neutral value that its row gives, and `render` writes one spelling for each value. So the two are
-not inverse for a read-only spelling: a file that uses one is not written back as it was. These
-are all the read-only spellings. "Covers" is the coverage of a tool's matcher before and after,
-which is explained below.
+neutral value that its row gives, and `render` writes one spelling for each value. So a file that
+uses a read-only spelling is not written back as it was. `parse` reports this with each binding,
+as one of three cases:
 
-| Host | Means | Read | Written as | Covers |
-| --- | --- | --- | --- | --- |
-| Claude | `FILE_EDIT` | `PreToolUse` `Edit, Write` | `PreToolUse` `Edit\|Write` | `NARROWER` to `NARROWER` |
-| Claude | `SHELL` | `PreToolUse` `^Bash$` | `PreToolUse` `Bash` | `NARROWER` to `NARROWER` |
-| Claude | `EVERY` | `*` | no matcher | not a tool |
-| Claude | `EVERY` | an empty matcher | no matcher | not a tool |
-| Codex | `ROOT` | `CLAUDE_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool |
-| Codex | `FILE_EDIT` | `PreToolUse` `Edit\|Write` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `NOT_STATED` to `NOT_STATED` |
-| Codex | `FILE_EDIT` | `PreToolUse` `apply_patch` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `NOT_STATED` to `NOT_STATED` |
-| Codex | `FILE_EDIT` | `PreToolUse` `^apply_patch$` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `EXACT` to `NOT_STATED` |
-| Codex | `FILE_EDIT` | `PreToolUse` `Edit` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `NOT_STATED` to `NOT_STATED` |
-| Codex | `FILE_EDIT` | `PreToolUse` `Write` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `NOT_STATED` to `NOT_STATED` |
-| Codex | `SHELL` | `PreToolUse` `^Bash$` | `PreToolUse` `Bash` | `EXACT` to `NOT_STATED` |
-| Codex | `EVERY` | `*` | no matcher | not a tool |
-| Codex | `EVERY` | an empty matcher | no matcher | not a tool |
-| Codex | `ONLY COMPACT` | `^compact$` | `compact` | not a tool |
-| Copilot | `ROOT` | `COPILOT_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool |
-| Copilot | `ROOT` | `CLAUDE_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool |
-| Copilot | `SESSION_START` | `SessionStart` | `sessionStart` | not a tool |
-| Copilot | `PROMPT_SUBMIT` | `UserPromptSubmit` | `userPromptSubmitted` | not a tool |
-| Copilot | `PRE_TOOL` | `PreToolUse` | `preToolUse` | not a tool |
-| Copilot | `STOP` | `Stop` | `agentStop` | not a tool |
-| Copilot | `FILE_EDIT` | `PreToolUse` `Edit\|Write` | refused | `EXACT` |
-| Copilot | `SHELL` | `PreToolUse` `Bash` | `preToolUse` `bash` | `EXACT` to `NARROWER` |
+| Case | What `render` does with the binding on the same host |
+| --- | --- |
+| `Exact` | It gives the entry back: every spelling in it is the written one |
+| `SpellingOnly` | It writes another spelling, and the table states no difference between the two |
+| `Respelled` | It refuses the entry, or writes one that can mean something else |
 
-The two spellings of a matcher can match different tools, so `render` can widen or
-narrow a hook on its own host. No caller uses `render` yet, and a projection to the same host
-keeps the bytes of the author. These rewrites need more explanation:
+A `Respelled` has at least one of these differences:
 
-- Copilot documents each event in camelCase and in PascalCase, and `render` writes camelCase.
-  The two differ in more than the name: the payload that a hook reads has camelCase fields under
-  one and snake_case fields under the other. A binding does not hold the payload format, so
-  the PascalCase rows are read-only for now. A later version will let `render` choose the
-  spelling by the payload that a hook expects, and will then define `written` for each payload
-  format.
+| Difference | Meaning |
+| --- | --- |
+| `CoverageDiffers` | The two matchers have different coverages, so the hook changes its reach |
+| `CoverageNotStated` | The matcher changes and neither coverage is stated, so its reach can change |
+| `PayloadDiffers` | The hook gets a payload with other field names, so its command can break |
+| `NotWritten` | `render` refuses the value on this host |
+
+A caller that takes the binding of a `Respelled` and ignores its differences drops a reported loss.
+The function `differences` computes them from the rows of the table and nothing else. These are all
+the read-only spellings, with what it reports for each. "Covers" is the coverage of a tool's
+matcher before and after. Coverage and payload are explained below.
+
+| Host | Means | Read | Written as | Covers | Reported |
+| --- | --- | --- | --- | --- | --- |
+| Claude | `FILE_EDIT` | `PreToolUse` `Edit, Write` | `PreToolUse` `Edit\|Write` | `NARROWER` to `NARROWER` | `SpellingOnly` |
+| Claude | `SHELL` | `PreToolUse` `^Bash$` | `PreToolUse` `Bash` | `NARROWER` to `NARROWER` | `SpellingOnly` |
+| Claude | `EVERY` | `*` | no matcher | not a tool | `SpellingOnly` |
+| Claude | `EVERY` | an empty matcher | no matcher | not a tool | `SpellingOnly` |
+| Codex | `ROOT` | `CLAUDE_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool | `SpellingOnly` |
+| Codex | `FILE_EDIT` | `PreToolUse` `Edit\|Write` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `NOT_STATED` to `NOT_STATED` | `CoverageNotStated` |
+| Codex | `FILE_EDIT` | `PreToolUse` `apply_patch` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `NOT_STATED` to `NOT_STATED` | `CoverageNotStated` |
+| Codex | `FILE_EDIT` | `PreToolUse` `^apply_patch$` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `EXACT` to `NOT_STATED` | `CoverageDiffers` `EXACT` to `NOT_STATED` |
+| Codex | `FILE_EDIT` | `PreToolUse` `Edit` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `NOT_STATED` to `NOT_STATED` | `CoverageNotStated` |
+| Codex | `FILE_EDIT` | `PreToolUse` `Write` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `NOT_STATED` to `NOT_STATED` | `CoverageNotStated` |
+| Codex | `SHELL` | `PreToolUse` `^Bash$` | `PreToolUse` `Bash` | `EXACT` to `NOT_STATED` | `CoverageDiffers` `EXACT` to `NOT_STATED` |
+| Codex | `EVERY` | `*` | no matcher | not a tool | `SpellingOnly` |
+| Codex | `EVERY` | an empty matcher | no matcher | not a tool | `SpellingOnly` |
+| Codex | `ONLY COMPACT` | `^compact$` | `compact` | not a tool | `SpellingOnly` |
+| Copilot | `ROOT` | `COPILOT_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool | `SpellingOnly` |
+| Copilot | `ROOT` | `CLAUDE_PLUGIN_ROOT` | `PLUGIN_ROOT` | not a tool | `SpellingOnly` |
+| Copilot | `SESSION_START` | `SessionStart` | `sessionStart` | not a tool | `PayloadDiffers` `SNAKE_CASE` to `CAMEL_CASE` |
+| Copilot | `PROMPT_SUBMIT` | `UserPromptSubmit` | `userPromptSubmitted` | not a tool | `PayloadDiffers` `SNAKE_CASE` to `CAMEL_CASE` |
+| Copilot | `PRE_TOOL` | `PreToolUse` | `preToolUse` | not a tool | `PayloadDiffers` `SNAKE_CASE` to `CAMEL_CASE` |
+| Copilot | `STOP` | `Stop` | `agentStop` | not a tool | `PayloadDiffers` `SNAKE_CASE` to `CAMEL_CASE` |
+| Copilot | `FILE_EDIT` | `PreToolUse` `Edit\|Write` | refused | `EXACT` | `NotWritten` `FILE_EDIT` |
+| Copilot | `SHELL` | `PreToolUse` `Bash` | `preToolUse` `bash` | `EXACT` to `NARROWER` | `CoverageDiffers` `EXACT` to `NARROWER`, `PayloadDiffers` `SNAKE_CASE` to `CAMEL_CASE` |
+
+No caller uses `render` yet, and a projection to the same host keeps the bytes of the author.
+These rewrites need more explanation:
+
+- Copilot documents each event in camelCase and in PascalCase, and `render` writes camelCase. A
+  binding does not hold the payload, and `parse` reports it for each PascalCase entry as
+  `PayloadDiffers`. A later translator will choose the spelling for Copilot by the payload that a
+  hook expects.
 - The payload of Copilot's `PreToolUse` names the tool `Bash`, and that of `preToolUse` names it
   `bash`. The matcher `Bash` also covers `powershell`, and `bash` does not, so the written hook
-  no longer fires for `powershell`.
+  no longer fires for `powershell`. `parse` reports both changes.
 - The page of Codex calls a matcher a "regex string" and does not say whether it must match the
   whole name. If it need not, the written `Bash` and `Edit|Write|MultiEdit|NotebookEdit|apply_patch`
   also match a tool such as `mcp__x__Edit_page`, which `^Bash$` and `^apply_patch$` do not. The
-  same question is open for `compact`, which is written for `^compact$`.
+  same question is open for `compact`, which is written for `^compact$`. The table has no coverage
+  for session sources, so that rewrite reads as `SpellingOnly`.
 - Codex documents that it also sets `CLAUDE_PLUGIN_ROOT`, and the changelog of Copilot CLI
   lists `PLUGIN_ROOT`, `COPILOT_PLUGIN_ROOT`, and `CLAUDE_PLUGIN_ROOT`. `render` writes
   `PLUGIN_ROOT` for both.
@@ -694,8 +711,10 @@ the vendor's pages name them:
 | `WIDER` | It also matches another tool; no row states this today |
 | `NOT_STATED` | The page does not say enough to tell |
 
-`names` gives the coverage with each matcher, so a caller can report a hook that changes its
-reach. `parse` and `render` do not act on it. The values rest on these statements, and no test
+`names` gives the coverage with each matcher, and `parse` reports where `render` would change it.
+Two matchers that are both `NARROWER` count as the same coverage, although the table does not say
+that they leave out the same tools. Claude has the only such pairs, and the quotations of their
+rows give both spellings the same meaning. The values rest on these statements, and no test
 here can prove them:
 
 - Claude: the pages also name `NotebookEdit` and `PowerShell`, which every matcher here leaves

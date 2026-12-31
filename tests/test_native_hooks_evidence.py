@@ -21,18 +21,24 @@ from xchg.hookformat import Format
 from xchg.jsonvalue import Rejected, array, load, obj
 from xchg.nativehooks import (
     CitedRow,
+    CoverageDiffers,
+    CoverageNotStated,
     Documentation,
     Field,
     FileEvidence,
     HookHost,
     NameTable,
+    NotWritten,
     OfTool,
+    PayloadDiffers,
     Repository,
     Unmodeled,
     Variable,
     cited_rows,
+    differences,
     names,
     parse,
+    row_of,
 )
 
 if TYPE_CHECKING:
@@ -40,7 +46,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from xchg.jsonvalue import Json, JsonObject
-    from xchg.nativehooks import Entry, Meaning, NameRow
+    from xchg.nativehooks import Difference, Entry, Meaning, NameRow, Rewrite
 
 CASES = ROOT / "conformance/cases"
 TOTALS = "| Host | Entries | Bindings | Unmodeled |\n| --- | --- | --- | --- |\n"
@@ -373,7 +379,10 @@ def test_the_document_totals_the_entries_of_each_host() -> None:
 MATCHERS = (
     "| Host | Event | Matcher | Means | Row | Covers |\n| --- | --- | --- | --- | --- | --- |\n"
 )
-REWRITES = "| Host | Means | Read | Written as | Covers |\n| --- | --- | --- | --- | --- |\n"
+REWRITES = (
+    "| Host | Means | Read | Written as | Covers | Reported |\n"
+    "| --- | --- | --- | --- | --- | --- |\n"
+)
 
 
 def code(text: str) -> str:
@@ -416,24 +425,39 @@ def test_the_document_lists_every_matcher_of_a_tool() -> None:
     ]
 
 
-def rewrite(host: HookHost, read: NameRow, written: NameRow | None) -> str:
+def rewritten(host: HookHost, rewrite: Rewrite) -> str:
     """The row of a spelling that `render` writes in another way, or refuses."""
-    after = "refused" if written is None else spelled(written)
-    change = [cell for name in (read, written) if name is not None and (cell := covers(name))]
-    cells = (host.value.capitalize(), meant(read.meaning), spelled(read), after)
-    return f"| {' | '.join(cells)} | {' to '.join(change) or 'not a tool'} |\n"
+    read, _ = row_of(rewrite)
+    rows = [name for name, _ in names(host).rows() if name.written and name.meaning == read.meaning]
+    change = [cell for name in (read, *rows) if (cell := covers(name))]
+    cells = (
+        host.value.capitalize(),
+        meant(read.meaning),
+        spelled(read),
+        " or ".join(map(spelled, rows)) or "refused",
+        " to ".join(change) or "not a tool",
+        ", ".join(map(reported, differences(rewrite))) or "`SpellingOnly`",
+    )
+    return f"| {' | '.join(cells)} |\n"
 
 
-def test_the_document_lists_every_spelling_that_is_rewritten() -> None:
-    rows = {host: [name for name, _ in names(host).rows()] for host in HookHost}
-    written = {
-        (host, name.meaning): name for host in HookHost for name in rows[host] if name.written
-    }
+def reported(difference: Difference) -> str:
+    match difference:
+        case CoverageDiffers() | PayloadDiffers():
+            kind = type(difference).__name__
+            return f"`{kind}` {code(difference.read.value)} to {code(difference.written.value)}"
+        case CoverageNotStated():
+            return "`CoverageNotStated`"
+        case NotWritten():
+            return f"`NotWritten` {meant(difference.row)}"
+
+
+def test_the_document_lists_every_spelling_that_is_rewritten_and_what_parse_reports() -> None:
     assert documented(REWRITES) == [
-        rewrite(host, name, written.get((host, name.meaning)))
+        rewritten(host, rewrite)
         for host in HookHost
-        for name in rows[host]
-        if not name.written
+        for rewrite in names(host).rewrites()
+        if rewrite.read != rewrite.written
     ]
 
 

@@ -25,7 +25,7 @@ from xchg.hookbinding import (
 )
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import dumps
-from xchg.nativehooks import Feature, HookHost, Unmodeled, names, parse, render
+from xchg.nativehooks import Exact, Feature, HookHost, Unmodeled, names, parse, render
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -117,7 +117,7 @@ def test_every_accepted_command_reads_back(host: HookHost) -> None:
     listed = bindings(ACCEPTED)
     written = render(host, listed)
     assert isinstance(written, bytes), written
-    assert parse(host, written) == listed
+    assert parse(host, written) == tuple(map(Exact, listed))
 
 
 @pytest.mark.parametrize("host", HookHost)
@@ -128,7 +128,7 @@ def test_a_file_of_accepted_commands_is_written_back_byte_for_byte(host: HookHos
         )
     )
     entries = parse(host, data)
-    listed = [entry for entry in entries if not isinstance(entry, Unmodeled)]
+    listed = [entry.binding for entry in entries if isinstance(entry, Exact)]
     assert len(listed) == len(entries) == len(ACCEPTED)
     assert render(host, listed) == data
 
@@ -342,4 +342,4 @@ def test_every_command_of_the_cases_reads_as_a_binding() -> None:
     for text in listed:
         host = HookHost.CLAUDE if "CLAUDE_PLUGIN_ROOT" in text else HookHost.CODEX
         neutral = renamed(text, NEUTRAL_NAME, own=names(host).root.written.native)
-        assert parse(host, native(host, [text])) == bindings([neutral])
+        assert parse(host, native(host, [text])) == tuple(map(Exact, bindings([neutral])))

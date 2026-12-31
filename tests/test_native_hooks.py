@@ -26,12 +26,19 @@ from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, array, load, obj
 from xchg.nativehooks import (
     Coverage,
+    CoverageDiffers,
+    CoverageNotStated,
     EvidenceKind,
+    Exact,
     Feature,
     Field,
     HookHost,
     NameTable,
+    NotWritten,
     Payload,
+    PayloadDiffers,
+    Respelled,
+    SpellingOnly,
     Spellings,
     Unmodeled,
     Variable,
@@ -41,8 +48,9 @@ from xchg.nativehooks import (
 )
 
 if TYPE_CHECKING:
+    from xchg.hookbinding import Binding
     from xchg.jsonvalue import Json, JsonObject
-    from xchg.nativehooks import Meaning
+    from xchg.nativehooks import Difference, Meaning
 
 NAMES = (ROOT / "conformance/hooks/native-names.json").read_bytes()
 EDIT = "Edit|Write|MultiEdit|NotebookEdit|apply_patch"
@@ -296,14 +304,13 @@ def test_a_claude_file_reads_as_a_binding() -> None:
         run('"${CLAUDE_PLUGIN_ROOT}/a" "$CLAUDE_PLUGIN_ROOT"', timeout=10, statusMessage="Loading"),
         matcher="startup",
     )
-    assert parse(HookHost.CLAUDE, data) == (
-        SessionStart(
-            sources=STARTUP,
-            command=Command('"${XCHG_PLUGIN_ROOT}/a" "$XCHG_PLUGIN_ROOT"', "test"),
-            timeout=Seconds(10, "test"),
-            status=Status("Loading", "test"),
-        ),
+    binding = SessionStart(
+        sources=STARTUP,
+        command=Command('"${XCHG_PLUGIN_ROOT}/a" "$XCHG_PLUGIN_ROOT"', "test"),
+        timeout=Seconds(10, "test"),
+        status=Status("Loading", "test"),
     )
+    assert parse(HookHost.CLAUDE, data) == (Exact(binding),)
 
 
 def test_codex_entries_keep_the_order_of_the_file() -> None:
@@ -317,17 +324,17 @@ def test_codex_entries_keep_the_order_of_the_file() -> None:
     }
     shared = {"timeout": None, "status": None}
     assert parse(HookHost.CODEX, json.dumps(document).encode()) == (
-        Stop(command=Command("a", "test"), **shared),
-        Stop(command=Command("b", "test"), **shared),
+        Exact(Stop(command=Command("a", "test"), **shared)),
+        Exact(Stop(command=Command("b", "test"), **shared)),
         Unmodeled(Feature.UNKNOWN_EVENT, "PostToolUse[0]"),
-        PromptSubmit(command=Command("$XCHG_PLUGIN_ROOT/c", "test"), **shared),
-        PreTool(tool=Tool.FILE_EDIT, command=Command("d", "test"), **shared),
+        Exact(PromptSubmit(command=Command("$XCHG_PLUGIN_ROOT/c", "test"), **shared)),
+        Exact(PreTool(tool=Tool.FILE_EDIT, command=Command("d", "test"), **shared)),
     )
 
 
 def test_a_copilot_file_reads_as_a_binding() -> None:
     assert parse(HookHost.COPILOT, flat("preToolUse", matcher="bash", timeoutSec=5)) == (
-        PreTool(tool=Tool.SHELL, command=TRUE, timeout=Seconds(5, "test"), status=None),
+        Exact(PreTool(tool=Tool.SHELL, command=TRUE, timeout=Seconds(5, "test"), status=None)),
     )
 
 
@@ -341,13 +348,13 @@ def test_a_copilot_file_reads_as_a_binding() -> None:
 )
 def test_an_entry_without_a_matcher_means_every_source(host: HookHost, data: bytes) -> None:
     assert parse(host, data) == (
-        SessionStart(sources=EVERY, command=TRUE, timeout=None, status=None),
+        Exact(SessionStart(sources=EVERY, command=TRUE, timeout=None, status=None)),
     )
 
 
 def test_a_matcher_that_lists_sources_leaves_out_every_other_one() -> None:
     (entry,) = parse(HookHost.CODEX, grouped("SessionStart", run(), matcher=FOUR_BY_NAME))
-    assert entry == SessionStart(sources=FOUR, command=TRUE, timeout=None, status=None)
+    assert entry == Exact(SessionStart(sources=FOUR, command=TRUE, timeout=None, status=None))
 
 
 BOUND = {"timeout": None, "status": None}
@@ -418,7 +425,9 @@ def test_each_documented_spelling_reads_as_its_binding(
 ) -> None:
     stated: JsonObject = {} if matcher is None else {"matcher": matcher}
     data = flat(event, **stated) if host is COPILOT else grouped(event, run(), **stated)
-    assert parse(host, data) == (binding,)
+    (entry,) = parse(host, data)
+    assert not isinstance(entry, Unmodeled), entry
+    assert entry.binding == binding
 
 
 @pytest.mark.parametrize(
@@ -433,9 +442,59 @@ def test_each_documented_root_variable_reads_as_the_neutral_one(
     host: HookHost, variable: str
 ) -> None:
     text = f'"${{{variable}}}/a" $PLUGIN_ROOT/b'
-    data = flat("Stop", bash=text) if host is COPILOT else grouped("Stop", run(text))
+    data = flat("agentStop", bash=text) if host is COPILOT else grouped("Stop", run(text))
     command = Command('"${XCHG_PLUGIN_ROOT}/a" $XCHG_PLUGIN_ROOT/b', "test")
-    assert parse(host, data) == (Stop(command=command, timeout=None, status=None),)
+    assert parse(host, data) == (SpellingOnly(Stop(command=command, timeout=None, status=None)),)
+
+
+SHELL = PreTool(tool=Tool.SHELL, command=TRUE, **BOUND)
+EDITS = PreTool(tool=Tool.FILE_EDIT, command=TRUE, **BOUND)
+START = SessionStart(sources=EVERY, command=TRUE, **BOUND)
+TO_CAMEL = PayloadDiffers(Payload.SNAKE_CASE, Payload.CAMEL_CASE)
+CHANGED: list[tuple[HookHost, bytes, Binding, tuple[Difference, ...]]] = [
+    (
+        COPILOT,
+        flat("PreToolUse", matcher="Bash"),
+        SHELL,
+        (CoverageDiffers(Coverage.EXACT, Coverage.NARROWER), TO_CAMEL),
+    ),
+    (COPILOT, flat("SessionStart"), START, (TO_CAMEL,)),
+    (
+        COPILOT,
+        flat("PreToolUse", matcher="Edit|Write"),
+        EDITS,
+        (NotWritten(Tool.FILE_EDIT),),
+    ),
+    (
+        CODEX,
+        grouped("PreToolUse", run(), matcher="^Bash$"),
+        SHELL,
+        (CoverageDiffers(Coverage.EXACT, Coverage.NOT_STATED),),
+    ),
+    (CODEX, grouped("PreToolUse", run(), matcher="Write"), EDITS, (CoverageNotStated(),)),
+]
+
+
+@pytest.mark.parametrize(("host", "data", "binding", "stated"), CHANGED)
+def test_a_spelling_that_render_would_change_is_reported_with_each_difference(
+    host: HookHost, data: bytes, binding: Binding, stated: tuple[Difference, ...]
+) -> None:
+    (entry,) = parse(host, data)
+    assert isinstance(entry, Respelled), entry
+    assert (entry.binding, entry.differences) == (binding, stated)
+
+
+@pytest.mark.parametrize(
+    ("host", "data", "binding"),
+    [
+        (COPILOT, flat("preToolUse", matcher="bash"), SHELL),
+        (COPILOT, flat("sessionStart"), START),
+        # A matcher without a stated coverage changes nothing when it is written as it was.
+        (CODEX, grouped("PreToolUse", run(), matcher="Bash"), SHELL),
+    ],
+)
+def test_the_written_spelling_reads_as_exact(host: HookHost, data: bytes, binding: Binding) -> None:
+    assert parse(host, data) == (Exact(binding),)
 
 
 UNMODELED = [
@@ -605,7 +664,9 @@ def test_a_command_without_a_root_variable_reads_as_its_own_text(host: HookHost,
         flat("sessionStart", bash=text) if host is COPILOT else grouped("SessionStart", run(text))
     )
     assert parse(host, data) == (
-        SessionStart(sources=EVERY, command=Command(text, "test"), timeout=None, status=None),
+        Exact(
+            SessionStart(sources=EVERY, command=Command(text, "test"), timeout=None, status=None)
+        ),
     )
 
 
@@ -617,7 +678,7 @@ def test_a_file_level_field_is_named_beside_the_entries() -> None:
     document = {"description": "x", "hooks": {"Stop": [{"hooks": [run()]}]}}
     assert parse(HookHost.CODEX, json.dumps(document).encode()) == (
         Unmodeled(Feature.EXTRA_FIELD, "description"),
-        Stop(command=TRUE, timeout=None, status=None),
+        Exact(Stop(command=TRUE, timeout=None, status=None)),
     )
 
 
