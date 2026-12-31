@@ -1,0 +1,23 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "path": "plugins/release-kit",
+      "files": {
+        ".claude-plugin/plugin.json": "sha256:1859966de2ec6a54247e2ee99947b16517894f12064f38161693a556e27414a5",
+        "skills/context/SKILL.md": "sha256:9c0b63ea2687de07fe6868f0af49a0d47ce32da1eb69301a9e164de82c0caeac",
+        "skills/context/skill.json": "sha256:e23d79df3bf5b5771a71a583c3fac1d8c9620d9b25bd4e5bfd5702d39576ce5c",
+        "skills/deploy/SKILL.md": "sha256:999ad1a3132861b14810a0d83d962a138dcafe4c69635c587a16cc1540148afb"
+      },
+      "executables": [],
+      "sources": {
+        "skills/context": "source/skills/context",
+        "skills/deploy": "source/skills/deploy"
+      }
+    }
+  ]
+}

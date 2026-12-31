@@ -498,7 +498,7 @@ def with_kept_skills(root: Path, target: str, kept: Json, *components: Skill) ->
     return HOSTS[target].project(Marketplace("pi", "tools", (plugin,)), root)
 
 
-DEPLOY = Skill("deploy", "skills/deploy", invocation=Invocation.IMPLICIT)
+DEPLOY = Skill("deploy", "skills/deploy", invocation=Invocation.IMPLICIT, governs=())
 
 
 @pytest.mark.parametrize("components", [(), (DEPLOY,)], ids=["no component", "a component"])
