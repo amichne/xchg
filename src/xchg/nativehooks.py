@@ -1133,7 +1133,7 @@ class CoverageNote:
     """A written matcher that does not surely match the calls of its tool and no others."""
 
     position: int
-    """The index of the binding in the sequence that `render` got."""
+    """The index of the binding in the sequence that `render` got, or what `Writer.add` got."""
     tool: Tool
     coverage: Inexact
 
@@ -1150,6 +1150,46 @@ class Rendered:
     """One for each binding whose matcher is not `EXACT`, in the order of the bindings."""
 
 
+@dataclass(frozen=True, slots=True)
+class Placed:
+    """The file holds the binding. A caller that ignores the notes drops a reported loss."""
+
+    notes: tuple[CoverageNote, ...]
+    """One when the matcher that was written for a tool is not `EXACT`, and else none."""
+
+
+class Writer:
+    """A host's file that takes one binding at a time, in the order of the file.
+
+    A binding that is refused leaves the file as it was, so `data` holds each `Placed` binding
+    and no other.
+    """
+
+    def __init__(self, host: HookHost) -> None:
+        self._host = host
+        self._table = names(host)
+        self._entries: dict[str, list[Json]] = {}
+
+    def add(self, position: int, binding: Binding) -> Placed | Refused:
+        """Put a binding after the others. A note names it by the position that the caller gives."""
+        stated = _stated(binding, self._table)
+        if not isinstance(stated, _Stated):
+            return MissingRows(self._host, stated)
+        event = stated.trigger.event
+        if event in self._entries and event != next(reversed(self._entries)):
+            return SplitEvent(self._host, binding.event, binding.payload)
+        self._entries.setdefault(event, []).append(_native(stated, self._table.form))
+        return Placed(_notes(position, stated.trigger.matcher))
+
+    def data(self) -> bytes:
+        hooks: JsonObject = dict(self._entries.items())
+        match self._table.form:
+            case Format.CLAUDE:
+                return dumps({"hooks": hooks})
+            case Format.COPILOT:
+                return dumps({"version": 1, "hooks": hooks})
+
+
 def render(host: HookHost, bindings: Sequence[Binding]) -> Rendered | Refused:
     """The host's file for the bindings, or what the host cannot state.
 
@@ -1159,32 +1199,23 @@ def render(host: HookHost, bindings: Sequence[Binding]) -> Rendered | Refused:
     binding comes from, so a note compares the matcher with the tool and not with a matcher
     that `parse` read.
     """
-    table = names(host)
-    entries: dict[str, list[Json]] = {}
+    writer = Writer(host)
     rows: list[Row] = []
     split: list[SplitEvent] = []
     notes: list[CoverageNote] = []
     for position, binding in enumerate(bindings):
-        match _stated(binding, table):
-            case _Stated() as stated:
-                event = stated.trigger.event
-                if event in entries and event != next(reversed(entries)):
-                    split.append(SplitEvent(host, binding.event, binding.payload))
-                entries.setdefault(event, []).append(_native(stated, table.form))
-                notes += _notes(position, stated.trigger.matcher)
-            case tuple() as missing:
+        match writer.add(position, binding):
+            case Placed(notes=found):
+                notes += found
+            case MissingRows(rows=missing):
                 rows += [row for row in missing if row not in rows]
+            case SplitEvent() as refused:
+                split.append(refused)
     if rows:
         return MissingRows(host, tuple(rows))
     if split:
         return split[0]
-    hooks: JsonObject = dict(entries.items())
-    match table.form:
-        case Format.CLAUDE:
-            data = dumps({"hooks": hooks})
-        case Format.COPILOT:
-            data = dumps({"version": 1, "hooks": hooks})
-    return Rendered(data, tuple(notes))
+    return Rendered(writer.data(), tuple(notes))
 
 
 def _notes(position: int, matcher: _Matcher) -> tuple[CoverageNote, ...]:
