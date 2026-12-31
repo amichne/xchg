@@ -23,7 +23,7 @@ from xchg.publish import publish
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from xchg.jsonvalue import JsonObject
+    from xchg.jsonvalue import Json, JsonObject
 
 CASES = ROOT / "conformance/cases"
 IMPLICIT, EXPLICIT_ONLY, MODEL_ONLY = "IMPLICIT", "EXPLICIT_ONLY", "MODEL_ONLY"
@@ -254,6 +254,21 @@ UNDECIDABLE_FRONTMATTER = {
             ("in a flow list", f"tools: [a, {mark}]"),
         )
     },
+    **{
+        f"tab {name}": f"---\n{lines}\n---\n"
+        for name, lines in (
+            ("before a key", "metadata:\n\tdisable-model-invocation: true"),
+            (
+                "before a key below a description",
+                "description: foo\nmetadata:\n\tdisable-model-invocation: true",
+            ),
+            ("after a space", "metadata:\n \tdisable-model-invocation: true"),
+            ("before a wrapped plain value", "description: foo\n\tbar"),
+            ("in a block scalar", "description: |\n  foo\n  \tbar"),
+            ("before a comment", "description: foo\n\t# bar"),
+            ("on a blank line", "description: foo\n\t"),
+        )
+    },
     "indented mapping": "---\n  disable-model-invocation: true\n---\n",
     "unclosed": "---\ndisable-model-invocation: true\n",
     "byte order mark": "\ufeff" + DISABLED,
@@ -266,6 +281,7 @@ UNDECIDABLE_OPENAI = {
     "two policies": FORBID + ALLOW,
     "uneven indent": "policy:\n    products: []\n  allow_implicit_invocation: false\n",
     "tab indent": "policy:\n\tallow_implicit_invocation: false\n",
+    "tab in the interface": "interface:\n\tallow_implicit_invocation: false\n",
     "document marker": "---\n" + FORBID,
     "quote in the interface": 'interface:\n  note: "Use\n' + FORBID + 'name: deploy"\n',
     "tag in the interface": 'interface:\n  note: !!str "Use\n' + FORBID + 'name: deploy"\n',
@@ -468,6 +484,55 @@ def test_a_skills_directory_from_an_extension_states_each_policy(
     with pytest.raises(Rejected) as outcome:
         _ = HOSTS[target].project(market, tmp_path)
     assert outcome.value.code == "UNDECIDABLE_POLICY"
+
+
+def with_kept_skills(root: Path, target: str, kept: Json, *components: Skill) -> Projection:
+    """Project a plugin whose IR keeps `kept` as the target manifest's `skills` value."""
+    path = root / "kit/skills/deploy/SKILL.md"
+    path.parent.mkdir(parents=True)
+    _ = path.write_text(SILENT)
+    extensions: JsonObject = {target: {"manifest": {"skills": kept}}}
+    plugin = Plugin(
+        "kit", LocalSource("kit"), version="1.0.0", components=components, extensions=extensions
+    )
+    return HOSTS[target].project(Marketplace("pi", "tools", (plugin,)), root)
+
+
+DEPLOY = Skill("deploy", "skills/deploy", invocation=Invocation.IMPLICIT)
+
+
+@pytest.mark.parametrize("components", [(), (DEPLOY,)], ids=["no component", "a component"])
+@pytest.mark.parametrize("kept", [["./skills/"], [], None, {"a": "./skills"}, "./", "../skills"])
+@pytest.mark.parametrize("target", ["claude", "codex", "copilot"])
+def test_a_kept_skills_value_that_names_no_directory_is_rejected(
+    target: str, kept: Json, components: tuple[Skill, ...], tmp_path: Path
+) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = with_kept_skills(tmp_path, target, kept, *components)
+    assert outcome.value.code == "INVALID_EXTENSION"
+    assert outcome.value.message == (
+        f"kit: extensions.{target}.manifest.skills must be the path of one directory"
+    )
+
+
+@pytest.mark.parametrize("target", ["claude", "codex", "copilot"])
+def test_a_kept_skills_directory_that_is_not_scanned_is_rejected(
+    target: str, tmp_path: Path
+) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = with_kept_skills(tmp_path, target, "./abilities/", DEPLOY)
+    assert outcome.value.code == "INVALID_EXTENSION"
+    assert outcome.value.message == (
+        f"kit: extensions.{target}.manifest.skills names 'abilities', "
+        "but the target's skills directory is 'skills'"
+    )
+
+
+def test_a_kept_skills_directory_that_claude_scans_is_unchanged(tmp_path: Path) -> None:
+    files = with_kept_skills(tmp_path, "claude", "./skills/").files
+    manifest = json.loads(files["plugins/kit/.claude-plugin/plugin.json"].data)
+    assert manifest["skills"] == "./skills/"
+    assert invocations(HOSTS["claude"].ingest(Memory(files))) == {"deploy": IMPLICIT}
 
 
 def test_ingest_rejects_a_skill_that_its_host_registers_twice(tmp_path: Path) -> None:

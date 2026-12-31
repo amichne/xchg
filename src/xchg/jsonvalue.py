@@ -14,7 +14,7 @@ type Json = None | bool | int | float | str | list[Json] | dict[str, Json]
 type JsonObject = dict[str, Json]
 
 MAX_DEPTH = 100
-"""How many objects and arrays may hold each other. Real manifests need fewer than ten."""
+"""How many objects and arrays of a host file may hold each other. Real files need under ten."""
 
 _STRUCTURE = re.compile(r'"(?:[^"\\]|\\.)*"|[\[\]{}]')
 IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -29,7 +29,7 @@ class Rejected(Exception):  # noqa: N818 - the outcome name is part of the CLI c
         self.message = message
 
 
-def load(data: bytes, where: str) -> Json:
+def load(data: bytes, where: str, max_depth: int = MAX_DEPTH) -> Json:
     """Parse one JSON document. This is the only parser, so `dumps` can write every value.
 
     Its numbers are finite, its strings encode as UTF-8, and its depth is bounded.
@@ -44,9 +44,9 @@ def load(data: bytes, where: str) -> Json:
 
     try:
         document = data.decode("utf-8")
-        if _depth(document) > MAX_DEPTH:
+        if _depth(document) > max_depth:
             raise Rejected(
-                "NESTING_TOO_DEEP", f"{where} nests objects and arrays past {MAX_DEPTH} levels"
+                "NESTING_TOO_DEEP", f"{where} nests objects and arrays past {max_depth} levels"
             )
         value: Json = json.loads(document, parse_constant=refuse, parse_float=finite)
     except ValueError as error:

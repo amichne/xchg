@@ -21,6 +21,7 @@ from xchg.hosts.base import (
     Convention,
     Projection,
     common,
+    component_file,
     locked,
     manifest_fields,
     plugin_from,
@@ -277,7 +278,7 @@ class Copilot:
     def _strip_model(
         self, build: Builder, plugin: Plugin, agent: Agent, files: dict[str, File]
     ) -> None:
-        file = files[agent.path]
+        file = component_file(files, agent, plugin.name)
         document = utf8(file.data, f"{plugin.name}: {agent.path}")
         if not document.startswith("---\n"):
             return

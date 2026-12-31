@@ -26,7 +26,7 @@ from xchg.ir import (
     person,
     person_json,
 )
-from xchg.jsonvalue import Json, JsonObject, Rejected, array, dumps, exact, load, obj
+from xchg.jsonvalue import Json, JsonObject, Rejected, array, dumps, exact, load, obj, text
 from xchg.paths import File, read_entry, read_tree, relative, utf8
 from xchg.skillfacts import SkillFacts
 
@@ -183,8 +183,12 @@ class Builder:
             raise Rejected("UNSUPPORTED_HOST", f"No conventions for origin {market.origin!r}")
         result = {key: file for key, file in tree.items() if not origin.owns(key)}
         for component in plugin.components:
-            if not isinstance(component, Skill) and component.path not in result:
-                raise Rejected("INVALID_SHAPE", f"{plugin.name}: {component.path} is not a file")
+            if origin.owns(component.path):
+                raise Rejected(
+                    "INVALID_SHAPE",
+                    f"{plugin.name}: {component.path} is in a path that {origin.name} owns, "
+                    "which projection does not copy",
+                )
         if origin != self.target:
             self._rebase(plugin, origin, result)
             self._translate_hooks(plugin, origin, result)
@@ -278,9 +282,9 @@ class Builder:
     def _rebase(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
         """Rewrite the origin's plugin-root variable in hook and MCP files."""
         for component in (*plugin.of(Hooks), *plugin.of(Mcp)):
+            file = component_file(result, component, plugin.name)
             if origin.root_name == self.target.root_name:
                 continue
-            file = result[component.path]
             before = utf8(file.data, f"{plugin.name}: {component.path}")
             after = origin.root_variable.sub(lambda _: self.target.root_token, before)
             if after != before:
@@ -316,7 +320,8 @@ class Builder:
         def drop(subject: str, detail: str) -> None:
             self.note(plugin.name, Code.DROPPED, subject, detail)
 
-        return hookformat.read(files[component.path].data, form, component.path, drop)
+        file = component_file(files, component, plugin.name)
+        return hookformat.read(file.data, form, component.path, drop)
 
     def dropped(self, owner: str, extensions: JsonObject, redundant: JsonObject) -> None:
         """Report each foreign-host extension value that the target cannot hold."""
@@ -515,25 +520,58 @@ def shared_directory(members: tuple[Component, ...], default: str) -> str | None
     return (default if default in parents else parents[0]) or None
 
 
-def skills_directory(plugin: Plugin, target: Convention) -> str | None:
-    """The one skills directory that a projected manifest registers, or None without one.
+def skills_directory(plugin: Plugin, target: Convention, *, fixed: str | None = None) -> str | None:
+    """The one skills directory that the target scans and its manifest may name, or None.
 
-    The components name it, or else the manifest that the IR keeps for the target. A host
-    writes this value to the manifest and scans the same value for skills to state.
+    It is `fixed` for a host that always scans the same place. Otherwise the components
+    name it, or else the manifest that the IR keeps for the target. A kept value that
+    names anything else rejects, so no manifest registers skills that nothing scanned.
     """
-    chosen = shared_directory(plugin.of(Skill), "skills")
-    if chosen is not None:
-        return chosen
-    kept = (section(plugin.extensions, target.name, "manifest") or {}).get("skills")
-    return relative(kept) if isinstance(kept, str) else None
+    kept = _kept_skills(plugin, target)
+    chosen = fixed or shared_directory(plugin.of(Skill), "skills") or kept
+    if kept not in (None, chosen):
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{_skills_key(plugin, target)} names {kept!r}, "
+            f"but the target's skills directory is {chosen!r}",
+        )
+    return chosen
 
 
-def merge_hooks(files: dict[str, File], hooks: tuple[Hooks, ...]) -> File:
+def _skills_key(plugin: Plugin, target: Convention) -> str:
+    return f"{plugin.name}: extensions.{target.name}.manifest.skills"
+
+
+def _kept_skills(plugin: Plugin, target: Convention) -> str | None:
+    """The directory that the target manifest in the IR names, or None without the key."""
+    manifest = section(plugin.extensions, target.name, "manifest") or {}
+    if "skills" not in manifest:
+        return None
+    kept = manifest["skills"]
+    try:
+        return relative(text(kept, "skills"))
+    except Rejected as error:
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{_skills_key(plugin, target)} must be the path of one directory",
+        ) from error
+
+
+def component_file(files: Mapping[str, File], component: Component, plugin: str) -> File:
+    """The one file of a component that a projection must read; a directory has no such file."""
+    file = files.get(component.path)
+    if file is None:
+        raise Rejected("INVALID_SHAPE", f"{plugin}: {component.path} is not a file")
+    return file
+
+
+def merge_hooks(files: dict[str, File], hooks: tuple[Hooks, ...], plugin: str) -> File:
     """Concatenate hook groups per event, in component order, into one hooks document."""
     events: dict[str, Json] = {}
     for component in hooks:
+        file = component_file(files, component, plugin)
         raw = exact(
-            obj(load(files[component.path].data, component.path), component.path),
+            obj(load(file.data, component.path), component.path),
             {"hooks"},
             component.path,
         )

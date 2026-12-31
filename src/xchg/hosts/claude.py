@@ -23,6 +23,7 @@ from xchg.hosts.base import (
     plugin_from,
     redundant_fields,
     section,
+    skills_directory,
     skills_in,
 )
 from xchg.ir import (
@@ -211,7 +212,9 @@ class Claude:
             return entry
 
         prefix = "plugins/" + plugin.name + "/"
-        files = build.payload(market, plugin, root, scanned=SKILLS)
+        files = build.payload(
+            market, plugin, root, scanned=skills_directory(plugin, CLAUDE, fixed=SKILLS)
+        )
         registration = self._registration(build, plugin, files)
         for key, file in files.items():
             build.add(prefix + key, file)
@@ -237,7 +240,7 @@ class Claude:
         elif len(hooks) > 1:
             if DEFAULT_HOOKS in files and DEFAULT_HOOKS not in {h.path for h in hooks}:
                 raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {DEFAULT_HOOKS} is not a hook")
-            files[DEFAULT_HOOKS] = merge_hooks(files, hooks)
+            files[DEFAULT_HOOKS] = merge_hooks(files, hooks, plugin.name)
             build.note(
                 plugin.name,
                 Code.REWRITTEN,

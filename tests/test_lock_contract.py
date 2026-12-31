@@ -56,11 +56,13 @@ def test_pkl_schema_rejects_invalid_locks(name: str) -> None:
 
 @pytest.mark.parametrize("name", sorted(EXPECTED))
 def test_python_rejects_invalid_locks_with_their_code(name: str) -> None:
-    """The tree holds each locked path, so only the lock itself can be at fault."""
+    """The tree and the catalog hold each locked path, so only the lock can be at fault."""
     directory = ".agents/plugins/solo"
     tree = {f"{directory}/{file}": File(b"", 0o755) for file in ("SKILL.md", "a.sh", "b.sh")}
     tree[LOCK] = File((INVALID_DIR / name).read_bytes(), 0o644)
-    market = Marketplace("codex", "invalid", (Plugin("solo", LocalSource(directory)),))
+    names = ("solo", "twin") if name == "shared-path.json" else ("solo",)
+    plugins = tuple(Plugin(plugin, LocalSource(directory)) for plugin in names)
+    market = Marketplace("codex", "invalid", plugins)
     with pytest.raises(Rejected) as rejection:
         _ = lock.verify(Memory(tree), LOCK, "codex", market)
     assert rejection.value.code == EXPECTED[name]

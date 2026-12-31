@@ -101,6 +101,8 @@ def verify(root: Root, path: str, host: str, market: Marketplace) -> Provenance 
         seen.add(name)
     if seen != local.keys():
         raise Rejected("LOCK_MISMATCH", "The lock and the catalog list different local plugins")
+    if len(set(local.values())) != len(local):
+        raise Rejected("LOCK_MISMATCH", "The lock gives two plugins one directory")
     stated = raw.get("provenance")
     return None if stated is None else provenance(stated, path + ".provenance")
 

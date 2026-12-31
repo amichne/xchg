@@ -1,0 +1,12 @@
+{
+  "name": "example-tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "source": "local",
+        "path": "./.agents/plugins/release-kit"
+      }
+    }
+  ]
+}

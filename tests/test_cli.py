@@ -371,6 +371,59 @@ def test_the_nearest_json_that_can_be_written_again_is_accepted(
     assert result.returncode == 0, result.stderr
 
 
+def nested(levels: int) -> str:
+    return "[" * levels + "]" * levels
+
+
+@pytest.mark.parametrize(
+    ("origin", "manifest"),
+    [
+        ("claude", ".claude-plugin/marketplace.json"),
+        ("claude", "plugins/review-kit/.claude-plugin/plugin.json"),
+        ("codex", ".agents/plugins/marketplace.json"),
+        ("codex", ".agents/plugins/notes/.codex-plugin/plugin.json"),
+        ("copilot", ".github/plugin/marketplace.json"),
+        ("copilot", ".github/plugin/pair/plugin.json"),
+        ("amp", ".amp/plugins/marketplace.json"),
+        ("amp", ".amp/plugins/craft/package.json"),
+        ("pi", ".pi/workshop/marketplace.json"),
+        ("pi", ".pi/workshop/package.json"),
+        ("pi", ".pi/workshop/craft/package.json"),
+    ],
+)
+def test_the_ir_of_a_manifest_at_the_depth_limit_can_be_projected(
+    origin: str, manifest: str, tmp_path: Path
+) -> None:
+    """The IR wraps a manifest's values in more levels than the manifest had."""
+    source = tmp_path / "source"
+    _ = shutil.copytree(ROOT / f"conformance/cases/{origin}-basic/input", source)
+    for lock in source.rglob("xchg-lock.json"):
+        lock.unlink()
+    path = source / manifest
+    _ = path.write_text('{"limit": ' + nested(99) + "," + path.read_text().lstrip()[1:])
+    ingested = run("ingest", "--from", origin, "--source", source, cwd=tmp_path)
+    assert ingested.returncode == 0, ingested.stderr
+    assert nested(99) in "".join(ingested.stdout.split())
+    document = tmp_path / "market.ir.json"
+    _ = document.write_text(ingested.stdout)
+    out = ("--source", source, "--out", tmp_path / "out")
+    result = run("project", "--to", origin, "--ir", document, *out, cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+
+
+def test_an_ir_deeper_than_any_ingest_prints_is_rejected(tmp_path: Path) -> None:
+    source = claude_tree(tmp_path)
+    ingested = run("ingest", "--from", "claude", "--source", source, cwd=tmp_path)
+    market = json.loads(ingested.stdout)
+    market["plugins"][0]["extensions"] = {"claude": {"manifest": {"limit": "DEEP"}}}
+    document = tmp_path / "market.ir.json"
+    _ = document.write_text(json.dumps(market).replace('"DEEP"', nested(100)))
+    out = ("--source", source, "--out", tmp_path / "out")
+    result = run("project", "--to", "claude", "--ir", document, *out, cwd=tmp_path)
+    assert rejection(result) == "NESTING_TOO_DEEP"
+    assert "past 105 levels" in result.stderr
+
+
 @pytest.mark.parametrize("name", ["agents/critic.md", "hooks/hooks.json"])
 def test_a_translated_file_that_is_not_utf_8_is_rejected_by_name(name: str, tmp_path: Path) -> None:
     source = claude_tree(tmp_path)
@@ -415,10 +468,16 @@ def test_an_output_name_that_is_not_utf_8_is_rejected_before_writing(tmp_path: P
     assert refused("convert", source, tmp_path / "out\udcff")[0] == "UNSAFE_PATH"
 
 
-@pytest.mark.parametrize("target", ["copilot", "pi"])
-@pytest.mark.parametrize("path", ["agents", ".claude-plugin/plugin.json"])
+@pytest.mark.parametrize(
+    ("target", "path", "reason"),
+    [
+        ("pi", "agents", "is not a file"),
+        ("pi", ".claude-plugin/plugin.json", "is in a path that claude owns"),
+        ("copilot", ".claude-plugin/plugin.json", "is in a path that claude owns"),
+    ],
+)
 def test_a_component_file_that_the_payload_lacks_is_rejected(
-    path: str, target: str, tmp_path: Path
+    target: str, path: str, reason: str, tmp_path: Path
 ) -> None:
     """A directory, or a manifest that projection regenerates, is not an agent file."""
     source = claude_tree(tmp_path)
@@ -431,4 +490,4 @@ def test_a_component_file_that_the_payload_lacks_is_rejected(
     out = ("--source", source, "--out", tmp_path / "out")
     result = run("project", "--to", target, "--ir", document, *out, cwd=tmp_path)
     assert rejection(result) == "INVALID_SHAPE"
-    assert f"{path} is not a file" in result.stderr
+    assert f"{path} {reason}" in result.stderr

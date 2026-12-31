@@ -13,6 +13,8 @@ UNDECIDABLE_POLICY, even where YAML allows it. At any nesting level:
   quote as text, or as a string that ends elsewhere, so `[don't]` rejects. A `#` stands
   only after a letter or a digit, where it cannot start a comment.
 - A tag (`!`), an anchor (`&`), or an alias (`*`) does not start a key or a value.
+- No tab stands in the space before a line. YAML forbids a tab as indentation, and readers
+  that accept one disagree on the level of the line.
 - A top-level line is a plain `key: value`, a list item, or a comment.
 
 The lines of a block scalar, and the later lines of a plain value, are text. A quote, a
@@ -40,6 +42,7 @@ _AFTER_VALUE = re.compile(r"[ \t]*(?:[ \t]#.*)?")
 _INDICATOR = re.compile(r"[-?:](?:[ \t]+|$)")
 _KEY_END = re.compile(r"[ \t]*:(?:[ \t]+|$)")
 _COMMENT = re.compile(r"[ \t]#")
+_TAB_INDENT = re.compile(r" *\t")
 _BLOCK_SCALAR = re.compile(r"[|>][-+0-9]*(?:[ \t]+#.*)?")
 _REFERENCES = ("!", "&", "*")
 _QUOTES = ('"', "'")
@@ -96,13 +99,15 @@ def entries(lines: list[str], where: str) -> list[Entry]:
         line = bare(raw)
         if _OTHER_BREAK.search(line):
             raise undecidable(where, "the text uses an unusual line break")
+        if _TAB_INDENT.match(line):
+            raise undecidable(where, f"{line!r} has a tab in its indentation")
         match = _KEY.fullmatch(line)
         if match is not None:
             key = match["double"] or match["single"] or match["plain"]
             found.append(Entry(key, number, (match["value"] or "").strip(" \t"), ()))
         elif found and (
             _IGNORED.fullmatch(line)
-            or line.startswith((" ", "\t"))
+            or line.startswith(" ")
             or (_ITEM.fullmatch(line) and _IGNORED.fullmatch(found[-1].value))
         ):
             last = found[-1]

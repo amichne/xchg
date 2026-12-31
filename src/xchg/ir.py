@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from xchg import governs
 from xchg.jsonvalue import (
+    MAX_DEPTH,
     Json,
     JsonObject,
     Rejected,
@@ -32,6 +33,12 @@ if TYPE_CHECKING:
 
 TYPE = "XCHG_MARKETPLACE"
 SCHEMA_VERSION = 2
+MAX_IR_DEPTH = MAX_DEPTH + 5
+"""The depth of the deepest IR that ingest prints.
+
+One object holds a value in a plugin manifest. Six levels hold it in the IR: marketplace,
+plugins, plugin, extensions, host, and section. Every other host value moves fewer levels.
+"""
 
 
 class Kind(StrEnum):
