@@ -138,11 +138,12 @@ The subject is the file and the entry, and the detail names the reason or each d
  "detail": "SOURCES_WIDENED STARTUP to EVERY: the hook runs on every session source"}
 ```
 
-When the target can hold no hook of a plugin, its manifest names no hook file. A hook file that would
-be translated at its own path is then absent, unless something else in the plugin uses it. Copilot
-gets no `hooks.json`, and the source hook files stay in the plugin as files that it does not
-register. Claude keeps the source files in the same way when a plugin has several. A registered hook
-file that xchg cannot read as its host's format fails the projection.
+When the target can hold no hook of a plugin, its manifest names no hook file. A hook file that
+would be translated at its own path is then absent, unless something else in the plugin uses it.
+Copilot gets no `hooks.json`, and the source hook files stay in the plugin as files that it does not
+register. Claude keeps the source files in the same way when a plugin has several, except one at
+`hooks/hooks.json`, which Claude would load by its location. A registered hook file that xchg cannot
+read as its host's format fails the projection.
 [Projected hook files](docs/evaluation.md#projected-hook-files) has the rules and the limits.
 
 A same-host projection of a native tree in normal form changes nothing, so it produces no
