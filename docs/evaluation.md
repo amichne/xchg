@@ -134,13 +134,15 @@ code that ingest would use. A skill that the target does not scan is copied unch
 
 Codex and Copilot name that directory in the plugin manifest. It comes from the skill
 components, or else from the `skills` value that the IR keeps for the host under
-`extensions.<host>.manifest`. Claude always scans `skills`. xchg models one skills
-directory per plugin; other registered paths are carried unread on the same host and
-rejected across hosts. A kept value that does not name that one directory returns to its
-own host unchanged, with one `REFERENCE_ONLY` finding, if it is a path or a list of paths
-and each one is the plugin directory or a safe relative path that projection copies:
-outside every path that the host owns, such as `.claude-plugin/`, and outside `.git`; any
-other value, null and an object included, rejects with `INVALID_EXTENSION`. From another
+`extensions.<host>.manifest`. Claude always scans `skills`. xchg models one skills directory
+per plugin; other registered paths are carried unread on the same host and rejected across
+hosts. A kept value that does not name that one directory returns to its own host unchanged,
+with one `REFERENCE_ONLY` finding, if it is a path or a list of paths and each one is the
+plugin directory or a path in it that projection copies: outside every path that the host
+owns, such as `.claude-plugin/`, and outside `.git`. The test reads a path in its normalized
+form, so `./more/../skills/` counts as `skills`. A path that is empty or absolute, that
+holds a backslash or a control character, or that leads out of the plugin rejects with
+`INVALID_EXTENSION`, and so does any other value, null and an object included. From another
 origin it rejects with `INVALID_EXTENSION`, because the target would register skills whose
 policy nothing stated. No finding, `DUPLICATE_NAME` included, covers the skills under an
 unread path. The guarantee covers xchg's own ingest of the projected tree: that ingest

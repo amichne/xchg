@@ -15,7 +15,7 @@ from xchg.hosts.base import Projection
 from xchg.hosts.claude import Claude
 from xchg.invocation import Encoding
 from xchg.ir import ComposedSource, Invocation, LocalSource, Marketplace, Plugin, Skill
-from xchg.jsonvalue import Rejected, array, obj, text
+from xchg.jsonvalue import Rejected, array, dumps, obj, text
 from xchg.normal import check
 from xchg.paths import File, Memory
 from xchg.publish import publish
@@ -641,6 +641,67 @@ def test_a_carried_skills_value_loses_no_input_file(host: str, case: str) -> Non
     assert {path: files[path].data for path in tree(source)} == {
         path: data for path, (data, _) in tree(source).items()
     }
+
+
+RELISTED = {
+    "claude": ("claude-custom-skills", "plugins/release-kit", ".claude-plugin/plugin.json"),
+    "codex": ("codex-listed-skills", ".agents/plugins/release-kit", ".codex-plugin/plugin.json"),
+    "copilot": ("copilot-invocation", ".github/plugin/release-kit", "plugin.json"),
+}
+"""For each host, a case, the directory of its one local plugin, and the manifest in it."""
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    ["./more//x/", "./more/../skills/", "more/./x//", ".", "./", ".//", "./more/..", "x/../"],
+)
+@pytest.mark.parametrize("host", RELISTED)
+def test_a_carried_path_may_be_spelled_in_any_form(
+    host: str, spelling: str, tmp_path: Path
+) -> None:
+    """The decision is about the path; the manifest gets back the spelling."""
+    case, plugin, manifest = RELISTED[host]
+    source = tmp_path / "market"
+    _ = shutil.copytree(CASES / case / "input", source)
+    for directory in ("more/x", "skills"):
+        document = source / plugin / directory / "extra/SKILL.md"
+        document.parent.mkdir(parents=True)
+        _ = document.write_text(SILENT)
+    path = source / plugin / manifest
+    _ = path.write_bytes(dumps({**json.loads(path.read_bytes()), "skills": [spelling]}))
+
+    projection = HOSTS[host].project(HOSTS[host].ingest(source), source)
+    assert json.loads(projection.files[f"{plugin}/{manifest}"].data)["skills"] == [spelling]
+    below = {name: data for name, (data, _) in tree(source / plugin).items()}
+    assert {name: projection.files[f"{plugin}/{name}"].data for name in below} == below
+    [carried] = [f for f in projection.findings if f.subject == f"{host}.manifest.skills"]
+    at_root = spelling not in ("./more//x/", "./more/../skills/", "more/./x//")
+    assert ("except below" in carried.detail) == at_root
+
+
+@pytest.mark.parametrize(
+    ("spelling", "reason"),
+    [
+        ("../outside", "'../outside' leaves the plugin directory"),
+        ("more/../../outside", "'more/../../outside' leaves the plugin directory"),
+        ("/abs", "'/abs' is an absolute path"),
+        ("a\\b", "'a\\\\b' holds a backslash"),
+        ("a\nb", "'a\\nb' holds a control character"),
+        ("", "'' is empty"),
+        ("./x/../{owned}", "names '{owned}', which projection does not copy"),
+        (".//{owned}//", "names '{owned}', which projection does not copy"),
+        ("x/.git/../.git", "names 'x/.git', which projection does not copy"),
+    ],
+)
+@pytest.mark.parametrize("target", MANIFESTS)
+def test_a_carried_path_is_rejected_for_the_true_reason(
+    target: str, spelling: str, reason: str, tmp_path: Path
+) -> None:
+    kept: Json = [spelling.replace("{owned}", OWNED[target])]
+    with pytest.raises(Rejected) as outcome:
+        _ = with_kept_skills(tmp_path, target, kept, origin=target)
+    assert outcome.value.code == "INVALID_EXTENSION"
+    assert outcome.value.message.endswith(reason.replace("{owned}", OWNED[target]))
 
 
 def test_a_kept_skills_directory_that_claude_scans_is_unchanged(tmp_path: Path) -> None:

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import stat
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from xchg.jsonvalue import Rejected, encodable
 
@@ -60,6 +61,53 @@ def relative(path: str) -> str:
     ):
         raise Rejected("UNSAFE_PATH", f"{path!r} is not a safe relative path")
     return trimmed
+
+
+@dataclass(frozen=True, slots=True)
+class PluginPath:
+    """A place inside a plugin directory, without its spelling. No parts name the directory."""
+
+    parts: tuple[str, ...]
+
+    @classmethod
+    def of_key(cls, key: str) -> PluginPath:
+        """The path of a tree key or a component, which is normalized already."""
+        return cls(tuple(key.split("/")))
+
+    @property
+    def is_root(self) -> bool:
+        return not self.parts
+
+    def within(self, other: PluginPath) -> bool:
+        return self.parts[: len(other.parts)] == other.parts
+
+    @override
+    def __str__(self) -> str:
+        return "/".join(self.parts) or "."
+
+
+def plugin_path(spelling: str) -> PluginPath:
+    """Normalize any spelling of a path in the plugin; reject one that leads elsewhere.
+
+    The rule is lexical. A tree read rejects symbolic links, so `a/..` is where `a` is.
+    """
+    if not spelling:
+        raise Rejected("UNSAFE_PATH", f"{spelling!r} is empty")
+    if spelling.startswith("/"):
+        raise Rejected("UNSAFE_PATH", f"{spelling!r} is an absolute path")
+    if "\\" in spelling:
+        raise Rejected("UNSAFE_PATH", f"{spelling!r} holds a backslash")
+    if any(unicodedata.category(character) == "Cc" for character in spelling):
+        raise Rejected("UNSAFE_PATH", f"{spelling!r} holds a control character")
+    parts: list[str] = []
+    for part in spelling.split("/"):
+        if part == "..":
+            if not parts:
+                raise Rejected("UNSAFE_PATH", f"{spelling!r} leaves the plugin directory")
+            _ = parts.pop()
+        elif part not in {"", "."}:
+            parts.append(part)
+    return PluginPath(tuple(parts))
 
 
 def canonical(path: str) -> str:
