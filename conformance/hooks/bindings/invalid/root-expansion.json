@@ -1,0 +1,10 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 1,
+  "bindings": [
+    {
+      "event": "STOP",
+      "command": "\"${XCHG_PLUGIN_ROOT:-.}/a\""
+    }
+  ]
+}

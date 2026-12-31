@@ -1,0 +1,11 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 1,
+  "bindings": [
+    {
+      "event": "PROMPT_SUBMIT",
+      "command": "true",
+      "tool": "SHELL"
+    }
+  ]
+}

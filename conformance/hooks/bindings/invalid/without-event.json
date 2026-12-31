@@ -1,0 +1,9 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 1,
+  "bindings": [
+    {
+      "command": "true"
+    }
+  ]
+}

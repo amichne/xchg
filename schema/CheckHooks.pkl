@@ -1,0 +1,37 @@
+/// Decode a hook bindings file named by `-p input=<uri>` and render it through the typed schema.
+@ModuleInfo { minPklVersion = "0.32.0" }
+module xchg.CheckHooks
+
+import "pkl:json"
+
+import "Check.pkl"
+import "Hooks.pkl"
+
+local shared = List("event", "command", "timeout", "status")
+
+function sessionStart(raw: Dynamic): Hooks.SessionStart = (
+  Check.checked(raw, shared + List("sources")).toTyped(Hooks.SessionStart)
+) {
+  sources = Check.array(raw.sources).toList()
+}
+
+function binding(raw: Dynamic): Hooks.Binding =
+  let (event = raw.getPropertyOrNull("event"))
+    if (event == "SESSION_START") sessionStart(raw)
+    else if (event == "PROMPT_SUBMIT") Check.checked(raw, shared).toTyped(Hooks.PromptSubmit)
+    else if (event == "PRE_TOOL") Check.checked(raw, shared + List("tool")).toTyped(Hooks.PreTool)
+    else if (event == "STOP") Check.checked(raw, shared).toTyped(Hooks.Stop)
+    else throw("Unknown hook event: \(event)")
+
+function document(raw: Dynamic): Hooks.HookBindings = (
+  Check.checked(raw, List("type", "schemaVersion", "bindings")).toTyped(Hooks.HookBindings)
+) {
+  // A string literal type defaults to its literal, so read the input to require it.
+  type = raw.type
+  bindings = Check.array(raw.bindings).toList().map((item) -> binding(item))
+}
+
+output {
+  value = document((new json.Parser {}).parse(read(read("prop:input"))) as Dynamic)
+  renderer = new JsonRenderer { omitNullProperties = true }
+}

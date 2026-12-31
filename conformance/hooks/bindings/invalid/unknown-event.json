@@ -1,0 +1,10 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 1,
+  "bindings": [
+    {
+      "event": "POST_TOOL",
+      "command": "true"
+    }
+  ]
+}
