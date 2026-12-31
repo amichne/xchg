@@ -262,13 +262,21 @@ UNMODELED = [
             (CODEX, "Stop", 'echo "\\$PLUGIN_ROOT"'),
             (CLAUDE, "SessionStart", "echo '$CLAUDE_PLUGIN_ROOT'"),
             (CLAUDE, "SessionStart", "echo $$CLAUDE_PLUGIN_ROOT ${CLAUDE_PLUGIN_ROOT}"),
+            (CLAUDE, "SessionStart", 'CLAUDE_PLUGIN_ROOT=/opt/x; "$CLAUDE_PLUGIN_ROOT/a"'),
+            (CODEX, "Stop", 'PLUGIN_ROOT=/opt/x; "$PLUGIN_ROOT/a"'),
+            (CLAUDE, "SessionStart", 'cat <<"EOF"\n$CLAUDE_PLUGIN_ROOT\nEOF'),
+            (CODEX, "Stop", 'cat <<"EOF"\n$PLUGIN_ROOT\nEOF'),
+            (CLAUDE, "SessionStart", "'${CLAUDE_PLUGIN_ROOT}/a'"),
+            (CODEX, "Stop", '"$PLUGIN_ROOT/a" "$HOME"'),
         )
     ),
-    (
-        COPILOT,
-        flat("sessionStart", bash="echo '$PLUGIN_ROOT'"),
-        Feature.ROOT_VARIABLE,
-        "sessionStart[0].bash",
+    *(
+        (COPILOT, flat("sessionStart", bash=bash), Feature.ROOT_VARIABLE, "sessionStart[0].bash")
+        for bash in (
+            "echo '$PLUGIN_ROOT'",
+            'PLUGIN_ROOT=/opt/x; "$PLUGIN_ROOT/a"',
+            'cat <<"EOF"\n$PLUGIN_ROOT\nEOF',
+        )
     ),
     *(
         (CODEX, grouped("Stop", run(timeout=value)), Feature.TIMEOUT, "Stop[0].hooks[0].timeout")
@@ -290,19 +298,16 @@ def test_what_a_binding_cannot_state_is_named(
     assert parse(host, data) == (Unmodeled(feature, where),)
 
 
+@pytest.mark.parametrize("host", HookHost)
 @pytest.mark.parametrize(
-    ("host", "native", "neutral"),
-    [
-        (CODEX, "echo '$HOME' $$ \\a", "echo '$HOME' $$ \\a"),
-        (CODEX, '"$PLUGIN_ROOT/a" "$HOME"', '"${XCHG_PLUGIN_ROOT}/a" "$HOME"'),
-        (CLAUDE, "'${CLAUDE_PLUGIN_ROOT}/a'", "'${XCHG_PLUGIN_ROOT}/a'"),
-    ],
+    "text", ["echo '$HOME' $$ \\a", 'A=1; $MY_PLUGIN_ROOT/a "$PLUGIN_ROOTS"\n#']
 )
-def test_quoting_hides_only_a_root_variable_that_a_shell_expands(
-    host: HookHost, native: str, neutral: str
-) -> None:
-    assert parse(host, grouped("SessionStart", run(native))) == (
-        SessionStart(sources=EVERY, command=Command(neutral, "test"), timeout=None, status=None),
+def test_a_command_without_a_root_variable_reads_as_its_own_text(host: HookHost, text: str) -> None:
+    data = (
+        flat("sessionStart", bash=text) if host is COPILOT else grouped("SessionStart", run(text))
+    )
+    assert parse(host, data) == (
+        SessionStart(sources=EVERY, command=Command(text, "test"), timeout=None, status=None),
     )
 
 

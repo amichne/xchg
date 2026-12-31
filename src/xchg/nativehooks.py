@@ -27,7 +27,7 @@ from xchg.hookbinding import (
     Status,
     Stop,
     Tool,
-    names_one_root,
+    expands_root,
 )
 from xchg.hookformat import Format, timeout
 from xchg.jsonvalue import Rejected, array, dumps, load, obj, string, text
@@ -45,14 +45,6 @@ class HookHost(StrEnum):
     CLAUDE = "claude"
     CODEX = "codex"
     COPILOT = "copilot"
-
-
-class RootBy(Enum):
-    """What puts the plugin's directory in place of the root variable in a command."""
-
-    HOST = "HOST"
-    """The host replaces the braced form as text. A shell expands only the other form."""
-    SHELL = "SHELL"
 
 
 class NoRow(Enum):
@@ -74,7 +66,6 @@ class SourcesRow:
 class Names:
     form: Format
     root: str
-    root_by: RootBy
     status: str | NoRow
     session_start: str | NoRow
     prompt_submit: str | NoRow
@@ -119,7 +110,6 @@ _STARTUP = SessionSources(frozenset({SessionSource.STARTUP}), "startup")
 _CLAUDE = Names(
     form=Format.CLAUDE,
     root="CLAUDE_PLUGIN_ROOT",
-    root_by=RootBy.HOST,
     status="statusMessage",
     session_start="SessionStart",
     prompt_submit=NoRow.NO_ROW,
@@ -135,7 +125,6 @@ _CLAUDE = Names(
 _CODEX = Names(
     form=Format.CLAUDE,
     root="PLUGIN_ROOT",
-    root_by=RootBy.SHELL,
     status="statusMessage",
     session_start="SessionStart",
     prompt_submit="UserPromptSubmit",
@@ -148,7 +137,6 @@ _CODEX = Names(
 _COPILOT = Names(
     form=Format.COPILOT,
     root="PLUGIN_ROOT",
-    root_by=RootBy.SHELL,
     status=NoRow.NO_ROW,
     session_start="sessionStart",
     prompt_submit=NoRow.NO_ROW,
@@ -184,10 +172,7 @@ class Feature(StrEnum):
     SEVERAL_COMMANDS = "SEVERAL_COMMANDS"
     NO_COMMAND = "NO_COMMAND"
     ROOT_VARIABLE = "ROOT_VARIABLE"
-    """The command uses a root variable of another host, or expands its own in another form.
-
-    Also: it holds quoting that can keep a shell from expanding its own.
-    """
+    """The command uses a root variable of another host, or a form that `hookbinding.Word` lacks."""
     TIMEOUT = "TIMEOUT"
     """The timeout is not whole seconds that a binding can hold."""
     STATUS = "STATUS"
@@ -200,10 +185,6 @@ class Unmodeled:
 
     feature: Feature
     where: str
-
-
-_LITERAL = re.compile(r"['\\]|\$\$")
-"""Text that can keep a shell from expanding a variable, wherever it is in the command."""
 
 
 type Entry = Binding | Unmodeled
@@ -352,17 +333,11 @@ def _run(raw: JsonObject, place: _Place, table: Names, fields: _Fields) -> _Run 
 
 def _command(value: str, place: _Place, table: Names) -> Command | Unmodeled:
     own = re.compile(rf"\$\{{{table.root}\}}|\${table.root}(?![A-Za-z0-9_])")
+    neutral = own.sub(ROOT, value)
     # The neutral variable has no value on a host, so a file that holds it does not mean the root.
-    if ROOT in value or not names_one_root(own.sub(" ", value)):
+    if ROOT in value or not expands_root(neutral):
         return Unmodeled(Feature.ROOT_VARIABLE, place.spot)
-    match table.root_by:
-        case RootBy.HOST:
-            for_shell = value.replace(f"${{{table.root}}}", " ")
-        case RootBy.SHELL:
-            for_shell = value
-    if own.search(for_shell) and _LITERAL.search(value):
-        return Unmodeled(Feature.ROOT_VARIABLE, place.spot)
-    return Command(own.sub(ROOT, value), place.full)
+    return Command(neutral, place.full)
 
 
 def _seconds(raw: JsonObject, place: _Place, field: str) -> Seconds | Unmodeled | None:
@@ -444,15 +419,7 @@ class SplitEvent:
     event: Event
 
 
-@dataclass(frozen=True, slots=True)
-class LiteralRoot:
-    """Quoting can make the host's shell read the root variable in a command as text."""
-
-    host: HookHost
-    command: Command
-
-
-type Refused = MissingRows | LiteralRoot | SplitEvent
+type Refused = MissingRows | SplitEvent
 
 
 @dataclass(frozen=True, slots=True)
@@ -483,9 +450,6 @@ def render(host: HookHost, bindings: Sequence[Binding]) -> bytes | Refused:
                 rows += [row for row in missing if row not in rows]
     if rows:
         return MissingRows(host, tuple(rows))
-    literal = next((b.command for b in bindings if _reads_as_text(b.command, table)), None)
-    if literal is not None:
-        return LiteralRoot(host, literal)
     if split:
         return SplitEvent(host, split[0])
     hooks: JsonObject = dict(entries.items())
@@ -494,14 +458,6 @@ def render(host: HookHost, bindings: Sequence[Binding]) -> bytes | Refused:
             return dumps({"hooks": hooks})
         case Format.COPILOT:
             return dumps({"version": 1, "hooks": hooks})
-
-
-def _reads_as_text(command: Command, table: Names) -> bool:
-    match table.root_by:
-        case RootBy.HOST:
-            return False
-        case RootBy.SHELL:
-            return ROOT in command.text and _LITERAL.search(command.text) is not None
 
 
 def _stated(binding: Binding, table: Names) -> _Stated | tuple[Row, ...]:

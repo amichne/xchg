@@ -460,14 +460,32 @@ one line. `${XCHG_PLUGIN_ROOT}` stands for the plugin's directory in a command.
 `parse` gives each entry as a binding, or names the first feature that a binding cannot
 hold. `render` writes bindings back, or refuses and names what the host cannot state.
 
-A shell does not expand a variable in single quotes, after a backslash, or after `$$`. On
-Codex and Copilot, a command that holds the root variable and any of these three reads as
-`ROOT_VARIABLE`, and `render` refuses to write one. The rule ignores where the quoting is,
-so it also refuses some commands that a shell would expand. Claude's
-[plugin reference](https://code.claude.com/docs/en/plugins-reference) says that Claude
-replaces `${CLAUDE_PLUGIN_ROOT}` as text before a shell runs the command, so on Claude the
-rule applies only to a command with the unbraced `$CLAUDE_PLUGIN_ROOT`. No test here has
-run a command on a native host.
+A command that uses a root variable is legal only in a closed set of forms, because no list of
+the ways to hide or reassign a variable is complete. The whole command is one line of words
+with one space between two words. `Word` in `src/xchg/hookbinding.py` states the words, and
+`rooted` in `schema/Hooks.pkl` states the same pattern:
+
+| Word | Example |
+| --- | --- |
+| Plain: ASCII letters, digits, `_`, `.`, `/`, `-` | `python3` |
+| The root variable, alone or before `/` and more of these characters | `${XCHG_PLUGIN_ROOT}/hooks/a.sh` |
+| The same in double quotes | `"${XCHG_PLUGIN_ROOT}/hooks/a.sh"` |
+
+In these forms no earlier assignment, quoting, or second command can change what the variable
+means. `parse` accepts the host's variable with or without braces, and reads every other
+command that uses a root variable as `ROOT_VARIABLE`. A neutral command outside the forms does
+not construct, so `render` never gets one. The forms are those that the known hook files need.
+They leave out some commands that a shell would expand, such as one with `--repo=.`, a space
+inside quotes, or a second variable. A command without `$PLUGIN_ROOT`, `$CLAUDE_PLUGIN_ROOT`,
+or `$XCHG_PLUGIN_ROOT`, in any braced form, is text that passes unchanged. That includes one
+that names the variable without `$`, such as `printenv PLUGIN_ROOT`.
+
+Claude's [plugin reference](https://code.claude.com/docs/en/plugins-reference) says that
+Claude replaces `${CLAUDE_PLUGIN_ROOT}` as text before a shell runs the command. The forms are
+the same for all three hosts, because in them the text replacement and the shell's expansion
+both give the plugin's directory. This assumes a directory path without spaces or shell
+metacharacters. A test expands the accepted forms with `sh`. No test here has run a command
+on a native host.
 
 What each host calls an event, a tool, or a set of sources is in
 `conformance/hooks/native-names.json`. Each row has a `repository` (`xchg`, `slopsentral`,

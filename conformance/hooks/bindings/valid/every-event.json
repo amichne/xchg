@@ -30,7 +30,7 @@
     {
       "event": "PRE_TOOL",
       "tool": "FILE_EDIT",
-      "command": "PLUGIN_ROOT=\"${XCHG_PLUGIN_ROOT}\" \"${XCHG_PLUGIN_ROOT}/hooks/guard.sh\"",
+      "command": "python3 ${XCHG_PLUGIN_ROOT}/hooks/guard.py --kit \"${XCHG_PLUGIN_ROOT}\"",
       "status": "Checking \u2026 \u00e9"
     },
     {

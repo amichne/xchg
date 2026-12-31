@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import InitVar, dataclass
-from enum import StrEnum
+from enum import Enum, StrEnum
 from typing import TYPE_CHECKING, ClassVar, override
 
 from xchg.jsonvalue import Rejected, array, encodable, exact, member, obj, string
@@ -27,7 +27,43 @@ ROOT = "${XCHG_PLUGIN_ROOT}"
 REFERENCE = re.compile(
     r"\$(?:\{[^{}$]*(?<![A-Za-z0-9_]))?(?:CLAUDE_|XCHG_)?PLUGIN_ROOT(?![A-Za-z0-9_])"
 )
-"""A use of any root variable. One that is left beside `ROOT` has a value on some hosts only."""
+"""A use of any root variable."""
+CHARACTER = "[A-Za-z0-9_./-]"
+"""A character that every shell reads as itself, in double quotes and outside them."""
+
+
+class Run(Enum):
+    """How many of `CHARACTER` stand at a place in a word."""
+
+    ANY = "*"
+    SOME = "+"
+
+
+class Word(Enum):
+    """Each word of a command that uses the root variable, as its parts in order.
+
+    One space separates two words. These are all the forms in which such a command is legal, so
+    nothing in it can assign the variable, quote it as text, or start another command. A form
+    that is missing here is refused, even when a shell would expand the variable in it.
+    """
+
+    PLAIN = (Run.SOME,)
+    BARE_ROOT = (ROOT,)
+    BARE_PATH = (ROOT, "/", Run.ANY)
+    QUOTED_ROOT = ('"', ROOT, '"')
+    QUOTED_PATH = ('"', ROOT, "/", Run.ANY, '"')
+
+    @property
+    def pattern(self) -> str:
+        return "".join(
+            CHARACTER + part.value if isinstance(part, Run) else re.escape(part)
+            for part in self.value
+        )
+
+
+_WORD = "(?:" + "|".join(word.pattern for word in Word) + ")"
+ROOTED = re.compile(f"{_WORD}(?: {_WORD})*")
+"""A whole command in which a shell surely puts the plugin's directory in place of `ROOT`."""
 STATUS = re.compile(r"[^\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 MAX_SECONDS = 2**31 - 1
 
@@ -55,9 +91,12 @@ class Tool(StrEnum):
     SHELL = "SHELL"
 
 
-def names_one_root(text: str) -> bool:
-    """Whether `ROOT` is the only root variable that a command uses."""
-    return REFERENCE.search(text.replace(ROOT, " ")) is None
+def expands_root(text: str) -> bool:
+    """Whether each root variable in a command surely means the plugin's directory.
+
+    A command without one has nothing to expand.
+    """
+    return REFERENCE.search(text) is None or ROOTED.fullmatch(text) is not None
 
 
 def _exactly(value: object, kind: type[object], where: str) -> None:
@@ -79,9 +118,10 @@ class Command:
 
     def __post_init__(self, where: str) -> None:
         _writable(self.text, where)
-        if not self.text or not names_one_root(self.text):
+        if not self.text or not expands_root(self.text):
             raise Rejected(
-                "INVALID_SHAPE", f"{where} must be a command whose only root variable is {ROOT}"
+                "INVALID_SHAPE",
+                f"{where} must be a command without a root variable, or with {ROOT} in plain words",
             )
 
 

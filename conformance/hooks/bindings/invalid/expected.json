@@ -1,5 +1,6 @@
 {
   "array-binding.json": "INVALID_SHAPE",
+  "assigned-root.json": "INVALID_SHAPE",
   "boolean-timeout.json": "INVALID_SHAPE",
   "boolean-version.json": "UNSUPPORTED_HOOK_BINDINGS",
   "claude-root.json": "INVALID_SHAPE",
@@ -8,7 +9,9 @@
   "empty-status.json": "INVALID_SHAPE",
   "fractional-timeout.json": "INVALID_SHAPE",
   "fractional-version.json": "UNSUPPORTED_HOOK_BINDINGS",
+  "heredoc-root.json": "INVALID_SHAPE",
   "line-separator-status.json": "INVALID_SHAPE",
+  "literal-root.json": "INVALID_SHAPE",
   "long-timeout.json": "INVALID_SHAPE",
   "null-bindings.json": "INVALID_SHAPE",
   "number-status.json": "INVALID_SHAPE",
