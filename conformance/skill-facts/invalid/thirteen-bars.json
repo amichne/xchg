@@ -1,0 +1,12 @@
+{
+  "type": "SKILL_FACTS",
+  "schemaVersion": 1,
+  "invocation": "IMPLICIT",
+  "governs": [
+    {
+      "action": "COMMAND",
+      "pattern": "a|b|c|d|e|f|g|h|i|j|k|l|m|n",
+      "example": "a"
+    }
+  ]
+}

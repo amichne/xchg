@@ -27,7 +27,8 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | Cross-host losses are reported | Golden `<host>.findings.json` per case |
 | Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept the valid documents and reject every document in `conformance/ir/invalid` |
 | Python and the Pkl schema agree on `skill.json` and on its patterns | `test_skill_facts_contract.py`: both read every document in `conformance/skill-facts` and every row of `conformance/patterns.json` the same way |
-| JavaScript and Go search the portable patterns like Python and Pkl | `tests/engines`: JavaScript reads every row of `conformance/patterns.json`, and Go every accepted row |
+| No pattern can hold an ingest | `test_pattern_cost.py`: patterns at every limit decode against 256 characters in a process with a time limit |
+| JavaScript and Go search the portable patterns like Python and Pkl | `tests/engines`: JavaScript reads every row of `conformance/patterns.json` and of a generated table, and Go every accepted row |
 | A skill's invocation policy survives every host pair, or the loss is a finding | `test_projection_writes_the_policy_in_the_target_encoding` over the `*-invocation` cases |
 | The actions a skill governs survive every host pair, with its policy | `test_a_projection_ingests_to_the_same_facts` over the `*-governs` cases |
 | A projection ingests on its target | `test_the_projection_ingests_on_its_target` over every case and target |
@@ -179,6 +180,9 @@ accepted, and everything else is rejected with `INVALID_PATTERN`:
 | Group | `(...)` and `(?:...)`, with alternation by `\|` |
 | Repeat | After one character, escape, or class: `*` `+` `?` `{n}` `{n,}` `{n,m}`, each also lazy, with counts up to 999. After a group: only `?` and `??`. |
 | Length | At most 256 characters, for the pattern and for its example |
+| Unbounded repeats | At most 6 of `*`, `+`, and `{n,}`, lazy or not |
+| Other variable quantifiers | At most 6 of `?` and `{n,m}` with `n < m`, lazy or not, after a character or a group |
+| Alternation | At most 12 `\|`, and at most 4 groups that hold a `\|` at any depth |
 
 A group takes no unbounded repeat, because a repeat inside another one, such as `(a+)+$`,
 makes a backtracking engine try every way to split the text. It takes no count, because RE2
@@ -186,12 +190,13 @@ limits nested counts.
 
 Lookahead, lookbehind, backreferences, named groups, atomic groups, possessive
 quantifiers, and other inline flags are the common exclusions. `governs.py` and `Ir.pkl`
-hold the same grammar text, and a test compares the two. `conformance/patterns.json` has
+hold the same grammar text and limits, and a test compares the two. `conformance/patterns.json` has
 accepted patterns with texts that each one finds or misses, and rejected patterns with the
-reason. The tests give that table to each engine:
+reason. The tests give that table, and a generated one of 1500 accepted patterns whose
+answers come from Python `re`, to each engine:
 
-- Python and Pkl judge and search every row, and so does JavaScript, on the Node release
-  that `uv.lock` pins.
+- xchg and Pkl judge and search every row, and so does JavaScript, on the Node release
+  that `uv.lock` pins. Python `re` searches every accepted row.
 - Go compiles and searches the accepted rows. It does not judge the rejected ones, because
   the grammar text itself uses lookahead. It runs on the Go release of the CI image, which
   nothing here pins. A machine without Go skips this test, but CI fails without it.
@@ -214,11 +219,26 @@ A runtime that searches a pattern, such as a hook, must therefore:
 - treat an answer for a line with other characters as unproven. xchg gives no guarantee that
   another engine answers the same.
 
-These rules do not bound the time of every search. Repeats in a row, such as `a*a*a*a*a*$`,
-and a long row of groups such as `(a|a)` also make a backtracking engine try many splits of
-one text. Five such repeats can take minutes on 256 characters, and each such group doubles
-the time. xchg does not detect such a pattern, so ingest a tree only from an author whom you
-trust, or limit the time of the process.
+**What a search can cost.** Repeats in a row, such as `a*a*a*a*a*$`, make a backtracking
+engine try every split of the text. On 256 characters that miss, Python `re` and Node need
+about one second for four such repeats and about one minute for five. Each consumer has a
+different guarantee:
+
+- xchg searches each example with its own matcher in `governs.py`. It advances the set of
+  all reached positions through the pattern at once, so it never tries a split again. The
+  number of steps is at most the length of the pattern times the length of the example.
+  Ingest, `check`, `convert`, and `verify` therefore cannot be held by a pattern. Python's
+  `re` runs only the fixed expressions of the grammar.
+- A hook runtime with a backtracking engine, such as Python or JavaScript, gets the limits in
+  the table. They bound how fast the number of splits grows with the length of the line: at
+  most as a power of 13, one for each variable quantifier and one for the start of the
+  match. That is not a time limit: six repeats need an estimated 40 minutes on 256
+  characters. Such a hook must limit the length of each line that it searches, and must stop a
+  search that takes too long. xchg applies neither to it.
+- A runtime with a linear engine, such as Go RE2, needs neither.
+- The Pkl schema searches with Java's engine, which backtracks. Limit the time of the `pkl`
+  process for a document from an author whom you do not trust. Its own `--timeout` does not
+  interrupt a search.
 
 **Normal form.** `check` applies the same-host round trip to any tree, in memory. It
 compares the two typed marketplaces whole, so a fact added to one component kind is

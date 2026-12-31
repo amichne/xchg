@@ -32,5 +32,9 @@
   "example-carriage-return.json": "EXAMPLE_MISMATCH",
   "example-delete.json": "EXAMPLE_MISMATCH",
   "object-of-governed-actions.json": "INVALID_SHAPE",
-  "array-governed-action.json": "INVALID_SHAPE"
+  "array-governed-action.json": "INVALID_SHAPE",
+  "seven-unbounded-repeats.json": "INVALID_PATTERN",
+  "seven-optional-parts.json": "INVALID_PATTERN",
+  "five-alternations.json": "INVALID_PATTERN",
+  "thirteen-bars.json": "INVALID_PATTERN"
 }

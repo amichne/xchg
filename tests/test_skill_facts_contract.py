@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from nodejs_wheel import node
+from patternsample import sample
 from support import ROOT, pkl_check, pkl_eval, without_empty
 
 from xchg import governs, skillfacts
@@ -19,6 +20,7 @@ from xchg.governs import Action, GovernedAction, Pattern
 from xchg.jsonvalue import Rejected, load
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 VALID = sorted((ROOT / "conformance/skill-facts/valid").glob("*.json"))
@@ -26,17 +28,40 @@ INVALID_DIR = ROOT / "conformance/skill-facts/invalid"
 EXPECTED: dict[str, str] = json.loads((INVALID_DIR / "expected.json").read_bytes())
 SCHEMA_REJECTION = re.compile(r"at xchg\.(SkillFacts|CheckSkillFacts|Check|Ir)\b")
 PATTERNS = ROOT / "conformance/patterns.json"
-TABLE = json.loads(PATTERNS.read_bytes())
-ACCEPTED: list[dict[str, list[str]]] = TABLE["accepted"]
-REJECTED: list[str] = [row["pattern"] for row in TABLE["rejected"]]
-READING = {
-    "accepted": [str(row["pattern"]) for row in ACCEPTED],
-    "found": [text for row in ACCEPTED for text in row["found"]],
-    "rejected": REJECTED,
-    "absent": [text for row in ACCEPTED for text in row["absent"]],
-}
-"""What every engine must answer for the table."""
+REJECTED: list[str] = [row["pattern"] for row in json.loads(PATTERNS.read_bytes())["rejected"]]
 ENGINES = ROOT / "tests/engines"
+GRAMMAR = {
+    "portable": governs.PORTABLE.pattern,
+    "token": governs.TOKEN.pattern,
+    "unbounded": governs.UNBOUNDED.pattern,
+    "variable": governs.VARIABLE.pattern,
+    "limits": governs.LIMITS,
+    "longest": governs.LONGEST,
+}
+"""What decides that a pattern is in the subset, for an engine that reads it from here."""
+
+
+@pytest.fixture(params=["reviewed", "generated"])
+def table(request: pytest.FixtureRequest, tmp_path: Path) -> Path:
+    """A table of patterns: the one that a port must pass, and a larger generated one."""
+    if request.param == "reviewed":
+        return PATTERNS
+    path = tmp_path / "sample.json"
+    _ = path.write_text(json.dumps(sample(1500)))
+    return path
+
+
+def reading(table: Path) -> dict[str, list[str]]:
+    """What every engine must answer for a table. An empty list would prove nothing."""
+    rows = json.loads(table.read_bytes())
+    answers: dict[str, list[str]] = {
+        "accepted": [row["pattern"] for row in rows["accepted"]],
+        "found": [text for row in rows["accepted"] for text in row["found"]],
+        "rejected": [row["pattern"] for row in rows["rejected"]],
+        "absent": [text for row in rows["accepted"] for text in row["absent"]],
+    }
+    assert [name for name, cases in answers.items() if not cases] == []
+    return answers
 
 
 @pytest.mark.parametrize("document", VALID, ids=lambda p: p.name)
@@ -73,16 +98,25 @@ def test_pkl_schema_rejects_invalid_facts_at_a_schema_location(name: str) -> Non
     assert SCHEMA_REJECTION.search(result.stderr), result.stderr
 
 
-def test_the_pattern_table_has_every_sort_of_case() -> None:
-    """An empty table would make each engine test below pass without a search."""
-    assert [name for name, cases in READING.items() if not cases] == []
+def test_xchg_searches_a_table_like_the_python_engine(table: Path) -> None:
+    """xchg has its own search, so `re` is one more engine that it must agree with."""
+    answers = reading(table)
+    for search in (_own, _engine):
+        found: list[str] = []
+        absent: list[str] = []
+        for row in json.loads(table.read_bytes())["accepted"]:
+            finds = search(row["pattern"])
+            found += [text for text in row["found"] if finds(text)]
+            absent += [text for text in row["absent"] if not finds(text)]
+        assert (found, absent) == (answers["found"], answers["absent"]), search
 
 
-@pytest.mark.parametrize("row", ACCEPTED, ids=lambda row: row["pattern"])
-def test_python_searches_a_portable_pattern(row: dict[str, list[str]]) -> None:
-    pattern = Pattern(str(row["pattern"]), "test")
-    assert [t for t in row["found"] if not pattern.found_in(t)] == []
-    assert [t for t in row["absent"] if pattern.found_in(t)] == []
+def _own(source: str) -> Callable[[str], object]:
+    return Pattern(source, "test").found_in
+
+
+def _engine(source: str) -> Callable[[str], object]:
+    return re.compile(source, re.ASCII).search
 
 
 @pytest.mark.parametrize("source", REJECTED)
@@ -136,28 +170,23 @@ def test_a_governed_action_cannot_be_built_with_an_example_its_pattern_misses() 
     assert rejection.value.code == "EXAMPLE_MISMATCH"
 
 
-def test_pkl_reads_the_pattern_table_the_same_way(tmp_path: Path) -> None:
+def test_pkl_reads_a_pattern_table_the_same_way(table: Path, tmp_path: Path) -> None:
     probe = tmp_path / "probe.pkl"
     _ = probe.write_text(PROBE.format(schema=(ROOT / "schema/Ir.pkl").as_uri()))
-    result = pkl_eval(probe, "-f", "json", "-p", "input=" + PATTERNS.as_uri())
+    result = pkl_eval(probe, "-f", "json", "-p", "input=" + table.as_uri())
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
-        **READING,
-        "grammar": governs.PORTABLE.pattern,
-        "longest": governs.LONGEST,
+        **reading(table),
+        "grammar": GRAMMAR,
         "printable": governs.PRINTABLE.pattern,
+        "costs": [governs.cost(pattern) for pattern in reading(table)["accepted"]],
     }
 
 
-def test_javascript_reads_the_pattern_table_the_same_way() -> None:
+def test_javascript_reads_a_pattern_table_the_same_way(table: Path) -> None:
     """Node is the one that uv.lock pins for pyright, so its version is exact everywhere."""
     result = node(
-        [
-            str(ENGINES / "patterns.mjs"),
-            str(PATTERNS),
-            governs.PORTABLE.pattern,
-            str(governs.LONGEST),
-        ],
+        [str(ENGINES / "patterns.mjs"), str(table), json.dumps(GRAMMAR)],
         return_completed_process=True,
         capture_output=True,
         text=True,
@@ -165,16 +194,16 @@ def test_javascript_reads_the_pattern_table_the_same_way() -> None:
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == READING
+    assert json.loads(result.stdout) == reading(table)
 
 
 @pytest.mark.skipif(
     shutil.which("go") is None and "CI" not in os.environ, reason="Go is not on PATH"
 )
-def test_go_searches_the_accepted_patterns_the_same_way() -> None:
+def test_go_searches_the_accepted_patterns_the_same_way(table: Path) -> None:
     """A CI run without Go fails here, so it cannot pass with this engine unproven."""
     result = subprocess.run(
-        ["go", "run", str(ENGINES / "patterns.go"), str(PATTERNS)],
+        ["go", "run", str(ENGINES / "patterns.go"), str(table)],
         env={**os.environ, "GOTOOLCHAIN": "local", "GOWORK": "off", "GOFLAGS": ""},
         capture_output=True,
         text=True,
@@ -182,7 +211,7 @@ def test_go_searches_the_accepted_patterns_the_same_way() -> None:
         timeout=120,
     )
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == {k: v for k, v in READING.items() if k != "rejected"}
+    assert json.loads(result.stdout) == {k: v for k, v in reading(table).items() if k != "rejected"}
 
 
 PROBE = """
@@ -196,7 +225,14 @@ accepted = rows.map((r) -> r.pattern).filter((p) -> p is Ir.Pattern)
 found = rows.flatMap((r) -> r.found.toList().filter((t) -> t.contains(Ir.search(r.pattern))))
 rejected = table.rejected.toList().map((r) -> r.pattern).filter((p) -> !(p is Ir.Pattern))
 absent = rows.flatMap((r) -> r.absent.toList().filter((t) -> !t.contains(Ir.search(r.pattern))))
-grammar = Ir.portable.pattern
-longest = Ir.longest
+grammar = new Mapping {{
+  ["portable"] = Ir.portable.pattern
+  ["token"] = Ir.token.pattern
+  ["unbounded"] = Ir.unbounded.pattern
+  ["variable"] = Ir.variable.pattern
+  ["limits"] = Ir.limits
+  ["longest"] = Ir.longest
+}}
+costs = rows.map((r) -> Ir.cost(r.pattern))
 printable = Ir.printable.pattern
 """

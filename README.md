@@ -162,7 +162,7 @@ A malformed file is rejected, and the message names the file:
 
 | Code | Meaning |
 | --- | --- |
-| `INVALID_PATTERN` | The pattern does not compile, or it is outside the [portable subset](docs/evaluation.md#portable-regular-expressions) |
+| `INVALID_PATTERN` | The pattern is malformed, outside the [portable subset](docs/evaluation.md#portable-regular-expressions), or over one of its limits on repeats and alternatives |
 | `EXAMPLE_MISMATCH` | The example is not one line of printable ASCII, has more than 256 characters, or is not found by the pattern |
 | `UNSUPPORTED_SKILL_FACTS` | `type` or `schemaVersion` is not the one above |
 
