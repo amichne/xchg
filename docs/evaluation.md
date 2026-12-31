@@ -123,6 +123,10 @@ its policy from the origin's encoding, writes it in the target's, and reports th
 `DERIVED`. If the origin's files leave that policy uncertain, projection rejects with the
 code that ingest would use. A skill that the target does not scan is copied unchanged.
 
+Codex and Copilot name that directory in the plugin manifest. It comes from the skill
+components, or else from the `skills` value that the IR keeps for the host under
+`extensions.<host>.manifest`. The scan and the written manifest use the same value.
+
 The runtime has no YAML parser. `blockyaml.py` reads top-level `key: value` lines and
 rejects a document with `UNDECIDABLE_POLICY` unless every line stands alone. A quote or a
 flow collection (`[...]`, `{...}`) that does not close on its own line rejects at every

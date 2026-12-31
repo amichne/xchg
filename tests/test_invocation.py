@@ -23,6 +23,8 @@ from xchg.publish import publish
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from xchg.jsonvalue import JsonObject
+
 CASES = ROOT / "conformance/cases"
 IMPLICIT, EXPLICIT_ONLY, MODEL_ONLY = "IMPLICIT", "EXPLICIT_ONLY", "MODEL_ONLY"
 FRONTMATTER = {
@@ -442,6 +444,30 @@ def test_a_sibling_of_a_registered_skill_keeps_its_policy(target: str, tmp_path:
     policies = invocations(HOSTS[target].ingest(Memory(projection.files)))
     assert policies == {"deploy": IMPLICIT, "legacy": EXPLICIT_ONLY}
     assert ("DERIVED", "skills/legacy") in [(f.code.value, f.subject) for f in projection.findings]
+
+
+@pytest.mark.parametrize("target", ["codex", "copilot"])
+@pytest.mark.parametrize("directory", ["./skills", "./abilities/"])
+def test_a_skills_directory_from_an_extension_states_each_policy(
+    target: str, directory: str, tmp_path: Path
+) -> None:
+    """The manifest registers the directory without any SKILL component in the IR."""
+    path = tmp_path / "kit" / directory / "legacy/SKILL.md"
+    path.parent.mkdir(parents=True)
+    extensions: JsonObject = {target: {"manifest": {"skills": directory}}}
+    plugin = Plugin("kit", LocalSource("kit"), version="1.0.0", extensions=extensions)
+    market = Marketplace("claude", "tools", (plugin,))
+
+    _ = path.write_text(DISABLED)
+    projection = HOSTS[target].project(market, tmp_path)
+    assert invocations(HOSTS[target].ingest(Memory(projection.files))) == {"legacy": EXPLICIT_ONLY}
+    subject = directory.removeprefix("./").rstrip("/") + "/legacy"
+    assert ("DERIVED", subject) in [(f.code.value, f.subject) for f in projection.findings]
+
+    _ = path.write_text("---\ndisable-model-invocation: yes\n---\n")
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS[target].project(market, tmp_path)
+    assert outcome.value.code == "UNDECIDABLE_POLICY"
 
 
 def test_ingest_rejects_a_skill_that_its_host_registers_twice(tmp_path: Path) -> None:

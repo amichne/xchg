@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "skills/legacy",
+    "detail": "The target registers this skill, but the source does not; the claude files state its invocation policy as EXPLICIT_ONLY"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REWRITTEN",
+    "subject": "skills/deploy/SKILL.md",
+    "detail": "States the skill's invocation policy as EXPLICIT_ONLY"
+  }
+]

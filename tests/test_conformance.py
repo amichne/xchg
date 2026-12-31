@@ -24,11 +24,13 @@ from xchg import invocation, ir
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, dumps
 from xchg.normal import check
-from xchg.paths import Memory, read_tree
+from xchg.paths import Memory, read_entry, read_tree
 from xchg.publish import publish
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from xchg.paths import File
 
 PROJECTIONS = [(case, target) for case in CASES for target in case_spec(case)[1]]
 
@@ -99,33 +101,58 @@ def test_a_tree_in_memory_ingests_like_the_same_tree_on_disk(
     assert in_memory == HOSTS[target].ingest(tmp_path / "out")
 
 
+def stored(root: Path, plugin: ir.Plugin) -> dict[str, File]:
+    """The files that the producer wrote for a plugin, before any projection."""
+    match plugin.source:
+        case ir.LocalSource(path):
+            return read_tree(root, path)
+        case ir.ComposedSource():
+            return {
+                f"{placed.path}/{key}" if key else placed.path: file
+                for placed in plugin.files
+                for key, file in read_entry(root, placed.source).items()
+            }
+        case ir.RemoteSource():
+            return {}
+
+
+def test_a_case_of_each_payload_source_stores_a_skill_that_only_a_target_registers() -> None:
+    """Without such a case, the policy assertions of the next test would never run."""
+    reached = {
+        type(origin.source)
+        for case, target in PROJECTIONS
+        for origin, _ in unregistered_skills(case, target)
+    }
+    assert reached == {ir.LocalSource, ir.ComposedSource}
+
+
+def unregistered_skills(case: Path, target: str) -> list[tuple[ir.Plugin, ir.Skill]]:
+    """Each skill that the target registers and the source IR does not, with its plugin."""
+    source = market(case)
+    projection = HOSTS[target].project(source, case / "input")
+    origins = {plugin.name: plugin for plugin in source.plugins}
+    return [
+        (origins[plugin.name], skill)
+        for plugin in HOSTS[target].ingest(Memory(projection.files)).plugins
+        for skill in plugin.of(ir.Skill)
+        if skill.path not in {known.path for known in origins[plugin.name].of(ir.Skill)}
+    ]
+
+
 @pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
 def test_the_projection_ingests_on_its_target(case: Path, target: str) -> None:
     """A skill that only the target registers keeps the policy that its origin states."""
     source = market(case)
-    projection = HOSTS[target].project(source, case / "input")
-    projected = HOSTS[target].ingest(Memory(projection.files))
-
-    encoding = HOSTS[target].convention.invocation
-    origins = {plugin.name: plugin for plugin in source.plugins}
-    for plugin in projected.plugins:
-        origin = origins[plugin.name]
-        registered = {skill.path for skill in origin.of(ir.Skill)}
-        for skill in plugin.of(ir.Skill):
-            if skill.path in registered:
-                continue
-            assert isinstance(origin.source, ir.LocalSource)
-            stated = invocation.read(
-                read_tree(case / "input", origin.source.path),
-                skill.path,
-                HOSTS[source.origin].convention.invocation,
-                plugin.name,
-            )
-            assert skill.invocation is invocation.nearest(encoding, stated)
-            assert any(
-                f.plugin == plugin.name and f.subject.startswith(skill.path)
-                for f in projection.findings
-            )
+    findings = HOSTS[target].project(source, case / "input").findings
+    for origin, skill in unregistered_skills(case, target):
+        stated = invocation.read(
+            stored(case / "input", origin),
+            skill.path,
+            HOSTS[source.origin].convention.invocation,
+            origin.name,
+        )
+        assert skill.invocation is invocation.nearest(HOSTS[target].convention.invocation, stated)
+        assert any(f.plugin == origin.name and f.subject.startswith(skill.path) for f in findings)
 
 
 @pytest.mark.parametrize("case", INGEST_CASES, ids=lambda c: c.name)

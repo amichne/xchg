@@ -27,7 +27,7 @@ from xchg.ir import (
     person_json,
 )
 from xchg.jsonvalue import Json, JsonObject, Rejected, array, dumps, exact, load, obj
-from xchg.paths import File, read_entry, read_tree
+from xchg.paths import File, read_entry, read_tree, relative
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -469,6 +469,19 @@ def shared_directory(members: tuple[Component, ...], default: str) -> str | None
     if not parents:
         return None
     return (default if default in parents else parents[0]) or None
+
+
+def skills_directory(plugin: Plugin, target: Convention) -> str | None:
+    """The one skills directory that a projected manifest registers, or None without one.
+
+    The components name it, or else the manifest that the IR keeps for the target. A host
+    writes this value to the manifest and scans the same value for skills to state.
+    """
+    chosen = shared_directory(plugin.of(Skill), "skills")
+    if chosen is not None:
+        return chosen
+    kept = (section(plugin.extensions, target.name, "manifest") or {}).get("skills")
+    return relative(kept) if isinstance(kept, str) else None
 
 
 def merge_hooks(files: dict[str, File], hooks: tuple[Hooks, ...]) -> File:
