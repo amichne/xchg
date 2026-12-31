@@ -24,10 +24,8 @@ SCHEMA_VERSION = 1
 
 ROOT = "${XCHG_PLUGIN_ROOT}"
 """The plugin's directory in a command, in place of every host's own variable."""
-REFERENCE = re.compile(
-    r"\$(?:\{[^{}$]*(?<![A-Za-z0-9_]))?(?:CLAUDE_|XCHG_)?PLUGIN_ROOT(?![A-Za-z0-9_])"
-)
-"""A use of any root variable."""
+ROOT_NAME = "PLUGIN_ROOT"
+"""The part that the names of all root variables share."""
 CHARACTER = "[A-Za-z0-9_./-]"
 """A character that every shell reads as itself, in double quotes and outside them."""
 
@@ -92,11 +90,14 @@ class Tool(StrEnum):
 
 
 def expands_root(text: str) -> bool:
-    """Whether each root variable in a command surely means the plugin's directory.
+    """Whether a command names a root variable only where a shell surely expands `ROOT`.
 
-    A command without one has nothing to expand.
+    A command that names none has nothing to expand. One that names it in another way, as
+    `printenv PLUGIN_ROOT` does, means something else on another host.
     """
-    return REFERENCE.search(text) is None or ROOTED.fullmatch(text) is not None
+    if ROOT_NAME not in text:
+        return True
+    return ROOTED.fullmatch(text) is not None and ROOT_NAME not in text.replace(ROOT, " ")
 
 
 def _exactly(value: object, kind: type[object], where: str) -> None:

@@ -474,13 +474,16 @@ with one space between two words. `Word` in `src/xchg/hookbinding.py` states the
 | The same in double quotes | `"${XCHG_PLUGIN_ROOT}/hooks/a.sh"` |
 
 In these forms no earlier assignment, quoting, or second command can change what the variable
-means. `parse` accepts the host's variable with or without braces, and reads every other
+means. `parse` accepts the host's own variable with or without braces, and reads every other
 command that uses a root variable as `ROOT_VARIABLE`. A neutral command outside the forms does
 not construct, so `render` never gets one. The forms are those that the known hook files need.
 They leave out some commands that a shell would expand, such as one with `--repo=.`, a space
-inside quotes, or a second variable. A command without `$PLUGIN_ROOT`, `$CLAUDE_PLUGIN_ROOT`,
-or `$XCHG_PLUGIN_ROOT`, in any braced form, is text that passes unchanged. That includes one
-that names the variable without `$`, such as `printenv PLUGIN_ROOT`.
+inside quotes, or a second variable.
+
+A command uses a root variable when its text holds `PLUGIN_ROOT` anywhere, which every host's
+name and the neutral one contain. `printenv PLUGIN_ROOT` therefore reads as `ROOT_VARIABLE`,
+because it means something else on a host with another name, and so do another host's variable
+and a longer name such as `$MY_PLUGIN_ROOT`. A command without that text passes unchanged.
 
 Claude's [plugin reference](https://code.claude.com/docs/en/plugins-reference) says that
 Claude replaces `${CLAUDE_PLUGIN_ROOT}` as text before a shell runs the command. The forms are

@@ -172,7 +172,7 @@ class Feature(StrEnum):
     SEVERAL_COMMANDS = "SEVERAL_COMMANDS"
     NO_COMMAND = "NO_COMMAND"
     ROOT_VARIABLE = "ROOT_VARIABLE"
-    """The command uses a root variable of another host, or a form that `hookbinding.Word` lacks."""
+    """The command names a root variable outside the forms of `hookbinding.Word` for its host."""
     TIMEOUT = "TIMEOUT"
     """The timeout is not whole seconds that a binding can hold, or it is null."""
     STATUS = "STATUS"

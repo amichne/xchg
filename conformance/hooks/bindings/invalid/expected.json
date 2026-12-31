@@ -13,6 +13,8 @@
   "line-separator-status.json": "INVALID_SHAPE",
   "literal-root.json": "INVALID_SHAPE",
   "long-timeout.json": "INVALID_SHAPE",
+  "named-beside-root.json": "INVALID_SHAPE",
+  "named-root.json": "INVALID_SHAPE",
   "null-bindings.json": "INVALID_SHAPE",
   "number-status.json": "INVALID_SHAPE",
   "object-bindings.json": "INVALID_SHAPE",

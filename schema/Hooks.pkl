@@ -7,9 +7,8 @@ module xchg.Hooks
 /// The plugin's directory in a command, in place of every host's own variable.
 const hidden root: String = "${XCHG_PLUGIN_ROOT}"
 
-/// A use of any root variable.
-const hidden reference: Regex =
-  Regex(#"\$(?:\{[^{}$]*(?<![A-Za-z0-9_]))?(?:CLAUDE_|XCHG_)?PLUGIN_ROOT(?![A-Za-z0-9_])"#)
+/// The part that the names of all root variables share.
+const hidden rootName: String = "PLUGIN_ROOT"
 
 /// Each word of a command that uses the root variable: a plain word, or `root` alone or before a
 /// path, with or without double quotes. No other character is legal in such a command, so nothing
@@ -33,7 +32,13 @@ typealias SessionSource = "STARTUP" | "RESUME" | "CLEAR" | "COMPACT"
 /// What the tool call that a hook precedes does: change a file, or run a shell command.
 typealias Tool = "FILE_EDIT" | "SHELL"
 
-typealias Command = String(!isEmpty && (!contains(reference) || matches(rooted)))
+/// A command that names a root variable is `rooted`, and names it only as `root`.
+typealias Command =
+  String(
+    !isEmpty
+      && (!contains(rootName)
+        || (matches(rooted) && !replaceAll(root, " ").contains(rootName)))
+  )
 
 typealias Seconds = Int(isBetween(1, maxSeconds))
 

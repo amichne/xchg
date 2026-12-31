@@ -13,8 +13,8 @@ from support import ROOT as REPOSITORY
 
 from xchg.hookbinding import (
     CHARACTER,
-    REFERENCE,
     ROOT,
+    ROOT_NAME,
     Command,
     Run,
     SessionSource,
@@ -22,6 +22,7 @@ from xchg.hookbinding import (
     SessionStart,
     Word,
 )
+from xchg.hosts import HOSTS
 from xchg.nativehooks import Feature, HookHost, Unmodeled, names, parse, render
 
 if TYPE_CHECKING:
@@ -33,6 +34,7 @@ ASCII = [chr(code) for code in range(128)]
 LEGAL = "".join(char for char in ASCII if re.fullmatch(CHARACTER, char))
 EXCLUDED = [char for char in ASCII if char not in LEGAL and char != " "] + ["é", "\u00a0", "\u2028"]
 METACHARACTERS = "$`;&|<>(){}*?[]!#~'\"\\\n\t="
+ROOT_NAMES = ("PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT", "XCHG_PLUGIN_ROOT")
 EVERY = SessionSources(frozenset(SessionSource), "test")
 
 
@@ -160,6 +162,38 @@ def rewritten(text: str, name: str) -> list[str]:
     ]
 
 
+def naming(text: str) -> list[str]:
+    """Commands that name a root variable outside the forms, alone and beside an accepted one."""
+    return [
+        command
+        for name in ROOT_NAMES
+        for use in (
+            f"printenv {name}",
+            f"echo $(({name}))",
+            f"echo ${{{name}:-x}}",
+            f"env | grep {name}",
+            f"python3 hooks/{name}/a.py",
+        )
+        for command in (use, f"{text} {name}", f"{text} && {use}", f"{use}; {text}")
+    ]
+
+
+def foreign(host: HookHost, text: str) -> list[str]:
+    """The command with the variable of another host, or the neutral one, in place of its own."""
+    return [
+        text.replace(ROOT, spelling)
+        for name in ROOT_NAMES
+        if name != names(host).root
+        for spelling in (f"${{{name}}}", f"${name}")
+    ]
+
+
+def test_the_shared_name_is_part_of_every_root_variable() -> None:
+    known = {ROOT[2:-1], *(host.convention.root_name for host in HOSTS.values())}
+    assert known <= set(ROOT_NAMES)
+    assert all(ROOT_NAME in name for name in ROOT_NAMES)
+
+
 @pytest.mark.parametrize("host", HookHost)
 def test_no_mutation_of_an_accepted_command_reads_as_a_binding(host: HookHost) -> None:
     name = names(host).root
@@ -167,8 +201,9 @@ def test_no_mutation_of_an_accepted_command_reads_as_a_binding(host: HookHost) -
         mutation
         for variable in spellings(host)
         for text in (accepted.replace(ROOT, variable) for accepted in SHORT)
-        for mutation in (*inserted(text, variable), *rewritten(text, name))
+        for mutation in (*inserted(text, variable), *rewritten(text, name), *naming(text))
     ]
+    mutations += [mutation for text in SHORT for mutation in foreign(host, text)]
     entries = parse(host, native(host, mutations))
     assert len(entries) == len(mutations) > len(EXCLUDED) * len(SHORT)
     bound = [
@@ -195,7 +230,7 @@ def authored() -> Sequence[str]:
     """The commands with a root variable in the hook files that the cases convert."""
     files = (REPOSITORY / "conformance/cases").glob("*/input/**/*hooks.json")
     texts = {text for path in files for text in stated_commands(json.loads(path.read_bytes()))}
-    return sorted(text for text in texts if REFERENCE.search(text))
+    return sorted(text for text in texts if ROOT_NAME in text)
 
 
 def test_every_command_of_the_cases_reads_as_a_binding() -> None:

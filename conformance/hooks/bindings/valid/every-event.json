@@ -36,7 +36,7 @@
     {
       "event": "PRE_TOOL",
       "tool": "SHELL",
-      "command": "\"$MY_PLUGIN_ROOT/guard\" \"$PLUGIN_ROOTS\" \"${HOME}\"",
+      "command": "\"$PLUGIN_DIR/guard\" \"$ROOT\" \"${HOME}\"",
       "timeout": 1
     },
     {

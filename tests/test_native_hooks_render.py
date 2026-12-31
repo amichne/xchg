@@ -41,7 +41,7 @@ COMMANDS = tuple(
         "true",
         '"${XCHG_PLUGIN_ROOT}/hooks/a.sh" --x "${XCHG_PLUGIN_ROOT}"',
         "python3 ${XCHG_PLUGIN_ROOT}/hooks/a.py",
-        'A="${HOME}" $MY_PLUGIN_ROOT/a "$PLUGIN_ROOTS"\n\t"',
+        'A="${HOME}" $PLUGIN_DIR/a "$ROOT"\n\t"',
         "echo '$HOME' $$ \\1 \\g<0>",
     )
 )

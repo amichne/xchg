@@ -268,6 +268,9 @@ UNMODELED = [
             (CODEX, "Stop", 'cat <<"EOF"\n$PLUGIN_ROOT\nEOF'),
             (CLAUDE, "SessionStart", "'${CLAUDE_PLUGIN_ROOT}/a'"),
             (CODEX, "Stop", '"$PLUGIN_ROOT/a" "$HOME"'),
+            (CODEX, "Stop", "printenv PLUGIN_ROOT"),
+            (CLAUDE, "SessionStart", "env | grep CLAUDE_PLUGIN_ROOT"),
+            (CODEX, "Stop", '"$MY_PLUGIN_ROOT/a"'),
         )
     ),
     *(
@@ -313,9 +316,7 @@ def test_what_a_binding_cannot_state_is_named(
 
 
 @pytest.mark.parametrize("host", HookHost)
-@pytest.mark.parametrize(
-    "text", ["echo '$HOME' $$ \\a", 'A=1; $MY_PLUGIN_ROOT/a "$PLUGIN_ROOTS"\n#']
-)
+@pytest.mark.parametrize("text", ["echo '$HOME' $$ \\a", 'A=1; $PLUGIN_DIR/a "$ROOT"\n#'])
 def test_a_command_without_a_root_variable_reads_as_its_own_text(host: HookHost, text: str) -> None:
     data = (
         flat("sessionStart", bash=text) if host is COPILOT else grouped("SessionStart", run(text))
