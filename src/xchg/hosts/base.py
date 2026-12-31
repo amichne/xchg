@@ -706,24 +706,26 @@ class Builder:
     def _shared(self, plugin: Plugin, path: str) -> bool:
         """Whether something else than a hook component names a file, or a directory that holds it.
 
-        That is another component, or a value that the IR keeps for the manifest of the target.
+        That is another component, or a value that the IR keeps for the manifest or the entry of
+        the target. Such a value has any spelling, and a word is also the name of a directory.
         """
-        if any(
-            (path + "/").startswith(component.path + "/")
+        components = [
+            PluginPath.of_key(component.path)
             for component in plugin.components
             if not isinstance(component, Hooks)
-        ):
-            return True
+        ]
         kept = (
             section(plugin.extensions, self.target.name, part) for part in ("manifest", "entry")
         )
         values = [
-            item
+            _named_path(item)
             for fields in kept
             for value in without(fields or {}, {"hooks"}).values()
             for item in (value if isinstance(value, list) else [value])
+            if isinstance(item, str)
         ]
-        return any(isinstance(item, str) and _names_one(item, {path}) for item in values)
+        file = PluginPath.of_key(path)
+        return any(named is not None and file.within(named) for named in (*components, *values))
 
     def _merged(self, plugin: Plugin, origin: Convention, files: dict[str, File]) -> File:
         """One document for all hook files of a pair of hosts that has no `HookRoute`."""
@@ -1102,12 +1104,18 @@ def carried_skills(plugin: Plugin, host: Convention) -> CarriedSkills:
     return CarriedSkills(host, tuple(paths))
 
 
+def _named_path(spelling: str) -> PluginPath | None:
+    """The path in the plugin that a manifest value names in any spelling, or None."""
+    try:
+        return plugin_path(spelling)
+    except Rejected:
+        return None
+
+
 def _names_one(spelling: str, paths: set[str]) -> bool:
     """Whether a manifest value is one of these paths in the plugin, in any spelling."""
-    try:
-        return str(plugin_path(spelling)) in paths
-    except Rejected:
-        return False
+    named = _named_path(spelling)
+    return named is not None and str(named) in paths
 
 
 def component_file(files: Mapping[str, File], component: Component, plugin: str) -> File:

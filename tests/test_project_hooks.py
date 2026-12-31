@@ -663,6 +663,7 @@ class Use:
 
 USES = {
     "a value names the file": Use("kit.json", {"mcpServers": "./kit.json"}),
+    "a value names the directory": Use("style/h.json", {"outputStyles": "./style"}),
     "a component is the directory": Use("style/h.json", component=ir.Instruction("style", "style")),
 }
 
@@ -704,6 +705,35 @@ def test_a_field_of_a_shared_file_is_kept_under_its_rewritten_name(
     projection = HOSTS[target].project(source, tmp_path)
     expected = document(target, "true", **rooted(target), **{written: value})
     assert registered(projection, target) == [expected]
+
+
+@pytest.mark.parametrize("value", ["./style", "style/", "./other/../style", ["./other", "./style"]])
+@pytest.mark.parametrize("target", [HookHost.CLAUDE, HookHost.CODEX])
+def test_a_hook_file_in_a_directory_that_a_value_for_the_target_names_is_not_removed(
+    target: HookHost, value: Json, tmp_path: Path
+) -> None:
+    origin = HookHost.CODEX if target is HookHost.CLAUDE else HookHost.CLAUDE
+    source = kit(tmp_path, origin, {"style/h.json": UNKNOWN}, "style/h.json")
+    projection = HOSTS[target].project(with_values(source, target, outputStyles=value), tmp_path)
+    assert json.loads(files(projection, target, "kit")["style/h.json"]) == {"hooks": {}}
+    assert registered(projection, target) == []
+
+
+def test_a_skills_directory_that_the_target_scans_keeps_its_hook_file(tmp_path: Path) -> None:
+    source = kit(tmp_path, HookHost.CLAUDE, {"style/h.json": UNKNOWN}, "style/h.json")
+    source = with_values(source, HookHost.CODEX, skills="./style")
+    projection = HOSTS["codex"].project(source, tmp_path)
+    assert json.loads(files(projection, HookHost.CODEX, "kit")["style/h.json"]) == {"hooks": {}}
+
+
+@pytest.mark.parametrize("value", ["./sty", "./styles", "./style/h", "../style", "/style"])
+def test_a_value_that_names_no_directory_of_the_hook_file_does_not_keep_it(
+    value: str, tmp_path: Path
+) -> None:
+    source = kit(tmp_path, HookHost.CLAUDE, {"style/h.json": UNKNOWN}, "style/h.json")
+    source = with_values(source, HookHost.CODEX, outputStyles=value)
+    projection = HOSTS["codex"].project(source, tmp_path)
+    assert "style/h.json" not in files(projection, HookHost.CODEX, "kit")
 
 
 def foreign_roots(case: Path, target: HookHost) -> set[str]:
