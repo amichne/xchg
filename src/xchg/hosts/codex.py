@@ -21,7 +21,7 @@ from xchg.hosts.base import (
     plugin_from,
     redundant_fields,
     section,
-    shared_directory,
+    skills_directory,
     skills_in,
     title,
 )
@@ -183,13 +183,13 @@ class Codex:
             build.note(plugin.name, Code.DERIVED, "entry.policy", "Codex default policy")
             build.note(plugin.name, Code.DERIVED, "entry.category", DEFAULT_CATEGORY)
 
-        scanned = shared_directory(plugin.of(Skill), "skills")
-        files = build.payload(market, plugin, root, scanned=scanned)
+        directory = skills_directory(plugin, CODEX)
+        files = build.payload(market, plugin, root, scanned=directory)
         for key, file in files.items():
             build.add(root_path + "/" + key, file)
         build.place(plugin, root_path)
         manifest = manifest_fields(plugin)
-        manifest.update(self._registration(build, plugin))
+        manifest.update(self._registration(build, plugin, directory))
         manifest_extras = section(plugin.extensions, "codex", "manifest")
         if manifest_extras is not None:
             manifest.update(without(manifest_extras, set(manifest)))
@@ -199,13 +199,12 @@ class Codex:
         build.json(root_path + "/" + MANIFEST, manifest)
         return entry
 
-    def _registration(self, build: Builder, plugin: Plugin) -> JsonObject:
+    def _registration(self, build: Builder, plugin: Plugin, chosen: str | None) -> JsonObject:
+        """Manifest fields for each registered path; `chosen` is the skills directory."""
         result: JsonObject = {}
-        skills = plugin.of(Skill)
-        chosen = shared_directory(skills, "skills")
         if chosen is not None:
             result["skills"] = "./" + chosen + "/"
-        for skill in skills:
+        for skill in plugin.of(Skill):
             if chosen is None or skill.path != chosen + "/" + skill.name:
                 build.note(
                     plugin.name,

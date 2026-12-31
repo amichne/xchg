@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REWRITTEN",
+    "subject": "skills/deploy/SKILL.md",
+    "detail": "States the skill's invocation policy as EXPLICIT_ONLY"
+  }
+]

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from xchg.jsonvalue import Rejected
+from xchg.jsonvalue import Rejected, encodable
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -30,6 +30,14 @@ class Memory:
         prefix = rel + "/"
         keys = sorted((k for k in self.files if k.startswith(prefix)), key=lambda k: k.split("/"))
         return {key.removeprefix(prefix): self.files[key] for key in keys}
+
+
+def utf8(data: bytes, where: str) -> str:
+    """The text of a file that xchg must parse or change."""
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise Rejected("NOT_UTF_8", f"{where} is not UTF-8") from error
 
 
 type Root = Path | Memory
@@ -136,6 +144,8 @@ def _walk_disk(root: Path, rel: str) -> dict[str, File]:
 
     def walk(folder: Path) -> None:
         for child in sorted(folder.iterdir()):
+            if not encodable(child.name):
+                raise Rejected("UNSAFE_PATH", f"{rel!r} contains the non-UTF-8 name {child.name!r}")
             mode = child.lstat().st_mode
             if stat.S_ISLNK(mode):
                 raise Rejected("UNSAFE_PATH", f"{rel!r} contains a symbolic link")

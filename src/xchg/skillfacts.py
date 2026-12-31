@@ -36,6 +36,8 @@ def read(files: Mapping[str, File], path: str, plugin: str) -> SkillFacts | None
     name = f"{path}/{SIDECAR_FILE}"
     file = files.get(name)
     if file is None:
+        if any(key.startswith(name + "/") for key in files):
+            raise Rejected("INVALID_SHAPE", f"{plugin}: {name} is not a file")
         return None
     where = f"{plugin}: {name}"
     return decode(load(file.data, where), where)

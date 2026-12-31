@@ -56,7 +56,7 @@ from xchg.jsonvalue import (
     texts,
     without,
 )
-from xchg.paths import File, read_required, read_tree, relative
+from xchg.paths import File, read_required, read_tree, relative, utf8
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -202,17 +202,18 @@ class Amp:
         package_extras = without(package, {"type", "version"})
         if package_extras:
             extension["package"] = package_extras
-        script = read_required(root, path + "/" + ENTRYPOINT)
-        parts = _PARTS.search(script.decode("utf-8", errors="strict"))
+        where = f"{path}/{ENTRYPOINT}"
+        script = read_required(root, where)
+        document = utf8(script, where)
+        parts = _PARTS.search(document)
         if parts is None:
             raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: index.js is not a generated entry")
-        where = f"{path}/{ENTRYPOINT}"
         description = str(load(parts["description"].encode(), where))
         instructions = list(texts(load(parts["instructions"].encode(), where), where))
         skills = list(texts(load(parts["skills"].encode(), where), where))
         stated = parts["guidance"]
         guidance = None if stated is None else str(load(stated.encode(), where))
-        found = _LOADER_IMPORT.search(script.decode("utf-8"))
+        found = _LOADER_IMPORT.search(document)
         loader = None if found is None else relative(found["loader"])
         if entrypoint(name, description, instructions, skills, Options(guidance, loader)) != script:
             raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: index.js is not a generated entry")

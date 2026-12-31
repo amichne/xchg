@@ -13,6 +13,10 @@ if TYPE_CHECKING:
 type Json = None | bool | int | float | str | list[Json] | dict[str, Json]
 type JsonObject = dict[str, Json]
 
+MAX_DEPTH = 100
+"""How many objects and arrays may hold each other. Real manifests need fewer than ten."""
+
+_STRUCTURE = re.compile(r'"(?:[^"\\]|\\.)*"|[\[\]{}]')
 IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
@@ -26,7 +30,10 @@ class Rejected(Exception):  # noqa: N818 - the outcome name is part of the CLI c
 
 
 def load(data: bytes, where: str) -> Json:
-    """Parse one JSON document. This is the only parser, so `dumps` meets only finite numbers."""
+    """Parse one JSON document. This is the only parser, so `dumps` can write every value.
+
+    Its numbers are finite, its strings encode as UTF-8, and its depth is bounded.
+    """
 
     def refuse(number: str) -> Never:
         raise Rejected("NON_FINITE_NUMBER", f"{where} holds {number}, which is not a finite number")
@@ -36,10 +43,36 @@ def load(data: bytes, where: str) -> Json:
         return value if math.isfinite(value) else refuse(number)
 
     try:
-        value: Json = json.loads(data.decode("utf-8"), parse_constant=refuse, parse_float=finite)
+        document = data.decode("utf-8")
+        if _depth(document) > MAX_DEPTH:
+            raise Rejected(
+                "NESTING_TOO_DEEP", f"{where} nests objects and arrays past {MAX_DEPTH} levels"
+            )
+        value: Json = json.loads(document, parse_constant=refuse, parse_float=finite)
     except ValueError as error:
         raise Rejected("INVALID_JSON", f"{where} is not readable UTF-8 JSON") from error
+    if not encodable(json.dumps(value, ensure_ascii=False)):
+        raise Rejected("LONE_SURROGATE", f"{where} holds half of a surrogate pair")
     return value
+
+
+def _depth(document: str) -> int:
+    """The deepest nesting, counted without recursion and before the recursive parser runs."""
+    depth = deepest = 0
+    for match in _STRUCTURE.finditer(document):
+        mark = match[0]
+        depth += (mark in ("[", "{")) - (mark in ("]", "}"))
+        deepest = max(deepest, depth)
+    return deepest
+
+
+def encodable(value: str) -> bool:
+    """Whether UTF-8 can hold a string. A lone surrogate, as in a non-UTF-8 file name, cannot."""
+    try:
+        _ = value.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def dumps(value: Json) -> bytes:

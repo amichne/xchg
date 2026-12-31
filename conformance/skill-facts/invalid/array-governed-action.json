@@ -1,0 +1,12 @@
+{
+  "type": "SKILL_FACTS",
+  "schemaVersion": 1,
+  "invocation": "EXPLICIT_ONLY",
+  "governs": [
+    [
+      "COMMAND",
+      "\\bgit\\s+push\\b",
+      "git push"
+    ]
+  ]
+}

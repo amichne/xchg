@@ -30,5 +30,7 @@
   "example-combining-accent.json": "EXAMPLE_MISMATCH",
   "example-tab.json": "EXAMPLE_MISMATCH",
   "example-carriage-return.json": "EXAMPLE_MISMATCH",
-  "example-delete.json": "EXAMPLE_MISMATCH"
+  "example-delete.json": "EXAMPLE_MISMATCH",
+  "object-of-governed-actions.json": "INVALID_SHAPE",
+  "array-governed-action.json": "INVALID_SHAPE"
 }

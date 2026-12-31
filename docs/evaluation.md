@@ -127,10 +127,17 @@ the skill as `DERIVED`. If those files leave the policy uncertain, or its `skill
 malformed or disagrees, projection rejects with the code that ingest would use. A skill that
 the target does not scan is copied unchanged.
 
+Codex and Copilot name that directory in the plugin manifest. It comes from the skill
+components, or else from the `skills` value that the IR keeps for the host under
+`extensions.<host>.manifest`. The scan and the written manifest use the same value.
+
 The runtime has no YAML parser. `blockyaml.py` reads top-level `key: value` lines and
-rejects a document with `UNDECIDABLE_POLICY` when a line could hide a key. A quote that
-does not close on its own line rejects at every nesting level, and so does a tag, an
-anchor, or an alias. This includes a quoted description that YAML allows to wrap.
+rejects a document with `UNDECIDABLE_POLICY` unless every line stands alone. A quote or a
+flow collection (`[...]`, `{...}`) that does not close on its own line rejects at every
+nesting level, and so does a tag, an anchor, or an alias. This includes a quoted
+description or a list that YAML allows to wrap. Inside a flow collection, a quote in the
+middle of a plain value also rejects: `[don't]` is legal YAML, but `[a", "b]` leaves a
+string open that a line reader would see as closed.
 
 **Skill facts.** A skill's facts also have one encoding that belongs to no host:
 `skill.json` beside `SKILL.md`, defined by `schema/SkillFacts.pkl`. A tool that runs in an

@@ -57,7 +57,11 @@ A rejection prints `{"type": "REJECTED", "code": ..., "message": ...}` to stderr
 exits 1, leaving no output behind. Usage errors exit 2.
 
 Every JSON file that xchg reads must hold only finite numbers. `NaN`, `Infinity`, and a
-number too large for a double reject with `NON_FINITE_NUMBER` and name the file.
+number too large for a double reject with `NON_FINITE_NUMBER` and name the file. So do a
+string with half of a surrogate pair, such as `"\ud800"` (`LONE_SURROGATE`), and more than
+100 levels of nested objects and arrays (`NESTING_TOO_DEEP`). The Pkl schema does not check
+these last two. A file that xchg must rewrite and that is not UTF-8 rejects with
+`NOT_UTF_8`.
 
 ## Locks
 
@@ -122,7 +126,7 @@ policy is not certain:
 | --- | --- |
 | `CONFLICTING_POLICY` | `SKILL.md` and `agents/openai.yaml` are both present and disagree, or [`skill.json`](#skill-facts) disagrees with either |
 | `UNINVOCABLE_SKILL` | The frontmatter stops both the user and the model |
-| `UNDECIDABLE_POLICY` | xchg cannot read the file's YAML without a guess, such as a quoted boolean, or a quote that does not close on its line |
+| `UNDECIDABLE_POLICY` | xchg cannot read the file's YAML without a guess, such as a quoted boolean, or a quote or bracket that does not close on its line |
 
 The two files must agree, so every host reads both. An `agents/openai.yaml` that xchg
 cannot decide rejects the ingest from Claude, Copilot, Amp, and Pi as well as from Codex.

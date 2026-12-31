@@ -277,6 +277,10 @@ def test_codex_compares_the_frontmatter_with_a_sidecar(
     ("document", "code"),
     [
         ("{", "INVALID_JSON"),
+        ('{"type": "\xff"}', "INVALID_JSON"),
+        ("[" * 101 + "]" * 101, "NESTING_TOO_DEEP"),
+        (sidecar("IMPLICIT", owner="\ud800"), "LONE_SURROGATE"),
+        (sidecar("IMPLICIT", schemaVersion=float("inf")), "NON_FINITE_NUMBER"),
         ("[]", "INVALID_SHAPE"),
         (sidecar("IMPLICIT", owner="tools"), "UNKNOWN_FIELD"),
         (sidecar("IMPLICIT", schemaVersion=2), "UNSUPPORTED_SKILL_FACTS"),
@@ -287,9 +291,19 @@ def test_codex_compares_the_frontmatter_with_a_sidecar(
 )
 @pytest.mark.parametrize("host", HOSTS)
 def test_a_malformed_sidecar_is_rejected_by_name(host: str, document: str, code: str) -> None:
-    outcome = rejection(skill(SILENT, document), HOSTS[host].convention)
+    files = skill(SILENT, "")
+    files["skills/deploy/skill.json"] = File(document.encode("latin-1"), 0o644)
+    outcome = rejection(files, HOSTS[host].convention)
     assert outcome.code == code
     assert "kit: skills/deploy/skill.json" in outcome.message
+
+
+def test_a_directory_named_like_the_sidecar_is_rejected() -> None:
+    files = skill(SILENT, "")
+    files["skills/deploy/skill.json/notes.md"] = files.pop("skills/deploy/skill.json")
+    outcome = rejection(files, CLAUDE)
+    assert outcome.code == "INVALID_SHAPE"
+    assert outcome.message == "kit: skills/deploy/skill.json is not a file"
 
 
 @pytest.mark.parametrize(
