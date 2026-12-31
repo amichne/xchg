@@ -1,6 +1,7 @@
 """One hook registration without a host: what starts a command, and the command.
 
 Each event is its own type, so a field that only one event has cannot be stated on another.
+Each type checks its own fields when it constructs, so no caller holds an illegal value.
 `decode` and `encode` are the only JSON codec. `nativehooks` reads and writes host files.
 """
 
@@ -9,9 +10,9 @@ from __future__ import annotations
 import re
 from dataclasses import InitVar, dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, override
 
-from xchg.jsonvalue import Rejected, array, exact, member, obj, string
+from xchg.jsonvalue import Rejected, array, encodable, exact, member, obj, string
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -59,12 +60,25 @@ def names_one_root(text: str) -> bool:
     return REFERENCE.search(text.replace(ROOT, " ")) is None
 
 
+def _exactly(value: object, kind: type[object], where: str) -> None:
+    """Refuse another run-time type. `isinstance` would accept `True` as whole seconds."""
+    if type(value) is not kind:
+        raise Rejected("INVALID_SHAPE", f"{where} must be of type {kind.__name__}")
+
+
+def _writable(value: str, where: str) -> None:
+    _exactly(value, str, where)
+    if not encodable(value):
+        raise Rejected("INVALID_SHAPE", f"{where} holds half of a surrogate pair")
+
+
 @dataclass(frozen=True, slots=True)
 class Command:
     text: str
     where: InitVar[str]
 
     def __post_init__(self, where: str) -> None:
+        _writable(self.text, where)
         if not self.text or not names_one_root(self.text):
             raise Rejected(
                 "INVALID_SHAPE", f"{where} must be a command whose only root variable is {ROOT}"
@@ -77,6 +91,7 @@ class Seconds:
     where: InitVar[str]
 
     def __post_init__(self, where: str) -> None:
+        _exactly(self.count, int, where)
         if not 1 <= self.count <= MAX_SECONDS:
             raise Rejected("INVALID_SHAPE", f"{where} must be from 1 to {MAX_SECONDS} seconds")
 
@@ -89,6 +104,7 @@ class Status:
     where: InitVar[str]
 
     def __post_init__(self, where: str) -> None:
+        _writable(self.text, where)
         if not STATUS.fullmatch(self.text):
             raise Rejected("INVALID_SHAPE", f"{where} must be one line of text")
 
@@ -101,8 +117,11 @@ class SessionSources:
     where: InitVar[str]
 
     def __post_init__(self, where: str) -> None:
+        _exactly(self.members, frozenset, where)
         if not self.members:
             raise Rejected("INVALID_SHAPE", f"{where} must name a source")
+        for source in self.members:
+            _exactly(source, SessionSource, where)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -112,11 +131,23 @@ class _Registration:
     timeout: Seconds | None
     status: Status | None
 
+    def __post_init__(self) -> None:
+        _exactly(self.command, Command, f"{self.event} command")
+        if self.timeout is not None:
+            _exactly(self.timeout, Seconds, f"{self.event} timeout")
+        if self.status is not None:
+            _exactly(self.status, Status, f"{self.event} status")
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SessionStart(_Registration):
     event: ClassVar[Event] = Event.SESSION_START
     sources: SessionSources
+
+    @override
+    def __post_init__(self) -> None:
+        _Registration.__post_init__(self)
+        _exactly(self.sources, SessionSources, f"{self.event} sources")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -128,6 +159,11 @@ class PromptSubmit(_Registration):
 class PreTool(_Registration):
     event: ClassVar[Event] = Event.PRE_TOOL
     tool: Tool
+
+    @override
+    def __post_init__(self) -> None:
+        _Registration.__post_init__(self)
+        _exactly(self.tool, Tool, f"{self.event} tool")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -10,9 +10,22 @@ import pytest
 from support import ROOT, pkl_check, pkl_eval
 
 from xchg import hookbinding
+from xchg.hookbinding import (
+    Command,
+    PreTool,
+    PromptSubmit,
+    Seconds,
+    SessionSource,
+    SessionSources,
+    SessionStart,
+    Status,
+    Stop,
+    Tool,
+)
 from xchg.jsonvalue import Rejected, load
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 DOCUMENTS = ROOT / "conformance/hooks/bindings"
@@ -66,6 +79,84 @@ def test_pkl_and_python_state_the_same_rules(tmp_path: Path) -> None:
         "maxSeconds": hookbinding.MAX_SECONDS,
         "sessionSources": list(hookbinding.SessionSource),
     }
+
+
+COMMAND = Command("true", "test")
+EVERY = SessionSources(frozenset(SessionSource), "test")
+SHARED: dict[str, object] = {"command": COMMAND, "timeout": None, "status": None}
+COMPLETE: list[tuple[Callable[..., object], dict[str, object]]] = [
+    (SessionStart, {**SHARED, "sources": EVERY}),
+    (PromptSubmit, SHARED),
+    (PreTool, {**SHARED, "tool": Tool.SHELL}),
+    (Stop, SHARED),
+]
+ILLEGAL: list[tuple[Callable[..., object], dict[str, object]]] = [
+    *(
+        (Command, {"text": text, "where": "test"})
+        for text in (
+            "",
+            "$PLUGIN_ROOT/a",
+            "${CLAUDE_PLUGIN_ROOT}/a",
+            "${XCHG_PLUGIN_ROOT%/}/a",
+            "\ud800",
+            b"true",
+            None,
+        )
+    ),
+    *(
+        (Seconds, {"count": count, "where": "test"})
+        for count in (True, False, 0, -1, 1.5, 1.0, 2**31, "1", None)
+    ),
+    *(
+        (Status, {"text": text, "where": "test"})
+        for text in ("", "a\nb", "a\u2028b", "\ud800", b"a", None)
+    ),
+    *(
+        (SessionSources, {"members": members, "where": "test"})
+        for members in (
+            frozenset[SessionSource](),
+            {SessionSource.STARTUP},
+            [SessionSource.STARTUP],
+            frozenset({"STARTUP"}),
+            frozenset({SessionSource.STARTUP, "OTHER"}),
+            None,
+        )
+    ),
+    *(
+        (kind, {**fields, name: value})
+        for kind, fields in COMPLETE
+        for name, value in (
+            ("command", "true"),
+            ("command", None),
+            ("timeout", 1),
+            ("timeout", COMMAND),
+            ("status", "Loading"),
+            ("status", COMMAND),
+        )
+    ),
+    *(
+        (SessionStart, {**SHARED, "sources": sources})
+        for sources in (frozenset({SessionSource.STARTUP}), None)
+    ),
+    *((PreTool, {**SHARED, "tool": tool}) for tool in ("SHELL", SessionSource.STARTUP, None)),
+]
+
+
+@pytest.mark.parametrize(("build", "fields"), ILLEGAL)
+def test_no_owned_type_constructs_from_an_illegal_value(
+    build: Callable[..., object], fields: dict[str, object]
+) -> None:
+    with pytest.raises(Rejected) as rejection:
+        _ = build(**fields)
+    assert rejection.value.code == "INVALID_SHAPE"
+
+
+@pytest.mark.parametrize(("build", "fields"), COMPLETE)
+def test_every_binding_constructs_from_legal_values(
+    build: Callable[..., object], fields: dict[str, object]
+) -> None:
+    legal = {**fields, "timeout": Seconds(1, "test"), "status": Status("Loading", "test")}
+    assert build(**legal) != build(**fields)
 
 
 PROBE = """
