@@ -84,18 +84,18 @@ def _codes(characters: str) -> _Codes:
 _DIGIT = _codes("0123456789")
 _WORD = _DIGIT | _codes("ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz")
 _SPACE = _codes(" \t\n\r\f\v")
-_ATOMS: dict[str, _Codes] = {
-    ".": _ALL - _codes("\n"),
+_ANY = _ALL - _codes("\n")
+"""What `.` means outside a class. Inside one it is a literal."""
+_SETS: dict[str, _Codes] = {
     r"\d": _DIGIT,
     r"\D": _ALL - _DIGIT,
     r"\w": _WORD,
     r"\W": _ALL - _WORD,
     r"\s": _SPACE,
     r"\S": _ALL - _SPACE,
-    r"\n": _codes("\n"),
-    r"\r": _codes("\r"),
-    r"\t": _codes("\t"),
 }
+"""The escapes that name a set of characters, outside a class and inside one."""
+_CONTROLS = {r"\n": "\n", r"\r": "\r", r"\t": "\t"}
 _CLASS_ITEM = re.compile(rf"(\\[dDwWsS])|({_MEMBER})(?:-({_MEMBER}))?|-")
 _BOUNDS = re.compile(rf"\{{({_COUNT})(,?)({_COUNT})?\}}")
 
@@ -176,28 +176,38 @@ def _bounds(repeat: str, malformed: Callable[[str], Rejected]) -> tuple[int, int
 def _atom(atom: str, malformed: Callable[[str], Rejected], *, folded: bool) -> _Codes:
     negated = atom.startswith("[^")
     codes = (
-        _class(atom[2 if negated else 1 : -1], malformed) if atom.startswith("[") else _one(atom)
+        _class(atom[2 if negated else 1 : -1], malformed)
+        if atom.startswith("[")
+        else _outside(atom)
     )
     if folded:
         codes |= {ord(chr(code).swapcase()) for code in codes if code < _OTHER}
     return _ALL - codes if negated else codes
 
 
-def _one(atom: str) -> _Codes:
-    return _ATOMS.get(atom) or _codes(atom[-1])
+def _outside(atom: str) -> _Codes:
+    """The characters that one atom outside a class matches."""
+    return _ANY if atom == "." else _SETS.get(atom) or frozenset({_literal(atom)})
+
+
+def _literal(spelling: str) -> int:
+    """The one character that a literal names. A class resolves its members and the ends of
+    its ranges only here, so no member can take a meaning that it has outside a class."""
+    return ord(_CONTROLS.get(spelling, spelling[-1]))
 
 
 def _class(body: str, malformed: Callable[[str], Rejected]) -> _Codes:
     codes: _Codes = frozenset()
     for item in _CLASS_ITEM.finditer(body):
         shorthand, first, last = item.groups()
-        if last:
-            low, high = min(_one(first)), min(_one(last))
-            if high < low:
-                raise malformed("has a reversed range")
-            codes |= frozenset(range(low, high + 1))
-        else:
-            codes |= _one(shorthand or first or "-")
+        if shorthand:
+            codes |= _SETS[shorthand]
+            continue
+        low = _literal(first or "-")
+        high = _literal(last) if last else low
+        if high < low:
+            raise malformed("has a reversed range")
+        codes |= frozenset(range(low, high + 1))
     return codes
 
 

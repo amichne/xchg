@@ -12,15 +12,22 @@ from random import Random
 from xchg.governs import Pattern
 from xchg.jsonvalue import Rejected
 
-LETTERS = "aabbABkKsS01_-. /"
+METACHARACTERS = ".^$|()*+?{}"
+"""What means something outside a class and is a literal inside one."""
+LETTERS = "aabbABkKsS01_-. /" * 2 + METACHARACTERS + "!,"
 ATOMS = (
     *"abABkKsS1_-/ ",
     *(r"\.", ".", r"\d", r"\D", r"\w", r"\W", r"\s", r"\S", r"\$", r"\n"),
     *("[ab]", "[^ab]", "[a-c]", "[^A-S]", r"[\w-]", r"[^\W]", r"[-\D]", r"[\s\d]", "[&|~]", "[-]"),
+    *("[^.]", "[+-.]", "[.-9]", r"[\^]", r"[^\^]", r"[!-\^]", r"[\^-a]"),
+    *(f"[{character}]" for character in METACHARACTERS if character != "^"),
+    *(f"[^{character}]" for character in "$|()*+?{}"),
+    *("[!-$]", "[$-0]", "[b-|]", "[|-~]", "[!-(]", "[(-0]", "[!-)]", "[)-1]", "[!-*]", "[*-0]"),
+    *("[!-+]", "[+-0]", "[0-?]", "[?-B]", "[b-{]", "[{-}]", "[}-~]", "[a.$|()*+?{}]"),
 )
 REPEATS = ("*", "+", "?", "*?", "+?", "??", "{2}", "{1,2}", "{0,3}?", "{2,}", "{0,}?", "{0,999}")
 ASSERTIONS = ("^", "$", r"\b")
-SYNTAX = r"()[]{}|\^$*+?-,029ab:i&~"
+SYNTAX = r"()[]{}|\^$*+?-,.!029ab:i&~"
 
 
 def _branch(random: Random, depth: int) -> str:

@@ -195,7 +195,7 @@ accepted, and everything else is rejected with `INVALID_PATTERN`:
 | Flag | `(?i)`, only at the start. JavaScript takes it as the `i` flag, not as pattern text. |
 | Literal | A printable ASCII character other than `\ ^ $ . \| ? * + ( ) [ ] { }`, or one of those or `/` after a backslash |
 | Escape | `\n` `\r` `\t` `\d` `\D` `\w` `\W` `\s` `\S`, and `.` |
-| Class | `[...]` and `[^...]` with literals, ranges, and the escapes above. `\ ^ [ ]` need a backslash; a hyphen is first, last, or escaped; `&&`, `\|\|`, and `~~` are rejected. |
+| Class | `[...]` and `[^...]` with literals, ranges, and the escapes above. `\ ^ [ ]` need a backslash, and every other special character, such as `.`, is a literal; a hyphen is first, last, or escaped; `&&`, `\|\|`, and `~~` are rejected. |
 | Assertion | `^` `$` `\b`, never repeated |
 | Group | `(...)` and `(?:...)`, with alternation by `\|` |
 | Repeat | After one character, escape, or class: `*` `+` `?` `{n}` `{n,}` `{n,m}`, each also lazy, with counts up to 999. After a group: only `?` and `??`. |
