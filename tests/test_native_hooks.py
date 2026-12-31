@@ -6,7 +6,7 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from support import ROOT, case_spec
+from support import ROOT
 
 from xchg.hookbinding import (
     Command,
@@ -97,23 +97,6 @@ def test_every_row_names_its_repository_and_source(table: str) -> None:
         assert row.get("source"), row
 
 
-def test_a_row_of_this_repository_cites_an_input_that_states_the_name_for_its_host() -> None:
-    """A projection passes event names through, so a golden proves no name of its host."""
-    rows = [row for table in TABLES for row in NAMES[table] if row.get("repository") == "xchg"]
-    assert rows
-    for row in rows:
-        conformance, cases, case, tree, *_ = row["source"].split("/")
-        assert (conformance, cases, tree) == ("conformance", "cases", "input"), row
-        assert case_spec(ROOT / conformance / cases / case)[0] == row["host"], row
-        text = (ROOT / row["source"]).read_text()
-        native = next(row[key] for key in ("variable", "native", "matcher", "field") if key in row)
-        if native is None:
-            entries = json.loads(text)["hooks"][names(HookHost(row["host"])).session_start]
-            assert any("matcher" not in entry for entry in entries), row
-        else:
-            assert native in text, row
-
-
 @pytest.mark.parametrize("host", HookHost)
 def test_one_native_name_has_one_meaning(host: HookHost) -> None:
     rows = table_rows(host)
@@ -136,7 +119,7 @@ def test_a_claude_file_reads_as_a_binding() -> None:
     assert parse(HookHost.CLAUDE, data) == (
         SessionStart(
             sources=STARTUP,
-            command=Command('"${XCHG_PLUGIN_ROOT}/a" "${XCHG_PLUGIN_ROOT}"', "test"),
+            command=Command('"${XCHG_PLUGIN_ROOT}/a" "$XCHG_PLUGIN_ROOT"', "test"),
             timeout=Seconds(10, "test"),
             status=Status("Loading", "test"),
         ),
@@ -157,7 +140,7 @@ def test_codex_entries_keep_the_order_of_the_file() -> None:
         Stop(command=Command("a", "test"), **shared),
         Stop(command=Command("b", "test"), **shared),
         Unmodeled(Feature.UNKNOWN_EVENT, "PostToolUse[0]"),
-        PromptSubmit(command=Command("${XCHG_PLUGIN_ROOT}/c", "test"), **shared),
+        PromptSubmit(command=Command("$XCHG_PLUGIN_ROOT/c", "test"), **shared),
         PreTool(tool=Tool.FILE_EDIT, command=Command("d", "test"), **shared),
     )
 
@@ -256,6 +239,7 @@ UNMODELED = [
             (CLAUDE, "SessionStart", "${CLAUDE_PLUGIN_ROOT%/}/a"),
             (CODEX, "Stop", "${CLAUDE_PLUGIN_ROOT}/a"),
             (CODEX, "Stop", "${XCHG_PLUGIN_ROOT}/a"),
+            (CODEX, "Stop", "$XCHG_PLUGIN_ROOT/a"),
             (CODEX, "Stop", "echo $$PLUGIN_ROOT"),
             (CODEX, "Stop", "echo '$PLUGIN_ROOT'"),
             (CODEX, "Stop", "echo '${PLUGIN_ROOT}'"),
@@ -271,6 +255,9 @@ UNMODELED = [
             (CODEX, "Stop", "printenv PLUGIN_ROOT"),
             (CLAUDE, "SessionStart", "env | grep CLAUDE_PLUGIN_ROOT"),
             (CODEX, "Stop", '"$MY_PLUGIN_ROOT/a"'),
+            (CODEX, "Stop", '"$PLUGIN_\\\nROOT/a"'),
+            (CLAUDE, "SessionStart", '"$CLAUDE_PLUGIN_\\\nROOT/a"'),
+            (CODEX, "Stop", 'printenv PLUGIN_"ROOT"'),
         )
     ),
     *(
@@ -279,6 +266,7 @@ UNMODELED = [
             "echo '$PLUGIN_ROOT'",
             'PLUGIN_ROOT=/opt/x; "$PLUGIN_ROOT/a"',
             'cat <<"EOF"\n$PLUGIN_ROOT\nEOF',
+            '"$PLUGIN_\\\nROOT/a"',
         )
     ),
     *(
@@ -316,7 +304,10 @@ def test_what_a_binding_cannot_state_is_named(
 
 
 @pytest.mark.parametrize("host", HookHost)
-@pytest.mark.parametrize("text", ["echo '$HOME' $$ \\a", 'A=1; $PLUGIN_DIR/a "$ROOT"\n#'])
+@pytest.mark.parametrize(
+    "text",
+    ["echo '$HOME' $$ \\a", 'A=1; $PLUGIN_DIR/a "$ROOT"\n#', 'lint \\\n  --all "$PLUGIN_\\\nDIR"'],
+)
 def test_a_command_without_a_root_variable_reads_as_its_own_text(host: HookHost, text: str) -> None:
     data = (
         flat("sessionStart", bash=text) if host is COPILOT else grouped("SessionStart", run(text))

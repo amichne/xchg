@@ -507,7 +507,7 @@ tree for a fact that its host cannot express, and `UNSUPPORTED` reports the loss
 
 Every binding has a `command`, and can have a `timeout` in whole seconds and a `status` of
 one line. A binding without one of these two leaves the field out; null is not legal.
-`${XCHG_PLUGIN_ROOT}` stands for the plugin's directory in a command.
+`${XCHG_PLUGIN_ROOT}`, or `$XCHG_PLUGIN_ROOT`, stands for the plugin's directory in a command.
 
 `src/xchg/nativehooks.py` reads and writes the hook files of Claude, Codex, and Copilot.
 `parse` gives each entry as a binding, or names the first feature that a binding cannot
@@ -528,7 +528,9 @@ with one space between two words. `Word` in `src/xchg/hookbinding.py` states the
 
 In these forms no earlier assignment, quoting, or second command can change what the variable
 means. `parse` accepts the host's own variable with or without braces, and reads every other
-command that uses a root variable as `ROOT_VARIABLE`. A neutral command outside the forms does
+command that uses a root variable as `ROOT_VARIABLE`. The neutral command keeps the braces, or
+their absence, of each occurrence, so `render` gives every accepted command of a host back to
+that host unchanged. A neutral command outside the forms does
 not construct, so `render` never gets one. The forms are those that the known hook files need.
 They leave out some commands that a shell would expand, such as one with `--repo=.`, a space
 inside quotes, or a second variable.
@@ -538,19 +540,34 @@ name and the neutral one contain. `printenv PLUGIN_ROOT` therefore reads as `ROO
 because it means something else on a host with another name, and so do another host's variable
 and a longer name such as `$MY_PLUGIN_ROOT`. A command without that text passes unchanged.
 
+That search ignores every backslash, quote, and newline (`quoting` in `schema/Hooks.pkl`),
+because a shell deletes them inside a name. It deletes a backslash and the newline after it
+before it finds the words, so a name that continues on the next line is still the name, and
+`printenv PLUGIN_"ROOT"` passes `PLUGIN_ROOT`. In single quotes, and in a here-document with a
+quoted delimiter, a shell keeps the backslash and the newline. Such a command reads as
+`ROOT_VARIABLE` too, although it does not use the variable. The search cannot find a name that
+the command computes when it runs, as with `eval`, an indirect or partial name such as
+`"${KIND}_ROOT"`, a file name pattern, or an escape such as `$'\137'`. Such a command passes
+unchanged.
+
 Claude's [plugin reference](https://code.claude.com/docs/en/plugins-reference) says that
-Claude replaces `${CLAUDE_PLUGIN_ROOT}` as text before a shell runs the command. The forms are
+Claude replaces `${CLAUDE_PLUGIN_ROOT}` as text before a shell runs the command, and exports the
+variable to the command's process, where a shell expands `$CLAUDE_PLUGIN_ROOT`. The forms are
 the same for all three hosts, because in them the text replacement and the shell's expansion
 both give the plugin's directory. This assumes a directory path without spaces or shell
-metacharacters. A test expands the accepted forms with `sh`. No test here has run a command
-on a native host.
+metacharacters. Tests expand the accepted forms with `sh`, and run a program whose path is the
+first word of a command to see the arguments that it gets. No test here has run a command on a
+native host.
 
 What each host calls an event, a tool, or a set of sources is in
 `conformance/hooks/native-names.json`. Each row has a `repository` (`xchg`, `slopsentral`,
 or `kast`) and a `source` in it: a hook file that someone wrote for that host, or a
 generator that writes the literal name for that host. That is evidence that someone uses
-the name. No native host has run a rendered file. The tests here open the sources of `xchg`
-rows only; nothing here checks the rows of the other two repositories.
+the name. No native host has run a rendered file. A hook file must hold the name at its place: as
+the key of an event that has entries, as the matcher of an entry of the right event, as the
+expanded variable in a command, or as a field of a hook. A generator must hold it as a whole
+string literal. The tests here open the sources of `xchg` rows only; nothing here checks the
+rows of the other two repositories.
 
 Projections pass event names and matchers through unread, so generated output, or a test of
 it, is never evidence for its host. The hook file of another host is no evidence either.

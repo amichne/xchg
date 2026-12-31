@@ -73,8 +73,9 @@ def test_pkl_and_python_state_the_same_rules(tmp_path: Path) -> None:
     result = pkl_eval(probe, "-f", "json")
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
-        "root": hookbinding.ROOT,
+        "root": hookbinding.Part.ROOT.value,
         "rootName": hookbinding.ROOT_NAME,
+        "quoting": hookbinding.QUOTING.pattern,
         "rooted": hookbinding.ROOTED.pattern,
         "line": hookbinding.STATUS.pattern,
         "maxSeconds": hookbinding.MAX_SECONDS,
@@ -108,6 +109,9 @@ ILLEGAL: list[tuple[Callable[..., object], dict[str, object]]] = [
             "${XCHG_PLUGIN_ROOT}/a PLUGIN_ROOT",
             "${XCHG_PLUGIN_ROOT}/PLUGIN_ROOT",
             '"$MY_PLUGIN_ROOT/a"',
+            '"$PLUGIN_\\\nROOT/a"',
+            '"${XCHG_PLUGIN_\\\nROOT}/a"',
+            'printenv PLUGIN_"ROOT"',
             "\ud800",
             b"true",
             None,
@@ -174,6 +178,7 @@ import "{schema}"
 
 root = Hooks.root
 rootName = Hooks.rootName
+quoting = Hooks.quoting.pattern
 rooted = Hooks.rooted.pattern
 line = Hooks.line.pattern
 maxSeconds = Hooks.maxSeconds

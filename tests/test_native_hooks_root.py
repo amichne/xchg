@@ -3,48 +3,62 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from itertools import product
+from string import ascii_letters, digits
 from typing import TYPE_CHECKING
 
 import pytest
 from support import ROOT as REPOSITORY
 
 from xchg.hookbinding import (
-    CHARACTER,
-    ROOT,
+    NEUTRAL_NAME,
     ROOT_NAME,
     Command,
-    Run,
+    Part,
+    Root,
     SessionSource,
     SessionSources,
     SessionStart,
     Word,
 )
 from xchg.hosts import HOSTS
+from xchg.jsonvalue import dumps
 from xchg.nativehooks import Feature, HookHost, Unmodeled, names, parse, render
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
+    from pathlib import Path
 
     from xchg.jsonvalue import Json
 
-ASCII = [chr(code) for code in range(128)]
-LEGAL = "".join(char for char in ASCII if re.fullmatch(CHARACTER, char))
-EXCLUDED = [char for char in ASCII if char not in LEGAL and char != " "] + ["é", "\u00a0", "\u2028"]
-METACHARACTERS = "$`;&|<>(){}*?[]!#~'\"\\\n\t="
+# Both alphabets are written out. Taken from the grammar, they would widen together with it.
+LEGAL = ascii_letters + digits + "_./-"
+PRINTABLE = "!\"#$%&'()*+,:;<=>?@[\\]^`{|}~"
+CONTROLS = [chr(code) for code in (*range(32), 127)]
+EXCLUDED = [*PRINTABLE, *CONTROLS, "é", "\u0663", "\u00a0", "\u2028"]
+"""No character here is legal. The space is absent, because it separates two words."""
 ROOT_NAMES = ("PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT", "XCHG_PLUGIN_ROOT")
 EVERY = SessionSources(frozenset(SessionSource), "test")
 
 
 def words(word: Word, run: str) -> list[str]:
     """The instances of a form, where each run of characters is `run`, or empty when it can be."""
-    parts = [
-        ([run] if part is Run.SOME else ["", run]) if isinstance(part, Run) else [part]
-        for part in word.value
-    ]
-    return ["".join(chosen) for chosen in product(*parts)]
+    return ["".join(chosen) for chosen in product(*(choices(part, run) for part in word.value))]
+
+
+def choices(part: Part | str, run: str) -> list[str]:
+    match part:
+        case Part.ANY:
+            return ["", run]
+        case Part.SOME:
+            return [run]
+        case Part.ROOT:
+            return [root.neutral for root in Root]
+        case str():
+            return [part]
 
 
 def commands(length: int, run: str) -> list[str]:
@@ -53,7 +67,7 @@ def commands(length: int, run: str) -> list[str]:
     listed = [
         " ".join(chosen) for size in range(1, length + 1) for chosen in product(forms, repeat=size)
     ]
-    return [text for text in listed if ROOT in text]
+    return [text for text in listed if NEUTRAL_NAME in text]
 
 
 ACCEPTED = commands(3, LEGAL)
@@ -79,9 +93,11 @@ def bindings(texts: Iterable[str]) -> tuple[SessionStart, ...]:
     )
 
 
-def spellings(host: HookHost) -> tuple[str, str]:
-    root = names(host).root
-    return f"${{{root}}}", f"${root}"
+def renamed(text: str, name: str, own: str = NEUTRAL_NAME) -> str:
+    """The command with another root variable, in the spellings of the original."""
+    for root in Root:
+        text = text.replace(root.of(own), root.of(name))
+    return text
 
 
 def test_the_generated_commands_cover_every_form_and_character() -> None:
@@ -91,8 +107,9 @@ def test_the_generated_commands_cover_every_form_and_character() -> None:
     assert set(LEGAL) <= set("".join(listed))
 
 
-def test_no_metacharacter_is_legal() -> None:
-    assert set(METACHARACTERS) <= set(EXCLUDED)
+def test_the_two_alphabets_and_the_space_are_all_of_ascii() -> None:
+    ascii_only = [char for char in EXCLUDED if char.isascii()]
+    assert sorted([*LEGAL, *ascii_only, " "]) == [chr(code) for code in range(128)]
 
 
 @pytest.mark.parametrize("host", HookHost)
@@ -101,35 +118,84 @@ def test_every_accepted_command_reads_back(host: HookHost) -> None:
     written = render(host, listed)
     assert isinstance(written, bytes), written
     assert parse(host, written) == listed
-    for spelling in spellings(host):
-        texts = [text.replace(ROOT, spelling) for text in ACCEPTED]
-        assert parse(host, native(host, texts)) == listed
+
+
+@pytest.mark.parametrize("host", HookHost)
+def test_a_file_of_accepted_commands_is_written_back_byte_for_byte(host: HookHost) -> None:
+    data = dumps(json.loads(native(host, [renamed(text, names(host).root) for text in ACCEPTED])))
+    entries = parse(host, data)
+    listed = [entry for entry in entries if not isinstance(entry, Unmodeled)]
+    assert len(listed) == len(entries) == len(ACCEPTED)
+    assert render(host, listed) == data
+
+
+def expanded(text: str, root: str) -> str:
+    """What a shell gives for an accepted command, where `root` is the plugin's directory."""
+    for spelling in Root:
+        text = text.replace(spelling.neutral, root)
+    return text.replace('"', "")
 
 
 def test_a_shell_expands_the_variable_in_every_accepted_command() -> None:
     """The words are arguments of `printf` here, so no word of a sample runs."""
     root = "/opt/kit"
-    for spelling in spellings(HookHost.CODEX):
-        script = "\n".join(
-            f"printf '%s ' {text.replace(ROOT, spelling)}; echo" for text in ACCEPTED
-        )
-        result = subprocess.run(
-            ["sh", "-s"],
-            input=script,
-            env={"PLUGIN_ROOT": root},
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        expected = [text.replace(ROOT, root).replace('"', "") + " " for text in ACCEPTED]
-        assert result.stdout.splitlines() == expected
+    result = subprocess.run(
+        ["sh", "-s"],
+        input="\n".join(f"printf '%s ' {renamed(text, ROOT_NAME)}; echo" for text in ACCEPTED),
+        env={ROOT_NAME: root},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.splitlines() == [f"{expanded(text, root)} " for text in ACCEPTED]
 
 
-def inserted(text: str, variable: str) -> list[str]:
+PROGRAM = """#!/bin/sh
+printf '%s\\n' "$0" "$@"
+"""
+
+
+@pytest.mark.parametrize("host", HookHost)
+def test_a_shell_runs_the_first_word_with_the_expanded_words(
+    host: HookHost, tmp_path: Path
+) -> None:
+    """Each command runs alone, as a host runs it, and the program reports what it received."""
+    kit, single, name = tmp_path / "kit", tmp_path / "single", names(host).root
+    paths = ("a.sh", "hooks/a-b_C.9")
+    for program in (single, *(kit / path for path in paths)):
+        program.parent.mkdir(parents=True, exist_ok=True)
+        _ = program.write_text(PROGRAM)
+        program.chmod(0o755)
+    ran: set[str] = set()
+    for path in paths:
+        for text in commands(2, path):
+            first = expanded(text.split(" ")[0], "")
+            if first == "/":
+                continue  # A path that ends in a slash is a directory, so no program has it.
+            # Where the first word is the variable alone, the variable itself names a program.
+            root = str(kit if first else single)
+            result = subprocess.run(
+                ["/bin/sh", "-c", renamed(text, name)],
+                cwd=kit,
+                env={name: root, "PATH": str(kit)},
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            program, *arguments = expanded(text, root).split(" ")
+            # A shell finds a name without a slash through PATH.
+            found = program if "/" in program else f"{kit}/{program}"
+            assert result.stdout.splitlines() == [found, *arguments], text
+            ran.add(text.split(" ")[0])
+    forms = {form for form in Word for word in ran if re.fullmatch(form.pattern, word)}
+    assert forms == set(Word)
+
+
+def inserted(text: str, name: str) -> list[str]:
     """The command with each excluded character at each place that leaves the variable whole."""
     inside = {
         place
-        for found in re.finditer(re.escape(variable), text)
+        for found in re.finditer("|".join(re.escape(root.of(name)) for root in Root), text)
         for place in range(found.start() + 1, found.end())
     }
     places = [place for place in range(len(text) + 1) if place not in inside]
@@ -178,18 +244,26 @@ def naming(text: str) -> list[str]:
     ]
 
 
-def foreign(host: HookHost, text: str) -> list[str]:
-    """The command with the variable of another host, or the neutral one, in place of its own."""
+def hidden() -> list[str]:
+    """Commands that name a root variable with something inside the name that a shell deletes."""
+    split = [(name[:place], name[place:]) for name in ROOT_NAMES for place in range(1, len(name))]
+    continued = ("\\\n", "\\\n\\\n")
     return [
-        text.replace(ROOT, spelling)
-        for name in ROOT_NAMES
-        if name != names(host).root
-        for spelling in (f"${{{name}}}", f"${name}")
+        *(f'echo "${a}{gap}{b}"' for a, b in split for gap in continued),
+        *(f'echo "${{{a}{gap}{b}}}"' for a, b in split for gap in continued),
+        *(f"cat <<EOF\n${a}{gap}{b}\nEOF" for a, b in split for gap in continued),
+        *(f"printenv {a}{gap}{b}" for a, b in split for gap in (*continued, "\\", "''", '""')),
+        *(f"printenv {quote}{a}{quote}{b}" for a, b in split for quote in "'\""),
     ]
 
 
+def foreign(host: HookHost, text: str) -> list[str]:
+    """The command with the variable of another host, or the neutral one, in place of its own."""
+    return [renamed(text, name) for name in ROOT_NAMES if name != names(host).root]
+
+
 def test_the_shared_name_is_part_of_every_root_variable() -> None:
-    known = {ROOT[2:-1], *(host.convention.root_name for host in HOSTS.values())}
+    known = {NEUTRAL_NAME, *(host.convention.root_name for host in HOSTS.values())}
     assert known <= set(ROOT_NAMES)
     assert all(ROOT_NAME in name for name in ROOT_NAMES)
 
@@ -199,9 +273,8 @@ def test_no_mutation_of_an_accepted_command_reads_as_a_binding(host: HookHost) -
     name = names(host).root
     mutations = [
         mutation
-        for variable in spellings(host)
-        for text in (accepted.replace(ROOT, variable) for accepted in SHORT)
-        for mutation in (*inserted(text, variable), *rewritten(text, name), *naming(text))
+        for text in (renamed(accepted, name) for accepted in SHORT)
+        for mutation in (*inserted(text, name), *rewritten(text, name), *naming(text))
     ]
     mutations += [mutation for text in SHORT for mutation in foreign(host, text)]
     entries = parse(host, native(host, mutations))
@@ -209,6 +282,31 @@ def test_no_mutation_of_an_accepted_command_reads_as_a_binding(host: HookHost) -
     bound = [
         text
         for text, entry in zip(mutations, entries, strict=True)
+        if not (isinstance(entry, Unmodeled) and entry.feature is Feature.ROOT_VARIABLE)
+    ]
+    assert bound == []
+
+
+def test_a_shell_finds_the_variable_in_every_hidden_name() -> None:
+    listed = hidden()
+    result = subprocess.run(
+        ["sh", "-s"],
+        input="\n".join(listed),
+        env={"PATH": os.defpath, **dict.fromkeys(ROOT_NAMES, "/opt/kit")},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.splitlines() == ["/opt/kit"] * len(listed)
+
+
+@pytest.mark.parametrize("host", HookHost)
+def test_no_hidden_name_of_a_root_variable_reads_as_a_binding(host: HookHost) -> None:
+    listed = hidden()
+    entries = parse(host, native(host, listed))
+    bound = [
+        text
+        for text, entry in zip(listed, entries, strict=True)
         if not (isinstance(entry, Unmodeled) and entry.feature is Feature.ROOT_VARIABLE)
     ]
     assert bound == []
@@ -238,6 +336,5 @@ def test_every_command_of_the_cases_reads_as_a_binding() -> None:
     assert listed
     for text in listed:
         host = HookHost.CLAUDE if "CLAUDE_PLUGIN_ROOT" in text else HookHost.CODEX
-        braced, plain = spellings(host)
-        neutral = text.replace(braced, ROOT).replace(plain, ROOT)
+        neutral = renamed(text, NEUTRAL_NAME, own=names(host).root)
         assert parse(host, native(host, [text])) == bindings([neutral])

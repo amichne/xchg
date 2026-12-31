@@ -22,19 +22,45 @@ if TYPE_CHECKING:
 TYPE = "HOOK_BINDINGS"
 SCHEMA_VERSION = 1
 
-ROOT = "${XCHG_PLUGIN_ROOT}"
-"""The plugin's directory in a command, in place of every host's own variable."""
+NEUTRAL_NAME = "XCHG_PLUGIN_ROOT"
+"""The variable for the plugin's directory in a command, in place of every host's own one."""
 ROOT_NAME = "PLUGIN_ROOT"
 """The part that the names of all root variables share."""
+QUOTING = re.compile(r"""[\\'"\n]""")
+"""A character that a shell can delete while it reads a word.
+
+It deletes a backslash with the newline after it before it finds the words, and then each quote
+and backslash that quotes. So text without these characters holds every name that the shell
+reads, however the command splits it.
+"""
 CHARACTER = "[A-Za-z0-9_./-]"
 """A character that every shell reads as itself, in double quotes and outside them."""
 
 
-class Run(Enum):
-    """How many of `CHARACTER` stand at a place in a word."""
+class Root(Enum):
+    """How a command writes the root variable: what stands before its name, and after it.
 
-    ANY = "*"
-    SOME = "+"
+    A shell reads both spellings the same. A command keeps the one that its author wrote.
+    """
+
+    BRACED = ("${", "}")
+    UNBRACED = ("$", "")
+
+    def of(self, name: str) -> str:
+        before, after = self.value
+        return before + name + after
+
+    @property
+    def neutral(self) -> str:
+        return self.of(NEUTRAL_NAME)
+
+
+class Part(Enum):
+    """What varies at a place in a word, as the pattern of its legal texts."""
+
+    ANY = f"{CHARACTER}*"
+    SOME = f"{CHARACTER}+"
+    ROOT = "(?:" + "|".join(re.escape(root.neutral) for root in Root) + ")"
 
 
 class Word(Enum):
@@ -45,23 +71,23 @@ class Word(Enum):
     that is missing here is refused, even when a shell would expand the variable in it.
     """
 
-    PLAIN = (Run.SOME,)
-    BARE_ROOT = (ROOT,)
-    BARE_PATH = (ROOT, "/", Run.ANY)
-    QUOTED_ROOT = ('"', ROOT, '"')
-    QUOTED_PATH = ('"', ROOT, "/", Run.ANY, '"')
+    PLAIN = (Part.SOME,)
+    BARE_ROOT = (Part.ROOT,)
+    BARE_PATH = (Part.ROOT, "/", Part.ANY)
+    QUOTED_ROOT = ('"', Part.ROOT, '"')
+    QUOTED_PATH = ('"', Part.ROOT, "/", Part.ANY, '"')
 
     @property
     def pattern(self) -> str:
         return "".join(
-            CHARACTER + part.value if isinstance(part, Run) else re.escape(part)
-            for part in self.value
+            part.value if isinstance(part, Part) else re.escape(part) for part in self.value
         )
 
 
 _WORD = "(?:" + "|".join(word.pattern for word in Word) + ")"
 ROOTED = re.compile(f"{_WORD}(?: {_WORD})*")
-"""A whole command in which a shell surely puts the plugin's directory in place of `ROOT`."""
+"""A whole command in which a shell surely puts the plugin's directory in place of a `Root`."""
+_ROOTS = re.compile(Part.ROOT.value)
 STATUS = re.compile(r"[^\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 MAX_SECONDS = 2**31 - 1
 
@@ -89,15 +115,20 @@ class Tool(StrEnum):
     SHELL = "SHELL"
 
 
+def names_root(text: str) -> bool:
+    """Whether a shell can read the name of a root variable in a command."""
+    return ROOT_NAME in QUOTING.sub("", text)
+
+
 def expands_root(text: str) -> bool:
-    """Whether a command names a root variable only where a shell surely expands `ROOT`.
+    """Whether a command names a root variable only where a shell surely expands a `Root`.
 
     A command that names none has nothing to expand. One that names it in another way, as
     `printenv PLUGIN_ROOT` does, means something else on another host.
     """
-    if ROOT_NAME not in text:
+    if not names_root(text):
         return True
-    return ROOTED.fullmatch(text) is not None and ROOT_NAME not in text.replace(ROOT, " ")
+    return ROOTED.fullmatch(text) is not None and not names_root(_ROOTS.sub(" ", text))
 
 
 def _exactly(value: object, kind: type[object], where: str) -> None:
@@ -122,7 +153,8 @@ class Command:
         if not self.text or not expands_root(self.text):
             raise Rejected(
                 "INVALID_SHAPE",
-                f"{where} must be a command without a root variable, or with {ROOT} in plain words",
+                f"{where} must be a command without a root variable, "
+                f"or with {Root.BRACED.neutral} in plain words",
             )
 
 

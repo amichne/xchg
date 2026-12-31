@@ -7,19 +7,19 @@ unmodeled and never guessed.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
 from xchg.hookbinding import (
     MAX_SECONDS,
-    ROOT,
+    NEUTRAL_NAME,
     STATUS,
     Command,
     Event,
     PreTool,
     PromptSubmit,
+    Root,
     Seconds,
     SessionSource,
     SessionSources,
@@ -331,11 +331,17 @@ def _run(raw: JsonObject, place: _Place, table: Names, fields: _Fields) -> _Run 
     return _Run(command, seconds, status)
 
 
+def _renamed(text: str, before: str, after: str) -> str:
+    """The command with another name for the root variable, and each spelling as it was."""
+    for root in Root:
+        text = text.replace(root.of(before), root.of(after))
+    return text
+
+
 def _command(value: str, place: _Place, table: Names) -> Command | Unmodeled:
-    own = re.compile(rf"\$\{{{table.root}\}}|\${table.root}(?![A-Za-z0-9_])")
-    neutral = own.sub(ROOT, value)
+    neutral = _renamed(value, table.root, NEUTRAL_NAME)
     # The neutral variable has no value on a host, so a file that holds it does not mean the root.
-    if ROOT in value or not expands_root(neutral):
+    if NEUTRAL_NAME in value or not expands_root(neutral):
         return Unmodeled(Feature.ROOT_VARIABLE, place.spot)
     return Command(neutral, place.full)
 
@@ -488,7 +494,7 @@ def _stated(binding: Binding, table: Names) -> _Stated | tuple[Row, ...]:
             status = (table.status, binding.status.text)
     if isinstance(event, NoRow) or isinstance(matcher, NoRow) or missing:
         return tuple(missing)
-    command = binding.command.text.replace(ROOT, f"${{{table.root}}}")
+    command = _renamed(binding.command.text, NEUTRAL_NAME, table.root)
     seconds = None if binding.timeout is None else binding.timeout.count
     return _Stated(event, matcher, command, seconds, status)
 

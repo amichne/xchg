@@ -4,18 +4,23 @@
 @ModuleInfo { minPklVersion = "0.32.0" }
 module xchg.Hooks
 
-/// The plugin's directory in a command, in place of every host's own variable.
-const hidden root: String = "${XCHG_PLUGIN_ROOT}"
+/// The variable for the plugin's directory in a command, in place of every host's own one. A
+/// command keeps the braces that its author wrote or left out.
+const hidden root: String = #"(?:\$\{XCHG_PLUGIN_ROOT\}|\$XCHG_PLUGIN_ROOT)"#
 
 /// The part that the names of all root variables share.
 const hidden rootName: String = "PLUGIN_ROOT"
+
+/// A character that a shell can delete while it reads a word: a backslash with the newline after
+/// it, and a quote or a backslash that quotes.
+const hidden quoting: Regex = Regex(#"[\\'"\n]"#)
 
 /// Each word of a command that uses the root variable: a plain word, or `root` alone or before a
 /// path, with or without double quotes. No other character is legal in such a command, so nothing
 /// in it can assign the variable, quote it as text, or start another command.
 const hidden word: String =
-  #"(?:[A-Za-z0-9_./-]+|\$\{XCHG_PLUGIN_ROOT\}|\$\{XCHG_PLUGIN_ROOT\}/[A-Za-z0-9_./-]*"#
-  + #"|"\$\{XCHG_PLUGIN_ROOT\}"|"\$\{XCHG_PLUGIN_ROOT\}/[A-Za-z0-9_./-]*")"#
+  #"(?:[A-Za-z0-9_./-]+|\#(root)|\#(root)/[A-Za-z0-9_./-]*"#
+  + #"|"\#(root)"|"\#(root)/[A-Za-z0-9_./-]*")"#
 
 /// A whole command in which a shell surely puts the plugin's directory in place of `root`.
 const hidden rooted: Regex = Regex("\(word)(?: \(word))*")
@@ -36,8 +41,8 @@ typealias Tool = "FILE_EDIT" | "SHELL"
 typealias Command =
   String(
     !isEmpty
-      && (!contains(rootName)
-        || (matches(rooted) && !replaceAll(root, " ").contains(rootName)))
+      && (!namesRoot(this)
+        || (matches(rooted) && !namesRoot(replaceAll(Regex(root), " "))))
   )
 
 typealias Seconds = Int(isBetween(1, maxSeconds))
@@ -77,6 +82,10 @@ class HookBindings {
   /// A `List` has no default, so a document must state an empty one.
   bindings: List<Binding>
 }
+
+/// Whether a shell can read the name of a root variable in a command.
+const function namesRoot(text: String): Boolean =
+  text.replaceAll(quoting, "").contains(rootName)
 
 const function ordered(sources: List<SessionSource>): List<SessionSource> =
   sessionSources.filter((source) -> sources.contains(source))
