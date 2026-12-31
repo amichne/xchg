@@ -27,7 +27,7 @@ from xchg.ir import (
     person_json,
 )
 from xchg.jsonvalue import Json, JsonObject, Rejected, array, dumps, exact, load, obj, text
-from xchg.paths import SKIPPED, File, read_entry, read_tree, relative, utf8
+from xchg.paths import SKIPPED, File, PluginPath, plugin_path, read_entry, read_tree, relative, utf8
 from xchg.skillfacts import SkillFacts
 
 if TYPE_CHECKING:
@@ -67,8 +67,8 @@ class Convention:
         name = re.escape(self.root_name)
         return re.compile(r"\$\{" + name + r"\}|\$" + name + r"\b")
 
-    def owns(self, path: str) -> bool:
-        return any(path == own or path.startswith(own + "/") for own in self.owned)
+    def owns(self, path: PluginPath) -> bool:
+        return any(path.within(PluginPath.of_key(own)) for own in self.owned)
 
 
 CLAUDE = Convention(
@@ -134,12 +134,12 @@ class CarriedSkills:
     """A `skills` value whose every path survives the payload copy. `carried_skills` makes it."""
 
     host: Convention
-    paths: tuple[str, ...]
-    """Normalized plugin paths; an empty path is the plugin directory itself."""
+    paths: tuple[PluginPath, ...]
 
     def detail(self) -> str:
         """What the finding may claim: the plugin directory also holds paths that are not copied."""
-        outside = f", except below {', '.join(self.host.owned)}," if "" in self.paths else ""
+        at_root = any(path.is_root for path in self.paths)
+        outside = f", except below {', '.join(self.host.owned)}," if at_root else ""
         return (
             f"Written back unchanged; the skills under these paths{outside} are carried unread, "
             f"and xchg does not know which ones {self.host.name} registers"
@@ -154,6 +154,8 @@ class SkillsScan:
     """The one directory that xchg scans, or None."""
     carried: CarriedSkills | None = None
     """The `skills` value that the manifest keeps and xchg does not model, or None."""
+    kept: bool = False
+    """The manifest gets back its own `skills` value as spelled, so nothing may replace it."""
 
     @property
     def unread(self) -> bool:
@@ -186,15 +188,17 @@ class Builder:
         self, market: Marketplace, plugin: Plugin, *, fixed: str | None = None
     ) -> SkillsScan:
         """Decide the skills directory; the same host may get back a value that xchg cannot model."""
-        try:
+        manifest = section(plugin.extensions, self.target.name, "manifest") or {}
+        if market.origin != self.target.name or "skills" not in manifest:
             return SkillsScan(skills_directory(plugin, self.target, fixed=fixed))
-        except Rejected:
-            if market.origin != self.target.name:
-                raise
         carried = carried_skills(plugin, self.target)
+        try:
+            return SkillsScan(skills_directory(plugin, self.target, fixed=fixed), kept=True)
+        except Rejected:
+            pass
         subject = f"{self.target.name}.manifest.skills"
         self.note(plugin.name, Code.REFERENCE_ONLY, subject, carried.detail())
-        return SkillsScan(fixed, carried)
+        return SkillsScan(fixed, carried, kept=True)
 
     def done(self, market: Marketplace) -> Projection:
         self.json(
@@ -227,9 +231,11 @@ class Builder:
         origin = CONVENTIONS.get(market.origin)
         if origin is None:
             raise Rejected("UNSUPPORTED_HOST", f"No conventions for origin {market.origin!r}")
-        result = {key: file for key, file in tree.items() if not origin.owns(key)}
+        result = {
+            key: file for key, file in tree.items() if not origin.owns(PluginPath.of_key(key))
+        }
         for component in plugin.components:
-            if origin.owns(component.path):
+            if origin.owns(PluginPath.of_key(component.path)):
                 raise Rejected(
                     "INVALID_SHAPE",
                     f"{plugin.name}: {component.path} is in a path that {origin.name} owns, "
@@ -547,6 +553,15 @@ def skills_in(
     return [skill_at(files, path, convention, plugin) for path in skill_paths(files, directory)]
 
 
+def modeled(found: list[Skill], directory: str, host: Convention) -> bool:
+    """Whether skill components stand for the manifest's `skills` value, so the IR drops it.
+
+    Without a component the IR would forget the value. A path that the host owns stays too,
+    so that `carried_skills` can reject it by name.
+    """
+    return bool(found) and not host.owns(PluginPath.of_key(directory))
+
+
 def skill_paths(files: Mapping[str, File], directory: str) -> list[str]:
     """The skill directories that a host finds directly below `directory`."""
     found: list[str] = []
@@ -607,23 +622,24 @@ def carried_skills(plugin: Plugin, host: Convention) -> CarriedSkills:
     """Admit the kept `skills` value of the plugin's own host that projection may write back.
 
     It is one path or a list of paths, and the payload copy keeps the files below each one.
+    The manifest gets back each path as it was spelled; only the decision normalizes it.
     Null and an object are neither, so xchg cannot tell which files they are about.
     """
     key = _skills_key(plugin, host)
     kept = (section(plugin.extensions, host.name, "manifest") or {}).get("skills")
-    paths: list[str] = []
+    paths: list[PluginPath] = []
     for item in kept if isinstance(kept, list) else [kept]:
         if not isinstance(item, str):
             raise Rejected("INVALID_EXTENSION", f"{key} must be a path or a list of paths")
         try:
-            path = "" if item in (".", "./") else relative(item)
+            path = plugin_path(item)
         except Rejected as error:
             raise Rejected(
-                "INVALID_EXTENSION", f"{key} names {item!r}, which is not a path in the plugin"
+                "INVALID_EXTENSION", f"{key} names no path in the plugin: {error.message}"
             ) from error
-        if host.owns(path) or SKIPPED in path.split("/"):
+        if host.owns(path) or SKIPPED in path.parts:
             raise Rejected(
-                "INVALID_EXTENSION", f"{key} names {path!r}, which projection does not copy"
+                "INVALID_EXTENSION", f"{key} names {str(path)!r}, which projection does not copy"
             )
         paths.append(path)
     return CarriedSkills(host, tuple(paths))

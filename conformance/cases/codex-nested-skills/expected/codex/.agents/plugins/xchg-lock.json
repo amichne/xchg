@@ -1,0 +1,17 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "path": ".agents/plugins/release-kit",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:32d62baaed8aba96e87af047cc2e195275654a4e9ceae18b5283d26e0d5ec753",
+        "abilities/group/deploy/SKILL.md": "sha256:ed1248f01453f851ea3a22ad61ca2a719aec783cda4b6baffc2e8eb573346875"
+      },
+      "executables": []
+    }
+  ]
+}

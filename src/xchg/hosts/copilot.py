@@ -25,6 +25,7 @@ from xchg.hosts.base import (
     component_file,
     locked,
     manifest_fields,
+    modeled,
     plugin_from,
     redundant_fields,
     section,
@@ -236,7 +237,7 @@ class Copilot:
         agents = shared_directory(plugin.of(Agent), "agents")
         for kind, field, chosen in ((Skill, "skills", skills.directory), (Agent, "agents", agents)):
             members = () if kind is Skill and skills.unread else plugin.of(kind)
-            if chosen is not None:
+            if chosen is not None and not (kind is Skill and skills.kept):
                 result[field] = "./" + chosen
             for component in members:
                 if chosen is None or component.path.rpartition("/")[0] != chosen:
@@ -320,9 +321,12 @@ def _components(
         return None
 
     components: list[Component] = []
-    skills = declared("skills")
-    if skills is not None:
-        components += skills_in(files, skills, COPILOT, plugin)
+    if isinstance(manifest.get("skills"), str):
+        directory = relative(str(manifest["skills"]))
+        skills = skills_in(files, directory, COPILOT, plugin)
+        if modeled(skills, directory, COPILOT):
+            consumed.add("skills")
+        components += skills
     agents = declared("agents")
     if agents is not None:
         components += [

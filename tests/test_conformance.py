@@ -35,6 +35,7 @@ from xchg.publish import publish
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from xchg.jsonvalue import JsonObject
     from xchg.paths import File
 
 MANIFESTS = {"marketplace.json", "plugin.json", "package.json"}
@@ -243,6 +244,9 @@ This baseline may only shrink: an entry that no longer names a loss fails the te
 def lost_files(case: Path) -> set[str]:
     """The input files that a same-host convert neither gives back nor rejects.
 
+    A rejection counts only if the case declares its code; any other one fails the test,
+    because it hides whether a file is lost.
+
     A file comes back with equal bytes. The catalog, the lock, and a plugin manifest may
     come back in another form, if the output then ingests to an equal IR.
     """
@@ -250,7 +254,10 @@ def lost_files(case: Path) -> set[str]:
     try:
         ingested = host.ingest(case / "input")
         output = host.project(ingested, case / "input").files
-    except Rejected:
+    except Rejected as error:
+        declared = (rejection(case), check_rejection(case), projection_rejection(case))
+        if error.code not in declared:
+            pytest.fail(f"{case.name}: the case does not declare {error.code}: {error}")
         return set()
     catalog, manifest = GENERATED[ingested.origin]
     generated = {catalog, host.convention.lock_path(ingested.name)} | {
@@ -272,6 +279,30 @@ def lost_files(case: Path) -> set[str]:
 )
 def test_a_same_host_convert_rejects_or_gives_back_every_input_file(case: Path) -> None:
     assert lost_files(case) == set(KNOWN_LOSSES.get(case.name, {}))
+
+
+REJECTION_KEYS = ("rejects", "checkRejects", "projectRejects")
+CLAUDE_CASE: JsonObject = {"origin": "claude", "targets": []}
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [CLAUDE_CASE, *({**CLAUDE_CASE, key: "NOT_NORMAL"} for key in REJECTION_KEYS)],
+    ids=["no declaration", *REJECTION_KEYS],
+)
+def test_a_rejection_that_the_case_does_not_declare_fails(spec: JsonObject, tmp_path: Path) -> None:
+    """A case without an input tree rejects, and it would otherwise lose no file."""
+    case = tmp_path / "no-input"
+    case.mkdir()
+    _ = (case / "case.json").write_bytes(dumps(spec))
+    with pytest.raises(pytest.fail.Exception, match=r"no-input: .*MISSING_FILE"):
+        _ = lost_files(case)
+
+
+@pytest.mark.parametrize("key", REJECTION_KEYS)
+def test_a_rejection_that_the_case_declares_loses_no_file(key: str, tmp_path: Path) -> None:
+    _ = (tmp_path / "case.json").write_bytes(dumps({**CLAUDE_CASE, key: "MISSING_FILE"}))
+    assert lost_files(tmp_path) == set()
 
 
 def test_every_known_loss_belongs_to_a_case_with_an_input_tree() -> None:
