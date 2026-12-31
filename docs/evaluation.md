@@ -509,9 +509,12 @@ tree for a fact that its host cannot express, and `UNSUPPORTED` reports the loss
 includes the sources that it names and no other, even when it names all five.
 
 Every binding has a `payload`, which states how the JSON that its command receives spells the
-fields: `SNAKE_CASE`, as in `session_id`, or `CAMEL_CASE`, as in `sessionId`. A command that reads
-the fields of one of the two finds none of the other, so the payload is part of what the hook
-means.
+fields: `SNAKE_CASE`, as in `session_id`, or `CAMEL_CASE`, as in `sessionId`. A field with a name of
+one word can have the same name in both: Copilot sends `cwd`, `timestamp`, and `prompt` under
+both. A field with a longer name has another name in each, so a command that reads `session_id`
+finds nothing under `CAMEL_CASE`. An equal name does not mean an equal value either, because
+Copilot documents `timestamp` as a number under `CAMEL_CASE` and as ISO 8601 text under
+`SNAKE_CASE`. The payload is therefore part of what the hook means.
 
 The schema version is 3. A document of an earlier version rejects with
 `UNSUPPORTED_HOOK_BINDINGS`, because it does not say something that its author knew. A document of
