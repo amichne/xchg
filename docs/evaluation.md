@@ -121,6 +121,25 @@ it instead. A component inside a path that its origin host owns, such as a Claud
 file under `.claude-plugin/`, also rejects with `INVALID_SHAPE`, on every target.
 Projection regenerates that directory and does not copy it, so the file would be lost.
 
+**What a host finds by location.** A host registers a component in one of two ways: its
+manifest or entrypoint names the path, or the file is at a place where the host looks.
+`location` in `discovery.py` is the only table of those places. Every ingest finds its
+components through it, and a test compares the table with what each ingest finds in a plugin
+that holds a file at, beside, and below every place.
+
+| Host | Kind | Place |
+| --- | --- | --- |
+| Claude | `SKILL` | `skills/<name>/SKILL.md` |
+| Claude | `AGENT` | `agents/*.md` |
+| Claude | `COMMAND` | `commands/**/*.md` |
+| Claude | `HOOKS` | `hooks/hooks.json`, also when the manifest names another hook file |
+| Claude | `MCP` | `.mcp.json`, unless the manifest names another MCP file |
+| Codex, Copilot | `SKILL` | `<name>/SKILL.md` in the directory that the manifest names in `skills` |
+| Copilot | `AGENT` | `*.md` in the directory that the manifest names in `agents` |
+
+Amp and Pi find nothing by location. The table states what xchg's ingest does; no native
+host has confirmed it here.
+
 **Shared fields plus host extensions.** Fields every host spells the same way are
 first-class: name, version, description, author, homepage, repository, license,
 keywords, and components. Everything else is kept verbatim under

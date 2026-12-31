@@ -12,6 +12,7 @@ import re
 from typing import TYPE_CHECKING, assert_never
 
 from xchg import hookformat
+from xchg.discovery import Named, found
 from xchg.findings import Code
 from xchg.hookformat import Format
 from xchg.hosts.base import (
@@ -38,6 +39,7 @@ from xchg.ir import (
     Component,
     Hooks,
     Instruction,
+    Kind,
     LocalSource,
     Marketplace,
     Mcp,
@@ -321,37 +323,29 @@ def _unregistered_reason(component: Component) -> str | None:
     assert_never(component)
 
 
+def _directory(manifest: JsonObject, field: str) -> str | None:
+    """The directory that a manifest field tells Copilot to scan."""
+    value = manifest.get(field)
+    return relative(value) if isinstance(value, str) else None
+
+
 def _components(
     plugin: str, files: dict[str, File], manifest: JsonObject, consumed: set[str]
 ) -> list[Component]:
     """Discover registered components; record each manifest field that names one."""
-
-    def declared(key: str) -> str | None:
-        value = manifest.get(key)
-        if isinstance(value, str):
-            consumed.add(key)
-            return relative(value)
-        return None
-
-    components: list[Component] = []
-    if isinstance(manifest.get("skills"), str):
-        directory = relative(str(manifest["skills"]))
-        skills = skills_in(files, directory, COPILOT, plugin)
-        if modeled(skills, directory, COPILOT):
-            consumed.add("skills")
-        components += skills
-    agents = declared("agents")
-    if agents is not None:
-        components += [
-            Agent(_agent_name(key), key)
-            for key in files
-            if key.startswith(agents + "/")
-            and key.count("/") == agents.count("/") + 1
-            and key.endswith(".md")
-        ]
-    hooks = declared("hooks")
-    if hooks is not None:
-        components.append(Hooks(_stem(hooks), hooks))
+    named = Named(skills=_directory(manifest, "skills"), agents=_directory(manifest, "agents"))
+    skills = skills_in(files, named, COPILOT, plugin)
+    if named.skills is not None and modeled(skills, named.skills, COPILOT):
+        consumed.add("skills")
+    if named.agents is not None:
+        consumed.add("agents")
+    agents = found(files, COPILOT.name, Kind.AGENT, named)
+    components: list[Component] = [*skills, *(Agent(_agent_name(key), key) for key in agents)]
+    hooks = manifest.get("hooks")
+    if isinstance(hooks, str):
+        consumed.add("hooks")
+        path = relative(hooks)
+        components.append(Hooks(_stem(path), path))
     return components
 
 
