@@ -525,9 +525,10 @@ one line. A binding without one of these two leaves the field out; null is not l
 
 `src/xchg/nativehooks.py` reads and writes the hook files of Claude, Codex, and Copilot.
 `parse` gives each entry as a binding with a report of what `render` would change in it, or names
-the first feature that a binding cannot hold. `render` writes bindings back, or refuses and names
-what the host cannot state. No evidence states what a host does with a null matcher, timeout, or
-status, so none of them reads as an absent field.
+the first feature that a binding cannot hold. `render` gives a file with a note for each matcher
+that does not surely cover its tool, or refuses and names what the host cannot state. No evidence
+states what a host does with a null matcher, timeout, or status, so none of them reads as an
+absent field.
 
 A command that uses a root variable is legal only in a closed set of forms, because no list of
 the ways to hide or reassign a variable is complete. The whole command is one line of words
@@ -740,20 +741,28 @@ Copilot has one for each payload. Under `PreToolUse` its payload names the tool 
 does, and under `preToolUse` it names it `bash`. Claude and Codex have no spelling for
 `CAMEL_CASE`. This is what `render` writes for a hook of each kind without a filter of sources and
 without a status. The host that the hook comes from matters only through the payload, which is
-`SNAKE_CASE` for a hook from Claude, from Codex, or from a PascalCase event of Copilot:
+`SNAKE_CASE` for a hook from Claude, from Codex, or from a PascalCase event of Copilot. A coverage
+in parentheses is in a note:
 
 | Hook | Payload | Claude | Codex | Copilot |
 | --- | --- | --- | --- | --- |
 | `SESSION_START` | `SNAKE_CASE` | `SessionStart` | `SessionStart` | `SessionStart` |
 | `PROMPT_SUBMIT` | `SNAKE_CASE` | `UserPromptSubmit` | `UserPromptSubmit` | `UserPromptSubmit` |
-| `PRE_TOOL` `FILE_EDIT` | `SNAKE_CASE` | `PreToolUse` `Edit\|Write` | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` | `PreToolUse` `Edit\|Write` |
-| `PRE_TOOL` `SHELL` | `SNAKE_CASE` | `PreToolUse` `Bash` | `PreToolUse` `Bash` | `PreToolUse` `Bash` |
+| `PRE_TOOL` `FILE_EDIT` | `SNAKE_CASE` | `PreToolUse` `Edit\|Write` (`NARROWER`) | `PreToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` (`NOT_STATED`) | `PreToolUse` `Edit\|Write` |
+| `PRE_TOOL` `SHELL` | `SNAKE_CASE` | `PreToolUse` `Bash` (`NARROWER`) | `PreToolUse` `Bash` (`NOT_STATED`) | `PreToolUse` `Bash` |
 | `STOP` | `SNAKE_CASE` | `Stop` | `Stop` | `Stop` |
 | `SESSION_START` | `CAMEL_CASE` | refused | refused | `sessionStart` |
 | `PROMPT_SUBMIT` | `CAMEL_CASE` | refused | refused | `userPromptSubmitted` |
 | `PRE_TOOL` `FILE_EDIT` | `CAMEL_CASE` | refused | refused | refused |
-| `PRE_TOOL` `SHELL` | `CAMEL_CASE` | refused | refused | `preToolUse` `bash` |
+| `PRE_TOOL` `SHELL` | `CAMEL_CASE` | refused | refused | `preToolUse` `bash` (`NARROWER`) |
 | `STOP` | `CAMEL_CASE` | refused | refused | `agentStop` |
+
+`render` returns a `Rendered`, which holds the bytes of the file and the notes together. A
+`CoverageNote` names a binding by its position, its tool, and the coverage of the matcher that was
+written for it: `NARROWER`, `WIDER`, or `NOT_STATED`. An `EXACT` matcher gets no note. A caller that
+takes the bytes and ignores the notes drops a reported loss. Events, sets of session sources, and
+root variables have no coverage in the table, so no note speaks of them. A note compares the
+matcher with the tool, so a file that `parse` read as `Exact` can get notes on the same host too.
 
 `render` refuses with `MissingRows`, which names each part of a binding that the host has no row
 for: the payload `CAMEL_CASE` on Claude and Codex, the tool together with its payload for

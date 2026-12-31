@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from enum import Enum, StrEnum
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, Literal
 from urllib.parse import urlsplit
 
 from xchg.hookbinding import (
@@ -113,7 +113,8 @@ class Coverage(StrEnum):
     """How the tools that a matcher matches relate to the tools of its neutral value.
 
     Those are the tools of the host that change a file, or that run a shell command, as far as
-    the vendor's pages name them. `parse` reports where `render` would change it.
+    the vendor's pages name them. `parse` reports where `render` would change it, and `render`
+    reports each matcher that it writes and that is not `EXACT`.
     """
 
     EXACT = "EXACT"
@@ -123,6 +124,10 @@ class Coverage(StrEnum):
     """The matcher also matches a tool outside the value."""
     NOT_STATED = "NOT_STATED"
     """The vendor's page does not say enough to tell."""
+
+
+type Inexact = Literal[Coverage.NARROWER, Coverage.WIDER, Coverage.NOT_STATED]
+"""Every coverage under which a hook can miss a call of its tool, or start for another one."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1088,6 +1093,8 @@ class _Trigger:
 
     event: str
     matcher: str | None
+    covers: tuple[Tool, Coverage] | None
+    """The tool that the matcher is written for, and how much of it the matcher covers."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1101,22 +1108,50 @@ class _Stated:
     """The field and its text."""
 
 
-def render(host: HookHost, bindings: Sequence[Binding]) -> bytes | Refused:
+@dataclass(frozen=True, slots=True)
+class CoverageNote:
+    """A written matcher that does not surely match the calls of its tool and no others."""
+
+    position: int
+    """The index of the binding in the sequence that `render` got."""
+    tool: Tool
+    coverage: Inexact
+
+
+@dataclass(frozen=True, slots=True)
+class Rendered:
+    """A host's file, and what its hooks can miss.
+
+    A caller that takes the data and ignores the notes drops a reported loss.
+    """
+
+    data: bytes
+    notes: tuple[CoverageNote, ...]
+    """One for each binding whose matcher is not `EXACT`, in the order of the bindings."""
+
+
+def render(host: HookHost, bindings: Sequence[Binding]) -> Rendered | Refused:
     """The host's file for the bindings, or what the host cannot state.
 
-    Each event gets the spelling under which the host sends the payload of the binding.
+    Each event gets the spelling under which the host sends the payload of the binding. Only a
+    matcher of a tool has a coverage. The table states none for an event, a set of session
+    sources, or a root variable, so no note speaks of them. `render` does not know where a
+    binding comes from, so a note compares the matcher with the tool and not with a matcher
+    that `parse` read.
     """
     table = names(host)
     entries: dict[str, list[Json]] = {}
     rows: list[Row] = []
     split: list[SplitEvent] = []
-    for binding in bindings:
+    notes: list[CoverageNote] = []
+    for position, binding in enumerate(bindings):
         match _stated(binding, table):
             case _Stated() as stated:
                 event = stated.trigger.event
                 if event in entries and event != next(reversed(entries)):
                     split.append(SplitEvent(host, binding.event, binding.payload))
                 entries.setdefault(event, []).append(_native(stated, table.form))
+                notes += _notes(position, stated.trigger)
             case tuple() as missing:
                 rows += [row for row in missing if row not in rows]
     if rows:
@@ -1126,9 +1161,21 @@ def render(host: HookHost, bindings: Sequence[Binding]) -> bytes | Refused:
     hooks: JsonObject = dict(entries.items())
     match table.form:
         case Format.CLAUDE:
-            return dumps({"hooks": hooks})
+            data = dumps({"hooks": hooks})
         case Format.COPILOT:
-            return dumps({"version": 1, "hooks": hooks})
+            data = dumps({"version": 1, "hooks": hooks})
+    return Rendered(data, tuple(notes))
+
+
+def _notes(position: int, trigger: _Trigger) -> tuple[CoverageNote, ...]:
+    if trigger.covers is None:
+        return ()
+    tool, coverage = trigger.covers
+    match coverage:
+        case Coverage.EXACT:
+            return ()
+        case Coverage.NARROWER | Coverage.WIDER | Coverage.NOT_STATED:
+            return (CoverageNote(position, tool, coverage),)
 
 
 def _stated(binding: Binding, table: Names) -> _Stated | tuple[Row, ...]:
@@ -1154,14 +1201,15 @@ def _trigger(binding: Binding, events: EventNames, table: Names) -> _Trigger | R
     match binding:
         case SessionStart(sources=sources):
             found = table.matcher_of(sources)
-            return sources if isinstance(found, NoRow) else _Trigger(native, found.native)
+            return sources if isinstance(found, NoRow) else _Trigger(native, found.native, None)
         case PreTool(tool=tool):
             found = events.tool(tool)
             if isinstance(found, NoRow):
                 return ToolWithPayload(tool, binding.payload)
-            return _Trigger(native, found.written.native)
+            written = found.written
+            return _Trigger(native, written.native, (tool, written.coverage))
         case PromptSubmit() | Stop():
-            return _Trigger(native, None)
+            return _Trigger(native, None, None)
 
 
 def _native(stated: _Stated, form: Format) -> JsonObject:

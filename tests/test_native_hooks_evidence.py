@@ -42,6 +42,7 @@ from xchg.nativehooks import (
     MissingRows,
     NameTable,
     OfTool,
+    Rendered,
     Repository,
     SplitEvent,
     Unmodeled,
@@ -499,13 +500,14 @@ def hooks(payload: Payload) -> dict[str, Binding]:
 
 
 def target(host: HookHost, binding: Binding) -> str:
-    """What `render` writes for a hook: its event, and its matcher when it has one."""
+    """What `render` writes for a hook: its event, its matcher, and the note on the matcher."""
     match render(host, [binding]):
-        case bytes() as data:
+        case Rendered(data=data, notes=notes):
             ((event, listed),) = obj(obj(load(data, "file"), "file")["hooks"], "hooks").items()
             (entry,) = groups(listed)
             cells = (event, entry.get("matcher"))
-            return " ".join(code(name) for name in cells if isinstance(name, str))
+            noted = [f"({code(note.coverage.value)})" for note in notes]
+            return " ".join([code(name) for name in cells if isinstance(name, str)] + noted)
         case MissingRows() | SplitEvent():
             return "refused"
 

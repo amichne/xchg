@@ -26,7 +26,7 @@ from xchg.hookbinding import (
 )
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import dumps
-from xchg.nativehooks import Exact, Feature, HookHost, Unmodeled, names, parse, render
+from xchg.nativehooks import Exact, Feature, HookHost, Rendered, Unmodeled, names, parse, render
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -127,8 +127,8 @@ def test_the_two_alphabets_and_the_space_are_all_of_ascii() -> None:
 def test_every_accepted_command_reads_back(host: HookHost) -> None:
     listed = bindings(host, ACCEPTED)
     written = render(host, listed)
-    assert isinstance(written, bytes), written
-    assert parse(host, written) == tuple(map(Exact, listed))
+    assert isinstance(written, Rendered), written
+    assert parse(host, written.data) == tuple(map(Exact, listed))
 
 
 @pytest.mark.parametrize("host", HookHost)
@@ -141,7 +141,7 @@ def test_a_file_of_accepted_commands_is_written_back_byte_for_byte(host: HookHos
     entries = parse(host, data)
     listed = [entry.binding for entry in entries if isinstance(entry, Exact)]
     assert len(listed) == len(entries) == len(ACCEPTED)
-    assert render(host, listed) == data
+    assert render(host, listed) == Rendered(data, ())
 
 
 def expanded(text: str, root: str) -> str:

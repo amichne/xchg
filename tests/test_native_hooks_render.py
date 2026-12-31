@@ -32,12 +32,14 @@ from xchg.jsonvalue import dumps, load
 from xchg.nativehooks import (
     Coverage,
     CoverageDiffers,
+    CoverageNote,
     Exact,
     Field,
     HookHost,
     MissingRows,
     NoRow,
     OfTool,
+    Rendered,
     Respelled,
     Row,
     SpellingOnly,
@@ -183,8 +185,8 @@ def test_every_binding_reads_back_or_names_what_the_host_cannot_state(host: Hook
         if rows:
             assert written == MissingRows(host, rows)
             continue
-        assert isinstance(written, bytes), written
-        assert parse(host, written) == (Exact(binding),)
+        assert isinstance(written, Rendered), written
+        assert parse(host, written.data) == (Exact(binding),)
         stated += 1
     assert stated
 
@@ -201,8 +203,8 @@ def test_a_list_of_bindings_reads_back_in_its_order(host: HookHost) -> None:
             binding for key in keys for binding in random.choices(pools[key], k=random.randrange(4))
         )
         written = render(host, listed)
-        assert isinstance(written, bytes), written
-        assert parse(host, written) == tuple(map(Exact, listed))
+        assert isinstance(written, Rendered), written
+        assert parse(host, written.data) == tuple(map(Exact, listed))
         lengths.add(len(listed))
     assert {0, 1, 2} < lengths
 
@@ -219,7 +221,7 @@ def test_a_codex_session_matcher_is_written_back_byte_for_byte(matcher: str | No
     data = session_file(matcher)
     (entry,) = parse(HookHost.CODEX, data)
     assert isinstance(entry, Exact), entry
-    assert render(HookHost.CODEX, [entry.binding]) == data
+    assert render(HookHost.CODEX, [entry.binding]) == Rendered(data, ())
 
 
 @pytest.mark.parametrize("sources", SOURCES[1:])
@@ -262,8 +264,8 @@ def rendered(
     host: HookHost, meaning: Meaning, payload: Payload
 ) -> tuple[str | None, str | None] | None:
     """How a file from `render` spells a neutral value, or None when `render` refuses it."""
-    data = render(host, [needing(meaning, payload)])
-    return shown(host, meaning, data) if isinstance(data, bytes) else None
+    written = render(host, [needing(meaning, payload)])
+    return shown(host, meaning, written.data) if isinstance(written, Rendered) else None
 
 
 def shown(host: HookHost, meaning: Meaning, data: bytes) -> tuple[str | None, str | None]:
@@ -375,14 +377,14 @@ def test_a_read_only_spelling_is_written_back_as_the_written_one(host: HookHost)
         ]
         for payload in of_row(host, name):
             binding = needing(name.meaning, payload)
-            data = render(host, [binding])
-            assert isinstance(data, bytes)
-            read = respelled(data, after, name)
+            written = render(host, [binding])
+            assert isinstance(written, Rendered)
+            read = respelled(written.data, after, name)
             assert shown(host, name.meaning, read) == name.spelling
             (entry,) = parse(host, read)
             assert isinstance(entry, SpellingOnly | Respelled), entry
             assert entry.binding == binding
-            assert render(host, [entry.binding]) == data
+            assert render(host, [entry.binding]) == written
 
 
 TABLE = [(host, row) for host in HookHost for row, _ in names(host).rows()]
@@ -452,8 +454,8 @@ def test_what_parse_says_of_each_row_is_what_render_does(host: HookHost, row: Na
         assert not isinstance(entry, Unmodeled), entry
         assert entry.binding.payload is payload
         again = render(host, [entry.binding])
-        assert isinstance(again, bytes), again
-        assert (again == data) is row.written
+        assert isinstance(again, Rendered), again
+        assert (again.data == data) is row.written
         match entry:
             case Exact():
                 assert (row.written, stated) == (True, ())
@@ -481,6 +483,49 @@ def test_every_coverage_that_changes_is_a_difference(host: HookHost) -> None:
 
 def covered(row: NameRow) -> Coverage | None:
     return row.detail.coverage if isinstance(row.detail, OfTool) else None
+
+
+@pytest.mark.parametrize(("host", "payload"), SERVED)
+def test_render_notes_a_matcher_exactly_when_its_row_is_not_exact(
+    host: HookHost, payload: Payload
+) -> None:
+    """Every binding comes after two others, so that its position is not the first one."""
+    stated = json.loads((ROOT / "conformance/hooks/native-names.json").read_bytes())["tools"]
+    before_it = [start(payload), start(payload)]
+    for tool in Tool:
+        if (spelled := rendered(host, tool, payload)) is None:
+            continue
+        (coverage,) = [
+            row["coverage"]
+            for row in stated
+            if (row["host"], row["tool"], row["native"], row["matcher"]) == (host, tool, *spelled)
+        ]
+        written = render(host, [*before_it, before(tool, payload)])
+        assert isinstance(written, Rendered)
+        assert [(note.position, note.tool, note.coverage) for note in written.notes] == (
+            [] if coverage == "EXACT" else [(2, tool, coverage)]
+        )
+    others = [m for m in MEANINGS if not isinstance(m, Tool) and m is not Event.PRE_TOOL]
+    for meaning in others:
+        written = render(host, [*before_it, needing(meaning, payload)])
+        assert not isinstance(written, Rendered) or written.notes == (), meaning
+
+
+def test_each_binding_with_an_inexact_matcher_has_its_own_note() -> None:
+    edit, shell = (before(tool, SNAKE) for tool in Tool)
+    narrow = render(CLAUDE, [edit])
+    assert isinstance(narrow, Rendered)
+    assert narrow.notes == (CoverageNote(0, Tool.FILE_EDIT, Coverage.NARROWER),)
+    several = render(CODEX, [start(SNAKE), shell, edit, shell, stop(SNAKE)])
+    assert isinstance(several, Rendered)
+    assert several.notes == (
+        CoverageNote(1, Tool.SHELL, Coverage.NOT_STATED),
+        CoverageNote(2, Tool.FILE_EDIT, Coverage.NOT_STATED),
+        CoverageNote(3, Tool.SHELL, Coverage.NOT_STATED),
+    )
+    mixed = render(COPILOT, [edit, shell, before(Tool.SHELL, CAMEL)])
+    assert isinstance(mixed, Rendered)
+    assert mixed.notes == (CoverageNote(2, Tool.SHELL, Coverage.NARROWER),)
 
 
 NO_SOURCE_FILTER = [
@@ -529,8 +574,8 @@ def test_render_writes_the_spelling_of_each_event_that_sends_the_payload(
 ) -> None:
     listed = [start(payload), prompt(payload), before(Tool.SHELL, payload), stop(payload)]
     written = render(host, listed)
-    assert isinstance(written, bytes), written
-    assert tuple(json.loads(written)["hooks"]) == WRITTEN[host, payload]
+    assert isinstance(written, Rendered), written
+    assert tuple(json.loads(written.data)["hooks"]) == WRITTEN[host, payload]
 
 
 @pytest.mark.parametrize("host", [CLAUDE, CODEX])
@@ -560,12 +605,12 @@ def test_an_event_around_another_one_is_refused(host: HookHost, payload: Payload
 def test_a_file_can_hold_both_spellings_of_an_event_but_neither_one_twice() -> None:
     both = [stop(SNAKE), stop(SNAKE), stop(CAMEL)]
     written = render(COPILOT, both)
-    assert isinstance(written, bytes), written
-    assert [(event, len(runs)) for event, runs in json.loads(written)["hooks"].items()] == [
+    assert isinstance(written, Rendered), written
+    assert [(event, len(runs)) for event, runs in json.loads(written.data)["hooks"].items()] == [
         ("Stop", 2),
         ("agentStop", 1),
     ]
-    assert parse(COPILOT, written) == tuple(map(Exact, both))
+    assert parse(COPILOT, written.data) == tuple(map(Exact, both))
     split = SplitEvent(COPILOT, Event.STOP, SNAKE)
     assert render(COPILOT, [*both, stop(SNAKE)]) == split
 
@@ -597,10 +642,10 @@ def test_claude_gets_its_native_shape() -> None:
         status=Status("Checking", "sample"),
     )
     written = render(HookHost.CLAUDE, [SAMPLE, startup])
-    assert isinstance(written, bytes)
+    assert isinstance(written, Rendered)
     command = f'"{root}/hooks/a.sh" --x "{root}"'
     hook = {"type": "command", "command": "true", "statusMessage": "Checking"}
-    assert json.loads(written) == {
+    assert json.loads(written.data) == {
         "hooks": {
             "SessionStart": [
                 {"hooks": [{"type": "command", "command": command, "timeout": 5}]},
@@ -614,9 +659,9 @@ def test_copilot_gets_its_native_shape() -> None:
     root = "${PLUGIN_ROOT}"
     listed = [SAMPLE, before(Tool.SHELL, CAMEL), before(Tool.FILE_EDIT, SNAKE)]
     written = render(HookHost.COPILOT, listed)
-    assert isinstance(written, bytes)
+    assert isinstance(written, Rendered)
     command = f'"{root}/hooks/a.sh" --x "{root}"'
-    assert json.loads(written) == {
+    assert json.loads(written.data) == {
         "version": 1,
         "hooks": {
             "SessionStart": [{"type": "command", "bash": command, "timeoutSec": 5}],
