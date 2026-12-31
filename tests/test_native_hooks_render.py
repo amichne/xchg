@@ -93,14 +93,12 @@ def missing(host: HookHost, binding: Binding) -> tuple[Row, ...]:
     """The rows that a binding needs and the host's table does not have."""
     table = names(host)
     rows: list[Row] = []
-    if table.event(binding.event) is NoRow.NO_ROW:
-        rows.append(binding.event)
     match binding:
         case SessionStart():
             if binding.sources not in [row.sources for row in table.sources]:
                 rows.append(binding.sources)
         case PreTool():
-            if table.tool(binding.tool) is NoRow.NO_ROW:
+            if table.pre_tool.written.tool(binding.tool) is NoRow.NO_ROW:
                 rows.append(binding.tool)
         case PromptSubmit() | Stop():
             pass
@@ -164,15 +162,36 @@ def test_copilot_has_no_file_for_a_list_of_sources(sources: SessionSources) -> N
     assert render(HookHost.COPILOT, [binding]) == MissingRows(HookHost.COPILOT, (sources,))
 
 
+WRITTEN = {
+    HookHost.CLAUDE: ("SessionStart", "UserPromptSubmit", "PreToolUse", "Stop"),
+    HookHost.CODEX: ("SessionStart", "UserPromptSubmit", "PreToolUse", "Stop"),
+    HookHost.COPILOT: ("sessionStart", "userPromptSubmitted", "preToolUse", "agentStop"),
+}
+
+
+@pytest.mark.parametrize("host", HookHost)
+def test_render_writes_one_spelling_of_each_event(host: HookHost) -> None:
+    shell = [
+        PreTool(tool=Tool.SHELL, command=COMMANDS[0], timeout=None, status=None),
+        Stop(command=COMMANDS[0], timeout=None, status=None),
+    ]
+    start = SessionStart(sources=EverySource(), command=COMMANDS[0], timeout=None, status=None)
+    prompt = PromptSubmit(command=COMMANDS[0], timeout=None, status=None)
+    written = render(host, [start, prompt, *shell])
+    assert isinstance(written, bytes), written
+    assert tuple(json.loads(written)["hooks"]) == WRITTEN[host]
+
+
 def test_an_event_around_another_one_is_refused() -> None:
     stop, prompt = BINDINGS[Event.STOP][0], BINDINGS[Event.PROMPT_SUBMIT][0]
     assert render(HookHost.CODEX, [stop, prompt, stop]) == SplitEvent(HookHost.CODEX, Event.STOP)
 
 
 def test_missing_rows_of_several_bindings_are_named_once() -> None:
-    stop, prompt = BINDINGS[Event.STOP][0], BINDINGS[Event.PROMPT_SUBMIT][0]
-    assert render(HookHost.CLAUDE, [stop, stop, prompt]) == MissingRows(
-        HookHost.CLAUDE, (Event.STOP, Event.PROMPT_SUBMIT)
+    edit = PreTool(tool=Tool.FILE_EDIT, command=COMMANDS[0], timeout=None, status=None)
+    stop = Stop(command=COMMANDS[0], timeout=None, status=STATUSES[1])
+    assert render(HookHost.COPILOT, [edit, edit, stop]) == MissingRows(
+        HookHost.COPILOT, (Tool.FILE_EDIT, Field.STATUS)
     )
 
 

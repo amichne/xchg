@@ -533,18 +533,19 @@ with one space between two words. `Word` in `src/xchg/hookbinding.py` states the
 | The same in double quotes | `"${XCHG_PLUGIN_ROOT}/hooks/a.sh"` |
 
 In these forms no earlier assignment, quoting, or second command can change what the variable
-means. `parse` accepts the host's own variable with or without braces, and reads every other
-command that uses a root variable as `ROOT_VARIABLE`. The neutral command keeps the braces, or
-their absence, of each occurrence, so `render` gives every accepted command of a host back to
-that host unchanged. A neutral command outside the forms does
-not construct, so `render` never gets one. The forms are those that the known hook files need.
-They leave out some commands that a shell would expand, such as one with `--repo=.`, a space
-inside quotes, or a second variable.
+means. `parse` accepts each variable that the host's table has, with or without braces, and
+reads every other command that uses a root variable as `ROOT_VARIABLE`. The neutral command
+keeps the braces, or their absence, of each occurrence. `render` writes one variable for each
+host, so it gives an accepted command back to its host unchanged when the command uses that
+variable. A neutral command outside the forms does not construct, so `render` never gets one.
+The forms are those that the known hook files need. They leave out some commands that a shell
+would expand, such as one with `--repo=.`, a space inside quotes, or a second variable.
 
 A command uses a root variable when its text holds `PLUGIN_ROOT` anywhere, which every host's
 name and the neutral one contain. `printenv PLUGIN_ROOT` therefore reads as `ROOT_VARIABLE`,
-because it means something else on a host with another name, and so do another host's variable
-and a longer name such as `$MY_PLUGIN_ROOT`. A command without that text passes unchanged.
+because it means something else on a host with another name, and so do a variable that the
+host does not have and a longer name such as `$MY_PLUGIN_ROOT`. A command without that text
+passes unchanged.
 
 That search ignores every backslash, quote, and newline (`quoting` in `schema/Hooks.pkl`),
 because a shell deletes them inside a name. It deletes a backslash and the newline after it
@@ -596,23 +597,59 @@ The pages of a vendor are a closed list:
 
 Projections pass event names and matchers through unread, so generated output, or a test of
 it, is never evidence for its host. The hook file of another host is no evidence either.
-These rows are absent for that reason:
 
-- Claude has no name for `PROMPT_SUBMIT`, `PRE_TOOL`, or `STOP`, and no matcher for
-  `FILE_EDIT` or `SHELL`. Slopsentral publishes `PreToolUse` to Claude, but its generator
-  copies the name and the matcher from a Codex file.
-- Codex has no matcher for `SHELL`.
-- Copilot has no name for `PROMPT_SUBMIT` or `STOP`, no matcher for `FILE_EDIT`, and no
-  status field. Slopsentral publishes `SessionStart`, `PreToolUse`, and `Stop` to Copilot,
-  carried from its Codex files. They read as `UNKNOWN_EVENT`, because the authored Copilot
-  files use `sessionStart` and `preToolUse`.
+`parse` reads every spelling that has a row, and `render` writes the one that is `written`. A
+spelling with `FILE` evidence is preferred for that. Where a host has two spellings, a file that
+uses the other one is therefore not written back as it was:
+
+- Copilot documents each event in camelCase and in PascalCase, and `render` writes camelCase.
+  The two differ in more than the name: the payload that a hook reads has camelCase fields under
+  one and snake_case fields under the other. A binding does not hold the payload format.
+- Codex documents that it also sets `CLAUDE_PLUGIN_ROOT`, and the changelog of Copilot CLI
+  lists `PLUGIN_ROOT`, `COPILOT_PLUGIN_ROOT`, and `CLAUDE_PLUGIN_ROOT`. `render` writes
+  `PLUGIN_ROOT` for both.
+
+A matcher of a tool belongs to one spelling of its event, so its row states that spelling as
+`native`. A row holds an exact matcher string that is documented or used; no matcher is derived
+from the grammar of a host. Claude reads a list of exact names or an unanchored regular
+expression, Codex a regular expression, and Copilot a regular expression that must match the
+whole name, in camelCase, or a Claude matcher under the PascalCase event.
+
+| Host | `SHELL` | `FILE_EDIT` |
+| --- | --- | --- |
+| Claude | `Bash` | `Edit\|Write` |
+| Codex | `Bash` | `Edit\|Write\|MultiEdit\|NotebookEdit\|apply_patch` |
+| Copilot, `preToolUse` | `bash` | none |
+| Copilot, `PreToolUse` | `Bash`, read only | `Edit\|Write`, read only |
+
+The tools behind `FILE_EDIT` and `SHELL` differ. Claude also has `NotebookEdit` and `PowerShell`,
+which its documented matchers here leave out, so a hook that comes from Codex does not see a
+notebook edit on Claude. Codex edits files with `apply_patch` alone, and matches it as
+`apply_patch`, `Edit`, or `Write`. Copilot's `Edit|Write` stands for its tools `create`, `edit`,
+`str_replace_editor`, and `apply_patch`, and its `Bash` for `bash` and `powershell`.
+
+These candidates are not confirmed, so they have no row:
+
+- A camelCase Copilot matcher for `FILE_EDIT`. The documentation lists the tool names `create`
+  and `edit` but states no matcher for file edits. `render` refuses `FILE_EDIT` for Copilot.
+- A filter by session source on Copilot. The documentation lists the events that accept a
+  matcher, and a session start is not one of them.
+- A status field on Copilot. A hook there prints its progress instead.
+- `MultiEdit` on any host: no page that was read names it. It stays in the Codex row that a file
+  shows.
+- A null matcher on any host.
+- `Bash|PowerShell` and `Bash.*` on Claude are documented, but they match more than `SHELL` does.
+- `Write|Edit` on Codex is documented, but only for another event.
+
+`docs.github.com` was not read. The rows for Copilot cite the source files of that site, and the
+changelog, each at a fixed commit.
 
 The matchers that mean a set of session sources differ per host.
 
 | Host | Every source | Named sources | Sets of names without a row |
 | --- | --- | --- | --- |
-| Claude | no matcher | `startup` means `STARTUP` | the other 30 |
-| Codex | no matcher | `^(startup\|resume\|clear\|compact)$` means those four | the other 30 |
+| Claude | no matcher; also reads `*` and an empty one | each source alone | the other 26 |
+| Codex | no matcher; also reads `*` and an empty one | each source alone, `startup\|resume`, `^(startup\|resume\|clear\|compact)$`, and all five | the other 23 |
 | Copilot | no matcher | none | all 31 |
 
 Amp is outside this model because it registers no hook file, so its hooks stay
@@ -634,19 +671,19 @@ variable.
 | `amp-loader/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `amp-loader/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `claude-basic/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
-| `claude-basic/expected/codex/.agents/plugins/review-kit/hooks/hooks.json` | 1 | 0 | `MATCHER` 1 |
+| `claude-basic/expected/codex/.agents/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-basic/expected/copilot/.github/plugin/review-kit/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
-| `claude-basic/expected/copilot/.github/plugin/review-kit/hooks.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
+| `claude-basic/expected/copilot/.github/plugin/review-kit/hooks.json` | 1 | 0 | `MATCHER` 1 |
 | `claude-basic/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/claude/plugins/compass/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/codex/agent-tools/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/copilot/.github/plugin/compass/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
-| `codex-authored-directory/expected/copilot/.github/plugin/compass/hooks.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
+| `codex-authored-directory/expected/copilot/.github/plugin/compass/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/input/agent-tools/hooks/hooks.json` | 1 | 1 | none |
 | `codex-basic/expected/claude/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-basic/expected/codex/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-basic/expected/copilot/.github/plugin/notes/hooks/session.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
-| `codex-basic/expected/copilot/.github/plugin/notes/hooks.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
+| `codex-basic/expected/copilot/.github/plugin/notes/hooks.json` | 1 | 1 | none |
 | `codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-lock-drift/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-locked/expected/claude/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
@@ -656,19 +693,19 @@ variable.
 | `codex-stored-components/expected/codex/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/expected/copilot/.github/plugin/release-kit/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `codex-stored-components/input/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
-| `composed-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
+| `composed-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `composed-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `composed-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
-| `composed-basic/expected/copilot/.github/plugin/craft/hooks.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
+| `composed-basic/expected/copilot/.github/plugin/craft/hooks.json` | 1 | 1 | none |
 | `composed-basic/input/source/hooks/scope.hooks.json` | 1 | 1 | none |
 | `copilot-basic/expected/claude/plugins/pair/hooks.json` | 2 | 0 | `UNKNOWN_EVENT` 2 |
 | `copilot-basic/expected/codex/.agents/plugins/pair/hooks.json` | 2 | 0 | `UNKNOWN_EVENT` 2 |
 | `copilot-basic/expected/copilot/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
 | `copilot-basic/input/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
-| `pi-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
+| `pi-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `pi-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `pi-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
-| `pi-basic/expected/copilot/.github/plugin/craft/hooks.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
+| `pi-basic/expected/copilot/.github/plugin/craft/hooks.json` | 1 | 1 | none |
 
 ## Pkl as the IR contract
 

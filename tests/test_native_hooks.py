@@ -33,6 +33,7 @@ from xchg.nativehooks import (
     Name,
     NameTable,
     NoRow,
+    Spellings,
     Unmodeled,
     cited_rows,
     names,
@@ -66,10 +67,6 @@ def flat(event: str, **fields: Json) -> bytes:
     return json.dumps({"version": 1, "hooks": {event: [entry]}}).encode()
 
 
-def stated(name: Name[str] | Name[str | None], key: str, **fields: Json) -> JsonObject:
-    return {**fields, key: name.native, "evidence": name.evidence.value}
-
-
 def stated_sources(sources: SessionSources) -> JsonObject:
     match sources:
         case EverySource():
@@ -78,32 +75,41 @@ def stated_sources(sources: SessionSources) -> JsonObject:
             return {"type": "ONLY", "names": [source.value for source in in_order(sources)]}
 
 
+def rows_of[Native: str | None](
+    names: Spellings[Name[Native]], key: str, **fields: Json
+) -> list[JsonObject]:
+    """The rows of one meaning: the spelling that `render` writes, and then the others."""
+    return [
+        {**fields, key: name.native, "written": name is names.written, "evidence": name.evidence}
+        for name in names.all
+    ]
+
+
 def table_rows(host: HookHost) -> dict[NameTable, list[JsonObject]]:
     """What Python states for a host, in the form of the data file and with the evidence kinds."""
     table = names(host)
-    sources: list[JsonObject] = []
-    for row in table.sources:
-        meaning = stated_sources(row.sources)
-        sources.append(stated(row.written, "matcher", sources=meaning, written=True))
-        sources += [
-            stated(name, "matcher", sources=meaning, written=False) for name in row.also_read
-        ]
     return {
-        NameTable.ROOTS: [stated(table.root, "variable")],
+        NameTable.ROOTS: rows_of(table.root, "variable"),
         NameTable.EVENTS: [
-            stated(name, "native", event=event.value)
+            row
             for event in Event
-            if not isinstance(name := table.event(event), NoRow)
+            for row in rows_of(table.event(event), "native", event=event.value)
         ],
         NameTable.TOOLS: [
-            stated(name, "matcher", tool=tool.value)
+            row
+            for before in table.pre_tool.all
             for tool in Tool
-            if not isinstance(name := table.tool(tool), NoRow)
+            if not isinstance(found := before.tool(tool), NoRow)
+            for row in rows_of(found, "matcher", native=before.event.native, tool=tool.value)
         ],
-        NameTable.SOURCES: sources,
+        NameTable.SOURCES: [
+            row
+            for group in table.sources
+            for row in rows_of(group.matchers, "matcher", sources=stated_sources(group.sources))
+        ],
         NameTable.STATUS: []
         if isinstance(table.status, NoRow)
-        else [stated(table.status, "field")],
+        else [{"field": table.status.native, "evidence": table.status.evidence}],
     }
 
 
@@ -169,19 +175,21 @@ def test_a_table_of_another_shape_rejects(document: Json, code: str) -> None:
 
 @pytest.mark.parametrize("host", HookHost)
 def test_one_native_name_has_one_meaning(host: HookHost) -> None:
+    """A matcher of a tool belongs to one spelling of its event, so both together are the name."""
     rows = table_rows(host)
-    for table, key in (
-        (NameTable.EVENTS, "native"),
-        (NameTable.TOOLS, "matcher"),
-        (NameTable.SOURCES, "matcher"),
+    for table, keys in (
+        (NameTable.ROOTS, ("variable",)),
+        (NameTable.EVENTS, ("native",)),
+        (NameTable.TOOLS, ("native", "matcher")),
+        (NameTable.SOURCES, ("matcher",)),
     ):
-        native = [row[key] for row in rows[table]]
+        native = [tuple(row[key] for key in keys) for row in rows[table]]
         assert len(native) == len(set(native))
 
 
 @pytest.mark.parametrize("host", HookHost)
 def test_a_root_variable_is_the_one_that_projections_write(host: HookHost) -> None:
-    assert names(host).root.native == HOSTS[host].convention.root_name
+    assert names(host).root.written.native == HOSTS[host].convention.root_name
 
 
 def test_a_claude_file_reads_as_a_binding() -> None:
@@ -245,23 +253,122 @@ def test_a_matcher_that_lists_sources_leaves_out_every_other_one() -> None:
 
 
 CLAUDE, CODEX, COPILOT = HookHost
+BOUND = {"timeout": None, "status": None}
+
+
+def only(*sources: SessionSource) -> OnlySources:
+    return OnlySources(frozenset(sources), "test")
+
+
+EACH_SOURCE = tuple((source.value.lower(), only(source)) for source in SessionSource)
+READ = [
+    *(
+        (host, "SessionStart", m, SessionStart(sources=s, command=TRUE, **BOUND))
+        for host in (CLAUDE, CODEX)
+        for m, s in (*EACH_SOURCE, ("*", EVERY), ("", EVERY))
+    ),
+    *(
+        (CODEX, "SessionStart", m, SessionStart(sources=s, command=TRUE, **BOUND))
+        for m, s in (
+            ("startup|resume", only(SessionSource.STARTUP, SessionSource.RESUME)),
+            ("^compact$", only(SessionSource.COMPACT)),
+            ("startup|resume|clear|compact|fork", only(*SessionSource)),
+        )
+    ),
+    *(
+        (host, event, None, kind(command=TRUE, **BOUND))
+        for host, event, kind in (
+            (CLAUDE, "UserPromptSubmit", PromptSubmit),
+            (CLAUDE, "Stop", Stop),
+            (CODEX, "UserPromptSubmit", PromptSubmit),
+            (CODEX, "Stop", Stop),
+            (COPILOT, "userPromptSubmitted", PromptSubmit),
+            (COPILOT, "UserPromptSubmit", PromptSubmit),
+            (COPILOT, "agentStop", Stop),
+            (COPILOT, "Stop", Stop),
+        )
+    ),
+    (COPILOT, "SessionStart", None, SessionStart(sources=EVERY, command=TRUE, **BOUND)),
+    *(
+        (host, "PreToolUse", m, PreTool(tool=Tool.SHELL, command=TRUE, **BOUND))
+        for host, m in (
+            (CLAUDE, "Bash"),
+            (CLAUDE, "^Bash$"),
+            (CODEX, "Bash"),
+            (CODEX, "^Bash$"),
+            (COPILOT, "Bash"),
+        )
+    ),
+    *(
+        (host, "PreToolUse", m, PreTool(tool=Tool.FILE_EDIT, command=TRUE, **BOUND))
+        for host, m in (
+            (CLAUDE, "Edit|Write"),
+            (CLAUDE, "Edit, Write"),
+            (CODEX, "Edit|Write"),
+            (CODEX, "apply_patch"),
+            (CODEX, "^apply_patch$"),
+            (CODEX, "Edit"),
+            (CODEX, "Write"),
+            (COPILOT, "Edit|Write"),
+        )
+    ),
+]
+
+
+@pytest.mark.parametrize(("host", "event", "matcher", "binding"), READ)
+def test_each_documented_spelling_reads_as_its_binding(
+    host: HookHost, event: str, matcher: str | None, binding: object
+) -> None:
+    stated: JsonObject = {} if matcher is None else {"matcher": matcher}
+    data = flat(event, **stated) if host is COPILOT else grouped(event, run(), **stated)
+    assert parse(host, data) == (binding,)
+
+
+@pytest.mark.parametrize(
+    ("host", "variable"),
+    [
+        (CODEX, "CLAUDE_PLUGIN_ROOT"),
+        (COPILOT, "CLAUDE_PLUGIN_ROOT"),
+        (COPILOT, "COPILOT_PLUGIN_ROOT"),
+    ],
+)
+def test_each_documented_root_variable_reads_as_the_neutral_one(
+    host: HookHost, variable: str
+) -> None:
+    text = f'"${{{variable}}}/a" $PLUGIN_ROOT/b'
+    data = flat("Stop", bash=text) if host is COPILOT else grouped("Stop", run(text))
+    command = Command('"${XCHG_PLUGIN_ROOT}/a" $XCHG_PLUGIN_ROOT/b', "test")
+    assert parse(host, data) == (Stop(command=command, timeout=None, status=None),)
+
+
 UNMODELED = [
     (CLAUDE, grouped("sessionStart", run()), Feature.UNKNOWN_EVENT, "sessionStart[0]"),
-    (CLAUDE, grouped("UserPromptSubmit", run()), Feature.UNKNOWN_EVENT, "UserPromptSubmit[0]"),
-    (CLAUDE, grouped("PreToolUse", run(), matcher="Bash"), Feature.UNKNOWN_EVENT, "PreToolUse[0]"),
-    (COPILOT, flat("SessionStart"), Feature.UNKNOWN_EVENT, "SessionStart[0]"),
+    (
+        CLAUDE,
+        grouped("PostToolUse", run(), matcher="Bash"),
+        Feature.UNKNOWN_EVENT,
+        "PostToolUse[0]",
+    ),
+    (CODEX, grouped("sessionStart", run()), Feature.UNKNOWN_EVENT, "sessionStart[0]"),
+    (COPILOT, flat("stop"), Feature.UNKNOWN_EVENT, "stop[0]"),
     *(
         (host, grouped(event, run(), matcher=matcher), Feature.MATCHER, f"{event}[0].matcher")
         for host, event, matcher in (
             (CLAUDE, "SessionStart", FOUR_BY_NAME),
-            (CLAUDE, "SessionStart", "resume"),
+            (CLAUDE, "SessionStart", "resume|clear"),
+            (CLAUDE, "PreToolUse", "Bash|PowerShell"),
+            (CLAUDE, "PreToolUse", "Edit"),
+            (CLAUDE, "PreToolUse", "Write|Edit"),
+            (CLAUDE, "PreToolUse", "bash"),
+            (CLAUDE, "PreToolUse", "*"),
+            (CLAUDE, "Stop", "x"),
             (CLAUDE, "SessionStart", "^startup$"),
             (CLAUDE, "SessionStart", "compact|clear|resume|startup"),
-            (CLAUDE, "SessionStart", ""),
-            (CODEX, "SessionStart", "startup"),
-            (CODEX, "PreToolUse", "Edit|Write"),
+            (CLAUDE, "SessionStart", " "),
+            (CODEX, "SessionStart", "^startup$"),
+            (CODEX, "PreToolUse", "Edit|Write|Read"),
             (CODEX, "PreToolUse", EDIT + "|Bash"),
-            (CODEX, "PreToolUse", "Bash"),
+            (CODEX, "PreToolUse", "bash"),
             (CODEX, "PreToolUse", ""),
             (CODEX, "Stop", "*"),
             (CODEX, "UserPromptSubmit", "x"),
@@ -280,7 +387,17 @@ UNMODELED = [
     (COPILOT, flat("sessionStart", matcher=None), Feature.MATCHER, "sessionStart[0].matcher"),
     (CODEX, grouped("Other", run(), matcher=None), Feature.UNKNOWN_EVENT, "Other[0]"),
     (CODEX, grouped("PreToolUse", run()), Feature.MATCHER, "PreToolUse[0].matcher"),
-    (COPILOT, flat("preToolUse", matcher=EDIT), Feature.MATCHER, "preToolUse[0].matcher"),
+    *(
+        (COPILOT, flat(event, matcher=matcher), Feature.MATCHER, f"{event}[0].matcher")
+        for event, matcher in (
+            ("preToolUse", EDIT),
+            # The matchers of one spelling of the event mean nothing under the other one.
+            ("preToolUse", "Bash"),
+            ("preToolUse", "Edit|Write"),
+            ("PreToolUse", "bash"),
+            ("SessionStart", "startup"),
+        )
+    ),
     (COPILOT, flat("sessionStart", matcher="startup"), Feature.MATCHER, "sessionStart[0].matcher"),
     (
         CODEX,
@@ -315,7 +432,7 @@ UNMODELED = [
         for host, event, command in (
             (CLAUDE, "SessionStart", "$PLUGIN_ROOT/a"),
             (CLAUDE, "SessionStart", "${CLAUDE_PLUGIN_ROOT%/}/a"),
-            (CODEX, "Stop", "${CLAUDE_PLUGIN_ROOT}/a"),
+            (CODEX, "Stop", "${COPILOT_PLUGIN_ROOT}/a"),
             (CODEX, "Stop", "${XCHG_PLUGIN_ROOT}/a"),
             (CODEX, "Stop", "$XCHG_PLUGIN_ROOT/a"),
             (CODEX, "Stop", "echo $$PLUGIN_ROOT"),

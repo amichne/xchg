@@ -19,11 +19,11 @@ from xchg.hookbinding import Event
 from xchg.hookformat import Format
 from xchg.jsonvalue import Rejected, array, load, obj, string
 from xchg.nativehooks import (
+    CitedRow,
     Documentation,
     FileEvidence,
     HookHost,
     NameTable,
-    NoRow,
     Repository,
     Unmodeled,
     cited_rows,
@@ -92,9 +92,8 @@ def started(entry: JsonObject, host: HookHost) -> list[JsonObject]:
 
 def matchers(hooks: dict[str, list[JsonObject]], host: HookHost, event: Event) -> list[Json]:
     """The matcher of each entry of an event, or None for an entry without one."""
-    name = names(host).event(event)
-    native = None if isinstance(name, NoRow) else name.native
-    entries = [entry for key, listed in hooks.items() if key == native for entry in listed]
+    native = {name.native for name in names(host).event(event).all}
+    entries = [entry for key, listed in hooks.items() if key in native for entry in listed]
     assert all(entry.get("matcher", "") is not None for entry in entries), "a null matcher"
     return [entry.get("matcher") for entry in entries]
 
@@ -150,15 +149,18 @@ NAME_KEYS = {
 }
 
 
-def check_file(table: NameTable, host: HookHost, name: str | None, cited: FileEvidence) -> bool:
+def check_file(table: NameTable, row: CitedRow, name: str | None, cited: FileEvidence) -> bool:
     """Whether the cited file is here. When it is, it must be an input that states the name."""
     match cited.repository:
         case Repository.XCHG:
             conformance, cases, case, tree, *_ = cited.source.split("/")
             assert (conformance, cases, tree) == ("conformance", "cases", "input"), cited
-            assert case_spec(ROOT / conformance / cases / case)[0] == host, cited
+            assert case_spec(ROOT / conformance / cases / case)[0] == row.host, cited
             text = (ROOT / cited.source).read_text()
-            assert shows(table, host, name, cited.source, text), (table, name, cited)
+            assert shows(table, row.host, name, cited.source, text), (table, name, cited)
+            if table is NameTable.TOOLS:  # Its matcher belongs to one spelling of the event.
+                event = string(row.fields["native"], "native")
+                assert shows(NameTable.EVENTS, row.host, event, cited.source, text), cited
             return True
         case Repository.SLOPSENTRAL | Repository.KAST:
             return False
@@ -174,7 +176,7 @@ def test_every_row_has_evidence_as_far_as_this_repository_can_check() -> None:
             name = None if value is None else string(value, "name")
             match row.evidence:
                 case FileEvidence():
-                    opened += check_file(table, row.host, name, row.evidence)
+                    opened += check_file(table, row, name, row.evidence)
                 case Documentation():
                     assert documents(row.host, name, row.evidence), row
     assert opened

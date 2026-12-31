@@ -5,6 +5,7 @@
     {
       "host": "claude",
       "variable": "CLAUDE_PLUGIN_ROOT",
+      "written": true,
       "evidence": {
         "type": "FILE",
         "repository": "xchg",
@@ -14,6 +15,7 @@
     {
       "host": "codex",
       "variable": "PLUGIN_ROOT",
+      "written": true,
       "evidence": {
         "type": "FILE",
         "repository": "xchg",
@@ -21,12 +23,46 @@
       }
     },
     {
+      "host": "codex",
+      "variable": "CLAUDE_PLUGIN_ROOT",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "- Codex also sets `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA` for",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
       "host": "copilot",
       "variable": "PLUGIN_ROOT",
+      "written": true,
       "evidence": {
         "type": "FILE",
         "repository": "xchg",
         "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+      }
+    },
+    {
+      "host": "copilot",
+      "variable": "COPILOT_PLUGIN_ROOT",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/copilot-cli/49a60cb4d6059c23a7b1d78e3a436dda4abc21b3/changelog.md",
+        "quotation": "- Plugin hooks receive PLUGIN_ROOT, COPILOT_PLUGIN_ROOT, and CLAUDE_PLUGIN_ROOT env vars with the plugin's installation directory",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "variable": "CLAUDE_PLUGIN_ROOT",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/copilot-cli/49a60cb4d6059c23a7b1d78e3a436dda4abc21b3/changelog.md",
+        "quotation": "- Plugin hooks receive PLUGIN_ROOT, COPILOT_PLUGIN_ROOT, and CLAUDE_PLUGIN_ROOT env vars with the plugin's installation directory",
+        "retrieved": "2026-12-31"
       }
     }
   ],
@@ -35,6 +71,7 @@
       "host": "claude",
       "event": "SESSION_START",
       "native": "SessionStart",
+      "written": true,
       "evidence": {
         "type": "FILE",
         "repository": "xchg",
@@ -42,9 +79,46 @@
       }
     },
     {
+      "host": "claude",
+      "event": "PROMPT_SUBMIT",
+      "native": "UserPromptSubmit",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "| `UserPromptSubmit` | When a prompt is submitted, before Claude processes it.",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "event": "PRE_TOOL",
+      "native": "PreToolUse",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "| `PreToolUse` | Before a tool call executes. Can block it |",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "event": "STOP",
+      "native": "Stop",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "| `Stop` | When Claude finishes responding |",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
       "host": "codex",
       "event": "SESSION_START",
       "native": "SessionStart",
+      "written": true,
       "evidence": {
         "type": "FILE",
         "repository": "xchg",
@@ -55,6 +129,7 @@
       "host": "codex",
       "event": "PROMPT_SUBMIT",
       "native": "UserPromptSubmit",
+      "written": true,
       "evidence": {
         "type": "FILE",
         "repository": "xchg",
@@ -65,6 +140,7 @@
       "host": "codex",
       "event": "PRE_TOOL",
       "native": "PreToolUse",
+      "written": true,
       "evidence": {
         "type": "FILE",
         "repository": "slopsentral",
@@ -75,6 +151,7 @@
       "host": "codex",
       "event": "STOP",
       "native": "Stop",
+      "written": true,
       "evidence": {
         "type": "FILE",
         "repository": "slopsentral",
@@ -85,6 +162,54 @@
       "host": "copilot",
       "event": "SESSION_START",
       "native": "sessionStart",
+      "written": true,
+      "evidence": {
+        "type": "FILE",
+        "repository": "xchg",
+        "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+      }
+    },
+    {
+      "host": "copilot",
+      "event": "SESSION_START",
+      "native": "SessionStart",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
+        "quotation": "### `sessionStart` / `SessionStart`",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "event": "PROMPT_SUBMIT",
+      "native": "userPromptSubmitted",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
+        "quotation": "### `userPromptSubmitted` / `UserPromptSubmit`",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "event": "PROMPT_SUBMIT",
+      "native": "UserPromptSubmit",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
+        "quotation": "### `userPromptSubmitted` / `UserPromptSubmit`",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "event": "PRE_TOOL",
+      "native": "preToolUse",
+      "written": true,
       "evidence": {
         "type": "FILE",
         "repository": "xchg",
@@ -94,19 +219,99 @@
     {
       "host": "copilot",
       "event": "PRE_TOOL",
-      "native": "preToolUse",
+      "native": "PreToolUse",
+      "written": false,
       "evidence": {
-        "type": "FILE",
-        "repository": "xchg",
-        "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
+        "quotation": "### `preToolUse` / `PreToolUse`",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "event": "STOP",
+      "native": "agentStop",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
+        "quotation": "### `agentStop` / `Stop`",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "event": "STOP",
+      "native": "Stop",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
+        "quotation": "### `agentStop` / `Stop`",
+        "retrieved": "2026-12-31"
       }
     }
   ],
   "tools": [
     {
+      "host": "claude",
+      "native": "PreToolUse",
+      "tool": "FILE_EDIT",
+      "matcher": "Edit|Write",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "* `Edit|Write` and `Edit, Write` each match either tool exactly",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "native": "PreToolUse",
+      "tool": "FILE_EDIT",
+      "matcher": "Edit, Write",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "* `Edit|Write` and `Edit, Write` each match either tool exactly",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "native": "PreToolUse",
+      "tool": "SHELL",
+      "matcher": "Bash",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "* `Bash` matches the Bash tool, and on PreToolUse and PermissionRequest also",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "native": "PreToolUse",
+      "tool": "SHELL",
+      "matcher": "^Bash$",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "Matchers such as `Bash|PowerShell`, `^Bash$`, and `Bash.*` are `Bash` matchers too.",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
       "host": "codex",
+      "native": "PreToolUse",
       "tool": "FILE_EDIT",
       "matcher": "Edit|Write|MultiEdit|NotebookEdit|apply_patch",
+      "written": true,
       "evidence": {
         "type": "FILE",
         "repository": "slopsentral",
@@ -114,13 +319,132 @@
       }
     },
     {
+      "host": "codex",
+      "native": "PreToolUse",
+      "tool": "FILE_EDIT",
+      "matcher": "Edit|Write",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "- `Edit|Write`",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "native": "PreToolUse",
+      "tool": "FILE_EDIT",
+      "matcher": "apply_patch",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "| `apply_patch`                     | Yes          | Yes           | Match as `apply_patch`, `Edit`, or `Write`.",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "native": "PreToolUse",
+      "tool": "FILE_EDIT",
+      "matcher": "^apply_patch$",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "- `^apply_patch$`",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "native": "PreToolUse",
+      "tool": "FILE_EDIT",
+      "matcher": "Edit",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "| `apply_patch`                     | Yes          | Yes           | Match as `apply_patch`, `Edit`, or `Write`.",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "native": "PreToolUse",
+      "tool": "FILE_EDIT",
+      "matcher": "Write",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "| `apply_patch`                     | Yes          | Yes           | Match as `apply_patch`, `Edit`, or `Write`.",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "native": "PreToolUse",
+      "tool": "SHELL",
+      "matcher": "Bash",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "| Shell commands                    | Yes          | Yes           | Match as `Bash`.",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "native": "PreToolUse",
+      "tool": "SHELL",
+      "matcher": "^Bash$",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "matcher = \"^Bash$\"",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
       "host": "copilot",
+      "native": "preToolUse",
       "tool": "SHELL",
       "matcher": "bash",
+      "written": true,
       "evidence": {
         "type": "FILE",
         "repository": "xchg",
         "source": "conformance/cases/copilot-basic/input/.github/plugin/pair/hooks.json"
+      }
+    },
+    {
+      "host": "copilot",
+      "native": "PreToolUse",
+      "tool": "FILE_EDIT",
+      "matcher": "Edit|Write",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
+        "quotation": "* A literal name or `|`-separated alternation (for example, `Bash` or `Edit|Write`) fires when any token equals the runtime tool name or its Claude tool name from the table below.",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "copilot",
+      "native": "PreToolUse",
+      "tool": "SHELL",
+      "matcher": "Bash",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://raw.githubusercontent.com/github/docs/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/hooks-reference.md",
+        "quotation": "* A literal name or `|`-separated alternation (for example, `Bash` or `Edit|Write`) fires when any token equals the runtime tool name or its Claude tool name from the table below.",
+        "retrieved": "2026-12-31"
       }
     }
   ],
@@ -141,6 +465,34 @@
     {
       "host": "claude",
       "sources": {
+        "type": "EVERY"
+      },
+      "matcher": "*",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "| `\"*\"`, `\"\"`, or omitted | Match all, so the hook fires on every occurrence of the event |",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "sources": {
+        "type": "EVERY"
+      },
+      "matcher": "",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "| `\"*\"`, `\"\"`, or omitted | Match all, so the hook fires on every occurrence of the event |",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "sources": {
         "type": "ONLY",
         "names": [
           "STARTUP"
@@ -155,6 +507,74 @@
       }
     },
     {
+      "host": "claude",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "RESUME"
+        ]
+      },
+      "matcher": "resume",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "| `SessionStart` | how the session started | `startup`, `resume`, `clear`, `compact`, `fork` |",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "CLEAR"
+        ]
+      },
+      "matcher": "clear",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "| `SessionStart` | how the session started | `startup`, `resume`, `clear`, `compact`, `fork` |",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "COMPACT"
+        ]
+      },
+      "matcher": "compact",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "| `SessionStart` | how the session started | `startup`, `resume`, `clear`, `compact`, `fork` |",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "claude",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "FORK"
+        ]
+      },
+      "matcher": "fork",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://code.claude.com/docs/en/hooks.md",
+        "quotation": "| `SessionStart` | how the session started | `startup`, `resume`, `clear`, `compact`, `fork` |",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
       "host": "codex",
       "sources": {
         "type": "EVERY"
@@ -165,6 +585,34 @@
         "type": "FILE",
         "repository": "xchg",
         "source": "conformance/cases/codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json"
+      }
+    },
+    {
+      "host": "codex",
+      "sources": {
+        "type": "EVERY"
+      },
+      "matcher": "*",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "The `matcher` field is a regex string that filters when hooks fire. Use `\"*\"`,",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "sources": {
+        "type": "EVERY"
+      },
+      "matcher": "",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "`\"\"`, or omit `matcher` entirely to match every occurrence of a supported",
+        "retrieved": "2026-12-31"
       }
     },
     {
@@ -184,6 +632,147 @@
         "type": "FILE",
         "repository": "slopsentral",
         "source": "source/hooks/codex/agent-conduct-context.hooks.json"
+      }
+    },
+    {
+      "host": "codex",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "STARTUP",
+          "RESUME",
+          "CLEAR",
+          "COMPACT",
+          "FORK"
+        ]
+      },
+      "matcher": "startup|resume|clear|compact|fork",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "- `startup|resume|clear|compact|fork`",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "STARTUP",
+          "RESUME"
+        ]
+      },
+      "matcher": "startup|resume",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "\"matcher\": \"startup|resume\",",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "STARTUP"
+        ]
+      },
+      "matcher": "startup",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "| start source           | Values are `startup`, `resume`, `clear`, `compact`, and `fork` |",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "RESUME"
+        ]
+      },
+      "matcher": "resume",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "| start source           | Values are `startup`, `resume`, `clear`, `compact`, and `fork` |",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "CLEAR"
+        ]
+      },
+      "matcher": "clear",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "| start source           | Values are `startup`, `resume`, `clear`, `compact`, and `fork` |",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "COMPACT"
+        ]
+      },
+      "matcher": "compact",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "| start source           | Values are `startup`, `resume`, `clear`, `compact`, and `fork` |",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "COMPACT"
+        ]
+      },
+      "matcher": "^compact$",
+      "written": false,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "matcher = \"^compact$\"",
+        "retrieved": "2026-12-31"
+      }
+    },
+    {
+      "host": "codex",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "FORK"
+        ]
+      },
+      "matcher": "fork",
+      "written": true,
+      "evidence": {
+        "type": "DOCUMENTATION",
+        "url": "https://learn.chatgpt.com/docs/hooks.md",
+        "quotation": "| start source           | Values are `startup`, `resume`, `clear`, `compact`, and `fork` |",
+        "retrieved": "2026-12-31"
       }
     },
     {

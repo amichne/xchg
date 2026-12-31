@@ -189,120 +189,206 @@ class Name[Native: str | None]:
 
 
 @dataclass(frozen=True, slots=True)
+class Spellings[Spelling]:
+    """Everything that `parse` reads as one meaning, and the one of them that `render` writes."""
+
+    written: Spelling
+    also_read: tuple[Spelling, ...] = ()
+
+    @property
+    def all(self) -> tuple[Spelling, ...]:
+        return (self.written, *self.also_read)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PreToolNames:
+    """One spelling of the event before a tool call, with the matchers that it gives a meaning.
+
+    Copilot has two spellings of the event, and each one matches other names of the tools.
+    """
+
+    event: Name[str]
+    file_edit: Spellings[Name[str]] | NoRow
+    shell: Spellings[Name[str]] | NoRow
+
+    def tool(self, tool: Tool) -> Spellings[Name[str]] | NoRow:
+        match tool:
+            case Tool.FILE_EDIT:
+                return self.file_edit
+            case Tool.SHELL:
+                return self.shell
+
+
+@dataclass(frozen=True, slots=True)
 class SourcesRow:
     """The matchers that mean one set of session sources. None is an entry without a matcher."""
 
     sources: SessionSources
-    written: Name[str | None]
-    also_read: tuple[Name[str | None], ...]
+    matchers: Spellings[Name[str | None]]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Names:
     form: Format
-    root: Name[str]
+    root: Spellings[Name[str]]
     status: Name[str] | NoRow
-    session_start: Name[str] | NoRow
-    prompt_submit: Name[str] | NoRow
-    pre_tool: Name[str] | NoRow
-    stop: Name[str] | NoRow
-    file_edit_tool: Name[str] | NoRow
-    shell_tool: Name[str] | NoRow
+    session_start: Spellings[Name[str]]
+    prompt_submit: Spellings[Name[str]]
+    pre_tool: Spellings[PreToolNames]
+    stop: Spellings[Name[str]]
     sources: tuple[SourcesRow, ...]
 
-    def event(self, event: Event) -> Name[str] | NoRow:
+    def event(self, event: Event) -> Spellings[Name[str]]:
         match event:
             case Event.SESSION_START:
                 return self.session_start
             case Event.PROMPT_SUBMIT:
                 return self.prompt_submit
             case Event.PRE_TOOL:
-                return self.pre_tool
+                other = tuple(names.event for names in self.pre_tool.also_read)
+                return Spellings(self.pre_tool.written.event, other)
             case Event.STOP:
                 return self.stop
 
-    def tool(self, tool: Tool) -> Name[str] | NoRow:
-        match tool:
-            case Tool.FILE_EDIT:
-                return self.file_edit_tool
-            case Tool.SHELL:
-                return self.shell_tool
+    def event_of(self, native: str) -> Event | None:
+        return next((event for event in Event if _reads(self.event(event), native)), None)
 
-    def sources_of(self, matcher: str | None) -> SessionSources | None:
-        """The sources that a native matcher means, or None when no row has it."""
+    def tool_of(self, native_event: str, matcher: str | None) -> Tool | None:
+        """The tool that a matcher means under one spelling of the event."""
         return next(
             (
-                row.sources
-                for row in self.sources
-                for name in (row.written, *row.also_read)
-                if name.native == matcher
+                tool
+                for names in self.pre_tool.all
+                if names.event.native == native_event
+                for tool in Tool
+                if not isinstance(found := names.tool(tool), NoRow) and _reads(found, matcher)
             ),
             None,
         )
 
+    def sources_of(self, matcher: str | None) -> SessionSources | None:
+        """The sources that a native matcher means, or None when no row has it."""
+        return next((row.sources for row in self.sources if _reads(row.matchers, matcher)), None)
+
     def matcher_of(self, sources: SessionSources) -> Name[str | None] | NoRow:
         """The matcher to write for a set of sources. None is an entry without a matcher."""
-        written = (row.written for row in self.sources if row.sources == sources)
+        written = (row.matchers.written for row in self.sources if row.sources == sources)
         return next(written, NoRow.NO_ROW)
+
+
+def _reads(names: Spellings[Name[str]] | Spellings[Name[str | None]], native: str | None) -> bool:
+    return any(name.native == native for name in names.all)
 
 
 def _only(*sources: SessionSource) -> OnlySources:
     return OnlySources(frozenset(sources), "names")
 
 
-_EVERY = EverySource()
+def _file[Native: str | None](native: Native) -> Name[Native]:
+    return Name(native, EvidenceKind.FILE)
+
+
+def _documented[Native: str | None](native: Native) -> Name[Native]:
+    return Name(native, EvidenceKind.DOCUMENTATION)
+
+
+_EVERY = SourcesRow(EverySource(), Spellings(_file(None), (_documented("*"), _documented(""))))
 _STARTUP = _only(SessionSource.STARTUP)
+_RESUME = _only(SessionSource.RESUME)
+_CLEAR = _only(SessionSource.CLEAR)
+_COMPACT = _only(SessionSource.COMPACT)
+_FORK = _only(SessionSource.FORK)
 _BEFORE_FORK = _only(
     SessionSource.STARTUP, SessionSource.RESUME, SessionSource.CLEAR, SessionSource.COMPACT
 )
 """What a hook file lists that was written before hosts had `fork`."""
 
-
-def _file[Native: str | None](native: Native) -> Name[Native]:
-    return Name(native, EvidenceKind.FILE)
-
-
 _CLAUDE = Names(
     form=Format.CLAUDE,
-    root=_file("CLAUDE_PLUGIN_ROOT"),
+    root=Spellings(_file("CLAUDE_PLUGIN_ROOT")),
     status=_file("statusMessage"),
-    session_start=_file("SessionStart"),
-    prompt_submit=NoRow.NO_ROW,
-    pre_tool=NoRow.NO_ROW,
-    stop=NoRow.NO_ROW,
-    file_edit_tool=NoRow.NO_ROW,
-    shell_tool=NoRow.NO_ROW,
+    session_start=Spellings(_file("SessionStart")),
+    prompt_submit=Spellings(_documented("UserPromptSubmit")),
+    pre_tool=Spellings(
+        PreToolNames(
+            event=_documented("PreToolUse"),
+            file_edit=Spellings(_documented("Edit|Write"), (_documented("Edit, Write"),)),
+            shell=Spellings(_documented("Bash"), (_documented("^Bash$"),)),
+        )
+    ),
+    stop=Spellings(_documented("Stop")),
     sources=(
-        SourcesRow(_EVERY, _file(None), ()),
-        SourcesRow(_STARTUP, _file("startup"), ()),
+        _EVERY,
+        SourcesRow(_STARTUP, Spellings(_file("startup"))),
+        SourcesRow(_RESUME, Spellings(_documented("resume"))),
+        SourcesRow(_CLEAR, Spellings(_documented("clear"))),
+        SourcesRow(_COMPACT, Spellings(_documented("compact"))),
+        SourcesRow(_FORK, Spellings(_documented("fork"))),
     ),
 )
 _CODEX = Names(
     form=Format.CLAUDE,
-    root=_file("PLUGIN_ROOT"),
+    root=Spellings(_file("PLUGIN_ROOT"), (_documented("CLAUDE_PLUGIN_ROOT"),)),
     status=_file("statusMessage"),
-    session_start=_file("SessionStart"),
-    prompt_submit=_file("UserPromptSubmit"),
-    pre_tool=_file("PreToolUse"),
-    stop=_file("Stop"),
-    file_edit_tool=_file("Edit|Write|MultiEdit|NotebookEdit|apply_patch"),
-    shell_tool=NoRow.NO_ROW,
+    session_start=Spellings(_file("SessionStart")),
+    prompt_submit=Spellings(_file("UserPromptSubmit")),
+    pre_tool=Spellings(
+        PreToolNames(
+            event=_file("PreToolUse"),
+            file_edit=Spellings(
+                _file("Edit|Write|MultiEdit|NotebookEdit|apply_patch"),
+                (
+                    _documented("Edit|Write"),
+                    _documented("apply_patch"),
+                    _documented("^apply_patch$"),
+                    _documented("Edit"),
+                    _documented("Write"),
+                ),
+            ),
+            shell=Spellings(_documented("Bash"), (_documented("^Bash$"),)),
+        )
+    ),
+    stop=Spellings(_file("Stop")),
     sources=(
-        SourcesRow(_EVERY, _file(None), ()),
-        SourcesRow(_BEFORE_FORK, _file("^(startup|resume|clear|compact)$"), ()),
+        _EVERY,
+        SourcesRow(_BEFORE_FORK, Spellings(_file("^(startup|resume|clear|compact)$"))),
+        SourcesRow(
+            _only(*SessionSource), Spellings(_documented("startup|resume|clear|compact|fork"))
+        ),
+        SourcesRow(
+            _only(SessionSource.STARTUP, SessionSource.RESUME),
+            Spellings(_documented("startup|resume")),
+        ),
+        SourcesRow(_STARTUP, Spellings(_documented("startup"))),
+        SourcesRow(_RESUME, Spellings(_documented("resume"))),
+        SourcesRow(_CLEAR, Spellings(_documented("clear"))),
+        SourcesRow(_COMPACT, Spellings(_documented("compact"), (_documented("^compact$"),))),
+        SourcesRow(_FORK, Spellings(_documented("fork"))),
     ),
 )
 _COPILOT = Names(
     form=Format.COPILOT,
-    root=_file("PLUGIN_ROOT"),
+    root=Spellings(
+        _file("PLUGIN_ROOT"),
+        (_documented("COPILOT_PLUGIN_ROOT"), _documented("CLAUDE_PLUGIN_ROOT")),
+    ),
     status=NoRow.NO_ROW,
-    session_start=_file("sessionStart"),
-    prompt_submit=NoRow.NO_ROW,
-    pre_tool=_file("preToolUse"),
-    stop=NoRow.NO_ROW,
-    file_edit_tool=NoRow.NO_ROW,
-    shell_tool=_file("bash"),
-    sources=(SourcesRow(_EVERY, _file(None), ()),),
+    session_start=Spellings(_file("sessionStart"), (_documented("SessionStart"),)),
+    prompt_submit=Spellings(_documented("userPromptSubmitted"), (_documented("UserPromptSubmit"),)),
+    pre_tool=Spellings(
+        PreToolNames(
+            event=_file("preToolUse"), file_edit=NoRow.NO_ROW, shell=Spellings(_file("bash"))
+        ),
+        (
+            PreToolNames(
+                event=_documented("PreToolUse"),
+                file_edit=Spellings(_documented("Edit|Write")),
+                shell=Spellings(_documented("Bash")),
+            ),
+        ),
+    ),
+    stop=Spellings(_documented("agentStop"), (_documented("Stop"),)),
+    sources=(SourcesRow(EverySource(), Spellings(_file(None))),),
 )
 
 
@@ -498,7 +584,9 @@ def _renamed(text: str, before: str, after: str) -> str:
 
 
 def _command(value: str, place: _Place, table: Names) -> Command | Unmodeled:
-    neutral = _renamed(value, table.root.native, NEUTRAL_NAME)
+    neutral = value
+    for name in table.root.all:
+        neutral = _renamed(neutral, name.native, NEUTRAL_NAME)
     # The neutral variable has no value on a host, so a file that holds it does not mean the root.
     if NEUTRAL_NAME in value or not expands_root(neutral):
         return Unmodeled(Feature.ROOT_VARIABLE, place.spot)
@@ -527,16 +615,11 @@ def _status(raw: JsonObject, place: _Place, field: str) -> Status | Unmodeled | 
     return Status(value, place.full)
 
 
-def _is(name: Name[str] | NoRow, native: str | None) -> bool:
-    return not isinstance(name, NoRow) and name.native == native
-
-
 def _bound(event: str, matcher: str | None, run: _Run, place: _Place, table: Names) -> Entry:
     """The binding that the host's table gives an entry."""
-    known = next((kind for kind in Event if _is(table.event(kind), event)), None)
     unmatched = Unmodeled(Feature.MATCHER, place.under(".matcher").spot)
     command, seconds, status = run.command, run.timeout, run.status
-    match known:
+    match table.event_of(event):
         case None:
             return Unmodeled(Feature.UNKNOWN_EVENT, place.spot)
         case Event.SESSION_START:
@@ -547,7 +630,7 @@ def _bound(event: str, matcher: str | None, run: _Run, place: _Place, table: Nam
                 else SessionStart(sources=sources, command=command, timeout=seconds, status=status)
             )
         case Event.PRE_TOOL:
-            tool = next((kind for kind in Tool if _is(table.tool(kind), matcher)), None)
+            tool = table.tool_of(event, matcher)
             return (
                 unmatched
                 if tool is None
@@ -571,8 +654,8 @@ class Field(Enum):
     STATUS = "status"
 
 
-type Row = Event | Tool | SessionSources | Field
-"""What a neutral value needs a row for."""
+type Row = Tool | SessionSources | Field
+"""What a neutral value needs a row for. Every host has a name for every `Event`."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -634,9 +717,6 @@ def render(host: HookHost, bindings: Sequence[Binding]) -> bytes | Refused:
 
 def _stated(binding: Binding, table: Names) -> _Stated | tuple[Row, ...]:
     missing: list[Row] = []
-    event = table.event(binding.event)
-    if isinstance(event, NoRow):
-        missing.append(binding.event)
     matcher: Name[str] | Name[str | None] | None = None
     match binding:
         case SessionStart():
@@ -646,11 +726,11 @@ def _stated(binding: Binding, table: Names) -> _Stated | tuple[Row, ...]:
             else:
                 matcher = found
         case PreTool():
-            found = table.tool(binding.tool)
+            found = table.pre_tool.written.tool(binding.tool)
             if isinstance(found, NoRow):
                 missing.append(binding.tool)
             else:
-                matcher = found
+                matcher = found.written
         case PromptSubmit() | Stop():
             pass
     status = None
@@ -659,12 +739,13 @@ def _stated(binding: Binding, table: Names) -> _Stated | tuple[Row, ...]:
             missing.append(Field.STATUS)
         else:
             status = (table.status.native, binding.status.text)
-    if isinstance(event, NoRow) or missing:
+    if missing:
         return tuple(missing)
-    command = _renamed(binding.command.text, NEUTRAL_NAME, table.root.native)
+    command = _renamed(binding.command.text, NEUTRAL_NAME, table.root.written.native)
     seconds = None if binding.timeout is None else binding.timeout.count
     native = None if matcher is None else matcher.native
-    return _Stated(event.native, native, command, seconds, status)
+    event = table.event(binding.event).written.native
+    return _Stated(event, native, command, seconds, status)
 
 
 def _native(stated: _Stated, form: Format) -> JsonObject:
