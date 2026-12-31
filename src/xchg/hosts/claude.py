@@ -201,7 +201,7 @@ class Claude:
         else:
             source = "./" + build.places[plugin.name].path
         entry: JsonObject = {"name": plugin.name, "source": source}
-        entry_extras = section(plugin.extensions, "claude", "entry")
+        entry_extras = build.held_entry(plugin)
         if entry_extras is not None:
             entry.update(without(entry_extras, {"name", "source"}))
         elif plugin.description is not None:

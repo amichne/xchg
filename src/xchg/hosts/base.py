@@ -260,6 +260,16 @@ class Builder:
         self.note(plugin.name, Code.REFERENCE_ONLY, subject, carried.detail())
         return SkillsScan(fixed, carried, kept=True)
 
+    def held_entry(self, plugin: Plugin) -> JsonObject | None:
+        """The extra keys of the plugin's own catalog entry, or None if the target had no entry.
+
+        A `LOCAL` plugin of the target host was read from its catalog, so without a kept section
+        the entry held no extra key, and projection adds none. None lets the host fill a new one.
+        """
+        kept = section(plugin.extensions, self.target.name, "entry")
+        own = self.market.origin == self.target.name and isinstance(plugin.source, LocalSource)
+        return {} if kept is None and own else kept
+
     def done(self) -> Projection:
         self.json(
             self.target.layout.lock_path(self.market.name),

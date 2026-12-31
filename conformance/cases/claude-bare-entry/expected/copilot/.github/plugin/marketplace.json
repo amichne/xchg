@@ -1,0 +1,23 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Maintainers"
+  },
+  "metadata": {
+    "pluginRoot": ".github/plugin"
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": "release-kit",
+      "version": "1.0.0",
+      "description": "Release a change."
+    },
+    {
+      "name": "review-kit",
+      "source": "review-kit",
+      "version": "1.0.0",
+      "description": "The manifest's words."
+    }
+  ]
+}

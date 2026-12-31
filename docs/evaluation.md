@@ -34,7 +34,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | Every set of policy files has one stated result on each host | `test_policy_table.py` compares the table in [What each host accepts](#what-each-host-accepts) with ingest |
 | The actions a skill governs survive every host pair, with its policy | `test_a_projection_ingests_to_the_same_facts` over the `*-governs` cases |
 | A projection ingests on its target | `test_the_projection_ingests_on_its_target` over every case and target |
-| `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-without-owner` case rejects with `NOT_NORMAL` |
+| `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-without-owner` case rejects with `NOT_NORMAL`, for its owner alone |
 | A same-host projection keeps the plugin directory that the author chose | The `claude-authored-directory` and `codex-authored-directory` cases come back byte for byte; `test_places.py` covers every pair of hosts |
 | The authored directory changes nothing for another host | `codex-authored-directory` projects to Claude and Copilot exactly like the same plugin in the conventional Codex directory |
 | A stored file that only the target registers is a finding | `test_a_finding_names_each_component_that_only_the_target_registers` ingests the projection of every case on every host; `test_found_by_location.py` has one plugin for each host and kind that is found by location, like the `codex-stored-components` and `composed-stored-agent` cases |
@@ -155,6 +155,13 @@ keywords, and components. Everything else is kept verbatim under
 `extensions.<host>.<section>`. A same-host projection restores those values. A
 cross-host projection reports each one as `DROPPED`, unless an IR field already
 holds the same value.
+
+**A catalog entry is not a copy of the manifest.** A Claude entry may leave out a
+`description` that `plugin.json` has, or word it differently. The IR's `description` is the
+manifest's, and `extensions.claude.entry` holds what the entry adds. For a `LOCAL` plugin of
+the target's own host, an absent section says that the entry adds nothing, so projection
+writes nothing. A plugin from another host, or a composed one, has no such entry yet, and
+projection fills a new one from the IR. The `claude-bare-entry` case has both kinds of entry.
 
 **Findings, not silence.** Each projection returns findings with one of seven codes:
 

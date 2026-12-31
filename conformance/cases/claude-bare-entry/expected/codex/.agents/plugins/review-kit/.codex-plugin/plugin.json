@@ -1,0 +1,17 @@
+{
+  "name": "review-kit",
+  "version": "1.0.0",
+  "description": "The manifest's words.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Review Kit",
+    "shortDescription": "The manifest's words.",
+    "longDescription": "The manifest's words.",
+    "developerName": "Example Maintainers",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ]
+  }
+}

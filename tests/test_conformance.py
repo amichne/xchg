@@ -302,6 +302,16 @@ def test_a_rejection_that_the_case_declares_loses_no_file(key: str, tmp_path: Pa
     assert lost_files(tmp_path) == set()
 
 
+def test_only_the_owner_makes_the_case_without_an_owner_not_normal() -> None:
+    """The reason in `KNOWN_LOSSES` is the whole reason."""
+    root = next(case for case in ALL_CASES if case.name == "claude-without-owner") / "input"
+    host = HOSTS["claude"]
+    output = host.project(host.ingest(root), root).files[claude.CATALOG]
+    catalog = json.loads(output.data)
+    assert catalog.pop("owner") == {"name": "example-tools"}
+    assert catalog == json.loads((root / claude.CATALOG).read_bytes())
+
+
 def test_every_known_loss_belongs_to_a_case_with_an_input_tree() -> None:
     """A renamed or removed case must take its entries along."""
     assert KNOWN_LOSSES.keys() <= {case.name for case in ALL_CASES if ir_document(case) is None}
