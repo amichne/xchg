@@ -276,9 +276,9 @@ class Builder:
     def _rebase(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
         """Rewrite the origin's plugin-root variable in hook and MCP files."""
         for component in (*plugin.of(Hooks), *plugin.of(Mcp)):
-            file = component_file(result, component, plugin.name)
             if origin.root_name == self.target.root_name:
                 continue
+            file = component_file(result, component, plugin.name)
             before = utf8(file.data, f"{plugin.name}: {component.path}")
             after = origin.root_variable.sub(lambda _: self.target.root_token, before)
             if after != before:

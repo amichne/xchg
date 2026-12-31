@@ -62,6 +62,25 @@ def test_a_directory_that_a_projection_only_copies_is_kept(
     assert not [f for f in projection.findings if f.code.value not in {"DERIVED", "REFERENCE_ONLY"}]
 
 
+@pytest.mark.parametrize("target", ["amp", "pi"])
+@pytest.mark.parametrize(
+    ("origin", "component"),
+    [
+        ("codex", Hooks("x", "parts/x")),
+        ("codex", Mcp("x", "parts/x")),
+        ("copilot", Mcp("x", "parts/x")),
+    ],
+)
+def test_a_directory_between_hosts_that_share_a_root_variable_is_kept(
+    component: Component, origin: str, target: str, tmp_path: Path
+) -> None:
+    """Nothing in the files needs a new root variable, so nothing reads them."""
+    projection = project(tmp_path, origin, target, {"parts/x/a.json": NO_HOOKS}, component)
+    copies = [file.data for path, file in projection.files.items() if path.endswith("x/a.json")]
+    assert copies == [NO_HOOKS.encode()]
+    assert ("REFERENCE_ONLY", "parts/x") in [(f.code.value, f.subject) for f in projection.findings]
+
+
 @pytest.mark.parametrize(
     ("origin", "target", "components"),
     [
