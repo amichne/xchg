@@ -288,7 +288,7 @@ def test_the_ir_decides_the_policy_of_a_composed_skill(target: str, tmp_path: Pa
     source.parent.mkdir(parents=True)
     _ = source.write_text(SILENT)
     composed = Skill(
-        "deploy", "skills/deploy", "source/deploy", invocation=Invocation.EXPLICIT_ONLY
+        "deploy", "skills/deploy", "source/deploy", invocation=Invocation.EXPLICIT_ONLY, governs=()
     )
     plugin = Plugin("kit", ComposedSource(), version="1.0.0", components=(composed,))
     projection = HOSTS[target].project(Marketplace(target, "tools", (plugin,)), tmp_path)

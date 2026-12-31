@@ -1,0 +1,17 @@
+{
+  "name": "release-kit",
+  "version": "1.0.0",
+  "description": "Release helpers.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Release Kit",
+    "shortDescription": "Release helpers.",
+    "longDescription": "Release helpers.",
+    "developerName": "Example",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ]
+  }
+}

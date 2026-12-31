@@ -36,9 +36,15 @@ function governs(raw: Listing): List<Ir.GovernedAction> =
 
 local placed = List("kind", "name", "path", "source")
 
+function skill(raw: Dynamic): Ir.Skill = (
+  checked(raw, placed + List("invocation", "governs")).toTyped(Ir.Skill)
+) {
+  governs = module.governs(raw.governs)
+}
+
 function component(raw: Dynamic): Ir.Component =
   let (kind = raw.getPropertyOrNull("kind"))
-    if (kind == "SKILL") checked(raw, placed + List("invocation")).toTyped(Ir.Skill)
+    if (kind == "SKILL") skill(raw)
     else if (kind == "AGENT") checked(raw, placed).toTyped(Ir.Agent)
     else if (kind == "COMMAND") checked(raw, placed).toTyped(Ir.Command)
     else if (kind == "HOOKS") checked(raw, placed).toTyped(Ir.Hooks)

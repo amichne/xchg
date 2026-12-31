@@ -97,6 +97,9 @@ abstract class Placed {
 class Skill extends Placed {
   kind: "SKILL"
   invocation: Invocation
+  /// The edits and commands that the skill has the procedure for. A `List` has no default,
+  /// so a document must state an empty one.
+  governs: List<GovernedAction>
 }
 
 class Agent extends Placed {

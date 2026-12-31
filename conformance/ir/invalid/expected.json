@@ -15,5 +15,14 @@
   "unknown-invocation.json": "INVALID_SHAPE",
   "null-invocation.json": "INVALID_SHAPE",
   "agent-with-invocation.json": "UNKNOWN_FIELD",
-  "version-1.json": "UNSUPPORTED_IR"
+  "version-1.json": "UNSUPPORTED_IR",
+  "skill-without-governs.json": "INVALID_SHAPE",
+  "null-governs.json": "INVALID_SHAPE",
+  "object-governs.json": "INVALID_SHAPE",
+  "agent-with-governs.json": "UNKNOWN_FIELD",
+  "unknown-governed-action.json": "INVALID_SHAPE",
+  "unknown-governed-field.json": "UNKNOWN_FIELD",
+  "lookahead-pattern.json": "INVALID_PATTERN",
+  "example-mismatch.json": "EXAMPLE_MISMATCH",
+  "example-line-break.json": "EXAMPLE_MISMATCH"
 }

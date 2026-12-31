@@ -1,0 +1,17 @@
+{
+  "name": "tools-pi",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./release-kit/skills/deliver",
+      "./release-kit/skills/deploy"
+    ],
+    "prompts": [],
+    "extensions": []
+  }
+}

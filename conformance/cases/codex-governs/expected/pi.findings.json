@@ -1,0 +1,32 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "codex.marketplace.interface",
+    "detail": "No pi field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.category",
+    "detail": "No pi field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.policy",
+    "detail": "No pi field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "codex.manifest.interface",
+    "detail": "No pi field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REWRITTEN",
+    "subject": "skills/deploy/SKILL.md",
+    "detail": "States the skill's invocation policy as EXPLICIT_ONLY"
+  }
+]

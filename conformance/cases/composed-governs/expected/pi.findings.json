@@ -1,0 +1,26 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "skills/deliver/skill.json",
+    "detail": "States the skill's governed actions"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REWRITTEN",
+    "subject": "skills/deploy/SKILL.md",
+    "detail": "States the skill's invocation policy as EXPLICIT_ONLY"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REWRITTEN",
+    "subject": "skills/deploy/skill.json",
+    "detail": "States the skill's facts as the IR does"
+  }
+]

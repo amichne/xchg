@@ -1,4 +1,8 @@
-"""The `skill.json` sidecar: a skill's facts in one host-neutral encoding."""
+"""The `skill.json` sidecar: a skill's facts in one host-neutral encoding.
+
+It travels with the skill to every host, so a program in an installed plugin can read it
+without knowing the host. `read` is the only reader.
+"""
 
 from __future__ import annotations
 
@@ -6,12 +10,16 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from xchg import governs
+from xchg.invocation import SIDECAR_FILE
 from xchg.ir import Invocation
-from xchg.jsonvalue import Rejected, exact, member, obj
+from xchg.jsonvalue import Rejected, exact, load, member, obj
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from xchg.governs import GovernedAction
     from xchg.jsonvalue import Json, JsonObject
+    from xchg.paths import File
 
 TYPE = "SKILL_FACTS"
 SCHEMA_VERSION = 1
@@ -21,6 +29,16 @@ SCHEMA_VERSION = 1
 class SkillFacts:
     invocation: Invocation
     governs: tuple[GovernedAction, ...]
+
+
+def read(files: Mapping[str, File], path: str, plugin: str) -> SkillFacts | None:
+    """The facts in the sidecar of the skill at `path`, or None when it has no sidecar."""
+    name = f"{path}/{SIDECAR_FILE}"
+    file = files.get(name)
+    if file is None:
+        return None
+    where = f"{plugin}: {name}"
+    return decode(load(file.data, where), where)
 
 
 def decode(value: Json, where: str) -> SkillFacts:

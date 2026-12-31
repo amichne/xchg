@@ -82,11 +82,11 @@ loads them.
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field was synthesized |
+| `DERIVED` | A required target field, or a skill's `skill.json`, was synthesized |
 | `DROPPED` | A value has no slot on the target |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them |
 | `OMITTED` | A whole plugin is absent |
-| `REWRITTEN` | Payload bytes changed, such as a root variable or a skill's invocation policy |
+| `REWRITTEN` | Payload bytes changed, such as a root variable, a skill's invocation policy, or its `skill.json` |
 | `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
 | `DUPLICATE_NAME` | `check` only: two plugins register a skill under the same name |
 
@@ -98,7 +98,7 @@ Each `SKILL` component states who may start the skill. A component of another ki
 cannot hold the field.
 
 ```json
-{"kind": "SKILL", "name": "review", "path": "skills/review", "invocation": "EXPLICIT_ONLY"}
+{"kind": "SKILL", "name": "review", "path": "skills/review", "invocation": "EXPLICIT_ONLY", "governs": []}
 ```
 
 | `invocation` | Claude, Copilot, Amp, Pi: `SKILL.md` frontmatter | Codex: `agents/openai.yaml` |
@@ -112,15 +112,23 @@ policy is not certain:
 
 | Code | Meaning |
 | --- | --- |
-| `CONFLICTING_POLICY` | `SKILL.md` and `agents/openai.yaml` are both present and disagree |
+| `CONFLICTING_POLICY` | `SKILL.md` and `agents/openai.yaml` are both present and disagree, or [`skill.json`](#skill-facts) disagrees with the file that the host reads |
 | `UNINVOCABLE_SKILL` | The frontmatter stops both the user and the model |
 | `UNDECIDABLE_POLICY` | xchg cannot read the file's YAML without a guess, such as a quoted boolean or a flow mapping |
 
 ## Skill facts
 
-`skill.json`, beside `SKILL.md`, states a skill's facts in one encoding for every host:
-its invocation policy, and the actions it governs. All four keys are required, and no
-other key is accepted.
+Each `SKILL` component also states the actions it governs: the edits and commands that it
+has the procedure for. `governs` is required and may be empty.
+
+```json
+{"kind": "SKILL", "name": "deliver", "path": "skills/deliver", "invocation": "IMPLICIT",
+ "governs": [{"action": "EDIT", "pattern": "\\.kts?$", "example": "src/main/kotlin/Order.kt"}]}
+```
+
+No host has a field for these actions, so they travel in `skill.json`, beside `SKILL.md`.
+The file states a skill's facts in one encoding for every host. All four keys are required,
+and no other key is accepted.
 
 ```json
 {"type": "SKILL_FACTS", "schemaVersion": 1, "invocation": "EXPLICIT_ONLY", "governs": [
@@ -128,8 +136,14 @@ other key is accepted.
 ```
 
 `pattern` is a regular expression, searched anywhere in the edited path (`EDIT`) or in the
-shell command (`COMMAND`). `example` is one line of text that the pattern finds. A
-malformed file is rejected, and the message names the file:
+shell command (`COMMAND`). `example` is one line of text that the pattern finds.
+
+Ingest reads the file on every host. A skill without one governs nothing. Projection copies
+it, writes it when the IR states governed actions and the payload has no file, and rewrites
+it when it disagrees with the IR. Codex cannot apply `MODEL_ONLY`, but `skill.json` keeps
+it: a Codex tree that has the file ingests with the policy that the author stated.
+
+A malformed file is rejected, and the message names the file:
 
 | Code | Meaning |
 | --- | --- |

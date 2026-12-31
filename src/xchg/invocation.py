@@ -3,7 +3,8 @@
 Claude, Copilot, Amp, and Pi read `disable-model-invocation` and `user-invocable` from
 the SKILL.md frontmatter. Codex reads `policy.allow_implicit_invocation` from
 `agents/openai.yaml`. `read` parses both files once, at ingest. `write` changes them to
-state a policy the IR already holds; it never decides one.
+state a policy the IR already holds; it never decides one. `confirm` compares the policy
+that a skill's host-neutral sidecar states with the one that its host reads.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
 
 SKILL_FILE = "SKILL.md"
 OPENAI_FILE = "agents/openai.yaml"
+SIDECAR_FILE = "skill.json"
 DISABLE_MODEL = "disable-model-invocation"
 USER_INVOCABLE = "user-invocable"
 POLICY = "policy"
@@ -174,6 +176,29 @@ def read(files: Mapping[str, File], path: str, encoding: Encoding, plugin: str) 
             f"{'allows' if openai.implicit else 'forbids'} implicit invocation",
         )
     return own
+
+
+def confirm(
+    files: Mapping[str, File], path: str, encoding: Encoding, stated: Invocation, plugin: str
+) -> Invocation:
+    """The policy that a sidecar states, when the host's own encoding does not contradict it.
+
+    Codex cannot state MODEL_ONLY. There the sidecar keeps what the host cannot hold.
+    """
+    native = read(files, path, encoding, plugin)
+    if nearest(encoding, stated) is native:
+        return stated
+    match encoding:
+        case Encoding.FRONTMATTER:
+            own = f"{path}/{SKILL_FILE}"
+        case Encoding.OPENAI:
+            own = f"{path}/{OPENAI_FILE}"
+    says = "says" if own in files else "is absent, which means"
+    raise Rejected(
+        "CONFLICTING_POLICY",
+        f"{plugin}: skill {path.rsplit('/', 1)[-1]!r} has two invocation policies: "
+        f"{path}/{SIDECAR_FILE} says {stated.value}, but {own} {says} {native.value}",
+    )
 
 
 def write(

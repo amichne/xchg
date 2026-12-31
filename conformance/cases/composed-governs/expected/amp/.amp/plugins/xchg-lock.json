@@ -1,0 +1,25 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "amp",
+  "marketplace": "tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "path": ".amp/plugins/release-kit",
+      "files": {
+        "index.js": "sha256:8e1f1ed9cd9ce8037452f9bd24321015de44ef7dc051649a02d76ebaccdb7326",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0",
+        "skills/deliver/SKILL.md": "sha256:4f830f142bacfdf8b99dea681d902d7cb048c9ab9e8e2eed2a0ed511b5b08438",
+        "skills/deliver/skill.json": "sha256:fccaf8565c75dd77dfcbaebe8e25d93010d3da2b1ceea55745c69a2eb37fe385",
+        "skills/deploy/SKILL.md": "sha256:100a394beda4f3b49224bb964175d2c21c370d8b5b09374c016a849f81059c0a",
+        "skills/deploy/skill.json": "sha256:84d97a796ccbba332be527bca4319ec8fce931c3d9fb4f90d69f65dc948a3848"
+      },
+      "executables": [],
+      "sources": {
+        "skills/deliver": "source/deliver",
+        "skills/deploy": "source/deploy"
+      }
+    }
+  ]
+}

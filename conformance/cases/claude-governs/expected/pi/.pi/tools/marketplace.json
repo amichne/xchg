@@ -1,0 +1,9 @@
+{
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "path": "release-kit"
+    }
+  ]
+}

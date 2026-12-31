@@ -1,0 +1,38 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "codex.marketplace.interface",
+    "detail": "No amp field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "author",
+    "detail": "Amp bundles have no such field"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.category",
+    "detail": "No amp field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.policy",
+    "detail": "No amp field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "codex.manifest.interface",
+    "detail": "No amp field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REWRITTEN",
+    "subject": "skills/deploy/SKILL.md",
+    "detail": "States the skill's invocation policy as EXPLICIT_ONLY"
+  }
+]

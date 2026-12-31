@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 class Code(StrEnum):
     DERIVED = "DERIVED"
-    """A required target field was synthesized because the IR had no value."""
+    """A required target field was synthesized, or a skill's sidecar was written from the IR."""
     DROPPED = "DROPPED"
     """A value has no slot on the target host and is absent from the output."""
     REFERENCE_ONLY = "REFERENCE_ONLY"

@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol
 
-from xchg import hookformat, invocation, lock
+from xchg import hookformat, invocation, lock, skillfacts
 from xchg.findings import Code, Finding
 from xchg.hookformat import Format
 from xchg.invocation import Encoding
@@ -27,6 +27,7 @@ from xchg.ir import (
 )
 from xchg.jsonvalue import Json, JsonObject, Rejected, array, dumps, exact, load, obj
 from xchg.paths import File, read_entry, read_tree
+from xchg.skillfacts import SkillFacts
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -177,31 +178,59 @@ class Builder:
         if origin != self.target:
             self._rebase(plugin, origin, result)
             self._translate_hooks(plugin, origin, result)
-        self._state_invocations(plugin, result)
+        for skill in plugin.of(Skill):
+            self._state_invocation(plugin, skill, origin, result)
+            self._state_facts(plugin, skill, result)
         return result
 
-    def _state_invocations(self, plugin: Plugin, result: dict[str, File]) -> None:
-        """Write each skill's policy where the target reads it; a tree that agrees is unchanged."""
+    def _state_invocation(
+        self, plugin: Plugin, skill: Skill, origin: Convention, result: dict[str, File]
+    ) -> None:
+        """Write a skill's policy where the target reads it; a tree that agrees is unchanged.
+
+        A tree of the target host may state in its sidecar a policy that the host cannot
+        apply. The projection that wrote the tree reported it, and this one loses nothing.
+        """
         encoding = self.target.invocation
-        for skill in plugin.of(Skill):
-            applied = invocation.nearest(encoding, skill.invocation)
-            if applied is not skill.invocation:
-                self.note(
-                    plugin.name,
-                    Code.UNSUPPORTED,
-                    skill.path,
-                    f"{skill.invocation.value} became {applied.value}: "
-                    "the target cannot turn off user invocation",
-                )
-            changed = invocation.write(result, skill.path, encoding, skill.invocation, plugin.name)
-            for path, file in changed.items():
-                result[path] = file
-                self.note(
-                    plugin.name,
-                    Code.REWRITTEN,
-                    path,
-                    f"States the skill's invocation policy as {applied.value}",
-                )
+        applied = invocation.nearest(encoding, skill.invocation)
+        facts = skillfacts.read(result, skill.path, plugin.name)
+        recorded = (
+            origin == self.target
+            and isinstance(plugin.source, LocalSource)
+            and facts is not None
+            and facts.invocation is skill.invocation
+        )
+        if applied is not skill.invocation and not recorded:
+            self.note(
+                plugin.name,
+                Code.UNSUPPORTED,
+                skill.path,
+                f"{skill.invocation.value} became {applied.value}: "
+                "the target cannot turn off user invocation",
+            )
+        changed = invocation.write(result, skill.path, encoding, skill.invocation, plugin.name)
+        for path, file in changed.items():
+            result[path] = file
+            self.note(
+                plugin.name,
+                Code.REWRITTEN,
+                path,
+                f"States the skill's invocation policy as {applied.value}",
+            )
+
+    def _state_facts(self, plugin: Plugin, skill: Skill, result: dict[str, File]) -> None:
+        """Make the sidecar state the IR's facts; a skill that governs nothing needs none."""
+        path = f"{skill.path}/{invocation.SIDECAR_FILE}"
+        wanted = SkillFacts(skill.invocation, skill.governs)
+        stated = skillfacts.read(result, skill.path, plugin.name)
+        if stated == wanted or (stated is None and not skill.governs):
+            return
+        mode = result[path].mode if stated is not None else 0o644
+        result[path] = File(dumps(skillfacts.encode(wanted)), mode)
+        if stated is None:
+            self.note(plugin.name, Code.DERIVED, path, "States the skill's governed actions")
+        else:
+            self.note(plugin.name, Code.REWRITTEN, path, "States the skill's facts as the IR does")
 
     def _rebase(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
         """Rewrite the origin's plugin-root variable in hook and MCP files."""
@@ -407,9 +436,15 @@ def manifest_fields(plugin: Plugin) -> JsonObject:
 
 
 def skill_at(files: Mapping[str, File], path: str, convention: Convention, plugin: str) -> Skill:
-    """Ingest one registered skill directory, including the policy its host applies."""
-    policy = invocation.read(files, path, convention.invocation, plugin)
-    return Skill(path.rsplit("/", 1)[-1], path, invocation=policy)
+    """Ingest one registered skill directory, with the policy its host applies and its facts."""
+    name, encoding = path.rsplit("/", 1)[-1], convention.invocation
+    match skillfacts.read(files, path, plugin):
+        case None:
+            policy = invocation.read(files, path, encoding, plugin)
+            return Skill(name, path, invocation=policy, governs=())
+        case SkillFacts(stated, governs):
+            policy = invocation.confirm(files, path, encoding, stated, plugin)
+            return Skill(name, path, invocation=policy, governs=governs)
 
 
 def skills_in(

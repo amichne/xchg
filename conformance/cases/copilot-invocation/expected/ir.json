@@ -29,25 +29,29 @@
           "kind": "SKILL",
           "name": "context",
           "path": "skills/context",
-          "invocation": "MODEL_ONLY"
+          "invocation": "MODEL_ONLY",
+          "governs": []
         },
         {
           "kind": "SKILL",
           "name": "deploy",
           "path": "skills/deploy",
-          "invocation": "EXPLICIT_ONLY"
+          "invocation": "EXPLICIT_ONLY",
+          "governs": []
         },
         {
           "kind": "SKILL",
           "name": "notes",
           "path": "skills/notes",
-          "invocation": "IMPLICIT"
+          "invocation": "IMPLICIT",
+          "governs": []
         },
         {
           "kind": "SKILL",
           "name": "review",
           "path": "skills/review",
-          "invocation": "IMPLICIT"
+          "invocation": "IMPLICIT",
+          "governs": []
         }
       ],
       "extensions": {

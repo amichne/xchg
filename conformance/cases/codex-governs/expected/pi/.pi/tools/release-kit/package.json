@@ -1,0 +1,23 @@
+{
+  "name": "tools-pi-release-kit",
+  "version": "1.0.0",
+  "description": "Release helpers.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "author": {
+    "name": "Example"
+  },
+  "pi": {
+    "skills": [
+      "./skills/context",
+      "./skills/deploy",
+      "./skills/kotlin",
+      "./skills/notes",
+      "./skills/review"
+    ],
+    "prompts": [],
+    "extensions": []
+  }
+}

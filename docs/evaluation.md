@@ -28,6 +28,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept the valid documents and reject every document in `conformance/ir/invalid` |
 | Python and the Pkl schema agree on `skill.json` and on its patterns | `test_skill_facts_contract.py`: both read every document in `conformance/skill-facts` and every row of `conformance/patterns.json` the same way |
 | A skill's invocation policy survives every host pair, or the loss is a finding | `test_projection_writes_the_policy_in_the_target_encoding` over the `*-invocation` cases |
+| The actions a skill governs survive every host pair, with its policy | `test_a_projection_ingests_to_the_same_facts` over the `*-governs` cases |
 | `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-not-normal` case rejects with `NOT_NORMAL` |
 | Output is never partial or replacing | CLI tests for existing, nested, symlinked, and missing-component inputs |
 | Every projection is locked, and drift is rejected | `xchg-lock.json` in every golden tree; the `codex-lock-drift` case rejects with `LOCK_MISMATCH` |
@@ -87,20 +88,20 @@ holds the same value.
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field was synthesized, such as a Claude owner or a Codex interface |
+| `DERIVED` | A required target field was synthesized, such as a Claude owner or a Codex interface, or a skill's `skill.json` was written |
 | `DROPPED` | A value has no slot on the target |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
-| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, or a skill's invocation policy |
+| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, or its `skill.json` |
 | `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex; the nearest one was written |
 | `DUPLICATE_NAME` | Two plugins register a skill under the same name; only `check` reports it |
 
 **One type per component kind.** Every component has a name, a path, and, in a
 composed plugin, a source. Anything else is a fact of one kind and a required field on
-that kind's type, in `Ir.pkl` and in `ir.py`. `invocation` on `SKILL` is the first one.
-A document that omits it, or that gives it to another kind, does not decode. Schema
-version 2 introduced the field. Version 1 documents are rejected, because a reader
-cannot know which policy they left out.
+that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two: `invocation` and `governs`.
+A document that omits one, or that gives one to another kind, does not decode. Schema
+version 2 introduced both. Version 1 documents are rejected, because a reader cannot know
+what they left out.
 
 **Invocation policy.** Ingest parses the policy once from the file that the host reads:
 SKILL.md frontmatter, or `agents/openai.yaml` for Codex. Later steps use only the typed
@@ -122,6 +123,17 @@ rejects a document with `UNDECIDABLE_POLICY` when a line could hide a key.
 installed plugin, such as a hook before an edit or a command, can read it without knowing
 the host. `skillfacts.py` decodes it into `SkillFacts`. Its `Pattern` and `GovernedAction`
 values reject at construction, so later code never checks a pattern or an example again.
+
+- Ingest takes `governs` from the file, and a skill without the file governs nothing. No
+  host states these actions itself, so there is nothing to compare them with.
+- The file's `invocation` is a third encoding of the policy. It must be the one that the
+  host's own file gives, or ingest rejects with `CONFLICTING_POLICY`.
+- Codex can apply only the nearest policy to `MODEL_ONLY`, so it cannot contradict that
+  value. Ingest keeps `MODEL_ONLY` from the file. The projection to Codex reports
+  `UNSUPPORTED`; projecting that tree to Codex again reports nothing. A `MODEL_ONLY` skill
+  without the file still comes back from Codex as `IMPLICIT`.
+- Projection makes the file state what the IR states. It writes a missing file only when
+  `governs` is not empty.
 
 ### Portable regular expressions
 
@@ -266,6 +278,9 @@ edited tree on purpose, delete its lock.
   policy in a test here. For Amp and Pi, it is also unverified that the host reads
   `disable-model-invocation` and `user-invocable` from the frontmatter at all. The
   policy covers skills only; the invocation of commands and agents is not modeled.
+- **Governed actions.** xchg carries them and enforces nothing. No hook here reads
+  `skill.json`, and no native host has loaded a skill directory that holds one. A tool that
+  already uses the name `skill.json` for another format conflicts: ingest rejects the file.
 - **Hook semantics.** Event names pass through without validation, so Claude's
   `SessionStart` reaches Copilot unchanged and Copilot's `sessionStart` reaches
   Claude unchanged. Slopsentral publishes Claude-style names to Copilot today. The
