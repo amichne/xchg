@@ -31,7 +31,8 @@ that no range or count is reversed. A group takes no unbounded repeat, because a
 inside another one, such as `(a+)+$`, makes a backtracking engine try every split."""
 LONGEST = 256
 """The most characters that a pattern or an example may have."""
-_LINE_BREAK = re.compile("[\n\r\x85\u2028\u2029]")
+PRINTABLE = re.compile("[ -~]*")
+"""One line of printable ASCII, the text on which every engine gives the same answer."""
 
 
 class Action(StrEnum):
@@ -67,7 +68,11 @@ class Pattern:
         object.__setattr__(self, "_compiled", compiled)
 
     def found_in(self, subject: str) -> bool:
-        """Search anywhere in the text; `\\d`, `\\w`, `\\s`, `\\b`, and case cover ASCII only."""
+        """Search anywhere in the text; `\\d`, `\\w`, `\\s`, `\\b`, and case cover ASCII only.
+
+        The answer is proven equal in the other engines only for one line of printable
+        ASCII, `PRINTABLE`. `docs/evaluation.md` states what a hook does with other text.
+        """
         return self._compiled.search(subject) is not None
 
 
@@ -85,8 +90,10 @@ class GovernedAction:
             raise Rejected(
                 "EXAMPLE_MISMATCH", f"{where}.example is longer than {LONGEST} characters"
             )
-        if _LINE_BREAK.search(self.example):
-            raise Rejected("EXAMPLE_MISMATCH", f"{where}.example contains a line break")
+        if not PRINTABLE.fullmatch(self.example):
+            raise Rejected(
+                "EXAMPLE_MISMATCH", f"{where}.example is not one line of printable ASCII"
+            )
         if not self.pattern.found_in(self.example):
             raise Rejected(
                 "EXAMPLE_MISMATCH",

@@ -176,15 +176,23 @@ hold the same grammar text, and a test compares the two. `conformance/patterns.j
 accepted patterns with texts that each one finds or misses, and rejected patterns with the
 reason.
 
-The subset does not make every search equal. The engines agree on a line of printable
-ASCII. These differences remain on other text:
+The subset does not make every search equal. The engines agree on one line of printable
+ASCII, U+0020 to U+007E, so an example may hold nothing else: another character, such as a
+tab, rejects with `EXAMPLE_MISMATCH`. A path or a command that a hook receives can hold other
+text, and there the engines differ:
 
 - `\d`, `\w`, `\s`, `\b`, and `(?i)` cover ASCII only in xchg. JavaScript also counts
   Unicode spaces as `\s`. With `(?i)`, JavaScript and Go also match `K` and `S` with the
   Kelvin sign and the long s. Go does not count a vertical tab as `\s`.
 - With line breaks, Python's `$` also matches before a final newline, and JavaScript's `.`
-  stops at more characters than a newline. An example is one line for this reason. A shell
-  command can have several lines, so a program that searches one must choose how to split it.
+  stops at more characters than a newline.
+
+A runtime that searches a pattern, such as a hook, must therefore:
+
+- split a command with several lines, and search each line on its own;
+- in JavaScript, remove a leading `(?i)` and pass the `i` flag, and always pass the `u` flag;
+- treat an answer for a line with other characters as unproven. xchg gives no guarantee that
+  another engine answers the same.
 
 These rules do not bound the time of every search. Repeats in a row, such as `a*a*a*a*a*$`,
 and a long row of groups such as `(a|a)` also make a backtracking engine try many splits of

@@ -23,5 +23,12 @@
   "example-line-separator.json": "EXAMPLE_MISMATCH",
   "repeated-group.json": "INVALID_PATTERN",
   "long-pattern.json": "INVALID_PATTERN",
-  "long-example.json": "EXAMPLE_MISMATCH"
+  "long-example.json": "EXAMPLE_MISMATCH",
+  "example-vertical-tab.json": "EXAMPLE_MISMATCH",
+  "example-no-break-space.json": "EXAMPLE_MISMATCH",
+  "example-kelvin-sign.json": "EXAMPLE_MISMATCH",
+  "example-combining-accent.json": "EXAMPLE_MISMATCH",
+  "example-tab.json": "EXAMPLE_MISMATCH",
+  "example-carriage-return.json": "EXAMPLE_MISMATCH",
+  "example-delete.json": "EXAMPLE_MISMATCH"
 }

@@ -145,7 +145,7 @@ and no other key is accepted.
 ```
 
 `pattern` is a regular expression, searched anywhere in the edited path (`EDIT`) or in the
-shell command (`COMMAND`). `example` is one line of text that the pattern finds.
+shell command (`COMMAND`). `example` is one line of printable ASCII that the pattern finds.
 
 Ingest reads the file on every host. A skill without one governs nothing. Projection copies
 it, writes it when the IR states governed actions and the payload has no file, and rewrites
@@ -157,7 +157,7 @@ A malformed file is rejected, and the message names the file:
 | Code | Meaning |
 | --- | --- |
 | `INVALID_PATTERN` | The pattern does not compile, or it is outside the [portable subset](docs/evaluation.md#portable-regular-expressions) |
-| `EXAMPLE_MISMATCH` | The example has a line break or more than 256 characters, or the pattern does not find it |
+| `EXAMPLE_MISMATCH` | The example is not one line of printable ASCII, has more than 256 characters, or is not found by the pattern |
 | `UNSUPPORTED_SKILL_FACTS` | `type` or `schemaVersion` is not the one above |
 
 ## Contract

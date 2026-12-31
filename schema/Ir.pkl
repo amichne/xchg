@@ -50,6 +50,9 @@ typealias Pattern = String(!isEmpty && length <= longest && matches(portable) &&
 /// Unicode meaning; the flags restore the ASCII meaning that the subset has.
 const function search(pattern: String): Regex = Regex("(?-Uu)" + pattern)
 
+/// One line of printable ASCII, the text on which every engine gives the same answer.
+const hidden printable: Regex = Regex("[ -~]*")
+
 /// An action that a skill governs, with one line of text that proves the pattern.
 class GovernedAction {
   action: Action
@@ -58,7 +61,7 @@ class GovernedAction {
   example: String(
     !isEmpty
       && length <= longest
-      && !contains(Regex("[\n\r\u{85}\u{2028}\u{2029}]"))
+      && matches(printable)
       && contains(search(pattern))
   )
 }

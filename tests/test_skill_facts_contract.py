@@ -122,6 +122,7 @@ def test_pkl_reads_the_pattern_table_the_same_way(tmp_path: Path) -> None:
         "absent": [t for r in ACCEPTED for t in r["absent"]],
         "grammar": governs.PORTABLE.pattern,
         "longest": governs.LONGEST,
+        "printable": governs.PRINTABLE.pattern,
     }
 
 
@@ -138,4 +139,5 @@ rejected = table.rejected.toList().map((r) -> r.pattern).filter((p) -> !(p is Ir
 absent = rows.flatMap((r) -> r.absent.toList().filter((t) -> !t.contains(Ir.search(r.pattern))))
 grammar = Ir.portable.pattern
 longest = Ir.longest
+printable = Ir.printable.pattern
 """
