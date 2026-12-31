@@ -56,6 +56,9 @@ A skill name that two plugins register is a finding:
 A rejection prints `{"type": "REJECTED", "code": ..., "message": ...}` to stderr and
 exits 1, leaving no output behind. Usage errors exit 2.
 
+Every JSON file that xchg reads must hold only finite numbers. `NaN`, `Infinity`, and a
+number too large for a double reject with `NON_FINITE_NUMBER` and name the file.
+
 ## Locks
 
 Every projection writes `xchg-lock.json` beside the host catalog. The lock

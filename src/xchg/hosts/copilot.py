@@ -120,7 +120,9 @@ class Copilot:
             spec = plugin_root.rstrip("/") + "/" + spec
         path = relative(spec)
         files = read_tree(root, path)
-        manifest = obj(load(read_required(root, path + "/" + MANIFEST), MANIFEST), MANIFEST)
+        manifest = obj(
+            load(read_required(root, path + "/" + MANIFEST), f"{path}/{MANIFEST}"), MANIFEST
+        )
         if manifest.get("name") != name:
             raise Rejected("NAME_MISMATCH", f"{name}: plugin.json names another plugin")
         shared = common(manifest)

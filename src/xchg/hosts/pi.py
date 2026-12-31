@@ -176,12 +176,13 @@ def native(entry: Native, files: dict[str, File], *, drop: Drop = _ignore) -> by
 
 def _parse_native(name: str, script: str) -> tuple[list[str], list[str], str | None]:
     """Recover instruction paths, hook names, and the runtime from a generated entrypoint."""
+    where = f"{name}: {ENTRYPOINT}"
     runtime = _RUNTIME_FORM.search(script)
     if runtime is not None:
         start = script.find(_ADAPTER)
         if start < 0 or not script.endswith("); }\n"):
             raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: native.ts is not generated")
-        adapter = obj(load(script[start + len(_ADAPTER) : -5].encode(), ENTRYPOINT), ENTRYPOINT)
+        adapter = obj(load(script[start + len(_ADAPTER) : -5].encode(), where), ENTRYPOINT)
         hooks: list[str] = []
         for item in array(adapter.get("hooks"), ENTRYPOINT + ".hooks"):
             hook = text(obj(item, ENTRYPOINT).get("name"), ENTRYPOINT + ".hooks[].name")
@@ -191,7 +192,7 @@ def _parse_native(name: str, script: str) -> tuple[list[str], list[str], str | N
     simple = _SIMPLE_FORM.search(script)
     if simple is None:
         raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: native.ts is not generated")
-    return [str(p) for p in json.loads(simple["instructions"])], [], None
+    return list(texts(load(simple["instructions"].encode(), where), where)), [], None
 
 
 def _resources(skills: list[str], prompts: list[str], *, extension: bool) -> JsonObject:
@@ -214,11 +215,13 @@ class Pi:
                 "MISSING_FILE", "Expected exactly one .pi/<marketplace>/marketplace.json"
             )
         base = tree(identity(candidates[0], ".pi/<marketplace>"))
-        raw = obj(load(read_required(root, base + "/" + CATALOG), CATALOG), CATALOG)
+        raw = obj(load(read_required(root, base + "/" + CATALOG), f"{base}/{CATALOG}"), CATALOG)
         name = identity(raw.get("name"), CATALOG + ".name")
         if name != candidates[0]:
             raise Rejected("NAME_MISMATCH", f"{base}/{CATALOG} names another marketplace")
-        aggregate = obj(load(read_required(root, base + "/" + PACKAGE), PACKAGE), PACKAGE)
+        aggregate = obj(
+            load(read_required(root, base + "/" + PACKAGE), f"{base}/{PACKAGE}"), PACKAGE
+        )
         extension: JsonObject = {}
         catalog_extras = without(raw, {"name", "plugins"})
         if catalog_extras:
@@ -247,7 +250,7 @@ class Pi:
         name = identity(entry.get("name"), "plugin entry name")
         path = base + "/" + relative(text(entry.get("path"), f"{name}.path"))
         files = read_tree(root, path)
-        package = obj(load(read_required(root, path + "/" + PACKAGE), PACKAGE), PACKAGE)
+        package = obj(load(read_required(root, path + "/" + PACKAGE), f"{path}/{PACKAGE}"), PACKAGE)
         resources = obj(package.get("pi"), PACKAGE + ".pi")
         skills = [relative(p) for p in texts(resources.get("skills", []), "pi.skills")]
         prompts = [relative(p) for p in texts(resources.get("prompts", []), "pi.prompts")]
@@ -422,7 +425,10 @@ class Pi:
                 build.note(plugin.name, Code.REFERENCE_ONLY, command.path, "Pi prompts are .md")
         for agent in plugin.of(Agent):
             target = f"prompts/{market.name}-{agent.name}.md"
-            description, body = _agent(files[agent.path].data.decode("utf-8", errors="strict"))
+            description, body = _agent(
+                files[agent.path].data.decode("utf-8", errors="strict"),
+                f"{plugin.name}: {agent.path} description",
+            )
             if description is None:
                 description = agent.name
                 build.note(plugin.name, Code.DERIVED, target, "The agent has no description")
@@ -470,7 +476,7 @@ class Pi:
         return native(Native(plugin.name, instructions, registered, runtime), files, drop=drop)
 
 
-def _agent(document: str) -> tuple[str | None, str]:
+def _agent(document: str, where: str) -> tuple[str | None, str]:
     """Split an agent file into its frontmatter description and its body."""
     if not document.startswith("---\n") or (end := document.find("\n---", 4)) < 0:
         return None, document.strip() + "\n"
@@ -480,7 +486,7 @@ def _agent(document: str) -> tuple[str | None, str]:
         if key.strip() == "description":
             value = value.strip()
             if value.startswith('"'):
-                description = str(json.loads(value))
+                description = str(load(value.encode(), where))
             elif value.startswith("'") and value.endswith("'"):
                 description = value[1:-1].replace("''", "'")
             else:

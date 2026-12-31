@@ -15,5 +15,6 @@
   "unknown-invocation.json": "INVALID_SHAPE",
   "null-invocation.json": "INVALID_SHAPE",
   "agent-with-invocation.json": "UNKNOWN_FIELD",
+  "non-finite-number.json": "NON_FINITE_NUMBER",
   "version-1.json": "UNSUPPORTED_IR"
 }

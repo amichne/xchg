@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import math
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Never
 
 if TYPE_CHECKING:
     from enum import StrEnum
@@ -25,10 +26,19 @@ class Rejected(Exception):  # noqa: N818 - the outcome name is part of the CLI c
 
 
 def load(data: bytes, where: str) -> Json:
+    """Parse one JSON document. This is the only parser, so `dumps` meets only finite numbers."""
+
+    def refuse(number: str) -> Never:
+        raise Rejected("NON_FINITE_NUMBER", f"{where} holds {number}, which is not a finite number")
+
+    def finite(number: str) -> float:
+        value = float(number)
+        return value if math.isfinite(value) else refuse(number)
+
     try:
-        value: Json = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise Rejected("INVALID_JSON", f"{where} is not UTF-8 JSON") from error
+        value: Json = json.loads(data.decode("utf-8"), parse_constant=refuse, parse_float=finite)
+    except ValueError as error:
+        raise Rejected("INVALID_JSON", f"{where} is not readable UTF-8 JSON") from error
     return value
 
 
