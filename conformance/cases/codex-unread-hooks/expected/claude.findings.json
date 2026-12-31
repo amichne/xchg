@@ -1,0 +1,68 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Claude requires an owner; used the name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "codex.marketplace.interface",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "codex.entry.category",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "codex.entry.policy",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "codex.manifest.interface",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "hooks/session.hooks.json:SessionStart[2].hooks[0].additionalContextLimit",
+    "detail": "UNMODELED EXTRA_FIELD: xchg cannot translate this part, so the target file has no such entry"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "hooks/turn.hooks.json.description",
+    "detail": "UNMODELED EXTRA_FIELD: xchg cannot translate this part, so the target file has no such entry"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "hooks/turn.hooks.json:Stop[0].hooks",
+    "detail": "UNMODELED SEVERAL_COMMANDS: xchg cannot translate this part, so the target file has no such entry"
+  },
+  {
+    "plugin": "notes",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json",
+    "detail": "Merged 2 hook files into Claude's single hooks document"
+  },
+  {
+    "plugin": "notes",
+    "code": "REWRITTEN",
+    "subject": "hooks/session.hooks.json",
+    "detail": "${PLUGIN_ROOT} -> ${CLAUDE_PLUGIN_ROOT}; target expansion is unverified"
+  },
+  {
+    "plugin": "notes",
+    "code": "REWRITTEN",
+    "subject": "hooks/turn.hooks.json",
+    "detail": "${PLUGIN_ROOT} -> ${CLAUDE_PLUGIN_ROOT}; target expansion is unverified"
+  }
+]

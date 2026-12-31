@@ -37,6 +37,11 @@ class Code(StrEnum):
     """The target cannot apply a component's policy; the nearest policy was written."""
     DUPLICATE_NAME = "DUPLICATE_NAME"
     """Two plugins of one marketplace register a skill under the same name."""
+    UNREAD = "UNREAD"
+    """A value of a registered hook file that xchg does not model.
+
+    The same host gets it back unchanged, and no other host with hook files gets it as a hook.
+    """
 
 
 @dataclass(frozen=True, slots=True, order=True)
