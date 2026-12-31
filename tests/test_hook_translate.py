@@ -16,6 +16,7 @@ from test_native_hooks_render import BINDINGS, KEYS, TABLE, missing, of_row, sma
 from xchg.hookbinding import (
     Command,
     Extent,
+    HostVariable,
     OnlySources,
     Payload,
     PreTool,
@@ -23,6 +24,7 @@ from xchg.hookbinding import (
     SessionSource,
     SessionStart,
     Tool,
+    named_in,
 )
 from xchg.hooktranslate import (
     Changed,
@@ -33,9 +35,12 @@ from xchg.hooktranslate import (
     NotProven,
     NotWritten,
     Same,
+    SameHooks,
     SameTools,
     Translated,
+    WiderScope,
     compared,
+    compared_scopes,
     translate,
 )
 from xchg.jsonvalue import Rejected, array, dumps, load, obj
@@ -47,6 +52,7 @@ from xchg.nativehooks import (
     Field,
     HookHost,
     MissingRows,
+    NoRow,
     NoTool,
     Rendered,
     Respelled,
@@ -424,21 +430,17 @@ def test_the_documentation_lists_the_variables_of_each_host() -> None:
 
 PROJECT_CHECK = '"$CLAUDE_PROJECT_DIR"/.claude/hooks/check.sh'
 DISTINCT = [pair for pair in PAIRS if pair[0] is not pair[1]]
-VARIABLES = sorted(
-    {
-        variable.spelling + ("KEY" if variable.extent is Extent.PREFIX else "")
-        for host in HookHost
-        for variable in names(host).environment
-    }
-)
+
+
+def spelled(variable: HostVariable) -> str:
+    """The variable as a command names it, with a key for a family."""
+    return variable.spelling + ("KEY" if variable.extent is Extent.PREFIX else "")
+
+
+VARIABLES = sorted({spelled(variable) for host in HookHost for variable in names(host).environment})
 """Each tabled variable of any host, and one member of each family."""
-SAME_ELSEWHERE = {
-    "CLAUDE_PLUGIN_DATA": DISTINCT,
-    "CLAUDE_PROJECT_DIR": [(CODEX, CLAUDE), (COPILOT, CLAUDE)],
-    "COPILOT_HOOK_DIR": [(CLAUDE, COPILOT), (CODEX, COPILOT)],
-    "COPILOT_HOOK_DEPTH": [(CLAUDE, COPILOT), (CODEX, COPILOT)],
-}
-"""Where another host is documented to set a variable for each hook that can read it."""
+SAME_ELSEWHERE = {"CLAUDE_PLUGIN_DATA": DISTINCT}
+"""Where both hosts are documented to set a variable for the same hooks."""
 
 
 def one(host: HookHost, command: str) -> bytes:
@@ -469,13 +471,19 @@ def test_a_variable_that_only_the_source_documents_is_never_the_same() -> None:
     assert variables(CLAUDE, CODEX, PROJECT_CHECK) == ["CLAUDE_PROJECT_DIR"]
 
 
+def test_a_variable_that_only_the_target_documents_is_never_the_same() -> None:
+    """The test in the command is false where nothing sets the variable, and true on Claude."""
+    command = '[ -n "$CLAUDE_PROJECT_DIR" ] && x'
+    assert variables(CODEX, CLAUDE, command) == ["CLAUDE_PROJECT_DIR"]
+
+
 def test_a_variable_for_plugin_hooks_only_is_not_the_same_as_one_for_every_hook() -> None:
     assert variables(CLAUDE, COPILOT, PROJECT_CHECK) == ["CLAUDE_PROJECT_DIR"]
 
 
 @pytest.mark.parametrize(("source", "target"), DISTINCT)
 @pytest.mark.parametrize("variable", VARIABLES)
-def test_a_tabled_variable_is_the_same_only_where_the_target_sets_it_for_the_same_hooks(
+def test_a_tabled_variable_is_the_same_only_where_both_hosts_set_it_for_the_same_hooks(
     source: HookHost, target: HookHost, variable: str
 ) -> None:
     proven = (source, target) in SAME_ELSEWHERE.get(variable, ())
@@ -491,6 +499,32 @@ def test_a_scope_covers_only_itself_unless_it_is_every_hook(scope: Scope, other:
             _ = NarrowerScope("A", other, scope)
     else:
         assert NarrowerScope("A", other, scope).written is scope
+    if covers and scope is not other:
+        assert WiderScope("A", other, scope).written is scope
+    else:
+        with pytest.raises(ValueError, match="no wider scope"):
+            _ = WiderScope("A", other, scope)
+
+
+ROWS = (*Scope, NoRow.NO_ROW)
+
+
+@pytest.mark.parametrize(("read", "written"), tuple(product(ROWS, ROWS)))
+def test_only_two_rows_with_one_scope_prove_the_same_hooks(
+    read: Scope | NoRow, written: Scope | NoRow
+) -> None:
+    """The truth table of `compared_scopes`, with each legal pair of rows."""
+    found = compared_scopes("A", read, written)
+    if isinstance(written, NoRow):
+        assert found == NotDocumented("A")
+    elif isinstance(read, NoRow):
+        assert found == WiderScope("A", read, written)
+    elif read is written:
+        assert found is SameHooks.SAME_HOOKS
+    elif written is Scope.EVERY_HOOK:
+        assert found == WiderScope("A", read, written)
+    else:
+        assert found == NarrowerScope("A", read, written)
 
 
 def differences(source: HookHost, target: HookHost, variable: str) -> tuple[object, ...]:
@@ -515,16 +549,14 @@ def test_a_narrower_scope_and_a_missing_row_are_told_apart() -> None:
     assert differences(CLAUDE, COPILOT, data) == differences(CLAUDE, CODEX, data) == ()
 
 
-def test_a_variable_without_a_row_on_the_source_must_be_set_for_every_hook() -> None:
+def test_a_variable_that_the_target_sets_for_more_hooks_is_a_wider_scope() -> None:
     """Codex names no project directory, and Claude does not name `PLUGIN_DATA`."""
-    project, every = "CLAUDE_PROJECT_DIR", Scope.EVERY_HOOK
-    assert differences(CODEX, CLAUDE, project) == ()
-    assert differences(CODEX, COPILOT, project) == (
-        NarrowerScope(project, every, Scope.PLUGIN_HOOKS),
-    )
-    assert differences(CLAUDE, CODEX, "PLUGIN_DATA") == (
-        NarrowerScope("PLUGIN_DATA", every, Scope.PLUGIN_HOOKS),
-    )
+    project, every, plugin = "CLAUDE_PROJECT_DIR", Scope.EVERY_HOOK, Scope.PLUGIN_HOOKS
+    absent = NoRow.NO_ROW
+    assert differences(CODEX, CLAUDE, project) == (WiderScope(project, absent, every),)
+    assert differences(CODEX, COPILOT, project) == (WiderScope(project, absent, plugin),)
+    assert differences(COPILOT, CLAUDE, project) == (WiderScope(project, plugin, every),)
+    assert differences(CLAUDE, CODEX, "PLUGIN_DATA") == (WiderScope("PLUGIN_DATA", absent, plugin),)
 
 
 @pytest.mark.parametrize("host", HookHost)
@@ -569,7 +601,9 @@ TEXT_USES = (
     "python3 hooks/NAME/a.py",
 )
 """Commands in which only the program or the host, or nothing at all, reads the variable."""
-NO_USES = ("$MY_NAME/a", "$NAMES/a", "$NAME_X/a", "$1NAME/a")
+ENDS = ("$MY_NAME/a", "$1NAME/a", "MY_NAME=x true", "xNAME")
+"""Commands in which the name is only the end of a longer one that has no row."""
+NO_USES = ("$NAMES/a", "$NAME_X/a", "$NAME1/a")
 
 
 @pytest.mark.parametrize("use", [*USES, *TEXT_USES])
@@ -579,9 +613,55 @@ def test_every_place_of_a_name_counts(use: str) -> None:
     assert variables(CLAUDE, CODEX, command) == ["CLAUDE_PROJECT_DIR"]
 
 
+def test_a_name_counts_after_a_letter() -> None:
+    """`grep` reads the letters after `-e` as its pattern, so the name can follow a letter."""
+    command = "env | grep -eCLAUDE_PROJECT_DIR"
+    assert variables(CLAUDE, CODEX, command) == ["CLAUDE_PROJECT_DIR"]
+
+
+@pytest.mark.parametrize("use", ENDS)
+def test_the_end_of_a_longer_name_counts_although_it_is_another_variable(use: str) -> None:
+    """This reports a change where there is none. No rule tells it apart from `grep -eNAME`."""
+    command = use.replace("NAME", "CLAUDE_PROJECT_DIR")
+    assert variables(CLAUDE, CODEX, command) == ["CLAUDE_PROJECT_DIR"]
+
+
+def test_a_tabled_name_inside_a_longer_one_does_not_count() -> None:
+    assert variables(CLAUDE, CODEX, "env | grep '\\bCLAUDE_PLUGIN_DATA='") == []
+
+
 @pytest.mark.parametrize("use", NO_USES)
-def test_a_longer_name_does_not_count(use: str) -> None:
+def test_a_name_that_goes_on_does_not_count(use: str) -> None:
     assert variables(CLAUDE, CODEX, use.replace("NAME", "CLAUDE_PROJECT_DIR")) == []
+
+
+@pytest.mark.parametrize(
+    ("command", "found"),
+    [
+        ("$CLAUDE_PLUGIN_DATA", []),
+        ("$PLUGIN_DATA", ["PLUGIN_DATA"]),
+        ("grep '\\bCLAUDE_PLUGIN_DATA='", []),
+        ("grep '\\bPLUGIN_DATA='", ["PLUGIN_DATA"]),
+        ("$CLAUDE_PLUGIN_DATA $PLUGIN_DATA", ["PLUGIN_DATA"]),
+        ("$PLUGIN_DATA:$CLAUDE_PLUGIN_DATA", ["PLUGIN_DATA"]),
+        ("$CLAUDE_PLUGIN_DATAPLUGIN_DATA", ["PLUGIN_DATA"]),
+    ],
+)
+def test_the_search_takes_the_longest_name_and_does_not_search_it_again(
+    command: str, found: list[str]
+) -> None:
+    assert variables(CLAUDE, CODEX, command) == found
+
+
+def test_the_longest_of_two_names_with_one_start_wins() -> None:
+    """A shell joins `A""_B` to one name. No two names of the table start the same."""
+    short, long = (
+        HostVariable(spelling, Extent.NAME, Scope.EVERY_HOOK, "test") for spelling in ("A", "A_B")
+    )
+    for known in ((short, long), (long, short)):
+        assert named_in('$A""_B', known) == {"A_B"}
+        assert named_in("$A_B $A", known) == {"A", "A_B"}
+    assert named_in("$A", ()) == frozenset()
 
 
 @pytest.mark.parametrize("gap", ["\\\n", '""', "''", "\\"])
@@ -659,3 +739,35 @@ def test_no_generated_command_with_an_unproven_variable_is_the_same() -> None:
         assert listed == missing, command
         seen[isinstance(found, Same)] += 1
     assert all(seen.values())
+
+
+SURROUNDINGS = (
+    "NAME",
+    "$NAME",
+    "${NAME}",
+    '"NAME"',
+    "'NAME'",
+    "env | grep -eNAME",
+    "env | grep '\\bNAME='",
+)
+
+
+@pytest.mark.parametrize(("source", "target"), PAIRS)
+def test_a_command_is_the_same_exactly_when_both_hosts_have_one_scope_for_its_name(
+    source: HookHost, target: HookHost
+) -> None:
+    """`CLAUDE_PLUGIN_DATA` holds the tabled name `PLUGIN_DATA`, which must not be listed."""
+    scopes = {
+        host: {spelled(variable): variable.scope for variable in names(host).environment}
+        for host in HookHost
+    }
+    seen = {True: 0, False: 0}
+    for name, surrounding in product(VARIABLES, SURROUNDINGS):
+        row, other = scopes[source].get(name), scopes[target].get(name)
+        same = source is target or (row is not None and row is other)
+        command = surrounding.replace("NAME", name)
+        assert variables(source, target, command) == ([] if same else [name]), command
+        seen[same] += 1
+    assert seen[True]
+    assert bool(seen[False]) is (source is not target)
+    assert {"PLUGIN_DATA", "CLAUDE_PLUGIN_DATA", "COPILOT_PLUGIN_DATA"} <= set(VARIABLES)

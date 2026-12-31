@@ -1,0 +1,19 @@
+{
+  "source": "codex",
+  "target": "claude",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "VARIABLE_WIDER_SCOPE",
+          "variable": "CLAUDE_PROJECT_DIR",
+          "read": "NO_ROW",
+          "written": "EVERY_HOOK"
+        }
+      ]
+    }
+  ]
+}

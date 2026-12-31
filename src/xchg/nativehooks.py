@@ -37,6 +37,7 @@ from xchg.hookbinding import (
     decode_sources,
     expands_root,
     in_order,
+    named_in,
 )
 from xchg.hookformat import Format, timeout
 from xchg.jsonvalue import Rejected, array, dumps, exact, load, member, obj, string, text
@@ -861,7 +862,7 @@ def host_variables(command: Command) -> tuple[str, ...]:
     No vendor reserves a prefix for such names, so a name without a row belongs to the user.
     """
     known = {variable for host in HookHost for variable in names(host).environment}
-    return tuple(sorted({name for variable in known for name in variable.named_in(command.text)}))
+    return tuple(sorted(named_in(command.text, known)))
 
 
 class Feature(StrEnum):

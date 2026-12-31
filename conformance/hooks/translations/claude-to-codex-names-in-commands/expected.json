@@ -64,6 +64,30 @@
             "command": "echo CLAUDE_PROJECT_DIR"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "env | grep -eCLAUDE_PROJECT_DIR"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "env | grep '\\bCLAUDE_PLUGIN_DATA='"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$CLAUDE_PROJECT_DIRS/a"
+          }
+        ]
       }
     ]
   }

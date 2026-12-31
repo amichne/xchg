@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, ClassVar, override
 from xchg.jsonvalue import Rejected, array, encodable, exact, member, obj, string
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
     from xchg.jsonvalue import Json, JsonObject
 
@@ -90,6 +90,8 @@ ROOTED = re.compile(f"{_WORD}(?: {_WORD})*")
 _ROOTS = re.compile(Part.ROOT.value)
 _GAP = r"""(?:\\\n|[\\'"])*"""
 """What a shell can delete between two characters of one name. A bare newline ends a name."""
+_BETWEEN = re.compile(r"""[\\'"\s]""")
+"""What can stand inside a found name: the characters of `_GAP`, or the spaces of a template."""
 STATUS = re.compile(r"[^\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 MAX_SECONDS = 2**31 - 1
 
@@ -228,27 +230,40 @@ class HostVariable:
             case Extent.PREFIX:
                 return name.startswith(self.spelling)
 
-    def named_in(self, command: str) -> frozenset[str]:
-        """Each name of this variable that a command holds as a whole word.
+    @property
+    def uses(self) -> str:
+        """The pattern of each text in a command that spells a name of this variable.
 
-        The word counts wherever it stands, as in `$NAME`, `${NAME:-x}`, and `printenv NAME`,
-        and in quotes, because the program that gets the text can read the variable. A name that
-        is only text counts too, since nothing in the command tells the two apart. The letters
-        of an escape such as `\\b` before a name are no part of it. A template counts with spaces
-        inside its braces too, because no page says that a host leaves such a text as it is.
+        A name ends where no character of a name follows. What stands before it does not matter:
+        the name in `grep -eNAME` follows a letter. A template counts with spaces inside its
+        braces too, because no page says that a host leaves such a text as it is.
         """
         spelled = _GAP.join(self.spelling)
         match self.extent:
             case Extent.NAME:
-                word = spelled
+                return f"{spelled}(?![A-Za-z0-9_])"
             case Extent.PREFIX:
-                word = f"{spelled}(?:{_GAP}[A-Za-z0-9_])*"
+                return f"{spelled}(?:{_GAP}[A-Za-z0-9_])*"
             case Extent.TEMPLATE:
-                spaced = TEMPLATE.sub(r"\\{\\{\\s*\1\\s*\\}\\}", self.spelling)
-                return frozenset({self.spelling} if re.search(spaced, command) else ())
-        before = r"(?:(?<![A-Za-z0-9_])|\\[A-Za-z0-9_]*?)"
-        found = re.finditer(f"{before}({word})(?![A-Za-z0-9_])", command)
-        return frozenset(QUOTING.sub("", match[1]) for match in found)
+                return TEMPLATE.sub(r"\\{\\{\\s*\1\\s*\\}\\}", self.spelling)
+
+
+def named_in(command: str, variables: Iterable[HostVariable]) -> frozenset[str]:
+    """Each name of these variables that a command holds, wherever it stands.
+
+    It counts in `$NAME`, `${NAME:-x}`, and `printenv NAME`, and in quotes, because the program
+    that gets the text can read the variable. A name that is only text counts too, since nothing
+    in the command tells the two apart, and so does the end of a longer name without a row, as
+    in `MY_NAME`.
+
+    The search goes from left to right and takes the longest spelling at each place. It does not
+    search the taken text again, so `CLAUDE_PLUGIN_DATA` does not hold `PLUGIN_DATA`.
+    """
+    longest_first = sorted(variables, key=lambda variable: len(variable.spelling), reverse=True)
+    if not longest_first:
+        return frozenset()
+    found = re.finditer("|".join(variable.uses for variable in longest_first), command)
+    return frozenset(_BETWEEN.sub("", match[0]) for match in found)
 
 
 def _exactly(value: object, kind: type[object], where: str) -> None:
