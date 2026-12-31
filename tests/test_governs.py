@@ -203,6 +203,68 @@ def sidecar(invocation: str, **changes: Json) -> str:
     return json.dumps({**document, **changes})
 
 
+def with_skills_value(host: str, kept: Json, root: Path) -> Path:
+    """The `*-governs` tree of a host, whose plugin manifest registers `kept` instead."""
+    _ = shutil.copytree(CASES / f"{host}-governs/input", root / "market")
+    [plugin] = HOSTS[host].ingest(root / "market").plugins
+    assert isinstance(plugin.source, LocalSource)
+    [manifest] = [
+        path
+        for path in (root / "market" / plugin.source.path).rglob("plugin.json")
+        if "skills" not in path.parts
+    ]
+    document = obj(json.loads(manifest.read_bytes()), "manifest")
+    _ = manifest.write_text(json.dumps({**document, "skills": kept}))
+    return root / "market" / plugin.source.path
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        sidecar("EXPLICIT_ONLY", governs=[PUSH]),
+        "{",
+        sidecar("EXPLICIT_ONLY", owner="tools"),
+        sidecar("MODEL_ONLY"),
+    ],
+    ids=["valid", "not JSON", "unknown field", "another policy"],
+)
+@pytest.mark.parametrize("host", ORIGINS)
+def test_a_sidecar_under_a_carried_skills_path_is_neither_read_nor_written(
+    host: str, document: str, tmp_path: Path
+) -> None:
+    """Carried means unread, so nothing below the path can reject the tree or change."""
+    plugin = with_skills_value(host, ["./abilities/"], tmp_path)
+    skill_file, facts_file = (plugin / "abilities/x" / n for n in ("SKILL.md", "skill.json"))
+    skill_file.parent.mkdir(parents=True)
+    _ = skill_file.write_text(POLICY["EXPLICIT_ONLY"])
+    _ = facts_file.write_text(document)
+    source = tmp_path / "market"
+
+    checked = check(HOSTS[host], source)
+    assert outcomes(checked.findings).count(("REFERENCE_ONLY", f"{host}.manifest.skills")) == 1
+    assert not [f for f in checked.findings if "abilities" in f.subject]
+    files = HOSTS[host].project(checked.market, source).files
+    for path in (skill_file, facts_file):
+        assert files[path.relative_to(source).as_posix()].data == path.read_bytes()
+
+
+def test_claude_still_reads_the_sidecars_that_it_scans_beside_a_carried_value(
+    tmp_path: Path,
+) -> None:
+    """Claude scans `skills` whatever the manifest says; the other hosts scan what it names."""
+    for host in ORIGINS:
+        plugin = with_skills_value(host, ["./skills/", "./abilities/"], tmp_path / host)
+        _ = (plugin / "skills/deploy/skill.json").write_text("{")
+        source = tmp_path / host / "market"
+        if host != "claude":
+            assert check(HOSTS[host], source).market.plugins[0].of(Skill) == ()
+            continue
+        with pytest.raises(Rejected) as outcome:
+            _ = check(HOSTS[host], source)
+        assert outcome.value.code == "INVALID_JSON"
+        assert "skills/deploy/skill.json" in outcome.value.message
+
+
 def rejection(files: dict[str, File], convention: Convention) -> Rejected:
     with pytest.raises(Rejected) as outcome:
         _ = skill_at(files, "skills/deploy", convention, "kit")
