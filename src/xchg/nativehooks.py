@@ -287,7 +287,11 @@ def _entry(value: Json, event: str, place: _Place, table: Names) -> Entry:
         case Unmodeled():
             return run
         case _Run():
-            return _bound(event, matcher, run, place, table)
+            entry = _bound(event, matcher, run, place, table)
+    # What a host does with a null matcher is unknown, so it does not read as an absent one.
+    if "matcher" in raw and stated is None and not isinstance(entry, Unmodeled):
+        return Unmodeled(Feature.MATCHER, place.under(".matcher").spot)
+    return entry
 
 
 def _group(raw: JsonObject, place: _Place, table: Names) -> _Run | Unmodeled:

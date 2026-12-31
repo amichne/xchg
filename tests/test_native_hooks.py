@@ -184,6 +184,18 @@ UNMODELED = [
             (CODEX, "UserPromptSubmit", "x"),
         )
     ),
+    *(
+        (host, grouped(event, run(), matcher=None), Feature.MATCHER, f"{event}[0].matcher")
+        for host, event in (
+            (CLAUDE, "SessionStart"),
+            (CODEX, "SessionStart"),
+            (CODEX, "UserPromptSubmit"),
+            (CODEX, "PreToolUse"),
+            (CODEX, "Stop"),
+        )
+    ),
+    (COPILOT, flat("sessionStart", matcher=None), Feature.MATCHER, "sessionStart[0].matcher"),
+    (CODEX, grouped("Other", run(), matcher=None), Feature.UNKNOWN_EVENT, "Other[0]"),
     (CLAUDE, grouped("PreToolUse", run()), Feature.MATCHER, "PreToolUse[0].matcher"),
     (COPILOT, flat("preToolUse", matcher=EDIT), Feature.MATCHER, "preToolUse[0].matcher"),
     (COPILOT, flat("sessionStart", matcher="startup"), Feature.MATCHER, "sessionStart[0].matcher"),
