@@ -121,7 +121,9 @@ its policy from the origin's encoding, writes it in the target's, and reports th
 code that ingest would use. A skill that the target does not scan is copied unchanged.
 
 The runtime has no YAML parser. `blockyaml.py` reads top-level `key: value` lines and
-rejects a document with `UNDECIDABLE_POLICY` when a line could hide a key.
+rejects a document with `UNDECIDABLE_POLICY` when a line could hide a key. A quote that
+does not close on its own line rejects at every nesting level, and so does a tag, an
+anchor, or an alias. This includes a quoted description that YAML allows to wrap.
 
 **Normal form.** `check` applies the same-host round trip to any tree, in memory. It
 compares the two typed marketplaces whole, so a fact added to one component kind is

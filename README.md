@@ -114,7 +114,7 @@ policy is not certain:
 | --- | --- |
 | `CONFLICTING_POLICY` | `SKILL.md` and `agents/openai.yaml` are both present and disagree |
 | `UNINVOCABLE_SKILL` | The frontmatter stops both the user and the model |
-| `UNDECIDABLE_POLICY` | xchg cannot read the file's YAML without a guess, such as a quoted boolean or a flow mapping |
+| `UNDECIDABLE_POLICY` | xchg cannot read the file's YAML without a guess, such as a quoted boolean, or a quote that does not close on its line |
 
 ## Contract
 

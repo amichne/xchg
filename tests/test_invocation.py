@@ -138,8 +138,15 @@ FRONTMATTER_SHAPES = {
         "---\nname: deploy\n---\ndisable-model-invocation: true\n",
         Invocation.IMPLICIT,
     ),
-    "wrapped quoted value": (
-        '---\ndescription: "Deploy: the\n  release"\ndisable-model-invocation: true\n---\n',
+    "quotes that a plain value or a block scalar holds as text": (
+        "---\ndescription: Say\n  'deploy' or \"release\n  *now*\nwhen: >-\n"
+        '  note: "Use\n  &a\ntools:\n- |\n  !x "\ndisable-model-invocation: true\n---\n',
+        Invocation.EXPLICIT_ONLY,
+    ),
+    "values that close on their line": (
+        "---\ndescription: \"Say \\\"go\\\": now\" # it's\nmetadata:\n  'a': 'it''s'\n"
+        "  list:\n  - {k: \"]\", 'l': [Bash(git add:*), \"b\"]}\n  wrapped: [a,\n    'b']\n"
+        "disable-model-invocation: true\n---\n",
         Invocation.EXPLICIT_ONLY,
     ),
 }
@@ -170,6 +177,40 @@ UNDECIDABLE_FRONTMATTER = {
     "merge key": "---\n<<: *defaults\n---\n",
     "escaped key": '---\n"disable\\x2dmodel-invocation": true\n---\n',
     "inside an open quote": '---\ndescription: "a\ndisable-model-invocation: true\nb"\n---\n',
+    "wrapped quoted value": (
+        '---\ndescription: "Deploy: the\n  release"\ndisable-model-invocation: true\n---\n'
+    ),
+    **{
+        f"{name} hides a key": f"---\n{opening}\ndisable-model-invocation: true\n{closing}\n---\n"
+        for name, opening, closing in (
+            ("nested double quote", 'metadata:\n  note: "Use', 'name: deploy"'),
+            ("nested single quote", "metadata:\n  note: 'Use", "name: deploy'"),
+            ("quote after a tag", 'description: !!str "Use', 'name: deploy"'),
+            ("quote on its own line", 'metadata:\n  "Use', 'name: deploy"'),
+            ("quote in a list", 'metadata:\n  - "Use', 'name: deploy"'),
+            ("quote in a list at the margin", 'metadata:\n- a: "Use', 'name: deploy"'),
+            ("quote in a nested list", 'metadata:\n  - - "Use', 'name: deploy"'),
+            ("quote after a quoted key", 'metadata:\n  "a": "Use', 'name: deploy"'),
+            ("quote below a comment", 'metadata: # all\n  a: "Use', 'name: deploy"'),
+            ("quote after a block scalar", 'metadata:\n  a: |\n    b\n  c: "Use', 'name: deploy"'),
+            ("quote after a plain value", 'metadata:\n  a: b\n  "c": "Use', 'name: deploy"'),
+            ("quote in a flow list", "tools: ['],", "name: ']"),
+            ("quote in a nested flow list", 'metadata:\n  tools: [a, "Use', 'name: deploy"]'),
+            ("quote in a flow mapping", 'metadata: {a: "Use}', 'name: deploy"}'),
+            ("nested flow list", "metadata:\n  tools: [a,", "name: b]"),
+        )
+    },
+    **{
+        f"{name} {shape}": f"---\n{opening}\n---\n"
+        for name, mark in (("tag", "!!str a"), ("anchor", "&a b"), ("alias", "*a"))
+        for shape, opening in (
+            ("at the top", f"description: {mark}"),
+            ("in a nested key", f"metadata:\n  note: {mark}"),
+            ("on its own line", f"metadata:\n  {mark}"),
+            ("in a list", f"metadata:\n  - {mark}"),
+            ("in a flow list", f"tools: [a, {mark}]"),
+        )
+    },
     "indented mapping": "---\n  disable-model-invocation: true\n---\n",
     "unclosed": "---\ndisable-model-invocation: true\n",
     "byte order mark": "\ufeff" + DISABLED,
@@ -183,6 +224,9 @@ UNDECIDABLE_OPENAI = {
     "uneven indent": "policy:\n    products: []\n  allow_implicit_invocation: false\n",
     "tab indent": "policy:\n\tallow_implicit_invocation: false\n",
     "document marker": "---\n" + FORBID,
+    "quote in the interface": 'interface:\n  note: "Use\n' + FORBID + 'name: deploy"\n',
+    "tag in the interface": 'interface:\n  note: !!str "Use\n' + FORBID + 'name: deploy"\n',
+    "alias in the policy": "policy:\n  allow_implicit_invocation: false\n  products: *all\n",
 }
 
 
