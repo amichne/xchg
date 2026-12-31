@@ -1181,12 +1181,24 @@ it. When the hook files become one document and no entry is kept, no document is
 then registers no hook.
 
 A hook file can have a second use: another component names it or a directory that holds it, or a
-value that the IR keeps for the target does. One file can be the hook file and the MCP file of a
-Claude plugin, for example. A projection never removes such a file. It writes the translated `hooks`
-into it, or an empty object when the target can hold no hook. The other fields stay as the rewrite
-of the root variable left them, and no finding calls them dropped. The file is then registered as a
-hook file only when a hook is kept. No page that was read says whether a host accepts such other
-fields in a hook file.
+path that the IR keeps for the target does. One file can be the hook file and the MCP file of a
+Claude plugin, for example. A kept `skills` value of `./style` holds `style/h.json`. A kept value is
+a path in the fields `skills`, `agents`, and `mcpServers`, and in another field when it starts with
+`./`. So a category such as `hooks` holds no file. Only a string, or a string in a list, directly in
+the `manifest` or `entry` section counts. A projection never removes a file with a second use. It
+writes the translated `hooks` into it, or an empty object when the target can hold no hook. Every
+other field stays, and no finding calls it dropped. The file is registered as a hook file only when
+a hook is kept. No page that was read says whether a host accepts such other fields in a hook file.
+
+In the names and values of these other fields, the variable that the source host writes for the
+plugin root becomes the one of the target, with the same `REWRITTEN` finding as in a command. This
+is the same for every reason why the file has a second use. When it makes two names of one object
+equal, at any depth, the projection rejects with `OUTPUT_CONFLICT` and names both, because the file
+can hold only one of the two values.
+
+The spelling `COPILOT_PLUGIN_ROOT` stays in these fields without a finding, as it does in an MCP
+file. The page that states this variable is about hook commands, so only a hook command with it is
+rewritten.
 
 The IR can keep a `hooks` value for the target in the `manifest` or `entry` section of `extensions`.
 `register_hooks` in `src/xchg/hosts/base.py` decides which hook files are written, and it checks
@@ -1214,8 +1226,10 @@ These limits apply:
   that Claude then registers by its location, with a `DERIVED` finding.
 
 A test projects every case to both other hosts. The target can read each entry of every hook file
-that stands for a component of the source. Every file that a manifest or a catalog entry names for
-hooks or MCP exists.
+that stands for a component of the source, except the field of `ir-shared-hook-file` that belongs to
+no hook. Every file that a manifest or a catalog entry names for hooks or MCP exists. When the two
+hosts have different root variables, no projected hook file or MCP file names the one of the source.
+The stored file of `codex-stored-components` is the one exception.
 
 ### Hook files in the cases
 
@@ -1234,8 +1248,8 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 17 | 11 | `EXTRA_FIELD` 2, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1 |
-| Codex | 25 | 19 | `EXTRA_FIELD` 4, `SEVERAL_COMMANDS` 2 |
+| Claude | 20 | 12 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
+| Codex | 30 | 21 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2 |
 | Copilot | 9 | 7 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
@@ -1286,6 +1300,11 @@ The files that reject are not in these totals.
 | `composed-basic/input/source/hooks/scope.hooks.json` | 1 | 1 | none |
 | `copilot-basic/expected/copilot/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
 | `copilot-basic/input/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
+| `ir-shared-hook-file/expected/claude/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
+| `ir-shared-hook-file/input/.agents/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
+| `ir-shared-hook-file-collision/input/.agents/plugins/review-kit/kit.json` | 3 | 1 | `EXTRA_FIELD` 2 |
+| `ir-shared-hook-file-directory/expected/codex/.agents/plugins/review-kit/style/kit.json` | 0 | 0 | none |
+| `ir-shared-hook-file-directory/input/plugins/review-kit/style/kit.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
 | `pi-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `pi-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `pi-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |

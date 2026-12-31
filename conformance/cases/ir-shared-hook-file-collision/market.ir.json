@@ -1,0 +1,33 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "codex",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".agents/plugins/review-kit"
+      },
+      "version": "1.0.0",
+      "components": [
+        {
+          "kind": "HOOKS",
+          "name": "kit",
+          "path": "kit.json"
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "manifest": {
+            "mcpServers": "./kit.json"
+          }
+        }
+      }
+    }
+  ]
+}

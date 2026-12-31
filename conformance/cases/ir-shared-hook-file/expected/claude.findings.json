@@ -1,0 +1,8 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "kit.json",
+    "detail": "${PLUGIN_ROOT} -> ${CLAUDE_PLUGIN_ROOT}; target expansion is unverified"
+  }
+]
