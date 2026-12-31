@@ -11,22 +11,19 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, assert_never
 
-from xchg import hookformat
 from xchg.discovery import Named, found
 from xchg.findings import Code
-from xchg.hookformat import Format
 from xchg.hosts.base import (
-    CONVENTIONS,
     COPILOT,
     Builder,
     Convention,
-    HookRoute,
-    NoRoute,
+    InPlace,
+    OneDocument,
     Projection,
+    RegisteredHooks,
     SkillsScan,
     common,
     component_file,
-    hook_route,
     kept_keys,
     locked,
     manifest_fields,
@@ -203,13 +200,14 @@ class Copilot:
         files = build.payload(market, plugin, root, scanned=skills.directory)
         stored = tuple(files)
         registration = self._registration(build, market, plugin, files, skills)
+        hooks = self._hooks(build, market, plugin, files, entry)
+        for path in hooks.paths:
+            registration["hooks"] = "./" + path
         for key, file in files.items():
             build.put(place, key, file)
         manifest = manifest_fields(plugin)
         manifest.update(registration)
-        manifest_extras = section(plugin.extensions, "copilot", "manifest")
-        if manifest_extras is not None:
-            manifest.update(without(manifest_extras, set(manifest)))
+        manifest.update(without(hooks.manifest, set(manifest)))
         build.put_json(place, MANIFEST, manifest)
         build.report_found(plugin, stored, Named(agents=_directory(manifest, "agents")))
         return entry
@@ -222,10 +220,8 @@ class Copilot:
         files: dict[str, File],
         skills: SkillsScan,
     ) -> JsonObject:
-        """Manifest fields for each registered directory; may write hooks.json and agents."""
+        """Manifest fields for each registered directory; may write agents."""
         result = self._directories(build, market, plugin, files, skills)
-        for path in self._hooks(build, market, plugin, files):
-            result["hooks"] = "./" + path
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:
@@ -260,31 +256,23 @@ class Copilot:
         return result
 
     def _hooks(
-        self, build: Builder, market: Marketplace, plugin: Plugin, files: dict[str, File]
-    ) -> tuple[str, ...]:
+        self,
+        build: Builder,
+        market: Marketplace,
+        plugin: Plugin,
+        files: dict[str, File],
+        entry: JsonObject,
+    ) -> RegisteredHooks:
         """The hook file that Copilot registers, if any. Foreign hook files become hooks.json."""
         hooks = plugin.of(Hooks)
-        if not hooks:
-            return ()
-        if market.origin == COPILOT.name:
-            first, *rest = hooks
-            if rest:
-                raise Rejected("INVALID_SHAPE", f"{plugin.name}: Copilot accepts one hooks file")
-            return (first.path,)
+        if market.origin == COPILOT.name and len(hooks) > 1:
+            raise Rejected("INVALID_SHAPE", f"{plugin.name}: Copilot accepts one hooks file")
+        if market.origin == COPILOT.name or not hooks:
+            return build.register_hooks(plugin, files, InPlace.IN_PLACE, entry)
         if HOOKS in files:
             raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {HOOKS} is not a hook file")
-        origin = CONVENTIONS[market.origin]
         detail = f"Translated {len(hooks)} hook file(s) to Copilot's single hooks document"
-        match hook_route(origin, COPILOT):
-            case HookRoute() as route:
-                return build.hooks_in_one(plugin, route, files, HOOKS, detail)
-            case NoRoute():
-                commands = [
-                    c for h in hooks for c in build.hook_commands(plugin, h, files, origin.hooks)
-                ]
-                files[HOOKS] = File(hookformat.write(commands, Format.COPILOT), 0o644)
-                build.note(plugin.name, Code.REWRITTEN, HOOKS, detail)
-                return (HOOKS,)
+        return build.register_hooks(plugin, files, OneDocument(HOOKS, detail), entry)
 
     def _strip_model(
         self, build: Builder, plugin: Plugin, agent: Agent, files: dict[str, File]

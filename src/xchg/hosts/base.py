@@ -183,6 +183,31 @@ def hook_route(origin: Convention, target: Convention) -> HookRoute | NoRoute:
     return HookRoute(source, written)
 
 
+class InPlace(Enum):
+    """The target registers each hook file at the path that it has in the source."""
+
+    IN_PLACE = "IN_PLACE"
+
+
+@dataclass(frozen=True, slots=True)
+class OneDocument:
+    """The target registers one hook file for all of the source."""
+
+    path: str
+    detail: str
+    """What the finding about the document says."""
+
+
+@dataclass(frozen=True, slots=True)
+class RegisteredHooks:
+    """What a target may name as hooks. `Builder.register_hooks` makes it."""
+
+    paths: tuple[str, ...]
+    """Each hook file that the projection writes for the target."""
+    manifest: JsonObject
+    """The manifest fields that the IR keeps for the target. `hooks` names no other hook file."""
+
+
 @dataclass(frozen=True, slots=True)
 class Projection:
     files: dict[str, File]
@@ -354,7 +379,7 @@ class Builder:
         """Return the plugin's files with origin-owned manifests removed and roots translated.
 
         Each hook file of a `HookRoute` still has the bytes of its author. The host module gives
-        the files to `hooks_in_place` or `hooks_in_one`, which translate them.
+        the files to `register_hooks`, which translates them.
 
         `scanned` is the directory where the target finds skills by their location, or None
         for a target that registers each skill by its path.
@@ -491,7 +516,54 @@ class Builder:
             detail += "; the file was also reformatted"
         self.note(plugin.name, Code.REWRITTEN, path, detail)
 
-    def hooks_in_place(self, plugin: Plugin, files: dict[str, File]) -> tuple[str, ...]:
+    def register_hooks(
+        self,
+        plugin: Plugin,
+        files: dict[str, File],
+        form: InPlace | OneDocument,
+        entry: JsonObject,
+    ) -> RegisteredHooks:
+        """Decide which hook files are written, and which ones a manifest or `entry` may name.
+
+        The IR can keep a `hooks` value for the target. On another host than the origin it loses
+        each path at which the projection writes no hook file for the target.
+        """
+        match form:
+            case InPlace():
+                paths = self._hooks_in_place(plugin, files)
+            case OneDocument():
+                paths = self._hooks_in_one(plugin, form, files)
+        manifest = dict(section(plugin.extensions, self.target.name, "manifest") or {})
+        if self.market.origin != self.target.name:
+            own = files.keys() - {component.path for component in plugin.of(Hooks)} | set(paths)
+            self._keep_named(plugin, "manifest", manifest, own)
+            self._keep_named(plugin, "entry", entry, own)
+        return RegisteredHooks(paths, manifest)
+
+    def _keep_named(self, plugin: Plugin, part: str, fields: JsonObject, own: set[str]) -> None:
+        """Remove each path from `hooks` that is not in `own`. An inline value names no path."""
+        if "hooks" not in fields:
+            return
+        value = fields.pop("hooks")
+        listed = value if isinstance(value, list) else [value]
+        kept: list[Json] = []
+        for item in listed:
+            if isinstance(item, str) and not _names_one(item, own):
+                self.note(
+                    plugin.name,
+                    Code.DROPPED,
+                    f"{self.target.name}.{part}.hooks",
+                    f"Names {item!r}, where the projection writes no hook file for "
+                    f"{self.target.name}",
+                )
+            else:
+                kept.append(item)
+        if kept == listed:
+            fields["hooks"] = value
+        elif kept:
+            fields["hooks"] = kept
+
+    def _hooks_in_place(self, plugin: Plugin, files: dict[str, File]) -> tuple[str, ...]:
         """Translate each hook file at its path, and give the paths that the target registers.
 
         A file of which the target keeps no hook is removed from `files`.
@@ -513,25 +585,42 @@ class Builder:
                             kept.append(path)
                 return tuple(kept)
 
-    def hooks_in_one(
-        self, plugin: Plugin, route: HookRoute, files: dict[str, File], document: str, detail: str
+    def _hooks_in_one(
+        self, plugin: Plugin, document: OneDocument, files: dict[str, File]
     ) -> tuple[str, ...]:
         """Write one document for all hook files, and give its path if the target keeps a hook.
 
         The files of the origin stay beside it. The target does not register them.
         """
         hooks = plugin.of(Hooks)
-        translated = self._translated(plugin, route, hooks, files)
-        self._rebase(plugin, CONVENTIONS[self.market.origin], hooks, files)
-        match translated:
-            case NoFileKept():
-                # One of the files can be at the path that the target registers by itself.
-                _ = files.pop(document, None)
-                return ()
-            case FilesTranslated(data=data):
-                files[document] = File(data, 0o644)
-                self.note(plugin.name, Code.REWRITTEN, document, detail)
-                return (document,)
+        origin = CONVENTIONS[self.market.origin]
+        match hook_route(origin, self.target):
+            case NoRoute():
+                file = self._merged(plugin, origin, files)
+            case HookRoute() as route:
+                translated = self._translated(plugin, route, hooks, files)
+                self._rebase(plugin, origin, hooks, files)
+                match translated:
+                    case NoFileKept():
+                        # One of the files can be at the path that the target finds by itself.
+                        _ = files.pop(document.path, None)
+                        return ()
+                    case FilesTranslated(data=data):
+                        file = File(data, 0o644)
+        files[document.path] = file
+        self.note(plugin.name, Code.REWRITTEN, document.path, document.detail)
+        return (document.path,)
+
+    def _merged(self, plugin: Plugin, origin: Convention, files: dict[str, File]) -> File:
+        """One document for all hook files of a pair of hosts that has no `HookRoute`."""
+        hooks = plugin.of(Hooks)
+        match self.target.hooks:
+            case Format.CLAUDE:
+                return merge_hooks(files, hooks, plugin.name)
+            case Format.COPILOT:
+                read = [self.hook_commands(plugin, hook, files, origin.hooks) for hook in hooks]
+                commands = [command for listed in read for command in listed]
+                return File(hookformat.write(commands, Format.COPILOT), 0o644)
 
     def _translated(
         self,
@@ -890,6 +979,14 @@ def carried_skills(plugin: Plugin, host: Convention) -> CarriedSkills:
             )
         paths.append(path)
     return CarriedSkills(host, tuple(paths))
+
+
+def _names_one(spelling: str, paths: set[str]) -> bool:
+    """Whether a manifest value is one of these paths in the plugin, in any spelling."""
+    try:
+        return str(plugin_path(spelling)) in paths
+    except Rejected:
+        return False
 
 
 def component_file(files: Mapping[str, File], component: Component, plugin: str) -> File:

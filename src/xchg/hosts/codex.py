@@ -15,6 +15,7 @@ from xchg.hosts.base import (
     CODEX,
     Builder,
     Convention,
+    InPlace,
     Projection,
     SkillsScan,
     common,
@@ -187,14 +188,12 @@ class Codex:
 
         skills = build.skills_scan(market, plugin)
         files = build.payload(market, plugin, root, scanned=skills.directory)
-        hooks = build.hooks_in_place(plugin, files)
+        hooks = build.register_hooks(plugin, files, InPlace.IN_PLACE, entry)
         for key, file in files.items():
             build.put(place, key, file)
         manifest = manifest_fields(plugin)
-        manifest.update(self._registration(build, plugin, skills, hooks))
-        manifest_extras = section(plugin.extensions, "codex", "manifest")
-        if manifest_extras is not None:
-            manifest.update(without(manifest_extras, set(manifest)))
+        manifest.update(self._registration(build, plugin, skills, hooks.paths))
+        manifest.update(without(hooks.manifest, set(manifest)))
         if "interface" not in manifest:
             manifest["interface"] = _interface(market, plugin, manifest, entry)
             build.note(plugin.name, Code.DERIVED, "manifest.interface", "From shared metadata")

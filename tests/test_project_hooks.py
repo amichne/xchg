@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -389,3 +389,66 @@ def test_a_malformed_hook_file_fails_the_projection_to_another_host(
     assert outcome.value.code == "INVALID_SHAPE"
     same = HOSTS["codex"].project(source, tmp_path)
     assert json.loads(files(same, HookHost.CODEX, "kit")["hooks/h.json"]) == MALFORMED
+
+
+def authored(source: ir.Marketplace, target: HookHost, part: str, hooks: Json) -> ir.Marketplace:
+    """The marketplace with a `hooks` value that its IR states for the target."""
+    (plugin,) = source.plugins
+    extensions: JsonObject = {**plugin.extensions, target.value: {part: {"hooks": hooks}}}
+    return replace(source, plugins=(replace(plugin, extensions=extensions),))
+
+
+def stated(projection: Projection, target: HookHost, part: str) -> JsonObject:
+    """The manifest of the plugin, or its entry in the catalog."""
+    if part == "manifest":
+        return json.loads(files(projection, target, "kit")[MANIFEST[target]])
+    return json.loads(projection.files[CATALOG[target]].data)["plugins"][0]
+
+
+OTHERS = [(origin, target) for origin in HookHost for target in HookHost if origin is not target]
+
+
+@pytest.mark.parametrize("part", ["manifest", "entry"])
+@pytest.mark.parametrize(("origin", "target"), OTHERS)
+def test_no_value_for_the_target_names_a_hook_file_that_the_projection_drops(
+    origin: HookHost, target: HookHost, part: str, tmp_path: Path
+) -> None:
+    """On Copilot the dropped file stays as a file, but it has the names of its origin."""
+    path = "hooks/h.json"
+    document = CAMEL if origin is HookHost.COPILOT else UNKNOWN
+    source = authored(kit(tmp_path, origin, {path: document}, path), target, part, "./" + path)
+    projection = HOSTS[target].project(source, tmp_path)
+    assert "hooks" not in stated(projection, target, part)
+    assert (
+        "DROPPED",
+        f"{target.value}.{part}.hooks",
+        f"Names './{path}', where the projection writes no hook file for {target.value}",
+    ) in of_hooks(projection, f"{target.value}.{part}.hooks")
+
+
+INLINE: Json = {"Stop": [grouped("true")]}
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("./own/hooks.json", "./own/hooks.json"),
+        (INLINE, INLINE),
+        (["./own/hooks.json", "./hooks/h.json", INLINE], ["./own/hooks.json", INLINE]),
+        (["./hooks/h.json", "./absent.json", "../outside.json"], None),
+    ],
+    ids=["a file of the target", "inline hooks", "one dropped path", "no path is left"],
+)
+def test_a_value_for_the_target_stays_when_it_names_a_file_that_is_its_own(
+    value: Json, expected: Json, tmp_path: Path
+) -> None:
+    """The source does not register `own/hooks.json`, so its author wrote it for the target."""
+    hooks: dict[str, Json] = {"hooks/h.json": UNKNOWN, "own/hooks.json": {"hooks": INLINE}}
+    source = kit(tmp_path, HookHost.CLAUDE, hooks, "hooks/h.json")
+    source = authored(source, HookHost.CODEX, "manifest", value)
+    projection = HOSTS["codex"].project(source, tmp_path)
+    assert stated(projection, HookHost.CODEX, "manifest").get("hooks") == expected
+    listed = value if isinstance(value, list) else [value]
+    left = expected if isinstance(expected, list) else [] if expected is None else [expected]
+    dropped = of_hooks(projection, "codex.manifest.hooks")
+    assert len(dropped) == len(listed) - len(left)

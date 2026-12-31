@@ -1149,7 +1149,17 @@ root variable gets the target's spelling, and the file has a `REWRITTEN` finding
 
 When the target can hold no entry of a file, the file is not written and the manifest does not name
 it. When the hook files become one document and no entry is kept, no document is written. The target
-then registers no hook. Both hooks of `copilot-basic` are dropped for Claude and Codex: one has a
+then registers no hook.
+
+The IR can keep a `hooks` value for the target in the `manifest` or `entry` section of
+`extensions`. `register_hooks` in `src/xchg/hosts/base.py` decides which hook files are written,
+and it checks this value on every host other than the origin. A path stays when the projection
+writes a hook file for the target there, or when it is another file of the plugin, because the
+author of the IR wrote that one for the target. Every other path is removed and reported as
+`DROPPED`. That includes a source hook file that only lies beside `hooks.json`, because it has the
+names of the origin. An inline value names no file and stays.
+
+Both hooks of `copilot-basic` are dropped for Claude and Codex: one has a
 PowerShell command, and the other reads a camelCase payload.
 
 These limits apply:
@@ -1161,8 +1171,6 @@ These limits apply:
   holds one command.
 - `Same` has no finding, although the translator writes its own layout and the target's spelling of
   each matcher.
-- A `hooks` value that the IR keeps for the target in `extensions` is written as it is, also when
-  the projection drops every hook file.
 - A stored hook file that the source does not register is copied. `codex-stored-components` has one
   that Claude then registers by its location, with a `DERIVED` finding.
 

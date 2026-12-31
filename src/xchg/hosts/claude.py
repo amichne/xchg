@@ -14,19 +14,17 @@ from xchg.discovery import CLAUDE_HOOKS, CLAUDE_MCP, CLAUDE_SKILLS, Named, compo
 from xchg.findings import Code
 from xchg.hosts.base import (
     CLAUDE,
-    CONVENTIONS,
     Builder,
     Convention,
-    HookRoute,
-    NoRoute,
+    InPlace,
+    OneDocument,
     Projection,
+    RegisteredHooks,
     SkillsScan,
     common,
-    hook_route,
     kept_keys,
     locked,
     manifest_fields,
-    merge_hooks,
     plugin_from,
     redundant_fields,
     section,
@@ -215,7 +213,8 @@ class Claude:
         skills = build.skills_scan(market, plugin, fixed=CLAUDE_SKILLS)
         files = build.payload(market, plugin, root, scanned=skills.directory)
         stored = tuple(files)
-        registration = self._registration(build, plugin, files)
+        hooks = self._hooks(build, plugin, files, entry)
+        registration = self._registration(plugin, hooks.paths)
         _unregistered(build, plugin, skills)
         for key, file in files.items():
             build.put(place, key, file)
@@ -226,17 +225,15 @@ class Claude:
             return entry
         manifest = manifest_fields(plugin)
         manifest.update(registration)
-        manifest_extras = section(plugin.extensions, "claude", "manifest")
-        if manifest_extras is not None:
-            manifest.update(without(manifest_extras, set(manifest)))
+        manifest.update(without(hooks.manifest, set(manifest)))
         build.put_json(place, MANIFEST, manifest)
         build.report_found(plugin, stored, _named(manifest))
         return entry
 
-    def _registration(self, build: Builder, plugin: Plugin, files: dict[str, File]) -> JsonObject:
-        """Manifest fields for non-default component paths; may write the hook files."""
+    def _registration(self, plugin: Plugin, hooks: tuple[str, ...]) -> JsonObject:
+        """Manifest fields for non-default component paths. `hooks` has at most one path."""
         registration: JsonObject = {}
-        for path in self._hooks(build, plugin, files):
+        for path in hooks:
             if path != CLAUDE_HOOKS:
                 registration["hooks"] = "./" + path
         mcp = plugin.of(Mcp)
@@ -246,21 +243,17 @@ class Claude:
             registration["mcpServers"] = "./" + mcp[0].path
         return registration
 
-    def _hooks(self, build: Builder, plugin: Plugin, files: dict[str, File]) -> tuple[str, ...]:
+    def _hooks(
+        self, build: Builder, plugin: Plugin, files: dict[str, File], entry: JsonObject
+    ) -> RegisteredHooks:
         """The hook file that Claude registers, if any. Several files become one document."""
         hooks = plugin.of(Hooks)
         if len(hooks) <= 1:
-            return build.hooks_in_place(plugin, files)
+            return build.register_hooks(plugin, files, InPlace.IN_PLACE, entry)
         if CLAUDE_HOOKS in files and CLAUDE_HOOKS not in {h.path for h in hooks}:
             raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {CLAUDE_HOOKS} is not a hook")
         detail = f"Merged {len(hooks)} hook files into Claude's single hooks document"
-        match hook_route(CONVENTIONS[build.market.origin], CLAUDE):
-            case HookRoute() as route:
-                return build.hooks_in_one(plugin, route, files, CLAUDE_HOOKS, detail)
-            case NoRoute():
-                files[CLAUDE_HOOKS] = merge_hooks(files, hooks, plugin.name)
-                build.note(plugin.name, Code.REWRITTEN, CLAUDE_HOOKS, detail)
-                return (CLAUDE_HOOKS,)
+        return build.register_hooks(plugin, files, OneDocument(CLAUDE_HOOKS, detail), entry)
 
 
 def _named(manifest: JsonObject) -> Named:
