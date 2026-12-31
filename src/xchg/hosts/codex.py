@@ -90,15 +90,13 @@ class Codex:
 
     def _plugin(self, root: Root, entry: JsonObject) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
-        extension: JsonObject = {}
-        entry_extras = without(entry, {"name", "source"})
-        if entry_extras:
-            extension["entry"] = entry_extras
         source = obj(entry.get("source"), f"{name}.source")
         if source.get("source") != "local":
+            kept = _kept(entry, {})  # the spec holds the whole source object
             return plugin_from(
-                name, RemoteSource(CODEX.name, source), common(entry), (), {"codex": extension}
+                name, RemoteSource(CODEX.name, source), common(entry), (), {"codex": kept}
             )
+        extension = _kept(entry, source)
         path = relative(text(source.get("path"), f"{name}.source.path"))
         files = read_tree(root, path)
         manifest = obj(
@@ -175,10 +173,11 @@ class Codex:
             return {"name": plugin.name, "source": plugin.source.spec, **(entry_extras or {})}
 
         place = build.places[plugin.name]
-        entry: JsonObject = {
-            "name": plugin.name,
-            "source": {"source": "local", "path": "./" + place.path},
-        }
+        source: JsonObject = {"source": "local", "path": "./" + place.path}
+        source.update(
+            without(section(plugin.extensions, "codex", "source") or {}, {"source", "path"})
+        )
+        entry: JsonObject = {"name": plugin.name, "source": source}
         if entry_extras is not None:
             entry.update(without(entry_extras, {"name", "source"}))
         else:
@@ -230,6 +229,15 @@ class Codex:
             if reason is not None:
                 build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
         return result
+
+
+def _kept(entry: JsonObject, source: JsonObject) -> JsonObject:
+    """The keys of a catalog entry and of its local `source` that the IR does not model."""
+    sections: JsonObject = {
+        "entry": without(entry, {"name", "source"}),
+        "source": without(source, {"source", "path"}),
+    }
+    return {name: keys for name, keys in sections.items() if keys}
 
 
 def _unregistered_reason(component: Component) -> str | None:

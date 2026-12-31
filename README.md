@@ -137,6 +137,8 @@ xchg carries unread is reported as `REFERENCE_ONLY`.
 A catalog entry keeps its own words too. A Claude entry without a `description` comes back
 without one, and an entry whose `description` differs from the plugin manifest's keeps it.
 A plugin from another host, or a composed one, gets a new entry with the IR's description.
+A key that xchg does not know, such as a `ref` in the local `source` of a Codex entry, comes
+back on Codex and is reported as `DROPPED` on every other host.
 
 `DUPLICATE_NAME` covers only plugins whose components the IR lists. xchg does not fetch a
 `REMOTE` plugin, so it cannot see the skill names inside one.

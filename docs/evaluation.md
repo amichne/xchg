@@ -163,6 +163,11 @@ the target's own host, an absent section says that the entry adds nothing, so pr
 writes nothing. A plugin from another host, or a composed one, has no such entry yet, and
 projection fills a new one from the IR. The `claude-bare-entry` case has both kinds of entry.
 
+A Codex entry names a local plugin with an object, `{"source": "local", "path": ...}`. Any
+other key of that object goes to `extensions.codex.source`, like an unknown entry key goes to
+`extensions.codex.entry`, and returns to the object on Codex. The `codex-source-keys` case has
+two. What Codex does with such a key is unverified.
+
 **Findings, not silence.** Each projection returns findings with one of seven codes:
 
 | Code | Meaning |
