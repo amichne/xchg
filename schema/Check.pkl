@@ -13,6 +13,11 @@ function checked(raw: Dynamic, keys: List<String>): Dynamic =
   let (extra = raw.toMap().keys.filter((k) -> !keys.contains(k)))
     if (extra.isEmpty) raw else throw("Unknown IR field: \(extra.toList().sort().first)")
 
+/// An optional field's value when the document states it, even as null, or `absent`.
+/// Only a nullable property accepts null, so a null list or object fails to convert.
+function stated(raw: Dynamic, key: String, absent: Any): Any =
+  if (raw.hasProperty(key)) raw.getProperty(key) else absent
+
 function person(raw: Dynamic): Ir.Person =
   checked(raw, List("name", "email", "url")).toTyped(Ir.Person)
 
@@ -62,15 +67,15 @@ function plugin(raw: Dynamic): Ir.Plugin = (
   source = module.source(raw.source)
   author = if (raw.getPropertyOrNull("author") == null) null else person(raw.author)
   keywords = new Listing<Ir.NonEmpty> {
-    for (k in raw.getPropertyOrNull("keywords") ?? new Listing {}) { k }
+    for (k in stated(raw, "keywords", new Listing {})) { k }
   }
   components = new Listing<Ir.Component> {
-    for (c in raw.getPropertyOrNull("components") ?? new Listing {}) { component(c) }
+    for (c in stated(raw, "components", new Listing {})) { component(c) }
   }
   files = new Listing<Ir.FileRef> {
-    for (f in raw.getPropertyOrNull("files") ?? new Listing {}) { file(f) }
+    for (f in stated(raw, "files", new Listing {})) { file(f) }
   }
-  extensions = raw.getPropertyOrNull("extensions") ?? new Dynamic {}
+  extensions = stated(raw, "extensions", new Dynamic {})
 }
 
 function marketplace(raw: Dynamic): Ir.Marketplace = (
@@ -89,11 +94,12 @@ function marketplace(raw: Dynamic): Ir.Marketplace = (
     ),
   ).toTyped(Ir.Marketplace)
 ) {
+  type = raw.type
   owner = if (raw.getPropertyOrNull("owner") == null) null else person(raw.owner)
   provenance =
     if (raw.getPropertyOrNull("provenance") == null) null
     else checked(raw.provenance, List("sourceDigest", "generatedAt")).toTyped(Ir.Provenance)
-  extensions = raw.getPropertyOrNull("extensions") ?? new Dynamic {}
+  extensions = stated(raw, "extensions", new Dynamic {})
   plugins = new Listing<Ir.Plugin> { for (p in raw.plugins) { plugin(p) } }
 }
 

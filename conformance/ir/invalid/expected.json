@@ -16,5 +16,12 @@
   "null-invocation.json": "INVALID_SHAPE",
   "agent-with-invocation.json": "UNKNOWN_FIELD",
   "non-finite-number.json": "NON_FINITE_NUMBER",
-  "version-1.json": "UNSUPPORTED_IR"
+  "version-1.json": "UNSUPPORTED_IR",
+  "null-components.json": "INVALID_SHAPE",
+  "null-keywords.json": "INVALID_SHAPE",
+  "null-files.json": "INVALID_SHAPE",
+  "null-plugin-extensions.json": "INVALID_SHAPE",
+  "null-extensions.json": "INVALID_SHAPE",
+  "fractional-version.json": "UNSUPPORTED_IR",
+  "missing-type.json": "UNSUPPORTED_IR"
 }

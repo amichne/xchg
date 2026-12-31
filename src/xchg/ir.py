@@ -287,7 +287,8 @@ def decode(value: Json) -> Marketplace:
         },
         where,
     )
-    if raw.get("type") != TYPE or raw.get("schemaVersion") != SCHEMA_VERSION:
+    version = raw.get("schemaVersion")
+    if raw.get("type") != TYPE or not isinstance(version, int) or version != SCHEMA_VERSION:
         raise Rejected("UNSUPPORTED_IR", f"Expected {TYPE} schemaVersion {SCHEMA_VERSION}")
     plugins = tuple(
         _plugin(item, f"ir.plugins[{i}]") for i, item in enumerate(array(raw.get("plugins"), "ir"))
