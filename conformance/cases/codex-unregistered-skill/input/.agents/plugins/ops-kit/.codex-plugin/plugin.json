@@ -1,0 +1,9 @@
+{
+  "name": "ops-kit",
+  "version": "1.0.0",
+  "description": "Operate a service.",
+  "skills": "./abilities/",
+  "interface": {
+    "displayName": "Ops Kit"
+  }
+}

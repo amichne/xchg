@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "origin": "codex",
   "name": "invalid",
   "plugins": [
@@ -13,7 +13,8 @@
         {
           "kind": "SKILL",
           "name": "plan",
-          "path": "skills/plan"
+          "path": "skills/plan",
+          "invocation": "IMPLICIT"
         }
       ]
     }

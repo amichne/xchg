@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from xchg import hookformat
 from xchg.findings import Code
@@ -32,18 +32,25 @@ from xchg.hosts.base import (
     Convention,
     Projection,
     common,
+    component_file,
     locked,
     plugin_from,
     redundant_fields,
     section,
+    skill_at,
 )
 from xchg.ir import (
+    Agent,
+    Command,
     Component,
-    Kind,
+    Hooks,
+    Instruction,
     LocalSource,
     Marketplace,
+    Mcp,
     Plugin,
     RemoteSource,
+    Skill,
     person_json,
     unique,
 )
@@ -59,12 +66,13 @@ from xchg.jsonvalue import (
     texts,
     without,
 )
-from xchg.paths import File, read_required, read_tree, relative
+from xchg.paths import File, holders, read_required, read_tree, relative, utf8
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from xchg.hookformat import Drop
+    from xchg.paths import Root
 
 CATALOG = "marketplace.json"
 PACKAGE = "package.json"
@@ -92,12 +100,13 @@ def _ignore(_subject: str, _detail: str) -> None:
 
 
 def _hook_entries(
-    plugin: str, hooks: list[Component], files: dict[str, File], drop: Drop
+    plugin: str, hooks: list[Hooks], files: dict[str, File], drop: Drop
 ) -> list[Json]:
     """Flatten command hooks for the runtime; matchers and other events have no slot."""
     entries: list[Json] = []
     for component in hooks:
-        commands = hookformat.read(files[component.path].data, Format.CLAUDE, component.path, drop)
+        file = component_file(files, component, plugin)
+        commands = hookformat.read(file.data, Format.CLAUDE, component.path, drop)
         for command in commands:
             subject = f"{component.path}:{command.event}"
             if command.event not in EVENTS:
@@ -122,7 +131,7 @@ class Native:
 
     plugin: str
     instructions: list[str]
-    hooks: list[Component]
+    hooks: list[Hooks]
     runtime: str | None
 
 
@@ -169,12 +178,13 @@ def native(entry: Native, files: dict[str, File], *, drop: Drop = _ignore) -> by
 
 def _parse_native(name: str, script: str) -> tuple[list[str], list[str], str | None]:
     """Recover instruction paths, hook names, and the runtime from a generated entrypoint."""
+    where = f"{name}: {ENTRYPOINT}"
     runtime = _RUNTIME_FORM.search(script)
     if runtime is not None:
         start = script.find(_ADAPTER)
         if start < 0 or not script.endswith("); }\n"):
             raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: native.ts is not generated")
-        adapter = obj(load(script[start + len(_ADAPTER) : -5].encode(), ENTRYPOINT), ENTRYPOINT)
+        adapter = obj(load(script[start + len(_ADAPTER) : -5].encode(), where), ENTRYPOINT)
         hooks: list[str] = []
         for item in array(adapter.get("hooks"), ENTRYPOINT + ".hooks"):
             hook = text(obj(item, ENTRYPOINT).get("name"), ENTRYPOINT + ".hooks[].name")
@@ -184,7 +194,7 @@ def _parse_native(name: str, script: str) -> tuple[list[str], list[str], str | N
     simple = _SIMPLE_FORM.search(script)
     if simple is None:
         raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: native.ts is not generated")
-    return [str(p) for p in json.loads(simple["instructions"])], [], None
+    return list(texts(load(simple["instructions"].encode(), where), where)), [], None
 
 
 def _resources(skills: list[str], prompts: list[str], *, extension: bool) -> JsonObject:
@@ -200,23 +210,20 @@ class Pi:
     def convention(self) -> Convention:
         return PI
 
-    def ingest(self, root: Path) -> Marketplace:
-        folder = root / ".pi"
-        candidates = (
-            sorted(p.name for p in folder.iterdir() if (p / CATALOG).is_file())
-            if folder.is_dir() and not folder.is_symlink()
-            else []
-        )
+    def ingest(self, root: Root) -> Marketplace:
+        candidates = holders(root, ".pi", CATALOG)
         if len(candidates) != 1:
             raise Rejected(
                 "MISSING_FILE", "Expected exactly one .pi/<marketplace>/marketplace.json"
             )
         base = tree(identity(candidates[0], ".pi/<marketplace>"))
-        raw = obj(load(read_required(root, base + "/" + CATALOG), CATALOG), CATALOG)
+        raw = obj(load(read_required(root, base + "/" + CATALOG), f"{base}/{CATALOG}"), CATALOG)
         name = identity(raw.get("name"), CATALOG + ".name")
         if name != candidates[0]:
             raise Rejected("NAME_MISMATCH", f"{base}/{CATALOG} names another marketplace")
-        aggregate = obj(load(read_required(root, base + "/" + PACKAGE), PACKAGE), PACKAGE)
+        aggregate = obj(
+            load(read_required(root, base + "/" + PACKAGE), f"{base}/{PACKAGE}"), PACKAGE
+        )
         extension: JsonObject = {}
         catalog_extras = without(raw, {"name", "plugins"})
         if catalog_extras:
@@ -241,11 +248,11 @@ class Pi:
         )
         return locked(root, PI, market)
 
-    def _plugin(self, root: Path, base: str, market: str, entry: JsonObject) -> Plugin:
+    def _plugin(self, root: Root, base: str, market: str, entry: JsonObject) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
         path = base + "/" + relative(text(entry.get("path"), f"{name}.path"))
         files = read_tree(root, path)
-        package = obj(load(read_required(root, path + "/" + PACKAGE), PACKAGE), PACKAGE)
+        package = obj(load(read_required(root, path + "/" + PACKAGE), f"{path}/{PACKAGE}"), PACKAGE)
         resources = obj(package.get("pi"), PACKAGE + ".pi")
         skills = [relative(p) for p in texts(resources.get("skills", []), "pi.skills")]
         prompts = [relative(p) for p in texts(resources.get("prompts", []), "pi.prompts")]
@@ -254,15 +261,16 @@ class Pi:
         hooks: list[str] = []
         runtime: str | None = None
         if has_native:
-            script = read_required(root, path + "/" + ENTRYPOINT).decode("utf-8", errors="strict")
+            where = path + "/" + ENTRYPOINT
+            script = utf8(read_required(root, where), where)
             instructions, hooks, runtime = _parse_native(name, script)
-        hook_components = [Component(Kind.HOOKS, h, f"hooks/{h}.hooks.json") for h in hooks]
+        hook_components = [Hooks(h, f"hooks/{h}.hooks.json") for h in hooks]
         if any(h.path not in files for h in hook_components):
             raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: native.ts names a missing hook")
-        components = [
-            *(Component(Kind.SKILL, s.rsplit("/", 1)[-1], s) for s in skills),
-            *(Component(Kind.COMMAND, _stem(p), p) for p in prompts),
-            *(Component(Kind.INSTRUCTION, _stem(p), relative(p)) for p in instructions),
+        components: list[Component] = [
+            *(skill_at(files, s, PI, name) for s in skills),
+            *(Command(_stem(p), p) for p in prompts),
+            *(Instruction(_stem(p), relative(p)) for p in instructions),
             *hook_components,
         ]
         regenerated = native(Native(name, instructions, hook_components, runtime), files)
@@ -368,16 +376,16 @@ class Pi:
             build.note(plugin.name, Code.OMITTED, "source", "Pi catalogs list only local packages")
             return None
         root_path = tree(market.name) + "/" + plugin.name
-        files = build.payload(market, plugin, root)
+        files = build.payload(market, plugin, root, scanned=None)
         prompts = self._prompts(build, market, plugin, files)
         script = self._native(build, plugin, files, report=market.origin != PI.name)
         if script is not None:
             files[ENTRYPOINT] = File(script, 0o644)
-        for component in (*plugin.of(Kind.MCP),):
-            build.note(
-                plugin.name, Code.REFERENCE_ONLY, component.path, "Pi packages do not register MCP"
-            )
-        skills = [c.path for c in sorted(plugin.of(Kind.SKILL), key=lambda c: c.name)]
+        for component in plugin.components:
+            reason = _unregistered_reason(component)
+            if reason is not None:
+                build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
+        skills = [c.path for c in sorted(plugin.of(Skill), key=lambda c: c.name)]
         package = self._package(build, market, plugin)
         package["pi"] = _resources(skills, prompts, extension=script is not None)
         for key, file in files.items():
@@ -414,13 +422,19 @@ class Pi:
         self, build: Builder, market: Marketplace, plugin: Plugin, files: dict[str, File]
     ) -> list[str]:
         """Register commands as prompts and convert each agent into one."""
-        prompts = [c.path for c in plugin.of(Kind.COMMAND) if c.path.endswith(".md")]
-        for command in plugin.of(Kind.COMMAND):
+        prompts = [c.path for c in plugin.of(Command) if c.path.endswith(".md")]
+        for command in plugin.of(Command):
             if not command.path.endswith(".md"):
                 build.note(plugin.name, Code.REFERENCE_ONLY, command.path, "Pi prompts are .md")
-        for agent in plugin.of(Kind.AGENT):
+        for agent in plugin.of(Agent):
             target = f"prompts/{market.name}-{agent.name}.md"
-            description, body = _agent(files[agent.path].data.decode("utf-8", errors="strict"))
+            description, body = _agent(
+                utf8(
+                    component_file(files, agent, plugin.name).data,
+                    f"{plugin.name}: {agent.path}",
+                ),
+                f"{plugin.name}: {agent.path} description",
+            )
             if description is None:
                 description = agent.name
                 build.note(plugin.name, Code.DERIVED, target, "The agent has no description")
@@ -448,8 +462,11 @@ class Pi:
         runtime = relative(runtime) if isinstance(runtime, str) else None
         if runtime is not None and runtime not in files:
             raise Rejected("MISSING_COMPONENT", f"{plugin.name}: Pi runtime {runtime} is missing")
-        registered: list[Component] = []
-        for hook in plugin.of(Kind.HOOKS):
+        if runtime is None:
+            for instruction in plugin.of(Instruction):  # native.ts reads each one as a file
+                _ = component_file(files, instruction, plugin.name)
+        registered: list[Hooks] = []
+        for hook in plugin.of(Hooks):
             if runtime is not None and hook.path == f"hooks/{hook.name}.hooks.json":
                 registered.append(hook)
             else:
@@ -464,11 +481,21 @@ class Pi:
             if report:
                 build.note(plugin.name, Code.DROPPED, subject, detail)
 
-        instructions = [c.path for c in sorted(plugin.of(Kind.INSTRUCTION), key=lambda c: c.name)]
+        instructions = [c.path for c in sorted(plugin.of(Instruction), key=lambda c: c.name)]
         return native(Native(plugin.name, instructions, registered, runtime), files, drop=drop)
 
 
-def _agent(document: str) -> tuple[str | None, str]:
+def _unregistered_reason(component: Component) -> str | None:
+    """Why Pi never registers this kind, or None for a kind that a package can hold."""
+    match component:
+        case Skill() | Agent() | Command() | Hooks() | Instruction():
+            return None
+        case Mcp():
+            return "Pi packages do not register MCP"
+    assert_never(component)
+
+
+def _agent(document: str, where: str) -> tuple[str | None, str]:
     """Split an agent file into its frontmatter description and its body."""
     if not document.startswith("---\n") or (end := document.find("\n---", 4)) < 0:
         return None, document.strip() + "\n"
@@ -478,7 +505,7 @@ def _agent(document: str) -> tuple[str | None, str]:
         if key.strip() == "description":
             value = value.strip()
             if value.startswith('"'):
-                description = str(json.loads(value))
+                description = str(load(value.encode(), where))
             elif value.startswith("'") and value.endswith("'"):
                 description = value[1:-1].replace("''", "'")
             else:

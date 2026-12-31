@@ -1,0 +1,19 @@
+{
+  "name": "example-tools-pi-release-kit",
+  "version": "1.0.0",
+  "description": "Release a change.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./skills/context",
+      "./skills/deploy",
+      "./skills/notes",
+      "./skills/review"
+    ],
+    "prompts": [],
+    "extensions": []
+  }
+}

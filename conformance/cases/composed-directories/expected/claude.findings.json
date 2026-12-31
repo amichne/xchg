@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "release-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "commands/release",
+    "detail": "Claude does not discover a COMMAND at this path"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "guidance",
+    "detail": "Claude plugins do not register INSTRUCTION components"
+  }
+]

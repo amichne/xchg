@@ -1,0 +1,12 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": "./plugins/release-kit"
+    }
+  ]
+}

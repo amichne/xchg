@@ -16,11 +16,11 @@ function plugin(raw: Dynamic): Lock.LockedPlugin = (
     for (key, value in raw.files.toMap()) { [key] = value }
   }
   sources = new Mapping<Ir.RelativePath, Ir.RelativePath> {
-    for (key, value in (raw.getPropertyOrNull("sources") ?? new Dynamic {}).toMap()) {
+    for (key, value in Check.stated(raw, "sources", new Dynamic {}).toMap()) {
       [key] = value
     }
   }
-  executables = new Listing<Ir.RelativePath> { for (p in raw.executables) { p } }
+  executables = new Listing<Ir.RelativePath> { for (p in Check.array(raw.executables)) { p } }
 }
 
 function lock(raw: Dynamic): Lock.Lock = (
@@ -29,10 +29,11 @@ function lock(raw: Dynamic): Lock.Lock = (
     List("type", "schemaVersion", "host", "marketplace", "provenance", "plugins"),
   ).toTyped(Lock.Lock)
 ) {
+  type = raw.type
   provenance =
     if (raw.getPropertyOrNull("provenance") == null) null
     else Check.checked(raw.provenance, List("sourceDigest", "generatedAt")).toTyped(Ir.Provenance)
-  plugins = new Listing<Lock.LockedPlugin> { for (p in raw.plugins) { plugin(p) } }
+  plugins = new Listing<Lock.LockedPlugin> { for (p in Check.array(raw.plugins)) { plugin(p) } }
 }
 
 output {

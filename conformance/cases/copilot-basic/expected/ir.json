@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "origin": "copilot",
   "name": "pairing",
   "owner": {
@@ -38,7 +38,8 @@
         {
           "kind": "SKILL",
           "name": "handoff",
-          "path": "skills/handoff"
+          "path": "skills/handoff",
+          "invocation": "IMPLICIT"
         },
         {
           "kind": "AGENT",

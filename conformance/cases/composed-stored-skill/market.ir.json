@@ -1,0 +1,34 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "description": "Release a version.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "deploy",
+          "path": "skills/deploy",
+          "source": "source/skills/deploy",
+          "invocation": "EXPLICIT_ONLY"
+        }
+      ],
+      "files": [
+        {
+          "path": "skills/legacy",
+          "source": "source/retired/legacy"
+        }
+      ]
+    }
+  ]
+}

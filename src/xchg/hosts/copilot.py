@@ -9,7 +9,7 @@ Copilot's hook format. MCP files and commands are copied as reference material.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from xchg import hookformat
 from xchg.findings import Code
@@ -20,22 +20,30 @@ from xchg.hosts.base import (
     Builder,
     Convention,
     Projection,
+    SkillsScan,
     common,
+    component_file,
     locked,
     manifest_fields,
     plugin_from,
     redundant_fields,
     section,
+    shared_directory,
     skills_in,
 )
 from xchg.ir import (
+    Agent,
+    Command,
     Component,
-    Kind,
+    Hooks,
+    Instruction,
     LocalSource,
     Marketplace,
+    Mcp,
     Person,
     Plugin,
     RemoteSource,
+    Skill,
     person,
     person_json,
     unique,
@@ -51,10 +59,12 @@ from xchg.jsonvalue import (
     text,
     without,
 )
-from xchg.paths import File, read_required, read_tree, relative
+from xchg.paths import File, read_required, read_tree, relative, utf8
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from xchg.paths import Root
 
 TREE = ".github/plugin"
 CATALOG = TREE + "/marketplace.json"
@@ -68,7 +78,7 @@ class Copilot:
     def convention(self) -> Convention:
         return COPILOT
 
-    def ingest(self, root: Path) -> Marketplace:
+    def ingest(self, root: Root) -> Marketplace:
         raw = obj(load(read_required(root, CATALOG), CATALOG), CATALOG)
         metadata = raw.get("metadata")
         metadata = metadata if isinstance(metadata, dict) else {}
@@ -94,7 +104,7 @@ class Copilot:
         )
         return locked(root, COPILOT, market)
 
-    def _plugin(self, root: Path, entry: JsonObject, plugin_root: str | None) -> Plugin:
+    def _plugin(self, root: Root, entry: JsonObject, plugin_root: str | None) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
         extension: JsonObject = {}
         entry_extras = without(entry, {"name", "source"})
@@ -112,12 +122,14 @@ class Copilot:
             spec = plugin_root.rstrip("/") + "/" + spec
         path = relative(spec)
         files = read_tree(root, path)
-        manifest = obj(load(read_required(root, path + "/" + MANIFEST), MANIFEST), MANIFEST)
+        manifest = obj(
+            load(read_required(root, path + "/" + MANIFEST), f"{path}/{MANIFEST}"), MANIFEST
+        )
         if manifest.get("name") != name:
             raise Rejected("NAME_MISMATCH", f"{name}: plugin.json names another plugin")
         shared = common(manifest)
         consumed = {"name", *shared.consumed}
-        components = _components(files, manifest, consumed)
+        components = _components(name, files, manifest, consumed)
         manifest_extras = without(manifest, consumed)
         if manifest_extras:
             extension["manifest"] = manifest_extras
@@ -178,8 +190,9 @@ class Copilot:
             entry.update(without(manifest_fields(plugin), {"name"}))
 
         root_path = TREE + "/" + plugin.name
-        files = build.payload(market, plugin, root)
-        registration = self._registration(build, market, plugin, files)
+        skills = build.skills_scan(market, plugin)
+        files = build.payload(market, plugin, root, scanned=skills.directory)
+        registration = self._registration(build, market, plugin, files, skills)
         for key, file in files.items():
             build.add(root_path + "/" + key, file)
         manifest = manifest_fields(plugin)
@@ -192,48 +205,48 @@ class Copilot:
         return entry
 
     def _registration(
-        self, build: Builder, market: Marketplace, plugin: Plugin, files: dict[str, File]
+        self,
+        build: Builder,
+        market: Marketplace,
+        plugin: Plugin,
+        files: dict[str, File],
+        skills: SkillsScan,
     ) -> JsonObject:
         """Manifest fields for each registered directory; may write hooks.json and agents."""
-        result = self._directories(build, market, plugin, files)
+        result = self._directories(build, market, plugin, files, skills)
         hooks = self._hooks(build, market, plugin, files)
         if hooks is not None:
             result["hooks"] = hooks
-        for component in (
-            *plugin.of(Kind.COMMAND),
-            *plugin.of(Kind.MCP),
-            *plugin.of(Kind.INSTRUCTION),
-        ):
-            build.note(
-                plugin.name,
-                Code.REFERENCE_ONLY,
-                component.path,
-                f"Copilot plugins here do not register {component.kind.value} components",
-            )
+        for component in plugin.components:
+            reason = _unregistered_reason(component)
+            if reason is not None:
+                build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
         return result
 
     def _directories(
-        self, build: Builder, market: Marketplace, plugin: Plugin, files: dict[str, File]
+        self,
+        build: Builder,
+        market: Marketplace,
+        plugin: Plugin,
+        files: dict[str, File],
+        skills: SkillsScan,
     ) -> JsonObject:
         """Register one skills and one agents directory; other members are reference-only."""
         result: JsonObject = {}
-        for kind, field in ((Kind.SKILL, "skills"), (Kind.AGENT, "agents")):
-            members = plugin.of(kind)
-            if not members:
-                continue
-            parents = sorted({c.path.rpartition("/")[0] for c in members})
-            chosen = field if field in parents else parents[0]
-            if chosen:
+        agents = shared_directory(plugin.of(Agent), "agents")
+        for kind, field, chosen in ((Skill, "skills", skills.directory), (Agent, "agents", agents)):
+            members = () if kind is Skill and skills.unread else plugin.of(kind)
+            if chosen is not None:
                 result[field] = "./" + chosen
             for component in members:
-                if not chosen or component.path.rpartition("/")[0] != chosen:
+                if chosen is None or component.path.rpartition("/")[0] != chosen:
                     build.note(
                         plugin.name,
                         Code.REFERENCE_ONLY,
                         component.path,
                         f"Copilot registers one {field} directory per plugin",
                     )
-                elif kind is Kind.AGENT and market.origin != COPILOT.name:
+                elif isinstance(component, Agent) and market.origin != COPILOT.name:
                     self._strip_model(build, plugin, component, files)
         return result
 
@@ -241,7 +254,7 @@ class Copilot:
         self, build: Builder, market: Marketplace, plugin: Plugin, files: dict[str, File]
     ) -> str | None:
         """Return the registered hooks path, merging foreign hook files into hooks.json."""
-        hooks = plugin.of(Kind.HOOKS)
+        hooks = plugin.of(Hooks)
         if not hooks:
             return None
         if market.origin == COPILOT.name:
@@ -263,10 +276,10 @@ class Copilot:
         return "./" + HOOKS
 
     def _strip_model(
-        self, build: Builder, plugin: Plugin, agent: Component, files: dict[str, File]
+        self, build: Builder, plugin: Plugin, agent: Agent, files: dict[str, File]
     ) -> None:
-        file = files[agent.path]
-        document = file.data.decode("utf-8", errors="strict")
+        file = component_file(files, agent, plugin.name)
+        document = utf8(file.data, f"{plugin.name}: {agent.path}")
         if not document.startswith("---\n"):
             return
         end = document.find("\n---", 4)
@@ -284,8 +297,18 @@ class Copilot:
             )
 
 
+def _unregistered_reason(component: Component) -> str | None:
+    """Why Copilot never registers this kind, or None for a kind that the manifest can name."""
+    match component:
+        case Skill() | Agent() | Hooks():
+            return None
+        case Command() | Mcp() | Instruction():
+            return f"Copilot plugins here do not register {component.kind.value} components"
+    assert_never(component)
+
+
 def _components(
-    files: dict[str, File], manifest: JsonObject, consumed: set[str]
+    plugin: str, files: dict[str, File], manifest: JsonObject, consumed: set[str]
 ) -> list[Component]:
     """Discover registered components; record each manifest field that names one."""
 
@@ -299,11 +322,11 @@ def _components(
     components: list[Component] = []
     skills = declared("skills")
     if skills is not None:
-        components += skills_in(files, skills)
+        components += skills_in(files, skills, COPILOT, plugin)
     agents = declared("agents")
     if agents is not None:
         components += [
-            Component(Kind.AGENT, _agent_name(key), key)
+            Agent(_agent_name(key), key)
             for key in files
             if key.startswith(agents + "/")
             and key.count("/") == agents.count("/") + 1
@@ -311,7 +334,7 @@ def _components(
         ]
     hooks = declared("hooks")
     if hooks is not None:
-        components.append(Component(Kind.HOOKS, _stem(hooks), hooks))
+        components.append(Hooks(_stem(hooks), hooks))
     return components
 
 

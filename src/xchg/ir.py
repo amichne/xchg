@@ -9,14 +9,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import ClassVar
 
 from xchg.jsonvalue import (
+    MAX_DEPTH,
     Json,
     JsonObject,
     Rejected,
     array,
     exact,
     identity,
+    member,
     obj,
     optional_text,
     text,
@@ -25,7 +28,13 @@ from xchg.jsonvalue import (
 from xchg.paths import canonical
 
 TYPE = "XCHG_MARKETPLACE"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+MAX_IR_DEPTH = MAX_DEPTH + 5
+"""The depth of the deepest IR that ingest prints.
+
+One object holds a value in a plugin manifest. Six levels hold it in the IR: marketplace,
+plugins, plugin, extensions, host, and section. Every other host value moves fewer levels.
+"""
 
 
 class Kind(StrEnum):
@@ -36,6 +45,17 @@ class Kind(StrEnum):
     MCP = "MCP"
     INSTRUCTION = "INSTRUCTION"
     """Plain guidance text that a host may load as context; no shared registration exists."""
+
+
+class Invocation(StrEnum):
+    """Who may start a skill."""
+
+    IMPLICIT = "IMPLICIT"
+    """The user by name, or the model on its own."""
+    EXPLICIT_ONLY = "EXPLICIT_ONLY"
+    """Only the user."""
+    MODEL_ONLY = "MODEL_ONLY"
+    """Only the model."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,12 +97,48 @@ class FileRef:
 
 
 @dataclass(frozen=True, slots=True)
-class Component:
-    kind: Kind
+class _Placed:
+    """What every component has. A fact of one kind is a required field on that kind's type."""
+
+    kind: ClassVar[Kind]
     name: str
     path: str
     source: str | None = None
     """For a composed plugin, the marketplace-relative file or directory copied to `path`."""
+
+
+@dataclass(frozen=True, slots=True)
+class Skill(_Placed):
+    kind: ClassVar[Kind] = Kind.SKILL
+    invocation: Invocation = field(kw_only=True)
+
+
+@dataclass(frozen=True, slots=True)
+class Agent(_Placed):
+    kind: ClassVar[Kind] = Kind.AGENT
+
+
+@dataclass(frozen=True, slots=True)
+class Command(_Placed):
+    kind: ClassVar[Kind] = Kind.COMMAND
+
+
+@dataclass(frozen=True, slots=True)
+class Hooks(_Placed):
+    kind: ClassVar[Kind] = Kind.HOOKS
+
+
+@dataclass(frozen=True, slots=True)
+class Mcp(_Placed):
+    kind: ClassVar[Kind] = Kind.MCP
+
+
+@dataclass(frozen=True, slots=True)
+class Instruction(_Placed):
+    kind: ClassVar[Kind] = Kind.INSTRUCTION
+
+
+type Component = Skill | Agent | Command | Hooks | Mcp | Instruction
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,8 +156,8 @@ class Plugin:
     files: tuple[FileRef, ...] = ()
     extensions: JsonObject = field(default_factory=dict[str, Json])
 
-    def of(self, kind: Kind) -> tuple[Component, ...]:
-        return tuple(c for c in self.components if c.kind is kind)
+    def of[C: Component](self, kind: type[C]) -> tuple[C, ...]:
+        return tuple(c for c in self.components if isinstance(c, kind))
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,6 +269,11 @@ def _component_json(component: Component) -> JsonObject:
         "path": component.path,
     }
     _optional(result, "source", component.source)
+    match component:
+        case Skill():
+            result["invocation"] = component.invocation.value
+        case Agent() | Command() | Hooks() | Mcp() | Instruction():
+            pass
     return result
 
 
@@ -233,7 +294,8 @@ def decode(value: Json) -> Marketplace:
         },
         where,
     )
-    if raw.get("type") != TYPE or raw.get("schemaVersion") != SCHEMA_VERSION:
+    version = raw.get("schemaVersion")
+    if raw.get("type") != TYPE or not isinstance(version, int) or version != SCHEMA_VERSION:
         raise Rejected("UNSUPPORTED_IR", f"Expected {TYPE} schemaVersion {SCHEMA_VERSION}")
     plugins = tuple(
         _plugin(item, f"ir.plugins[{i}]") for i, item in enumerate(array(raw.get("plugins"), "ir"))
@@ -282,9 +344,12 @@ def _plugin(value: Json, where: str) -> Plugin:
         repository=optional_text(raw, "repository", where),
         license=optional_text(raw, "license", where),
         keywords=texts(raw.get("keywords", []), where + ".keywords"),
-        components=tuple(
-            _component(item, f"{where}.components[{i}]")
-            for i, item in enumerate(array(raw.get("components", []), where))
+        components=distinct_skills(
+            tuple(
+                _component(item, f"{where}.components[{i}]")
+                for i, item in enumerate(array(raw.get("components", []), where))
+            ),
+            where,
         ),
         files=tuple(
             _file(item, f"{where}.files[{i}]")
@@ -314,14 +379,31 @@ def _source(value: Json, where: str) -> Source:
 
 
 def _component(value: Json, where: str) -> Component:
-    raw = exact(obj(value, where), {"kind", "name", "path", "source"}, where)
-    try:
-        kind = Kind(text(raw.get("kind"), where + ".kind"))
-    except ValueError as error:
-        raise Rejected("INVALID_SHAPE", f"{where}.kind is not a component kind") from error
+    raw = obj(value, where)
+    match member(Kind, raw.get("kind"), where + ".kind"):
+        case Kind.SKILL:
+            placed = _placed(raw, where, {"invocation"})
+            invocation = member(Invocation, raw.get("invocation"), where + ".invocation")
+            return Skill(*placed, invocation=invocation)
+        case Kind.AGENT:
+            return Agent(*_placed(raw, where))
+        case Kind.COMMAND:
+            return Command(*_placed(raw, where))
+        case Kind.HOOKS:
+            return Hooks(*_placed(raw, where))
+        case Kind.MCP:
+            return Mcp(*_placed(raw, where))
+        case Kind.INSTRUCTION:
+            return Instruction(*_placed(raw, where))
+
+
+def _placed(
+    raw: JsonObject, where: str, facts: frozenset[str] | set[str] = frozenset()
+) -> tuple[str, str, str | None]:
+    """Decode the shared fields; `facts` names the fields only this kind may also hold."""
+    _ = exact(raw, {"kind", "name", "path", "source", *facts}, where)
     source = optional_text(raw, "source", where)
-    return Component(
-        kind,
+    return (
         text(raw.get("name"), where + ".name"),
         canonical(text(raw.get("path"), where + ".path")),
         None if source is None else canonical(source),
@@ -334,6 +416,20 @@ def _file(value: Json, where: str) -> FileRef:
         canonical(text(raw.get("path"), where + ".path")),
         canonical(text(raw.get("source"), where + ".source")),
     )
+
+
+def distinct_skills(components: tuple[Component, ...], where: str) -> tuple[Component, ...]:
+    """One directory holds one skill, so it has one invocation policy."""
+    seen: set[str] = set()
+    for component in components:
+        if isinstance(component, Skill):
+            if component.path in seen:
+                raise Rejected(
+                    "DUPLICATE_SKILL",
+                    f"{where}: two SKILL components share the path {component.path!r}",
+                )
+            seen.add(component.path)
+    return components
 
 
 def unique(plugins: tuple[Plugin, ...]) -> tuple[Plugin, ...]:

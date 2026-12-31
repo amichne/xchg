@@ -1,0 +1,68 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "codex",
+  "name": "example-tools",
+  "extensions": {
+    "codex": {
+      "marketplace": {
+        "interface": {
+          "displayName": "Example Tools"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".agents/plugins/release-kit"
+      },
+      "version": "1.0.0",
+      "description": "Release a change.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "deploy",
+          "path": "skills/deploy",
+          "invocation": "EXPLICIT_ONLY"
+        },
+        {
+          "kind": "SKILL",
+          "name": "notes",
+          "path": "skills/notes",
+          "invocation": "IMPLICIT"
+        },
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT"
+        },
+        {
+          "kind": "SKILL",
+          "name": "tag",
+          "path": "skills/tag",
+          "invocation": "EXPLICIT_ONLY"
+        }
+      ],
+      "extensions": {
+        "codex": {
+          "entry": {
+            "policy": {
+              "installation": "AVAILABLE",
+              "authentication": "ON_INSTALL"
+            },
+            "category": "Productivity"
+          },
+          "manifest": {
+            "interface": {
+              "displayName": "Release Kit"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

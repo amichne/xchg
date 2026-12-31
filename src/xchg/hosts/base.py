@@ -6,27 +6,34 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol
 
-from xchg import hookformat, lock
+from xchg import hookformat, invocation, lock
 from xchg.findings import Code, Finding
 from xchg.hookformat import Format
+from xchg.invocation import Encoding
 from xchg.ir import (
     Component,
     ComposedSource,
+    Hooks,
     Kind,
     LocalSource,
     Marketplace,
+    Mcp,
     Person,
     Plugin,
+    Skill,
     Source,
+    distinct_skills,
     person,
     person_json,
 )
-from xchg.jsonvalue import Json, JsonObject, Rejected, array, dumps, exact, load, obj
-from xchg.paths import File, read_entry, read_tree
+from xchg.jsonvalue import Json, JsonObject, Rejected, array, dumps, exact, load, obj, text
+from xchg.paths import SKIPPED, File, read_entry, read_tree, relative, utf8
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Mapping
     from pathlib import Path
+
+    from xchg.paths import Root
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +46,8 @@ class Convention:
     root_name: str
     """The environment variable that hook and MCP commands use to find the plugin."""
     hooks: Format
+    invocation: Encoding
+    """Where the host reads a skill's invocation policy."""
     lock: str
     """Where projection writes the lock, beside the host catalog and outside every plugin.
 
@@ -66,19 +75,31 @@ CLAUDE = Convention(
     (".claude-plugin",),
     "CLAUDE_PLUGIN_ROOT",
     Format.CLAUDE,
+    Encoding.FRONTMATTER,
     ".claude-plugin/" + lock.FILE_NAME,
 )
 CODEX = Convention(
-    "codex", (".codex-plugin",), "PLUGIN_ROOT", Format.CLAUDE, ".agents/plugins/" + lock.FILE_NAME
+    "codex",
+    (".codex-plugin",),
+    "PLUGIN_ROOT",
+    Format.CLAUDE,
+    Encoding.OPENAI,
+    ".agents/plugins/" + lock.FILE_NAME,
 )
 COPILOT = Convention(
-    "copilot", ("plugin.json",), "PLUGIN_ROOT", Format.COPILOT, ".github/plugin/" + lock.FILE_NAME
+    "copilot",
+    ("plugin.json",),
+    "PLUGIN_ROOT",
+    Format.COPILOT,
+    Encoding.FRONTMATTER,
+    ".github/plugin/" + lock.FILE_NAME,
 )
 AMP = Convention(
     "amp",
     ("index.js", "package.json"),
     "PLUGIN_ROOT",
     Format.CLAUDE,
+    Encoding.FRONTMATTER,
     ".amp/plugins/" + lock.FILE_NAME,
 )
 PI = Convention(
@@ -86,6 +107,7 @@ PI = Convention(
     ("package.json", "native.ts"),
     "PLUGIN_ROOT",
     Format.CLAUDE,
+    Encoding.FRONTMATTER,
     ".pi/{name}/" + lock.FILE_NAME,
 )
 CONVENTIONS = {c.name: c for c in (CLAUDE, CODEX, COPILOT, AMP, PI)}
@@ -101,9 +123,41 @@ class Host(Protocol):
     @property
     def convention(self) -> Convention: ...
 
-    def ingest(self, root: Path) -> Marketplace: ...
+    def ingest(self, root: Root) -> Marketplace: ...
 
     def project(self, market: Marketplace, root: Path) -> Projection: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CarriedSkills:
+    """A `skills` value whose every path survives the payload copy. `carried_skills` makes it."""
+
+    host: Convention
+    paths: tuple[str, ...]
+    """Normalized plugin paths; an empty path is the plugin directory itself."""
+
+    def detail(self) -> str:
+        """What the finding may claim: the plugin directory also holds paths that are not copied."""
+        outside = f", except below {', '.join(self.host.owned)}," if "" in self.paths else ""
+        return (
+            f"Written back unchanged; the skills under these paths{outside} are carried unread, "
+            f"and xchg does not know which ones {self.host.name} registers"
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class SkillsScan:
+    """Where a target finds a plugin's skills, as far as xchg can tell."""
+
+    directory: str | None
+    """The one directory that xchg scans, or None."""
+    carried: CarriedSkills | None = None
+    """The `skills` value that the manifest keeps and xchg does not model, or None."""
+
+    @property
+    def unread(self) -> bool:
+        """The manifest may register more, so no finding may say that a skill is unregistered."""
+        return self.carried is not None
 
 
 @dataclass
@@ -127,6 +181,20 @@ class Builder:
         """Record where a local plugin's directory lands, so the lock can digest it."""
         self.roots.append((plugin, root))
 
+    def skills_scan(
+        self, market: Marketplace, plugin: Plugin, *, fixed: str | None = None
+    ) -> SkillsScan:
+        """Decide the skills directory; the same host may get back a value that xchg cannot model."""
+        try:
+            return SkillsScan(skills_directory(plugin, self.target, fixed=fixed))
+        except Rejected:
+            if market.origin != self.target.name:
+                raise
+        carried = carried_skills(plugin, self.target)
+        subject = f"{self.target.name}.manifest.skills"
+        self.note(plugin.name, Code.REFERENCE_ONLY, subject, carried.detail())
+        return SkillsScan(fixed, carried)
+
     def done(self, market: Marketplace) -> Projection:
         self.json(
             self.target.lock_path(market.name),
@@ -134,8 +202,14 @@ class Builder:
         )
         return Projection(dict(sorted(self.files.items())), tuple(sorted(self.findings)))
 
-    def payload(self, market: Marketplace, plugin: Plugin, root: Path) -> dict[str, File]:
-        """Return the plugin's files with origin-owned manifests removed and roots translated."""
+    def payload(
+        self, market: Marketplace, plugin: Plugin, root: Path, *, scanned: str | None
+    ) -> dict[str, File]:
+        """Return the plugin's files with origin-owned manifests removed and roots translated.
+
+        `scanned` is the directory where the target finds skills by their location, or None
+        for a target that registers each skill by its path.
+        """
         if isinstance(plugin.source, LocalSource):
             tree = read_tree(root, plugin.source.path)
         elif isinstance(plugin.source, ComposedSource):
@@ -153,20 +227,74 @@ class Builder:
         if origin is None:
             raise Rejected("UNSUPPORTED_HOST", f"No conventions for origin {market.origin!r}")
         result = {key: file for key, file in tree.items() if not origin.owns(key)}
+        for component in plugin.components:
+            if origin.owns(component.path):
+                raise Rejected(
+                    "INVALID_SHAPE",
+                    f"{plugin.name}: {component.path} is in a path that {origin.name} owns, "
+                    "which projection does not copy",
+                )
         if origin != self.target:
             self._rebase(plugin, origin, result)
             self._translate_hooks(plugin, origin, result)
+        skills = (*plugin.of(Skill), *self._found_by_target(plugin, origin, scanned, result))
+        self._state_invocations(plugin, skills, result)
         return result
+
+    def _found_by_target(
+        self, plugin: Plugin, origin: Convention, scanned: str | None, result: dict[str, File]
+    ) -> list[Skill]:
+        """The skills that only the target registers, with the policy that the origin states."""
+        if scanned is None:
+            return []
+        registered = {skill.path for skill in plugin.of(Skill)}
+        found = [
+            skill_at(result, path, origin, plugin.name)
+            for path in skill_paths(result, scanned)
+            if path not in registered
+        ]
+        for skill in found:
+            self.note(
+                plugin.name,
+                Code.DERIVED,
+                skill.path,
+                f"The target registers this skill, but the source does not; the {origin.name} "
+                f"files state its invocation policy as {skill.invocation.value}",
+            )
+        return found
+
+    def _state_invocations(
+        self, plugin: Plugin, skills: tuple[Skill, ...], result: dict[str, File]
+    ) -> None:
+        """Write each skill's policy where the target reads it; a tree that agrees is unchanged."""
+        encoding = self.target.invocation
+        for skill in skills:
+            applied = invocation.nearest(encoding, skill.invocation)
+            if applied is not skill.invocation:
+                self.note(
+                    plugin.name,
+                    Code.UNSUPPORTED,
+                    skill.path,
+                    f"{skill.invocation.value} became {applied.value}: "
+                    "the target cannot turn off user invocation",
+                )
+            changed = invocation.write(result, skill.path, encoding, skill.invocation, plugin.name)
+            for path, file in changed.items():
+                result[path] = file
+                self.note(
+                    plugin.name,
+                    Code.REWRITTEN,
+                    path,
+                    f"States the skill's invocation policy as {applied.value}",
+                )
 
     def _rebase(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
         """Rewrite the origin's plugin-root variable in hook and MCP files."""
-        for component in (*plugin.of(Kind.HOOKS), *plugin.of(Kind.MCP)):
-            if component.path not in result:
-                raise Rejected("INVALID_SHAPE", f"{plugin.name}: {component.path} is not a file")
+        for component in (*plugin.of(Hooks), *plugin.of(Mcp)):
             if origin.root_name == self.target.root_name:
                 continue
-            file = result[component.path]
-            before = file.data.decode("utf-8", errors="strict")
+            file = component_file(result, component, plugin.name)
+            before = utf8(file.data, f"{plugin.name}: {component.path}")
             after = origin.root_variable.sub(lambda _: self.target.root_token, before)
             if after != before:
                 result[component.path] = File(after.encode(), file.mode)
@@ -181,7 +309,7 @@ class Builder:
     def _translate_hooks(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
         """Convert each hook file in place for Claude-format targets; Copilot merges its own."""
         if origin.hooks is not self.target.hooks and self.target.hooks is Format.CLAUDE:
-            for component in plugin.of(Kind.HOOKS):
+            for component in plugin.of(Hooks):
                 commands = self.hook_commands(plugin, component, result, origin.hooks)
                 result[component.path] = File(
                     hookformat.write(commands, Format.CLAUDE), result[component.path].mode
@@ -194,14 +322,15 @@ class Builder:
                 )
 
     def hook_commands(
-        self, plugin: Plugin, component: Component, files: dict[str, File], form: Format
+        self, plugin: Plugin, component: Hooks, files: dict[str, File], form: Format
     ) -> list[hookformat.Command]:
         """Read one hook file, reporting each value the other hook format cannot hold."""
 
         def drop(subject: str, detail: str) -> None:
             self.note(plugin.name, Code.DROPPED, subject, detail)
 
-        return hookformat.read(files[component.path].data, form, component.path, drop)
+        file = component_file(files, component, plugin.name)
+        return hookformat.read(file.data, form, component.path, drop)
 
     def dropped(self, owner: str, extensions: JsonObject, redundant: JsonObject) -> None:
         """Report each foreign-host extension value that the target cannot hold."""
@@ -236,7 +365,7 @@ def _compose(plugin: Plugin, root: Path) -> dict[str, File]:
     return tree
 
 
-def locked(root: Path, convention: Convention, market: Marketplace) -> Marketplace:
+def locked(root: Root, convention: Convention, market: Marketplace) -> Marketplace:
     """Verify the tree's lock, if any, and carry its provenance into the IR."""
     path = convention.lock_path(market.name)
     return replace(market, provenance=lock.verify(root, path, convention.name, market))
@@ -338,7 +467,9 @@ def plugin_from(
         repository=shared.repository,
         license=shared.license,
         keywords=shared.keywords,
-        components=tuple(sorted(components, key=lambda c: (list(Kind).index(c.kind), c.path))),
+        components=distinct_skills(
+            tuple(sorted(components, key=lambda c: (list(Kind).index(c.kind), c.path))), name
+        ),
         extensions=extensions,
     )
 
@@ -361,22 +492,115 @@ def manifest_fields(plugin: Plugin) -> JsonObject:
     return result
 
 
-def skills_in(files: Iterable[str], directory: str) -> list[Component]:
-    found: list[Component] = []
+def skill_at(files: Mapping[str, File], path: str, convention: Convention, plugin: str) -> Skill:
+    """Ingest one registered skill directory, including the policy its host applies."""
+    policy = invocation.read(files, path, convention.invocation, plugin)
+    return Skill(path.rsplit("/", 1)[-1], path, invocation=policy)
+
+
+def skills_in(
+    files: Mapping[str, File], directory: str, convention: Convention, plugin: str
+) -> list[Skill]:
+    return [skill_at(files, path, convention, plugin) for path in skill_paths(files, directory)]
+
+
+def skill_paths(files: Mapping[str, File], directory: str) -> list[str]:
+    """The skill directories that a host finds directly below `directory`."""
+    found: list[str] = []
     for key in files:
         rest = key.removeprefix(directory + "/")
         parts = rest.split("/")
         if rest != key and len(parts) == 2 and parts[1] == "SKILL.md":  # noqa: PLR2004
-            found.append(Component(Kind.SKILL, parts[0], directory + "/" + parts[0]))
+            found.append(directory + "/" + parts[0])
     return found
 
 
-def merge_hooks(files: dict[str, File], hooks: tuple[Component, ...]) -> File:
+def shared_directory(members: tuple[Component, ...], default: str) -> str | None:
+    """The one directory that a host which registers a single directory uses for `members`."""
+    parents = sorted({c.path.rpartition("/")[0] for c in members})
+    if not parents:
+        return None
+    return (default if default in parents else parents[0]) or None
+
+
+def skills_directory(plugin: Plugin, target: Convention, *, fixed: str | None = None) -> str | None:
+    """The one skills directory that the target scans and its manifest may name, or None.
+
+    It is `fixed` for a host that always scans the same place. Otherwise the components
+    name it, or else the manifest that the IR keeps for the target. A kept value that
+    names anything else rejects, so no manifest registers skills that nothing scanned.
+    """
+    kept = _kept_skills(plugin, target)
+    chosen = fixed or shared_directory(plugin.of(Skill), "skills") or kept
+    if kept not in (None, chosen):
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{_skills_key(plugin, target)} names {kept!r}, "
+            f"but the target's skills directory is {chosen!r}",
+        )
+    return chosen
+
+
+def _skills_key(plugin: Plugin, target: Convention) -> str:
+    return f"{plugin.name}: extensions.{target.name}.manifest.skills"
+
+
+def _kept_skills(plugin: Plugin, target: Convention) -> str | None:
+    """The directory that the target manifest in the IR names, or None without the key."""
+    manifest = section(plugin.extensions, target.name, "manifest") or {}
+    if "skills" not in manifest:
+        return None
+    kept = manifest["skills"]
+    try:
+        return relative(text(kept, "skills"))
+    except Rejected as error:
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{_skills_key(plugin, target)} must be the path of one directory",
+        ) from error
+
+
+def carried_skills(plugin: Plugin, host: Convention) -> CarriedSkills:
+    """Admit the kept `skills` value of the plugin's own host that projection may write back.
+
+    It is one path or a list of paths, and the payload copy keeps the files below each one.
+    Null and an object are neither, so xchg cannot tell which files they are about.
+    """
+    key = _skills_key(plugin, host)
+    kept = (section(plugin.extensions, host.name, "manifest") or {}).get("skills")
+    paths: list[str] = []
+    for item in kept if isinstance(kept, list) else [kept]:
+        if not isinstance(item, str):
+            raise Rejected("INVALID_EXTENSION", f"{key} must be a path or a list of paths")
+        try:
+            path = "" if item in (".", "./") else relative(item)
+        except Rejected as error:
+            raise Rejected(
+                "INVALID_EXTENSION", f"{key} names {item!r}, which is not a path in the plugin"
+            ) from error
+        if host.owns(path) or SKIPPED in path.split("/"):
+            raise Rejected(
+                "INVALID_EXTENSION", f"{key} names {path!r}, which projection does not copy"
+            )
+        paths.append(path)
+    return CarriedSkills(host, tuple(paths))
+
+
+def component_file(files: Mapping[str, File], component: Component, plugin: str) -> File:
+    """The one file of a component that a projection must read; a directory has no such file."""
+    file = files.get(component.path)
+    if file is None:
+        raise Rejected("INVALID_SHAPE", f"{plugin}: {component.path} is not a file")
+    return file
+
+
+def merge_hooks(files: dict[str, File], hooks: tuple[Hooks, ...], plugin: str) -> File:
     """Concatenate hook groups per event, in component order, into one hooks document."""
     events: dict[str, Json] = {}
     for component in hooks:
+        file = component_file(files, component, plugin)
         raw = exact(
-            obj(load(files[component.path].data, component.path), component.path),
+            obj(load(file.data, component.path), component.path),
             {"hooks"},
             component.path,
         )

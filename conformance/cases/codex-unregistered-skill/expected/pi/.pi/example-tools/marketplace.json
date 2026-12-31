@@ -1,0 +1,13 @@
+{
+  "name": "example-tools",
+  "plugins": [
+    {
+      "name": "ops-kit",
+      "path": "ops-kit"
+    },
+    {
+      "name": "release-kit",
+      "path": "release-kit"
+    }
+  ]
+}

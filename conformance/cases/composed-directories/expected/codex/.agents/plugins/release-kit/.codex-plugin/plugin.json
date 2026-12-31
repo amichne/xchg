@@ -1,0 +1,12 @@
+{
+  "name": "release-kit",
+  "version": "1.0.0",
+  "interface": {
+    "displayName": "Release Kit",
+    "developerName": "Example Tools",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive"
+    ]
+  }
+}

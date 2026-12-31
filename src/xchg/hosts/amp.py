@@ -24,12 +24,27 @@ from xchg.hosts.base import (
     Common,
     Convention,
     Projection,
+    component_file,
     locked,
     plugin_from,
     redundant_fields,
     section,
+    skill_at,
 )
-from xchg.ir import Component, Kind, LocalSource, Marketplace, Plugin, RemoteSource, unique
+from xchg.ir import (
+    Agent,
+    Command,
+    Component,
+    Hooks,
+    Instruction,
+    LocalSource,
+    Marketplace,
+    Mcp,
+    Plugin,
+    RemoteSource,
+    Skill,
+    unique,
+)
 from xchg.jsonvalue import (
     Json,
     JsonObject,
@@ -39,12 +54,15 @@ from xchg.jsonvalue import (
     load,
     obj,
     text,
+    texts,
     without,
 )
-from xchg.paths import File, read_required, read_tree, relative
+from xchg.paths import File, read_required, read_tree, relative, utf8
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from xchg.paths import Root
 
 TREE = ".amp/plugins"
 CATALOG = TREE + "/marketplace.json"
@@ -156,7 +174,7 @@ class Amp:
     def convention(self) -> Convention:
         return AMP
 
-    def ingest(self, root: Path) -> Marketplace:
+    def ingest(self, root: Root) -> Marketplace:
         raw = obj(load(read_required(root, CATALOG), CATALOG), CATALOG)
         extras = without(raw, {"name", "plugins"})
         market = Marketplace(
@@ -172,28 +190,31 @@ class Amp:
         )
         return locked(root, AMP, market)
 
-    def _plugin(self, root: Path, entry: JsonObject) -> Plugin:
+    def _plugin(self, root: Root, entry: JsonObject) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
         path = TREE + "/" + relative(text(entry.get("path"), f"{name}.path"))
         extension: JsonObject = {}
         entry_extras = without(entry, {"name", "path"})
         if entry_extras:
             extension["entry"] = entry_extras
-        _ = read_tree(root, path)
-        package = obj(load(read_required(root, path + "/" + PACKAGE), PACKAGE), PACKAGE)
+        files = read_tree(root, path)
+        package = obj(load(read_required(root, path + "/" + PACKAGE), f"{path}/{PACKAGE}"), PACKAGE)
         version = package.get("version")
         package_extras = without(package, {"type", "version"})
         if package_extras:
             extension["package"] = package_extras
-        script = read_required(root, path + "/" + ENTRYPOINT)
-        parts = _PARTS.search(script.decode("utf-8", errors="strict"))
+        where = f"{path}/{ENTRYPOINT}"
+        script = read_required(root, where)
+        document = utf8(script, where)
+        parts = _PARTS.search(document)
         if parts is None:
             raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: index.js is not a generated entry")
-        description = str(json.loads(parts["description"]))
-        instructions = [str(p) for p in json.loads(parts["instructions"])]
-        skills = [str(p) for p in json.loads(parts["skills"])]
-        guidance = None if parts["guidance"] is None else str(json.loads(parts["guidance"]))
-        found = _LOADER_IMPORT.search(script.decode("utf-8"))
+        description = str(load(parts["description"].encode(), where))
+        instructions = list(texts(load(parts["instructions"].encode(), where), where))
+        skills = list(texts(load(parts["skills"].encode(), where), where))
+        stated = parts["guidance"]
+        guidance = None if stated is None else str(load(stated.encode(), where))
+        found = _LOADER_IMPORT.search(document)
         loader = None if found is None else relative(found["loader"])
         if entrypoint(name, description, instructions, skills, Options(guidance, loader)) != script:
             raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: index.js is not a generated entry")
@@ -204,9 +225,9 @@ class Amp:
             options[LOADER] = loader
         if options:
             extension["entrypoint"] = options
-        components = [
-            *(Component(Kind.SKILL, relative(p).rsplit("/", 1)[-1], relative(p)) for p in skills),
-            *(Component(Kind.INSTRUCTION, _stem(relative(p)), relative(p)) for p in instructions),
+        components: list[Component] = [
+            *(skill_at(files, relative(p), AMP, name) for p in skills),
+            *(Instruction(_stem(relative(p)), relative(p)) for p in instructions),
         ]
         shared = Common(
             version=version if isinstance(version, str) and version else None,
@@ -260,7 +281,7 @@ class Amp:
         if entry_extras is not None:
             entry.update(without(entry_extras, {"name", "path"}))
         root_path = TREE + "/" + plugin.name
-        files = build.payload(market, plugin, root)
+        files = build.payload(market, plugin, root, scanned=None)
         for key, file in files.items():
             build.add(root_path + "/" + key, file)
         package: JsonObject = {"type": "module"}
@@ -297,19 +318,25 @@ class Amp:
                 raise Rejected(
                     "INVALID_EXTENSION", f"{plugin.name}: {LOADER} {loader} is not a plugin file"
                 )
+        else:
+            for instruction in plugin.of(Instruction):  # the entrypoint reads each one as a file
+                _ = component_file(files, instruction, plugin.name)
         for component in plugin.components:
-            if component.kind not in {Kind.SKILL, Kind.INSTRUCTION}:
-                build.note(
-                    plugin.name,
-                    Code.REFERENCE_ONLY,
-                    component.path,
-                    f"Amp bundles do not register {component.kind.value} components",
-                )
+            match component:
+                case Skill() | Instruction():
+                    pass
+                case Agent() | Command() | Hooks() | Mcp():
+                    build.note(
+                        plugin.name,
+                        Code.REFERENCE_ONLY,
+                        component.path,
+                        f"Amp bundles do not register {component.kind.value} components",
+                    )
         return entrypoint(
             plugin.name,
             description,
-            [c.path for c in sorted(plugin.of(Kind.INSTRUCTION), key=lambda c: c.name)],
-            [c.path for c in sorted(plugin.of(Kind.SKILL), key=lambda c: c.name)],
+            [c.path for c in sorted(plugin.of(Instruction), key=lambda c: c.name)],
+            [c.path for c in sorted(plugin.of(Skill), key=lambda c: c.name)],
             Options(guidance if isinstance(guidance, str) else None, loader),
         )
 

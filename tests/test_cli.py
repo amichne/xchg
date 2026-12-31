@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
+import pytest
 from support import ROOT, tree
 
 if TYPE_CHECKING:
@@ -29,11 +30,19 @@ def run(*args: str | Path, cwd: Path) -> subprocess.CompletedProcess[str]:
 
 
 def rejection(result: subprocess.CompletedProcess[str]) -> str:
+    """The rejection code; xchg prints its outcome last, after any launcher warning."""
     assert result.returncode == 1, result.stderr
     assert result.stdout == ""
-    outcome = json.loads(result.stderr)
+    outcome = json.loads(result.stderr.splitlines()[-1])
     assert outcome["type"] == "REJECTED"
     return outcome["code"]
+
+
+def test_a_launcher_warning_before_the_outcome_does_not_hide_it() -> None:
+    warning = "warning: a launcher option is deprecated\n"
+    outcome = json.dumps({"type": "REJECTED", "code": "UNSAFE_PATH", "message": "no"}) + "\n"
+    result = subprocess.CompletedProcess(["xchg"], 1, stdout="", stderr=warning + outcome)
+    assert rejection(result) == "UNSAFE_PATH"
 
 
 def test_convert_from_another_directory_into_an_awkward_path(tmp_path: Path) -> None:
@@ -233,7 +242,7 @@ def test_composed_sources_that_disagree_on_a_path_are_rejected(tmp_path: Path) -
         json.dumps(
             {
                 "type": "XCHG_MARKETPLACE",
-                "schemaVersion": 1,
+                "schemaVersion": 2,
                 "origin": "codex",
                 "name": "clash",
                 "plugins": [
@@ -275,9 +284,210 @@ def test_verify_requires_a_lock(tmp_path: Path) -> None:
     assert rejection(result) == "MISSING_LOCK"
 
 
+def test_check_reports_a_skill_name_that_two_plugins_register(tmp_path: Path) -> None:
+    source = ROOT / "conformance/cases/amp-basic/input"
+    result = run("check", "--from", "amp", "--source", source, cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "type": "CHECKED",
+        "host": "amp",
+        "marketplace": "workshop",
+        "plugins": 2,
+        "findings": [
+            {
+                "plugin": "",
+                "code": "DUPLICATE_NAME",
+                "subject": "plan",
+                "detail": "Skill registered by craft and craft-lite",
+            }
+        ],
+    }
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_check_rejects_a_tree_that_projection_would_change(tmp_path: Path) -> None:
+    source = ROOT / "conformance/cases/claude-not-normal/input"
+    result = run("check", "--from", "claude", "--source", source, cwd=tmp_path)
+    assert rejection(result) == "NOT_NORMAL"
+    assert "ir.plugins[0].source.path" in result.stderr
+
+
 def test_invalid_catalog_json_is_rejected(tmp_path: Path) -> None:
     catalog = tmp_path / ".claude-plugin/marketplace.json"
     catalog.parent.mkdir()
     _ = catalog.write_text("{not json")
     result = run("ingest", "--from", "claude", "--source", tmp_path, cwd=tmp_path)
     assert rejection(result) == "INVALID_JSON"
+
+
+def claude_tree(root: Path) -> Path:
+    source = root / "source"
+    _ = shutil.copytree(CLAUDE_INPUT, source)
+    return source
+
+
+def refused(command: str, source: Path, out: Path, origin: str = "claude") -> tuple[str, str]:
+    """The code and message of a rejected command; a traceback has neither."""
+    target = ["--to", "copilot", "--out", str(out)] if command == "convert" else []
+    result = run(command, "--from", origin, "--source", source, *target, cwd=source.parent)
+    code = rejection(result)
+    assert not out.exists()
+    return code, json.loads(result.stderr.splitlines()[-1])["message"]
+
+
+@pytest.mark.parametrize("command", ["check", "ingest", "convert"])
+@pytest.mark.parametrize(
+    ("value", "code"),
+    [
+        ('"\\ud800"', "LONE_SURROGATE"),
+        ('{"\\udfff": 1}', "LONE_SURROGATE"),
+        ("[" * 100 + "]" * 100, "NESTING_TOO_DEEP"),
+        ('{"a":' * 700 + "1" + "}" * 700, "NESTING_TOO_DEEP"),
+        ("[" * 200_000 + "]" * 200_000, "NESTING_TOO_DEEP"),
+    ],
+    ids=["surrogate value", "surrogate key", "one level too deep", "deep", "very deep"],
+)
+def test_json_that_cannot_be_written_again_is_rejected_with_its_file(
+    command: str, value: str, code: str, tmp_path: Path
+) -> None:
+    source = claude_tree(tmp_path)
+    catalog = source / ".claude-plugin/marketplace.json"
+    _ = catalog.write_text('{"limit": ' + value + "," + catalog.read_text().lstrip()[1:])
+    actual, message = refused(command, source, tmp_path / "out")
+    assert actual == code
+    assert ".claude-plugin/marketplace.json" in message
+
+
+@pytest.mark.parametrize("command", ["check", "ingest", "convert"])
+def test_the_nearest_json_that_can_be_written_again_is_accepted(
+    command: str, tmp_path: Path
+) -> None:
+    source = claude_tree(tmp_path)
+    catalog = source / ".claude-plugin/marketplace.json"
+    value = '["\\ud83d\\ude00", "' + "[" * 200 + '", ' + "[" * 98 + "]" * 98 + "]"
+    _ = catalog.write_text('{"limit": ' + value + "," + catalog.read_text().lstrip()[1:])
+    target = ["--to", "copilot", "--out", str(tmp_path / "out")] if command == "convert" else []
+    result = run(command, "--from", "claude", "--source", source, *target, cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+
+
+def nested(levels: int) -> str:
+    return "[" * levels + "]" * levels
+
+
+@pytest.mark.parametrize(
+    ("origin", "manifest"),
+    [
+        ("claude", ".claude-plugin/marketplace.json"),
+        ("claude", "plugins/review-kit/.claude-plugin/plugin.json"),
+        ("codex", ".agents/plugins/marketplace.json"),
+        ("codex", ".agents/plugins/notes/.codex-plugin/plugin.json"),
+        ("copilot", ".github/plugin/marketplace.json"),
+        ("copilot", ".github/plugin/pair/plugin.json"),
+        ("amp", ".amp/plugins/marketplace.json"),
+        ("amp", ".amp/plugins/craft/package.json"),
+        ("pi", ".pi/workshop/marketplace.json"),
+        ("pi", ".pi/workshop/package.json"),
+        ("pi", ".pi/workshop/craft/package.json"),
+    ],
+)
+def test_the_ir_of_a_manifest_at_the_depth_limit_can_be_projected(
+    origin: str, manifest: str, tmp_path: Path
+) -> None:
+    """The IR wraps a manifest's values in more levels than the manifest had."""
+    source = tmp_path / "source"
+    _ = shutil.copytree(ROOT / f"conformance/cases/{origin}-basic/input", source)
+    for lock in source.rglob("xchg-lock.json"):
+        lock.unlink()
+    path = source / manifest
+    _ = path.write_text('{"limit": ' + nested(99) + "," + path.read_text().lstrip()[1:])
+    ingested = run("ingest", "--from", origin, "--source", source, cwd=tmp_path)
+    assert ingested.returncode == 0, ingested.stderr
+    assert nested(99) in "".join(ingested.stdout.split())
+    document = tmp_path / "market.ir.json"
+    _ = document.write_text(ingested.stdout)
+    out = ("--source", source, "--out", tmp_path / "out")
+    result = run("project", "--to", origin, "--ir", document, *out, cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+
+
+def test_an_ir_deeper_than_any_ingest_prints_is_rejected(tmp_path: Path) -> None:
+    source = claude_tree(tmp_path)
+    ingested = run("ingest", "--from", "claude", "--source", source, cwd=tmp_path)
+    market = json.loads(ingested.stdout)
+    market["plugins"][0]["extensions"] = {"claude": {"manifest": {"limit": "DEEP"}}}
+    document = tmp_path / "market.ir.json"
+    _ = document.write_text(json.dumps(market).replace('"DEEP"', nested(100)))
+    out = ("--source", source, "--out", tmp_path / "out")
+    result = run("project", "--to", "claude", "--ir", document, *out, cwd=tmp_path)
+    assert rejection(result) == "NESTING_TOO_DEEP"
+    assert "past 105 levels" in result.stderr
+
+
+@pytest.mark.parametrize("name", ["agents/critic.md", "hooks/hooks.json"])
+def test_a_translated_file_that_is_not_utf_8_is_rejected_by_name(name: str, tmp_path: Path) -> None:
+    source = claude_tree(tmp_path)
+    path = source / "plugins/review-kit" / name
+    path.parent.mkdir(exist_ok=True)
+    _ = path.write_bytes(b"---\nmodel: \xff\n---\n")
+    assert refused("convert", source, tmp_path / "out") == (
+        "NOT_UTF_8",
+        f"review-kit: {name} is not UTF-8",
+    )
+
+
+@pytest.mark.parametrize(
+    ("origin", "entry"),
+    [("amp", ".amp/plugins/craft/index.js"), ("pi", ".pi/workshop/craft/native.ts")],
+)
+def test_an_entrypoint_that_is_not_utf_8_is_rejected_by_name(
+    origin: str, entry: str, tmp_path: Path
+) -> None:
+    source = tmp_path / "source"
+    _ = shutil.copytree(ROOT / f"conformance/cases/{origin}-basic/input", source)
+    path = source / entry
+    _ = path.write_bytes(path.read_bytes() + b"// \xff\n")
+    assert refused("ingest", source, tmp_path / "out", origin) == (
+        "NOT_UTF_8",
+        f"{entry} is not UTF-8",
+    )
+
+
+@pytest.mark.parametrize("command", ["check", "ingest", "convert"])
+def test_a_file_name_that_is_not_utf_8_is_rejected(command: str, tmp_path: Path) -> None:
+    source = claude_tree(tmp_path)
+    try:
+        _ = (source / "plugins/review-kit/a\udcff.md").write_text("")
+    except OSError:
+        pytest.skip("this filesystem stores only UTF-8 names")
+    assert refused(command, source, tmp_path / "out")[0] == "UNSAFE_PATH"
+
+
+def test_an_output_name_that_is_not_utf_8_is_rejected_before_writing(tmp_path: Path) -> None:
+    source = claude_tree(tmp_path)
+    assert refused("convert", source, tmp_path / "out\udcff")[0] == "UNSAFE_PATH"
+
+
+@pytest.mark.parametrize(
+    ("target", "path", "reason"),
+    [
+        ("pi", "agents", "is not a file"),
+        ("pi", ".claude-plugin/plugin.json", "is in a path that claude owns"),
+        ("copilot", ".claude-plugin/plugin.json", "is in a path that claude owns"),
+    ],
+)
+def test_a_component_file_that_the_payload_lacks_is_rejected(
+    target: str, path: str, reason: str, tmp_path: Path
+) -> None:
+    """A directory, or a manifest that projection regenerates, is not an agent file."""
+    source = claude_tree(tmp_path)
+    ingested = run("ingest", "--from", "claude", "--source", source, cwd=tmp_path)
+    market = json.loads(ingested.stdout)
+    components = market["plugins"][0]["components"]
+    next(c for c in components if c["kind"] == "AGENT")["path"] = path
+    document = tmp_path / "market.ir.json"
+    _ = document.write_text(json.dumps(market))
+    out = ("--source", source, "--out", tmp_path / "out")
+    result = run("project", "--to", target, "--ir", document, *out, cwd=tmp_path)
+    assert rejection(result) == "INVALID_SHAPE"
+    assert f"{path} {reason}" in result.stderr

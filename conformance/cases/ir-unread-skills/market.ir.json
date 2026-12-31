@@ -1,0 +1,37 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "pi",
+  "name": "example-tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/release-kit"
+      },
+      "version": "1.0.0",
+      "extensions": {
+        "claude": {
+          "manifest": {
+            "skills": "./abilities/"
+          }
+        },
+        "codex": {
+          "manifest": {
+            "skills": [
+              "./abilities/"
+            ]
+          }
+        },
+        "copilot": {
+          "manifest": {
+            "skills": [
+              "./abilities/"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

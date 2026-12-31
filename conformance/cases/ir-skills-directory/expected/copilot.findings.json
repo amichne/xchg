@@ -1,0 +1,20 @@
+[
+  {
+    "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "abilities/legacy",
+    "detail": "The target registers this skill, but the source does not; the claude files state its invocation policy as EXPLICIT_ONLY"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "abilities/notes",
+    "detail": "The target registers this skill, but the source does not; the claude files state its invocation policy as IMPLICIT"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "codex.manifest.skills",
+    "detail": "No copilot field holds this codex value"
+  }
+]

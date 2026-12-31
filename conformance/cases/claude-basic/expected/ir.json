@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "origin": "claude",
   "name": "example-tools",
   "owner": {
@@ -40,7 +40,8 @@
         {
           "kind": "SKILL",
           "name": "review",
-          "path": "skills/review"
+          "path": "skills/review",
+          "invocation": "IMPLICIT"
         },
         {
           "kind": "AGENT",

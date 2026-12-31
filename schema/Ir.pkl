@@ -1,4 +1,4 @@
-/// The host-neutral marketplace IR, schema version 1.
+/// The host-neutral marketplace IR, schema version 2.
 ///
 /// This module is the language-neutral contract. Implementations decode IR JSON
 /// into their own types; the conformance suite checks that each one accepts and
@@ -20,7 +20,8 @@ typealias RelativePath =
 
 typealias NonEmpty = String(!isEmpty)
 
-typealias Kind = "SKILL" | "AGENT" | "COMMAND" | "HOOKS" | "MCP" | "INSTRUCTION"
+/// Who may start a skill: the user or the model, only the user, or only the model.
+typealias Invocation = "IMPLICIT" | "EXPLICIT_ONLY" | "MODEL_ONLY"
 
 class Person {
   name: NonEmpty
@@ -48,14 +49,42 @@ class ComposedSource {
 
 typealias Source = LocalSource | RemoteSource | ComposedSource
 
-/// A registered unit inside a plugin directory.
-class Component {
-  kind: Kind
+/// What every registered unit inside a plugin directory has. A fact of one kind is a
+/// required property of that kind's class.
+abstract class Placed {
   name: NonEmpty
   path: RelativePath
   /// For a COMPOSED plugin, the marketplace-relative file or directory copied to `path`.
   source: RelativePath?
 }
+
+class Skill extends Placed {
+  kind: "SKILL"
+  invocation: Invocation
+}
+
+class Agent extends Placed {
+  kind: "AGENT"
+}
+
+class Command extends Placed {
+  kind: "COMMAND"
+}
+
+class Hooks extends Placed {
+  kind: "HOOKS"
+}
+
+class Mcp extends Placed {
+  kind: "MCP"
+}
+
+/// Plain guidance text that a host may load as context.
+class Instruction extends Placed {
+  kind: "INSTRUCTION"
+}
+
+typealias Component = Skill | Agent | Command | Hooks | Mcp | Instruction
 
 /// A support file or directory copied into a COMPOSED plugin without registration.
 class FileRef {
@@ -74,9 +103,11 @@ class Plugin {
   license: NonEmpty?
   keywords: Listing<NonEmpty>
   /// A COMPOSED plugin's components all name a source; any other plugin's never do.
+  /// Two skills never share a path: one directory has one invocation policy.
   components: Listing<Component>(
     if (source is ComposedSource) toList().every((c) -> c.source != null)
-    else toList().every((c) -> c.source == null)
+    else toList().every((c) -> c.source == null),
+    toList().filterIsInstance(Skill).isDistinctBy((s) -> s.path)
   )
   files: Listing<FileRef>(isEmpty || source is ComposedSource)
   /// Host-owned values keyed by host, then by section, kept for lossless return.
@@ -93,7 +124,7 @@ class Provenance {
 
 class Marketplace {
   type: "XCHG_MARKETPLACE"
-  schemaVersion: Int(this == 1)
+  schemaVersion: Int(this == 2)
   /// The host whose conventions the referenced payload bytes follow.
   origin: Identity
   name: Identity

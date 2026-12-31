@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "origin": "codex",
   "name": "workshop",
   "owner": {
@@ -28,7 +28,8 @@
           "kind": "SKILL",
           "name": "plan",
           "path": "skills/plan",
-          "source": "source/skills/plan"
+          "source": "source/skills/plan",
+          "invocation": "IMPLICIT"
         },
         {
           "kind": "AGENT",
@@ -100,7 +101,8 @@
           "kind": "SKILL",
           "name": "plan",
           "path": "skills/plan",
-          "source": "source/skills/plan"
+          "source": "source/skills/plan",
+          "invocation": "IMPLICIT"
         }
       ]
     }

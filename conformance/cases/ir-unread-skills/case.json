@@ -1,0 +1,9 @@
+{
+  "ir": "market.ir.json",
+  "targets": [
+    "claude",
+    "codex",
+    "copilot"
+  ],
+  "projectRejects": "INVALID_EXTENSION"
+}

@@ -25,7 +25,10 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | The IR projects to either host | Golden trees under `conformance/cases/*/expected/<host>/` |
 | A same-host projection is lossless | `test_projecting_to_the_origin_host_round_trips` re-ingests to an identical IR with no findings |
 | Cross-host losses are reported | Golden `<host>.findings.json` per case |
-| Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept valid documents and reject the same seven invalid ones |
+| Python and the Pkl schema agree on the IR | `test_ir_contract.py`: both accept the valid documents and reject every document in `conformance/ir/invalid` |
+| A skill's invocation policy survives every host pair, or the loss is a finding | `test_projection_writes_the_policy_in_the_target_encoding` over the `*-invocation` cases |
+| A projection ingests on its target | `test_the_projection_ingests_on_its_target` over every case and target |
+| `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-not-normal` case rejects with `NOT_NORMAL` |
 | Output is never partial or replacing | CLI tests for existing, nested, symlinked, and missing-component inputs |
 | Every projection is locked, and drift is rejected | `xchg-lock.json` in every golden tree; the `codex-lock-drift` case rejects with `LOCK_MISMATCH` |
 | Provenance passes through unchanged | The `codex-locked` case carries `provenance` from its input lock to the IR and to both projections |
@@ -73,6 +76,15 @@ records every placement under `sources`, so a projected file can be traced to it
 authored origin. Ingest never produces a composed plugin: a projected tree is its
 own source.
 
+**Component paths.** A component names a file or a directory. A projection that only
+copies or references a directory keeps it. One that must read the component's text rejects
+a directory with `INVALID_SHAPE`, for example a hook file that changes format or an agent
+that becomes a Pi prompt. So does an instruction directory on Amp or Pi, because the
+generated entrypoint reads each instruction as a file, unless a loader or a runtime reads
+it instead. A component inside a path that its origin host owns, such as a Claude hook
+file under `.claude-plugin/`, also rejects with `INVALID_SHAPE`, on every target.
+Projection regenerates that directory and does not copy it, so the file would be lost.
+
 **Shared fields plus host extensions.** Fields every host spells the same way are
 first-class: name, version, description, author, homepage, repository, license,
 keywords, and components. Everything else is kept verbatim under
@@ -80,15 +92,77 @@ keywords, and components. Everything else is kept verbatim under
 cross-host projection reports each one as `DROPPED`, unless an IR field already
 holds the same value.
 
-**Findings, not silence.** Each projection returns findings with one of five codes:
+**Findings, not silence.** Each projection returns findings with one of seven codes:
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field was synthesized, such as a Claude owner or a Codex interface |
+| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, or the policy of a skill that only the target registers |
 | `DROPPED` | A value has no slot on the target |
-| `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex |
+| `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
-| `REWRITTEN` | Payload bytes changed, such as a root variable or merged hook files |
+| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, or a skill's invocation policy |
+| `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex; the nearest one was written |
+| `DUPLICATE_NAME` | Two plugins register a skill under the same name; only `check` reports it |
+
+**One type per component kind.** Every component has a name, a path, and, in a
+composed plugin, a source. Anything else is a fact of one kind and a required field on
+that kind's type, in `Ir.pkl` and in `ir.py`. `invocation` on `SKILL` is the first one.
+A document that omits it, or that gives it to another kind, does not decode. Schema
+version 2 introduced the field. Version 1 documents are rejected, because a reader
+cannot know which policy they left out.
+
+**Invocation policy.** Ingest parses the policy once from the file that the host reads:
+SKILL.md frontmatter, or `agents/openai.yaml` for Codex. Later steps use only the typed
+value. A skill directory can hold both files, and projection leaves the other host's
+file in place, so the two must agree:
+
+- Frontmatter hosts read an absent key as `IMPLICIT`. An `openai.yaml` that forbids
+  implicit invocation therefore conflicts with a `SKILL.md` that says nothing.
+- Codex does not read the frontmatter. A `SKILL.md` that says nothing does not
+  conflict there, and frontmatter without an `openai.yaml` has no effect.
+- The files are compared on model invocation only, because `openai.yaml` cannot say
+  anything about the user.
+- Every host reads both files at ingest, because the encodings must agree. An
+  `agents/openai.yaml` that xchg cannot decide therefore rejects with
+  `UNDECIDABLE_POLICY` on every host, not only on Codex.
+
+Claude, Codex, and Copilot find skills by scanning a directory, so a target can register
+a skill that the origin only stored. The IR holds no component for it. Projection reads
+its policy from the origin's encoding, writes it in the target's, and reports the skill as
+`DERIVED`. If the origin's files leave that policy uncertain, projection rejects with the
+code that ingest would use. A skill that the target does not scan is copied unchanged.
+
+Codex and Copilot name that directory in the plugin manifest. It comes from the skill
+components, or else from the `skills` value that the IR keeps for the host under
+`extensions.<host>.manifest`. Claude always scans `skills`. xchg models one skills
+directory per plugin; other registered paths are carried unread on the same host and
+rejected across hosts. A kept value that does not name that one directory returns to its
+own host unchanged, with one `REFERENCE_ONLY` finding, if it is a path or a list of paths
+and each one is the plugin directory or a safe relative path that projection copies:
+outside every path that the host owns, such as `.claude-plugin/`, and outside `.git`; any
+other value, null and an object included, rejects with `INVALID_EXTENSION`. From another
+origin it rejects with `INVALID_EXTENSION`, because the target would register skills whose
+policy nothing stated. No finding, `DUPLICATE_NAME` included, covers the skills under an
+unread path. The guarantee covers xchg's own ingest of the projected tree: that ingest
+registers only skills whose policy the projection stated. It does not cover what a native
+host loads, or a `skills` value that a catalog entry holds.
+
+The runtime has no YAML parser. `blockyaml.py` reads top-level `key: value` lines and
+rejects a document with `UNDECIDABLE_POLICY` unless every line stands alone. A quote or a
+flow collection (`[...]`, `{...}`) that does not close on its own line rejects at every
+nesting level, and so does a tag, an anchor, or an alias. This includes a quoted
+description or a list that YAML allows to wrap. A tab in the space before a line rejects,
+even in a block scalar. Inside a flow collection, a quote in the
+middle of a plain value also rejects: `[don't]` is legal YAML, but `[a", "b]` leaves a
+string open that a line reader would see as closed.
+
+**Normal form.** `check` applies the same-host round trip to any tree, in memory. It
+compares the two typed marketplaces whole, so a fact added to one component kind is
+covered as soon as a host ingests it. The law is about the IR: it does not compare
+payload bytes or JSON formatting, and it does not show that a host loads the tree. How a
+host resolves a name that two plugins register is unverified natively, so `check` reports
+`DUPLICATE_NAME` and does not reject it. The finding covers only plugins with components: a
+`REMOTE` plugin has none, so a skill name that it shares goes unreported.
 
 **Slopsentral's policy becomes input.** Slopsentral computes a Codex category, brand
 color, or default prompt and writes it to `extensions.codex`. xchg emits it and
@@ -186,13 +260,18 @@ edited tree on purpose, delete its lock.
     rejects with `UNSUPPORTED_ENTRYPOINT`.
   - Slopsentral's `capabilities.json` is Slopsentral's own declaration. It arrives
     as a composed file, not as xchg output.
+- **Invocation policy (unverified natively).** No native host has loaded a projected
+  policy in a test here. For Amp and Pi, it is also unverified that the host reads
+  `disable-model-invocation` and `user-invocable` from the frontmatter at all. The
+  policy covers skills only; the invocation of commands and agents is not modeled.
 - **Hook semantics.** Event names pass through without validation, so Claude's
   `SessionStart` reaches Copilot unchanged and Copilot's `sessionStart` reaches
   Claude unchanged. Slopsentral publishes Claude-style names to Copilot today. The
   `${PLUGIN_ROOT}` variable for Codex and Copilot is taken from Slopsentral's
   current output, and native expansion is unverified, especially inside `.mcp.json`.
 - **Claude custom paths.** Custom `commands`, `agents`, and `skills` paths, and
-  inline `hooks` or `mcpServers` objects, are kept only as extensions.
+  inline `hooks` or `mcpServers` objects, are kept only as extensions. A custom `skills`
+  path is carried unread by a Claude-to-Claude projection.
 - **Codex agents.** Slopsentral's `agents/*.toml` files are copied but not modeled.
 - **Provenance.** Ported as `xchg-lock.json`; see [Provenance](#provenance).
   Slopsentral's `sourcePath` mapping from authored source to plugin paths is not

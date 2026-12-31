@@ -1,0 +1,23 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "example-tools"
+  },
+  "metadata": {
+    "pluginRoot": ".github/plugin"
+  },
+  "plugins": [
+    {
+      "name": "ops-kit",
+      "source": "ops-kit",
+      "version": "1.0.0",
+      "description": "Operate a service."
+    },
+    {
+      "name": "release-kit",
+      "source": "release-kit",
+      "version": "1.0.0",
+      "description": "Release a change."
+    }
+  ]
+}

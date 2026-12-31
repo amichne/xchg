@@ -24,6 +24,7 @@ dependencies.
 
 ```sh
 bin/xchg ingest  --from claude --source ./market > market.ir.json
+bin/xchg check   --from claude --source ./market
 bin/xchg project --to codex --ir market.ir.json --source ./market --out /tmp/codex
 bin/xchg convert --from claude --to codex --source ./market --out /tmp/codex
 ```
@@ -41,8 +42,27 @@ existing directory.
     "detail": "A claude remote source has no Codex equivalent"}]}
 ```
 
+`check` proves that a tree is in normal form and writes nothing. It ingests the tree,
+projects it to the same host in memory, ingests that projection, and requires an
+identical IR. A difference rejects with `NOT_NORMAL` and names the first changed value.
+A skill name that two plugins register is a finding:
+
+```json
+{"type": "CHECKED", "host": "amp", "marketplace": "workshop", "plugins": 2, "findings": [
+  {"plugin": "", "code": "DUPLICATE_NAME", "subject": "plan",
+   "detail": "Skill registered by craft and craft-lite"}]}
+```
+
 A rejection prints `{"type": "REJECTED", "code": ..., "message": ...}` to stderr and
 exits 1, leaving no output behind. Usage errors exit 2.
+
+Every JSON file that xchg reads must hold only finite numbers. `NaN`, `Infinity`, and a
+number too large for a double reject with `NON_FINITE_NUMBER` and name the file. So do a
+string with half of a surrogate pair, such as `"\ud800"` (`LONE_SURROGATE`), and more than
+100 levels of nested objects and arrays (`NESTING_TOO_DEEP`). An IR file may hold 105,
+because the IR wraps a manifest's values in five more levels. The Pkl schema does not check
+these last two. A file that xchg must rewrite and that is not UTF-8 rejects with
+`NOT_UTF_8`.
 
 ## Locks
 
@@ -70,13 +90,46 @@ loads them.
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field was synthesized |
+| `DERIVED` | A required target field was synthesized, or only the target registers a skill |
 | `DROPPED` | A value has no slot on the target |
-| `REFERENCE_ONLY` | The files are copied, but the target does not register them |
+| `REFERENCE_ONLY` | The files are copied, but the target does not register them, or xchg carries a `skills` path unread |
 | `OMITTED` | A whole plugin is absent |
-| `REWRITTEN` | Payload bytes changed, such as a root variable |
+| `REWRITTEN` | Payload bytes changed, such as a root variable or a skill's invocation policy |
+| `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
+| `DUPLICATE_NAME` | `check` only: two plugins with components register a skill under the same name |
 
-A same-host projection produces no findings.
+A same-host projection produces no findings, except `REFERENCE_ONLY` for a `skills` manifest
+value that xchg carries unread.
+
+`DUPLICATE_NAME` covers only plugins whose components the IR lists. xchg does not fetch a
+`REMOTE` plugin, so it cannot see the skill names inside one.
+
+## Skill invocation
+
+Each `SKILL` component states who may start the skill. A component of another kind
+cannot hold the field.
+
+```json
+{"kind": "SKILL", "name": "review", "path": "skills/review", "invocation": "EXPLICIT_ONLY"}
+```
+
+| `invocation` | Claude, Copilot, Amp, Pi: `SKILL.md` frontmatter | Codex: `agents/openai.yaml` |
+| --- | --- | --- |
+| `IMPLICIT`: the user or the model | neither key below, or its opposite value | no `policy`, or `allow_implicit_invocation: true` |
+| `EXPLICIT_ONLY`: only the user | `disable-model-invocation: true` | `policy.allow_implicit_invocation: false` |
+| `MODEL_ONLY`: only the model | `user-invocable: false` | none; written as `IMPLICIT` with an `UNSUPPORTED` finding |
+
+Projection writes the policy where the target reads it. Ingest rejects a skill whose
+policy is not certain:
+
+| Code | Meaning |
+| --- | --- |
+| `CONFLICTING_POLICY` | `SKILL.md` and `agents/openai.yaml` are both present and disagree |
+| `UNINVOCABLE_SKILL` | The frontmatter stops both the user and the model |
+| `UNDECIDABLE_POLICY` | xchg cannot read the file's YAML without a guess, such as a quoted boolean, a tab as indentation, or a quote or bracket that does not close on its line |
+
+The two files must agree, so every host reads both. An `agents/openai.yaml` that xchg
+cannot decide rejects the ingest from Claude, Copilot, Amp, and Pi as well as from Codex.
 
 ## Contract
 
@@ -86,7 +139,8 @@ A same-host projection produces no findings.
   validates a lock file the same way.
 - [`conformance/`](conformance) holds the executable specification. Each case has
   native input trees, plus either the golden IR, projections, and findings, or the
-  code its ingest must reject with (`"rejects"` in `case.json`). There are also IR
+  code that its ingest (`"rejects"` in `case.json`), its `check` (`"checkRejects"`), or
+  each listed projection (`"projectRejects"`) must reject with. There are also IR
   and lock documents that every implementation must accept or reject.
 - [`docs/evaluation.md`](docs/evaluation.md) explains the design, the decision to use
   Pkl, the gaps in v0, and the path to a Go implementation.

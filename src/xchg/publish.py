@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from xchg.jsonvalue import Rejected
+from xchg.jsonvalue import Rejected, encodable
 
 if TYPE_CHECKING:
     from xchg.paths import File
@@ -61,6 +61,8 @@ def _rename_exclusive(stage: Path, target: Path) -> None:
 
 
 def fresh_target(out: str, source: Path) -> Path:
+    if not encodable(out):
+        raise Rejected("UNSAFE_PATH", "The output path must be UTF-8")
     requested = Path(out).absolute()
     try:
         parent = requested.parent.resolve(strict=True)

@@ -1,0 +1,24 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "path": ".agents/plugins/release-kit",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:9a12486aa78572399d41080adb9aa547a9541c25bc006bfb526aa003806fc4c6",
+        "skills/deploy/SKILL.md": "sha256:8a0f8a154b21cb4d0f5e44c1d552c503f5423cadd025b8b311325eba84e40509",
+        "skills/deploy/agents/openai.yaml": "sha256:c6e1ee95c943615851dbea96441023020034c1d13e447101d9b6a90414da161b",
+        "skills/notes/SKILL.md": "sha256:86f6d04f6b4dbff6eec8ce9e1442a31e4a97025706b75851ed2c3ea4f930896a",
+        "skills/notes/agents/openai.yaml": "sha256:8619a54e8c098122a7f3881394f84ca89b684366e848233a29ad18b6ec363935",
+        "skills/review/SKILL.md": "sha256:1d7cfbfa9be422683d04808bf5a4081882786c36dc3cb2cc9b27c3b67a12939b",
+        "skills/review/agents/openai.yaml": "sha256:cf9bb1bc4d43f0563ac01bfb3623c8e15fa755a7a78f9346daad4a0faddde5c3",
+        "skills/tag/SKILL.md": "sha256:95096a53ba4e2ed3214f4cceaf70e92fb008c862b2129a5c3087b85bfd916937",
+        "skills/tag/agents/openai.yaml": "sha256:a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+      },
+      "executables": []
+    }
+  ]
+}

@@ -12,15 +12,26 @@ if TYPE_CHECKING:
 
 class Code(StrEnum):
     DERIVED = "DERIVED"
-    """A required target field was synthesized because the IR had no value."""
+    """A required target field was synthesized because the IR had no value.
+
+    A skill that only the target registers is one: its policy comes from the origin's files.
+    """
     DROPPED = "DROPPED"
     """A value has no slot on the target host and is absent from the output."""
     REFERENCE_ONLY = "REFERENCE_ONLY"
-    """A component's files are copied but the target host will not register it."""
+    """A component's files are copied but the target host will not register it.
+
+    A manifest's `skills` value that xchg does not model is one too: the same host gets it
+    back, and the skills under it are carried unread.
+    """
     OMITTED = "OMITTED"
     """A whole plugin is absent because the target cannot express its source."""
     REWRITTEN = "REWRITTEN"
     """A payload file's bytes were changed to follow target conventions."""
+    UNSUPPORTED = "UNSUPPORTED"
+    """The target cannot apply a component's policy; the nearest policy was written."""
+    DUPLICATE_NAME = "DUPLICATE_NAME"
+    """Two plugins of one marketplace register a skill under the same name."""
 
 
 @dataclass(frozen=True, slots=True, order=True)

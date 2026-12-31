@@ -1,0 +1,31 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "amp",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "ops-kit",
+      "path": ".amp/plugins/ops-kit",
+      "files": {
+        "abilities/restart/SKILL.md": "sha256:622915045c957ded35d3d50320691a4cecd0c65b92c6e99a869e88ab9981e1e7",
+        "index.js": "sha256:58d71bed84b9c5ff6628d406f5210dc2a79f1f806ebf54cf54897730b9077d95",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0",
+        "skills/legacy/SKILL.md": "sha256:8c0725fa7abb45ade88d5b8d190c2b273583147937f9a06eb170d5248cfc306a",
+        "skills/legacy/agents/openai.yaml": "sha256:a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+      },
+      "executables": []
+    },
+    {
+      "name": "release-kit",
+      "path": ".amp/plugins/release-kit",
+      "files": {
+        "index.js": "sha256:3546ca414bfd7c6aa7c652b99b9ac6c6c2cc9c8cb90deaccbb0429d0b19a80d0",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0",
+        "skills/legacy/SKILL.md": "sha256:8c0725fa7abb45ade88d5b8d190c2b273583147937f9a06eb170d5248cfc306a",
+        "skills/legacy/agents/openai.yaml": "sha256:a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+      },
+      "executables": []
+    }
+  ]
+}

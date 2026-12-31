@@ -13,6 +13,15 @@ function checked(raw: Dynamic, keys: List<String>): Dynamic =
   let (extra = raw.toMap().keys.filter((k) -> !keys.contains(k)))
     if (extra.isEmpty) raw else throw("Unknown IR field: \(extra.toList().sort().first)")
 
+/// An optional field's value when the document states it, even as null, or `absent`.
+/// Only a nullable property accepts null, so a null list or object fails to convert.
+function stated(raw: Dynamic, key: String, absent: Any): Any =
+  if (raw.hasProperty(key)) raw.getProperty(key) else absent
+
+/// A JSON array. The parser gives an object as `Dynamic`, and a `for` loop would read its
+/// values as if they were items.
+function array(value: Listing): Listing = value
+
 function person(raw: Dynamic): Ir.Person =
   checked(raw, List("name", "email", "url")).toTyped(Ir.Person)
 
@@ -20,14 +29,24 @@ function source(raw: Dynamic): Ir.Source =
   if (raw.getPropertyOrNull("type") == "LOCAL")
     checked(raw, List("type", "path")).toTyped(Ir.LocalSource)
   else if (raw.getPropertyOrNull("type") == "REMOTE")
-    checked(raw, List("type", "host", "spec")).toTyped(Ir.RemoteSource)
+    // `spec` is read here because an absent `Dynamic` property would default to an empty one.
+    (checked(raw, List("type", "host", "spec")).toTyped(Ir.RemoteSource)) { spec = raw.spec }
   else if (raw.getPropertyOrNull("type") == "COMPOSED")
     checked(raw, List("type")).toTyped(Ir.ComposedSource)
   else
     throw("IR source type must be LOCAL, REMOTE, or COMPOSED")
 
+local placed = List("kind", "name", "path", "source")
+
 function component(raw: Dynamic): Ir.Component =
-  checked(raw, List("kind", "name", "path", "source")).toTyped(Ir.Component)
+  let (kind = raw.getPropertyOrNull("kind"))
+    if (kind == "SKILL") checked(raw, placed + List("invocation")).toTyped(Ir.Skill)
+    else if (kind == "AGENT") checked(raw, placed).toTyped(Ir.Agent)
+    else if (kind == "COMMAND") checked(raw, placed).toTyped(Ir.Command)
+    else if (kind == "HOOKS") checked(raw, placed).toTyped(Ir.Hooks)
+    else if (kind == "MCP") checked(raw, placed).toTyped(Ir.Mcp)
+    else if (kind == "INSTRUCTION") checked(raw, placed).toTyped(Ir.Instruction)
+    else throw("Unknown IR component kind: \(kind)")
 
 function file(raw: Dynamic): Ir.FileRef = checked(raw, List("path", "source")).toTyped(Ir.FileRef)
 
@@ -53,15 +72,15 @@ function plugin(raw: Dynamic): Ir.Plugin = (
   source = module.source(raw.source)
   author = if (raw.getPropertyOrNull("author") == null) null else person(raw.author)
   keywords = new Listing<Ir.NonEmpty> {
-    for (k in raw.getPropertyOrNull("keywords") ?? new Listing {}) { k }
+    for (k in array(stated(raw, "keywords", new Listing {}))) { k }
   }
   components = new Listing<Ir.Component> {
-    for (c in raw.getPropertyOrNull("components") ?? new Listing {}) { component(c) }
+    for (c in array(stated(raw, "components", new Listing {}))) { component(c) }
   }
   files = new Listing<Ir.FileRef> {
-    for (f in raw.getPropertyOrNull("files") ?? new Listing {}) { file(f) }
+    for (f in array(stated(raw, "files", new Listing {}))) { file(f) }
   }
-  extensions = raw.getPropertyOrNull("extensions") ?? new Dynamic {}
+  extensions = stated(raw, "extensions", new Dynamic {})
 }
 
 function marketplace(raw: Dynamic): Ir.Marketplace = (
@@ -80,12 +99,13 @@ function marketplace(raw: Dynamic): Ir.Marketplace = (
     ),
   ).toTyped(Ir.Marketplace)
 ) {
+  type = raw.type
   owner = if (raw.getPropertyOrNull("owner") == null) null else person(raw.owner)
   provenance =
     if (raw.getPropertyOrNull("provenance") == null) null
     else checked(raw.provenance, List("sourceDigest", "generatedAt")).toTyped(Ir.Provenance)
-  extensions = raw.getPropertyOrNull("extensions") ?? new Dynamic {}
-  plugins = new Listing<Ir.Plugin> { for (p in raw.plugins) { plugin(p) } }
+  extensions = stated(raw, "extensions", new Dynamic {})
+  plugins = new Listing<Ir.Plugin> { for (p in array(raw.plugins)) { plugin(p) } }
 }
 
 output {

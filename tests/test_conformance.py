@@ -8,23 +8,33 @@ from typing import TYPE_CHECKING
 
 import pytest
 from support import (
+    ALL_CASES,
     CASES,
+    CHECK_REJECTED_CASES,
     INGEST_CASES,
+    PROJECTION_REJECTED_CASES,
     REJECTED_CASES,
     UPDATE,
     case_spec,
+    check_rejection,
+    ir_document,
     market,
+    projection_rejection,
     rejection,
     tree,
 )
 
-from xchg import ir
-from xchg.hosts import HOSTS
+from xchg import invocation, ir
+from xchg.hosts import HOSTS, amp, claude, codex, copilot, pi
 from xchg.jsonvalue import Rejected, dumps
+from xchg.normal import check
+from xchg.paths import Memory, read_entry, read_tree
 from xchg.publish import publish
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from xchg.paths import File
 
 PROJECTIONS = [(case, target) for case in CASES for target in case_spec(case)[1]]
 
@@ -55,6 +65,33 @@ def test_ingest_rejects_with_the_expected_code(case: Path) -> None:
     assert outcome.value.code == rejection(case)
 
 
+@pytest.mark.parametrize("case", INGEST_CASES, ids=lambda c: c.name)
+def test_check_matches_golden_outcome(case: Path) -> None:
+    origin, _ = case_spec(case)
+    actual = dumps(check(HOSTS[origin], case / "input").to_json())
+    assert actual == _golden(case / "expected/check.json", actual)
+
+
+@pytest.mark.parametrize("case", CHECK_REJECTED_CASES, ids=lambda c: c.name)
+def test_check_rejects_with_the_expected_code(case: Path) -> None:
+    origin, _ = case_spec(case)
+    _ = HOSTS[origin].ingest(case / "input")
+    with pytest.raises(Rejected) as outcome:
+        _ = check(HOSTS[origin], case / "input")
+    assert outcome.value.code == check_rejection(case)
+
+
+@pytest.mark.parametrize(
+    ("case", "target"),
+    [(case, target) for case in PROJECTION_REJECTED_CASES for target in case_spec(case)[1]],
+    ids=_ids,
+)
+def test_projection_rejects_with_the_expected_code(case: Path, target: str) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS[target].project(market(case), case / "input")
+    assert outcome.value.code == projection_rejection(case)
+
+
 @pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
 def test_projection_matches_golden_tree(case: Path, target: str, tmp_path: Path) -> None:
     projection = HOSTS[target].project(market(case), case / "input")
@@ -69,6 +106,70 @@ def test_projection_matches_golden_tree(case: Path, target: str, tmp_path: Path)
     assert findings == _golden(case / f"expected/{target}.findings.json", findings)
 
 
+@pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
+def test_a_tree_in_memory_ingests_like_the_same_tree_on_disk(
+    case: Path, target: str, tmp_path: Path
+) -> None:
+    projection = HOSTS[target].project(market(case), case / "input")
+    publish(projection.files, tmp_path / "out")
+    in_memory = HOSTS[target].ingest(Memory(projection.files))
+    assert in_memory == HOSTS[target].ingest(tmp_path / "out")
+
+
+def stored(root: Path, plugin: ir.Plugin) -> dict[str, File]:
+    """The files that the producer wrote for a plugin, before any projection."""
+    match plugin.source:
+        case ir.LocalSource(path):
+            return read_tree(root, path)
+        case ir.ComposedSource():
+            return {
+                f"{placed.path}/{key}" if key else placed.path: file
+                for placed in plugin.files
+                for key, file in read_entry(root, placed.source).items()
+            }
+        case ir.RemoteSource():
+            return {}
+
+
+def test_a_case_of_each_payload_source_stores_a_skill_that_only_a_target_registers() -> None:
+    """Without such a case, the policy assertions of the next test would never run."""
+    reached = {
+        type(origin.source)
+        for case, target in PROJECTIONS
+        for origin, _ in unregistered_skills(case, target)
+    }
+    assert reached == {ir.LocalSource, ir.ComposedSource}
+
+
+def unregistered_skills(case: Path, target: str) -> list[tuple[ir.Plugin, ir.Skill]]:
+    """Each skill that the target registers and the source IR does not, with its plugin."""
+    source = market(case)
+    projection = HOSTS[target].project(source, case / "input")
+    origins = {plugin.name: plugin for plugin in source.plugins}
+    return [
+        (origins[plugin.name], skill)
+        for plugin in HOSTS[target].ingest(Memory(projection.files)).plugins
+        for skill in plugin.of(ir.Skill)
+        if skill.path not in {known.path for known in origins[plugin.name].of(ir.Skill)}
+    ]
+
+
+@pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)
+def test_the_projection_ingests_on_its_target(case: Path, target: str) -> None:
+    """A skill that only the target registers keeps the policy that its origin states."""
+    source = market(case)
+    findings = HOSTS[target].project(source, case / "input").findings
+    for origin, skill in unregistered_skills(case, target):
+        stated = invocation.read(
+            stored(case / "input", origin),
+            skill.path,
+            HOSTS[source.origin].convention.invocation,
+            origin.name,
+        )
+        assert skill.invocation is invocation.nearest(HOSTS[target].convention.invocation, stated)
+        assert any(f.plugin == origin.name and f.subject.startswith(skill.path) for f in findings)
+
+
 @pytest.mark.parametrize("case", INGEST_CASES, ids=lambda c: c.name)
 def test_projecting_to_the_origin_host_round_trips(case: Path, tmp_path: Path) -> None:
     origin, _ = case_spec(case)
@@ -77,7 +178,10 @@ def test_projecting_to_the_origin_host_round_trips(case: Path, tmp_path: Path) -
     projection = host.project(ingested, case / "input")
     publish(projection.files, tmp_path / "out")
 
-    assert projection.findings == ()
+    checked = json.loads((case / "expected/check.json").read_bytes())["findings"]
+    assert [f.to_json() for f in projection.findings] == [
+        finding for finding in checked if finding["code"] != "DUPLICATE_NAME"
+    ]
     assert ir.encode(host.ingest(tmp_path / "out")) == ir.encode(ingested)
     source, output = tree(case / "input"), tree(tmp_path / "out")
     assert output.keys() == source.keys() | {host.convention.lock_path(ingested.name)}
@@ -87,6 +191,68 @@ def test_projecting_to_the_origin_host_round_trips(case: Path, tmp_path: Path) -
             assert json.loads(output[path][0]) == json.loads(data), path
         else:
             assert output[path][0] == data, path
+
+
+GENERATED = {
+    "amp": (amp.CATALOG, amp.PACKAGE),
+    "claude": (claude.CATALOG, claude.MANIFEST),
+    "codex": (codex.CATALOG, codex.MANIFEST),
+    "copilot": (copilot.CATALOG, copilot.MANIFEST),
+    "pi": (pi.CATALOG, pi.PACKAGE),
+}
+"""The catalog, and the manifest inside each plugin, that a host projection writes anew."""
+
+MOVED = "projection places every plugin under plugins/<name>, and this one is in packages/"
+KNOWN_LOSSES = {
+    "claude-not-normal": {
+        ".claude-plugin/marketplace.json": "the catalog names the new place of the moved plugin",
+        "packages/release-kit/.claude-plugin/plugin.json": MOVED,
+        "packages/release-kit/skills/deploy/SKILL.md": MOVED,
+    },
+}
+"""Input files that a same-host convert does not give back, each with its reason.
+
+This baseline may only shrink: an entry that no longer names a loss fails the test.
+"""
+
+
+def lost_files(case: Path) -> set[str]:
+    """The input files that a same-host convert neither gives back nor rejects.
+
+    A file comes back with equal bytes. The catalog, the lock, and a plugin manifest may
+    come back in another form, if the output then ingests to an equal IR.
+    """
+    host = HOSTS[case_spec(case)[0]]
+    try:
+        ingested = host.ingest(case / "input")
+        output = host.project(ingested, case / "input").files
+    except Rejected:
+        return set()
+    catalog, manifest = GENERATED[ingested.origin]
+    generated = {catalog, host.convention.lock_path(ingested.name)} | {
+        f"{plugin.source.path}/{manifest}"
+        for plugin in ingested.plugins
+        if isinstance(plugin.source, ir.LocalSource)
+    }
+    if ir.encode(host.ingest(Memory(output))) != ir.encode(ingested):
+        generated = set[str]()
+    return {
+        path
+        for path, (data, _) in tree(case / "input").items()
+        if path not in output or (output[path].data != data and path not in generated)
+    }
+
+
+@pytest.mark.parametrize(
+    "case", [case for case in ALL_CASES if ir_document(case) is None], ids=lambda c: c.name
+)
+def test_a_same_host_convert_rejects_or_gives_back_every_input_file(case: Path) -> None:
+    assert lost_files(case) == set(KNOWN_LOSSES.get(case.name, {}))
+
+
+def test_every_known_loss_belongs_to_a_case_with_an_input_tree() -> None:
+    """A renamed or removed case must take its entries along."""
+    assert KNOWN_LOSSES.keys() <= {case.name for case in ALL_CASES if ir_document(case) is None}
 
 
 @pytest.mark.parametrize(("case", "target"), PROJECTIONS, ids=_ids)

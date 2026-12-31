@@ -17,9 +17,8 @@ from xchg.paths import canonical, read_optional, read_tree
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
 
-    from xchg.paths import File
+    from xchg.paths import File, Root
 
 TYPE = "XCHG_LOCK"
 SCHEMA_VERSION = 1
@@ -69,11 +68,11 @@ def build(
     return result
 
 
-def present(root: Path, path: str) -> bool:
+def present(root: Root, path: str) -> bool:
     return read_optional(root, path) is not None
 
 
-def verify(root: Path, path: str, host: str, market: Marketplace) -> Provenance | None:
+def verify(root: Root, path: str, host: str, market: Marketplace) -> Provenance | None:
     """Check an ingested tree against its lock, if it has one, and return the locked provenance.
 
     A tree without a lock has no provenance. A lock that disagrees with the tree in
@@ -87,7 +86,9 @@ def verify(root: Path, path: str, host: str, market: Marketplace) -> Provenance 
         {"type", "schemaVersion", "host", "marketplace", "provenance", "plugins"},
         path,
     )
-    if raw.get("type") != TYPE or raw.get("schemaVersion") != SCHEMA_VERSION:
+    version = raw.get("schemaVersion")
+    # `==` alone would also accept 1.0 and true, which are not the integer 1.
+    if raw.get("type") != TYPE or type(version) is not int or version != SCHEMA_VERSION:
         raise Rejected("UNSUPPORTED_LOCK", f"Expected {TYPE} schemaVersion {SCHEMA_VERSION}")
     if raw.get("host") != host or raw.get("marketplace") != market.name:
         raise Rejected("LOCK_MISMATCH", f"{path} locks another host or marketplace")
@@ -100,11 +101,13 @@ def verify(root: Path, path: str, host: str, market: Marketplace) -> Provenance 
         seen.add(name)
     if seen != local.keys():
         raise Rejected("LOCK_MISMATCH", "The lock and the catalog list different local plugins")
+    if len(set(local.values())) != len(local):
+        raise Rejected("LOCK_MISMATCH", "The lock gives two plugins one directory")
     stated = raw.get("provenance")
     return None if stated is None else provenance(stated, path + ".provenance")
 
 
-def _verify_plugin(root: Path, item: Json, where: str, local: dict[str, str]) -> str:
+def _verify_plugin(root: Root, item: Json, where: str, local: dict[str, str]) -> str:
     """Check one locked plugin directory against the tree and return the plugin's name."""
     entry = exact(obj(item, where), {"name", "path", "files", "executables", "sources"}, where)
     for target, origin in obj(entry.get("sources", {}), where + ".sources").items():
@@ -113,11 +116,12 @@ def _verify_plugin(root: Path, item: Json, where: str, local: dict[str, str]) ->
     directory = canonical(text(entry.get("path"), where + ".path"))
     if local.get(name) != directory:
         raise Rejected("LOCK_MISMATCH", f"{name}: the catalog does not place it at {directory}")
-    files, executables = _record(read_tree(root, directory))
     expected = obj(entry.get("files"), where + ".files")
+    expected_executables = array(entry.get("executables"), where + ".executables")
+    files, executables = _record(read_tree(root, directory))
     for key in sorted(files.keys() | expected.keys()):
         if files.get(key) != expected.get(key):
             raise Rejected("LOCK_MISMATCH", f"{name}: {key} differs from the lock")
-    if executables != array(entry.get("executables"), where + ".executables"):
+    if executables != expected_executables:
         raise Rejected("LOCK_MISMATCH", f"{name}: executable files differ from the lock")
     return name

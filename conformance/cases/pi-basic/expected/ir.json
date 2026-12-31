@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "origin": "pi",
   "name": "workshop",
   "description": "Plugins composed from shared primitives.",
@@ -24,7 +24,8 @@
         {
           "kind": "SKILL",
           "name": "plan",
-          "path": "skills/plan"
+          "path": "skills/plan",
+          "invocation": "IMPLICIT"
         },
         {
           "kind": "COMMAND",
@@ -78,7 +79,8 @@
         {
           "kind": "SKILL",
           "name": "plan",
-          "path": "skills/plan"
+          "path": "skills/plan",
+          "invocation": "IMPLICIT"
         }
       ]
     }

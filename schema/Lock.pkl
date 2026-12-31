@@ -33,5 +33,6 @@ class Lock {
   host: Ir.Identity
   marketplace: Ir.Identity
   provenance: Ir.Provenance(sourceDigest != null || generatedAt != null)?
+  /// A projection gives each plugin a directory of its own.
   plugins: Listing<LockedPlugin>(isDistinctBy((p) -> p.name) && isDistinctBy((p) -> p.path))
 }

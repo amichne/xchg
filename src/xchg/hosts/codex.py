@@ -7,7 +7,7 @@ other component kinds are copied as reference material.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from xchg.findings import Code
 from xchg.hosts.base import (
@@ -15,6 +15,7 @@ from xchg.hosts.base import (
     Builder,
     Convention,
     Projection,
+    SkillsScan,
     common,
     locked,
     manifest_fields,
@@ -25,12 +26,17 @@ from xchg.hosts.base import (
     title,
 )
 from xchg.ir import (
+    Agent,
+    Command,
     Component,
-    Kind,
+    Hooks,
+    Instruction,
     LocalSource,
     Marketplace,
+    Mcp,
     Plugin,
     RemoteSource,
+    Skill,
     person_json,
     unique,
 )
@@ -51,6 +57,8 @@ from xchg.paths import read_required, read_tree, relative
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from xchg.paths import Root
+
 TREE = ".agents/plugins"
 CATALOG = TREE + "/marketplace.json"
 MANIFEST = ".codex-plugin/plugin.json"
@@ -63,7 +71,7 @@ class Codex:
     def convention(self) -> Convention:
         return CODEX
 
-    def ingest(self, root: Path) -> Marketplace:
+    def ingest(self, root: Root) -> Marketplace:
         raw = obj(load(read_required(root, CATALOG), CATALOG), CATALOG)
         extras = without(raw, {"name", "plugins"})
         market = Marketplace(
@@ -79,7 +87,7 @@ class Codex:
         )
         return locked(root, CODEX, market)
 
-    def _plugin(self, root: Path, entry: JsonObject) -> Plugin:
+    def _plugin(self, root: Root, entry: JsonObject) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
         extension: JsonObject = {}
         entry_extras = without(entry, {"name", "source"})
@@ -92,7 +100,9 @@ class Codex:
             )
         path = relative(text(source.get("path"), f"{name}.source.path"))
         files = read_tree(root, path)
-        manifest = obj(load(read_required(root, path + "/" + MANIFEST), MANIFEST), MANIFEST)
+        manifest = obj(
+            load(read_required(root, path + "/" + MANIFEST), f"{path}/{MANIFEST}"), MANIFEST
+        )
         if manifest.get("name") != name:
             raise Rejected("NAME_MISMATCH", f"{name}: plugin.json names another plugin")
         shared = common(manifest)
@@ -100,17 +110,17 @@ class Codex:
         components: list[Component] = []
         if isinstance(manifest.get("skills"), str):
             consumed.add("skills")
-            components += skills_in(files, relative(str(manifest["skills"])))
+            components += skills_in(files, relative(str(manifest["skills"])), CODEX, name)
         hooks = manifest.get("hooks")
         if hooks is not None:
             consumed.add("hooks")
             for hook in (hooks,) if isinstance(hooks, str) else texts(hooks, f"{name}.hooks"):
                 hook_path = relative(hook)
                 stem = hook_path.rsplit("/", 1)[-1].removesuffix(".json")
-                components.append(Component(Kind.HOOKS, stem, hook_path))
+                components.append(Hooks(stem, hook_path))
         if isinstance(manifest.get("mcpServers"), str):
             consumed.add("mcpServers")
-            components.append(Component(Kind.MCP, "mcp", relative(str(manifest["mcpServers"]))))
+            components.append(Mcp("mcp", relative(str(manifest["mcpServers"]))))
         manifest_extras = without(manifest, consumed)
         if manifest_extras:
             extension["manifest"] = manifest_extras
@@ -173,12 +183,13 @@ class Codex:
             build.note(plugin.name, Code.DERIVED, "entry.policy", "Codex default policy")
             build.note(plugin.name, Code.DERIVED, "entry.category", DEFAULT_CATEGORY)
 
-        files = build.payload(market, plugin, root)
+        skills = build.skills_scan(market, plugin)
+        files = build.payload(market, plugin, root, scanned=skills.directory)
         for key, file in files.items():
             build.add(root_path + "/" + key, file)
         build.place(plugin, root_path)
         manifest = manifest_fields(plugin)
-        manifest.update(self._registration(build, plugin))
+        manifest.update(self._registration(build, plugin, skills))
         manifest_extras = section(plugin.extensions, "codex", "manifest")
         if manifest_extras is not None:
             manifest.update(without(manifest_extras, set(manifest)))
@@ -188,42 +199,43 @@ class Codex:
         build.json(root_path + "/" + MANIFEST, manifest)
         return entry
 
-    def _registration(self, build: Builder, plugin: Plugin) -> JsonObject:
+    def _registration(self, build: Builder, plugin: Plugin, skills: SkillsScan) -> JsonObject:
+        """Manifest fields for each registered path."""
         result: JsonObject = {}
-        skills = plugin.of(Kind.SKILL)
-        directories = sorted({s.path.rpartition("/")[0] for s in skills})
-        if directories:
-            chosen = "skills" if "skills" in directories else directories[0]
-            if chosen:
-                result["skills"] = "./" + chosen + "/"
-            for skill in skills:
-                if skill.path != chosen + "/" + skill.name:
-                    build.note(
-                        plugin.name,
-                        Code.REFERENCE_ONLY,
-                        skill.path,
-                        "Codex registers one skills directory per plugin",
-                    )
-        hooks = plugin.of(Kind.HOOKS)
+        chosen = skills.directory
+        if chosen is not None:
+            result["skills"] = "./" + chosen + "/"
+        for skill in () if skills.unread else plugin.of(Skill):
+            if chosen is None or skill.path != chosen + "/" + skill.name:
+                build.note(
+                    plugin.name,
+                    Code.REFERENCE_ONLY,
+                    skill.path,
+                    "Codex registers one skills directory per plugin",
+                )
+        hooks = plugin.of(Hooks)
         if hooks:
             result["hooks"] = ["./" + h.path for h in hooks]
-        mcp = plugin.of(Kind.MCP)
+        mcp = plugin.of(Mcp)
         if len(mcp) > 1:
             raise Rejected("INVALID_SHAPE", f"{plugin.name}: Codex accepts one MCP file")
         if mcp:
             result["mcpServers"] = "./" + mcp[0].path
-        for component in (
-            *plugin.of(Kind.AGENT),
-            *plugin.of(Kind.COMMAND),
-            *plugin.of(Kind.INSTRUCTION),
-        ):
-            build.note(
-                plugin.name,
-                Code.REFERENCE_ONLY,
-                component.path,
-                f"Codex plugins do not register {component.kind.value} components",
-            )
+        for component in plugin.components:
+            reason = _unregistered_reason(component)
+            if reason is not None:
+                build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
         return result
+
+
+def _unregistered_reason(component: Component) -> str | None:
+    """Why Codex never registers this kind, or None for a kind that the manifest can name."""
+    match component:
+        case Skill() | Hooks() | Mcp():
+            return None
+        case Agent() | Command() | Instruction():
+            return f"Codex plugins do not register {component.kind.value} components"
+    assert_never(component)
 
 
 def _interface(

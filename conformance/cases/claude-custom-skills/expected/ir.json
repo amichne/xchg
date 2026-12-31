@@ -1,0 +1,26 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 2,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/release-kit"
+      },
+      "version": "1.0.0",
+      "extensions": {
+        "claude": {
+          "manifest": {
+            "skills": "./abilities/"
+          }
+        }
+      }
+    }
+  ]
+}
