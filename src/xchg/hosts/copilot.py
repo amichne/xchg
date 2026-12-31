@@ -58,7 +58,7 @@ from xchg.jsonvalue import (
     text,
     without,
 )
-from xchg.paths import File, read_required, read_tree, relative
+from xchg.paths import File, read_required, read_tree, relative, utf8
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -278,7 +278,7 @@ class Copilot:
         self, build: Builder, plugin: Plugin, agent: Agent, files: dict[str, File]
     ) -> None:
         file = files[agent.path]
-        document = file.data.decode("utf-8", errors="strict")
+        document = utf8(file.data, f"{plugin.name}: {agent.path}")
         if not document.startswith("---\n"):
             return
         end = document.find("\n---", 4)

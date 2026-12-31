@@ -27,7 +27,7 @@ from xchg.ir import (
     person_json,
 )
 from xchg.jsonvalue import Json, JsonObject, Rejected, array, dumps, exact, load, obj
-from xchg.paths import File, read_entry, read_tree, relative
+from xchg.paths import File, read_entry, read_tree, relative, utf8
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -181,6 +181,9 @@ class Builder:
         if origin is None:
             raise Rejected("UNSUPPORTED_HOST", f"No conventions for origin {market.origin!r}")
         result = {key: file for key, file in tree.items() if not origin.owns(key)}
+        for component in plugin.components:
+            if not isinstance(component, Skill) and component.path not in result:
+                raise Rejected("INVALID_SHAPE", f"{plugin.name}: {component.path} is not a file")
         if origin != self.target:
             self._rebase(plugin, origin, result)
             self._translate_hooks(plugin, origin, result)
@@ -238,12 +241,10 @@ class Builder:
     def _rebase(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
         """Rewrite the origin's plugin-root variable in hook and MCP files."""
         for component in (*plugin.of(Hooks), *plugin.of(Mcp)):
-            if component.path not in result:
-                raise Rejected("INVALID_SHAPE", f"{plugin.name}: {component.path} is not a file")
             if origin.root_name == self.target.root_name:
                 continue
             file = result[component.path]
-            before = file.data.decode("utf-8", errors="strict")
+            before = utf8(file.data, f"{plugin.name}: {component.path}")
             after = origin.root_variable.sub(lambda _: self.target.root_token, before)
             if after != before:
                 result[component.path] = File(after.encode(), file.mode)

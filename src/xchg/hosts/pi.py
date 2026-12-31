@@ -65,7 +65,7 @@ from xchg.jsonvalue import (
     texts,
     without,
 )
-from xchg.paths import File, holders, read_required, read_tree, relative
+from xchg.paths import File, holders, read_required, read_tree, relative, utf8
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -259,7 +259,8 @@ class Pi:
         hooks: list[str] = []
         runtime: str | None = None
         if has_native:
-            script = read_required(root, path + "/" + ENTRYPOINT).decode("utf-8", errors="strict")
+            where = path + "/" + ENTRYPOINT
+            script = utf8(read_required(root, where), where)
             instructions, hooks, runtime = _parse_native(name, script)
         hook_components = [Hooks(h, f"hooks/{h}.hooks.json") for h in hooks]
         if any(h.path not in files for h in hook_components):
@@ -426,7 +427,7 @@ class Pi:
         for agent in plugin.of(Agent):
             target = f"prompts/{market.name}-{agent.name}.md"
             description, body = _agent(
-                files[agent.path].data.decode("utf-8", errors="strict"),
+                utf8(files[agent.path].data, f"{plugin.name}: {agent.path}"),
                 f"{plugin.name}: {agent.path} description",
             )
             if description is None:

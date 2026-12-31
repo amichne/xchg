@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
+import pytest
 from support import ROOT, tree
 
 if TYPE_CHECKING:
@@ -317,3 +318,117 @@ def test_invalid_catalog_json_is_rejected(tmp_path: Path) -> None:
     _ = catalog.write_text("{not json")
     result = run("ingest", "--from", "claude", "--source", tmp_path, cwd=tmp_path)
     assert rejection(result) == "INVALID_JSON"
+
+
+def claude_tree(root: Path) -> Path:
+    source = root / "source"
+    _ = shutil.copytree(CLAUDE_INPUT, source)
+    return source
+
+
+def refused(command: str, source: Path, out: Path, origin: str = "claude") -> tuple[str, str]:
+    """The code and message of a rejected command; a traceback has neither."""
+    target = ["--to", "copilot", "--out", str(out)] if command == "convert" else []
+    result = run(command, "--from", origin, "--source", source, *target, cwd=source.parent)
+    code = rejection(result)
+    assert not out.exists()
+    return code, json.loads(result.stderr.splitlines()[-1])["message"]
+
+
+@pytest.mark.parametrize("command", ["check", "ingest", "convert"])
+@pytest.mark.parametrize(
+    ("value", "code"),
+    [
+        ('"\\ud800"', "LONE_SURROGATE"),
+        ('{"\\udfff": 1}', "LONE_SURROGATE"),
+        ("[" * 100 + "]" * 100, "NESTING_TOO_DEEP"),
+        ('{"a":' * 700 + "1" + "}" * 700, "NESTING_TOO_DEEP"),
+        ("[" * 200_000 + "]" * 200_000, "NESTING_TOO_DEEP"),
+    ],
+    ids=["surrogate value", "surrogate key", "one level too deep", "deep", "very deep"],
+)
+def test_json_that_cannot_be_written_again_is_rejected_with_its_file(
+    command: str, value: str, code: str, tmp_path: Path
+) -> None:
+    source = claude_tree(tmp_path)
+    catalog = source / ".claude-plugin/marketplace.json"
+    _ = catalog.write_text('{"limit": ' + value + "," + catalog.read_text().lstrip()[1:])
+    actual, message = refused(command, source, tmp_path / "out")
+    assert actual == code
+    assert ".claude-plugin/marketplace.json" in message
+
+
+@pytest.mark.parametrize("command", ["check", "ingest", "convert"])
+def test_the_nearest_json_that_can_be_written_again_is_accepted(
+    command: str, tmp_path: Path
+) -> None:
+    source = claude_tree(tmp_path)
+    catalog = source / ".claude-plugin/marketplace.json"
+    value = '["\\ud83d\\ude00", "' + "[" * 200 + '", ' + "[" * 98 + "]" * 98 + "]"
+    _ = catalog.write_text('{"limit": ' + value + "," + catalog.read_text().lstrip()[1:])
+    target = ["--to", "copilot", "--out", str(tmp_path / "out")] if command == "convert" else []
+    result = run(command, "--from", "claude", "--source", source, *target, cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("name", ["agents/critic.md", "hooks/hooks.json"])
+def test_a_translated_file_that_is_not_utf_8_is_rejected_by_name(name: str, tmp_path: Path) -> None:
+    source = claude_tree(tmp_path)
+    path = source / "plugins/review-kit" / name
+    path.parent.mkdir(exist_ok=True)
+    _ = path.write_bytes(b"---\nmodel: \xff\n---\n")
+    assert refused("convert", source, tmp_path / "out") == (
+        "NOT_UTF_8",
+        f"review-kit: {name} is not UTF-8",
+    )
+
+
+@pytest.mark.parametrize(
+    ("origin", "entry"),
+    [("amp", ".amp/plugins/craft/index.js"), ("pi", ".pi/workshop/craft/native.ts")],
+)
+def test_an_entrypoint_that_is_not_utf_8_is_rejected_by_name(
+    origin: str, entry: str, tmp_path: Path
+) -> None:
+    source = tmp_path / "source"
+    _ = shutil.copytree(ROOT / f"conformance/cases/{origin}-basic/input", source)
+    path = source / entry
+    _ = path.write_bytes(path.read_bytes() + b"// \xff\n")
+    assert refused("ingest", source, tmp_path / "out", origin) == (
+        "NOT_UTF_8",
+        f"{entry} is not UTF-8",
+    )
+
+
+@pytest.mark.parametrize("command", ["check", "ingest", "convert"])
+def test_a_file_name_that_is_not_utf_8_is_rejected(command: str, tmp_path: Path) -> None:
+    source = claude_tree(tmp_path)
+    try:
+        _ = (source / "plugins/review-kit/a\udcff.md").write_text("")
+    except OSError:
+        pytest.skip("this filesystem stores only UTF-8 names")
+    assert refused(command, source, tmp_path / "out")[0] == "UNSAFE_PATH"
+
+
+def test_an_output_name_that_is_not_utf_8_is_rejected_before_writing(tmp_path: Path) -> None:
+    source = claude_tree(tmp_path)
+    assert refused("convert", source, tmp_path / "out\udcff")[0] == "UNSAFE_PATH"
+
+
+@pytest.mark.parametrize("target", ["copilot", "pi"])
+@pytest.mark.parametrize("path", ["agents", ".claude-plugin/plugin.json"])
+def test_a_component_file_that_the_payload_lacks_is_rejected(
+    path: str, target: str, tmp_path: Path
+) -> None:
+    """A directory, or a manifest that projection regenerates, is not an agent file."""
+    source = claude_tree(tmp_path)
+    ingested = run("ingest", "--from", "claude", "--source", source, cwd=tmp_path)
+    market = json.loads(ingested.stdout)
+    components = market["plugins"][0]["components"]
+    next(c for c in components if c["kind"] == "AGENT")["path"] = path
+    document = tmp_path / "market.ir.json"
+    _ = document.write_text(json.dumps(market))
+    out = ("--source", source, "--out", tmp_path / "out")
+    result = run("project", "--to", target, "--ir", document, *out, cwd=tmp_path)
+    assert rejection(result) == "INVALID_SHAPE"
+    assert f"{path} is not a file" in result.stderr
