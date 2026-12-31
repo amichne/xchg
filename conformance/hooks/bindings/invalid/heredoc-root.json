@@ -1,0 +1,10 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 1,
+  "bindings": [
+    {
+      "event": "STOP",
+      "command": "cat <<\"EOF\"\n${XCHG_PLUGIN_ROOT}\nEOF"
+    }
+  ]
+}

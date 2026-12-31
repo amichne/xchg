@@ -1,0 +1,11 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 1,
+  "bindings": [
+    {
+      "event": "STOP",
+      "command": "true",
+      "status": null
+    }
+  ]
+}

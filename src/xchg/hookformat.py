@@ -35,7 +35,7 @@ class Command:
     timeout: int | float | None = None
 
 
-def _timeout(value: Json, where: str) -> int | float | None:
+def timeout(value: Json, where: str) -> int | float | None:
     if value is None:
         return None
     if isinstance(value, bool) or not isinstance(value, int | float):
@@ -77,7 +77,7 @@ def _read_claude(raw: JsonObject, where: str, drop: Drop) -> list[Command]:
                         event,
                         text(command.get("command"), spot + ".command"),
                         matcher if isinstance(matcher, str) and matcher else None,
-                        _timeout(command.get("timeout"), spot + ".timeout"),
+                        timeout(command.get("timeout"), spot + ".timeout"),
                     )
                 )
     return result
@@ -99,7 +99,7 @@ def _read_copilot(raw: JsonObject, where: str, drop: Drop) -> list[Command]:
                     event,
                     text(entry.get("bash"), spot + ".bash"),
                     matcher if isinstance(matcher, str) and matcher else None,
-                    _timeout(entry.get("timeoutSec"), spot + ".timeoutSec"),
+                    timeout(entry.get("timeoutSec"), spot + ".timeoutSec"),
                 )
             )
     return result
