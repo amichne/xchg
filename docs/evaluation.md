@@ -403,10 +403,15 @@ with one plain name on each line, and a list in brackets on one line.
 
   The text after `---` or `...` on one line is a top-level line too, so
   `--- {name: critic, skills: [review]}` rejects. Those two marks and a `%` directive are not the
-  first line that gives the depth. Only a `---` that stands alone on its line, which is where xchg
-  closes the frontmatter, ends the search. A `---` with text or a space after it, or a `...`, does
-  not, so the word in a second YAML document counts, also when that document is indented. Without
-  a closing line the search goes to the end of the file. A byte order mark in the space before a
+  first line that gives the depth. The search ends where xchg closes the frontmatter, at a `---`
+  that stands alone on its line. A `---` with text after it, or a `...`, does not end it, so the
+  word in a second YAML document counts, also when that document is indented. A `--- ` with only a
+  space or a tab after it closes the frontmatter for some hosts. It ends the search when no plain
+  `---` follows, because then no host reads the text below it as frontmatter. When a plain one
+  follows, a host can read up to there, and so does the search. So a file still rejects when it
+  has a `--- ` closing line, a `---` rule in its body, and above that rule a body line such as
+  `* Check agents, skills, hooks.`. Without any closing line the search goes to the end of the
+  file. A byte order mark in the space before a
   line has no width, because a reader can skip it there. YAML 1.1 ends a line at more
   characters than YAML 1.2, and the search looks at the lines of both.
 
@@ -423,7 +428,8 @@ with one plain name on each line, and a list in brackets on one line.
   - a key of an inner mapping, as in `{metadata: {skills: 3}}`;
   - a whole value or list item, as in `{tags: [skills]}`, or a whole document;
   - in text that is not YAML, such as a bracket that does not close;
-  - in the body, when no `---` stands alone on a line to close the frontmatter;
+  - in the body, when the frontmatter has no closing line, or when its closing line has a space at
+    the end and a `---` rule stands below the word;
   - a top-level key that the host does not get: in a document that it does not read, or in a
     mapping that its reader refuses, as in `!!str {skills: [review]}`.
 - A name that is no skill of the plugin rejects. This is how `invocation` treats an input that the

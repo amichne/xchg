@@ -45,6 +45,10 @@ _INDENT = re.compile(r"[ \t\ufeff]*")
 """The space before a line. A reader can skip a byte order mark there, and it has no width."""
 _MARK = re.compile(r"(?:---|\.\.\.)(?:[ \t](?P<content>.*))?")
 """A line that starts or ends a YAML document. What follows the mark is content."""
+_CLOSING = re.compile(r"\n---(?=\r?(?:\n|\Z))")
+"""The line that closes the frontmatter for `frontmatter.split`."""
+_LOOSE_CLOSING = re.compile(r"[\n\r]---[ \t]*(?=[\n\r]|\Z)")
+"""A line that closes it only for a host that allows a space, or that ends a line at a return."""
 _BREAKS = (re.compile(r"\r\n|[\n\r]"), re.compile(r"\r\n|[\n\r\x85\u2028\u2029]"))
 """What ends a line in YAML 1.2, and in YAML 1.1. Where one reader sees `---`, the other may not."""
 _QUOTES = ('"', "'")
@@ -184,13 +188,14 @@ def _refused(text: str, reason: str) -> Opaque | Undecidable:
 
 
 def _may_hold_key(text: str) -> bool:
-    """Look up to the line that closes the frontmatter for `frontmatter.split`, or to the end.
+    """Look in the longest frontmatter that a host can cut from the text.
 
-    No other line ends the search, so a key that the frame of xchg holds is always in it.
+    A host that closes it only at a plain `---` reads past a `--- ` line, but only when a plain
+    one follows. So the search ends at the plain one, and without it at the other.
     """
-    opening, *below = blockyaml.split(_BEFORE.sub("", text, count=1))
-    inside = takewhile(lambda line: blockyaml.bare(line) != DELIMITER, below)
-    spelled = _ESCAPED.sub(_unescaped, "".join((opening, *inside)))
+    file = _BEFORE.sub("", text, count=1)
+    closing = _CLOSING.search(file) or _LOOSE_CLOSING.search(file)
+    spelled = _ESCAPED.sub(_unescaped, file[: closing.start()] if closing else file)
     return any(_shows_key(breaks.split(spelled)) for breaks in _BREAKS)
 
 

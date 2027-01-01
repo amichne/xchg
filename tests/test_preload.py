@@ -136,6 +136,16 @@ WITHOUT_KEY = {
     "the word in a comment line below a comment with a quote": (
         b"---\n{name: critic}\n# Don't\n# Don't ask, skills: x\n---\n"
     ),
+    "a closing line with a space above bold text": (
+        b"---\nname: critic\n--- \n**Check** agents, skills, hooks.\n"
+    ),
+    "a closing line with a space above a bullet": (
+        b"---\nname: critic\n--- \n* Check agents, skills, hooks.\n"
+    ),
+    "a closing line with a tab": b"---\nname: critic\n---\t\nskills: how to use them\n",
+    "a closing line between carriage returns": (
+        b"--- # agent\nname: critic\r---\rskills: how to use them\n"
+    ),
     "no frontmatter": b"skills: [review]\n",
     "no closing delimiter": b"---\nname: critic\n",
     "a byte order mark": b"\xef\xbb\xbf---\nname: critic\n---\nskills: [review]\n",
@@ -264,8 +274,8 @@ WORD_IN_ANOTHER_PLACE = {
     "a value with an anchor": b"---\n{name: critic, topic: &t skills}\n---\n",
     "a whole document": b"--- !!str skills\n---\n",
     "text that is not YAML": b"---\n{name: critic, skills\n---\n",
-    "the body below a closing line with a space": (
-        b"---\nname: critic\n--- \n\nskills: how to use them\n"
+    "the body above a rule, below a closing line with a space": (
+        b"---\nname: critic\n--- \n* Check agents, skills, hooks.\n\n---\n\nMore.\n"
     ),
     "a document that the host does not read": b"---\nname: critic\n--- # b\nskills: [a]\n---\n",
     "a mapping with a tag that a reader refuses": b"---\n!!str {skills: [review]}\n---\n",
