@@ -86,7 +86,7 @@ from xchg.paths import (
     utf8,
 )
 from xchg.skillfacts import SkillFacts
-from xchg.withheld import Fate, agent_paths, fate
+from xchg.withheld import AGENTS, Fate, agent_paths, fate, referenced, require_unnamed
 from xchg.yamltext import Missing, Text, Unread
 
 if TYPE_CHECKING:
@@ -95,10 +95,6 @@ if TYPE_CHECKING:
 
     from xchg.layout import Layout
     from xchg.paths import Root
-
-
-AGENTS = "agents"
-"""The field of a manifest or a catalog entry that names agent files."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -812,17 +808,21 @@ class Builder:
         """Keep the target from registering an agent without a tool, for which it has no form."""
         _ = component_file(result, agent, plugin.name)
         target = self.target.name
+        kept = {
+            part: section(plugin.extensions, target, part) or {} for part in ("manifest", "entry")
+        }
         listed = {
             path
-            for part in ("manifest", "entry")
-            for fields in (section(plugin.extensions, target, part) or {},)
+            for part, fields in kept.items()
             if AGENTS in fields
             for path in agent_paths(fields[AGENTS], f"{plugin.name}: {target}.{part}.{AGENTS}")
         }
+        root_name = self.target.root_name
         decided = fate(
             scanned=scans_for_agents(target, agent.path),
             listed=agent.path in listed,
-            shared=self._shared(plugin, agent.path, Agent, AGENTS),
+            shared=self._shared(plugin, agent.path, Agent, AGENTS)
+            or any(referenced(agent.path, fields, root_name) for fields in kept.values()),
         )
         match decided:
             case Fate.COPIED | Fate.UNLISTED:
@@ -867,6 +867,16 @@ class Builder:
                 kept.append(item)
         if len(kept) < len(listed):
             fields[AGENTS] = kept
+
+    def require_unnamed(self, plugin: Plugin, payload: Payload, written: JsonObject) -> None:
+        """Reject a manifest and an entry that name the file of a withheld agent.
+
+        `source` of an entry is the place of the whole plugin, and not a path in it.
+        """
+        try:
+            require_unnamed(payload.withheld, written, self.target.root_name)
+        except Rejected as rejection:
+            raise Rejected(rejection.code, f"{plugin.name}: {rejection.message}") from None
 
     def _model(self, plugin: Plugin, agent: Agent) -> Model:
         match agent.model:
@@ -1146,8 +1156,9 @@ class Builder:
         """Whether something else than a component of this kind names a file, or its directory.
 
         That is another component, or a path that the IR keeps for the manifest or the entry of
-        the target, outside the one field that registers this kind. A value is a path in a field that the target reads as one, in any spelling.
-        In another field only a string that starts with `./` is one, so a category is none.
+        the target, outside the one field that registers this kind. A value is a path in a field
+        that the target reads as one, in any spelling. In another field only a string that starts
+        with `./` is one, so a category is none.
         """
         components = [
             PluginPath.of_key(component.path)

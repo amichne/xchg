@@ -506,8 +506,23 @@ skills:
   | yes | no | The file is not written, and leaves `agents` |
   | because it is below `agents/` | yes | The projection rejects with `SHARED_AGENT_FILE` |
 
-  Something else is another component at the path, such as a command, or another field of the
-  manifest or the catalog entry. Claude reads `agents/` at every depth.
+  Something else is another component at the path, such as a command, or a string at any depth of
+  the manifest extension or the catalog entry, outside `agents`. So the object form
+  `"commands": {"check": {"source": "./agents/critic.md"}}` counts, and so does the command of an
+  inline hook. Claude reads `agents/` at every depth.
+- A string names the file with or without `./`, after the root variable, after any other variable or
+  `..`, and as a part of a longer text. Quotes, `\`, `//`, `/./`, and letter case make no difference.
+  A name that ends a longer literal path, such as `other/agents/critic.md`, is another file.
+- A directory that has the file counts too, such as `./agents`, `${CLAUDE_PLUGIN_ROOT}/agents/`, or a
+  pattern such as `agents/*.md`: a host that reads the directory would miss the file. The root of the
+  plugin counts when it is the whole string, as in `"./"`. A command that only starts in the root, such
+  as `cd ${CLAUDE_PLUGIN_ROOT} && ./check.sh`, names no file. One word, such as `agents`, is no path,
+  except in a field that Claude reads as one.
+- Before the projection returns, it reads each string of the written manifest and catalog entry again.
+  One that names a file that the projection removed, or a directory below the root that had it,
+  rejects with `WITHHELD_FILE_NAMED`. So does `agents` when it still names a withheld file. This also
+  covers a field of the IR, such as `description`. `source` of the entry is the place of the plugin,
+  and is not read.
 - The IR can hold an `agents` field for the manifest or the catalog entry of Claude. It is a path or
   a list of paths, each from `./` to `.md`. A path of an agent that Claude may not register leaves it
   with a `DROPPED` finding. A list that loses each path stays as `[]`: the field replaces the scan of
@@ -538,7 +553,8 @@ skills:
   `INVALID_SHAPE` when it must.
 
 **Limits.** An agent of Claude with `disallowedTools` and no `tools` is `EVERY` in the IR, and only
-the finding of a projection to another host names the key. No Claude or Copilot session has loaded a written file.
+the finding of a projection to another host names the key. A command that builds the path of a
+withheld file from parts, and a script or a hook file that names it, are not found. No Claude or Copilot session has loaded a written file.
 
 ### Preloaded skills
 

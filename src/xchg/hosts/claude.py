@@ -232,14 +232,16 @@ class Claude:
         for key, file in files.items():
             build.put(place, key, file)
 
+        manifest: JsonObject = {}
         if CLAUDE.name in plugin.extensions and _manifestless(plugin):
             entry.update(registration)
-            build.report_found(plugin, stored, _named({}))
-            return entry
-        manifest = manifest_fields(plugin)
-        manifest.update(registration)
-        manifest.update(without(hooks.manifest, set(manifest)))
-        build.put_json(place, MANIFEST, manifest)
+        else:
+            manifest.update(manifest_fields(plugin))
+            manifest.update(registration)
+            manifest.update(without(hooks.manifest, set(manifest)))
+            build.put_json(place, MANIFEST, manifest)
+        for written in (manifest, without(entry, {"source"})):
+            build.require_unnamed(plugin, payload, written)
         build.report_found(plugin, stored, _named(manifest))
         return entry
 

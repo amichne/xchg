@@ -7,6 +7,7 @@ file, and no manifest may name it after that.
 from __future__ import annotations
 
 from dataclasses import replace
+from itertools import product
 from typing import TYPE_CHECKING
 
 import pytest
@@ -29,6 +30,7 @@ from xchg.jsonvalue import Rejected, load
 from xchg.paths import Memory
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
     from xchg.findings import Finding
@@ -210,3 +212,112 @@ def test_a_shared_file_that_claude_would_register_as_the_agent_rejects(
     with pytest.raises(Rejected) as outcome:
         _ = claude(market(tmp_path, beside=beside, manifest=manifest), tmp_path)
     assert outcome.value.code == "SHARED_AGENT_FILE"
+
+
+SPELLINGS = (
+    "agents/critic.md",
+    "./agents/critic.md",
+    "././agents//critic.md",
+    "./agents/review/../critic.md",
+    "${CLAUDE_PLUGIN_ROOT}/agents/critic.md",
+    "$CLAUDE_PLUGIN_ROOT/agents/critic.md",
+    'cat "${CLAUDE_PLUGIN_ROOT}"/agents/critic.md | head',
+    "sh -c 'cat \"${CLAUDE_PLUGIN_ROOT}/agents/critic.md\"'",
+    "cd ${CLAUDE_PLUGIN_ROOT}; cat agents/critic.md",
+    "agents\\critic.md",
+    'cat "$(dirname "$0")/../agents/critic.md"',
+    "cat ${CLAUDE_PLUGIN_ROOT}/../kit/agents/critic.md",
+    "read(process.env.CLAUDE_PLUGIN_ROOT + '/agents/critic.md')",
+    "type %CLAUDE_PLUGIN_ROOT%\\agents\\critic.md",
+    "cat ${CLAUDE_PLUGIN_ROOT:-.}/agents/critic.md",
+    "./Agents/critic.md",
+    "./agents",
+    "./agents/",
+    "./",
+    "${CLAUDE_PLUGIN_ROOT}",
+    "${CLAUDE_PLUGIN_ROOT}/agents/",
+    "cat agents/*.md",
+    "cat ${CLAUDE_PLUGIN_ROOT}/*/critic.md",
+)
+"""Each form of a string that names the file, or a directory that holds it."""
+
+
+def shapes(text: str) -> Iterator[Json]:
+    """The string at each depth from 1 to 4, below each mix of objects and lists."""
+    for depth in range(4):
+        for steps in product(("object", "list"), repeat=depth):
+            value: Json = text
+            for step in steps:
+                value = {"source": value, "on": True} if step == "object" else [1, None, value]
+            yield value
+
+
+@pytest.mark.parametrize("part", ["manifest", "entry"])
+@pytest.mark.parametrize("text", SPELLINGS)
+def test_a_string_at_any_depth_that_names_the_file_rejects(
+    text: str, part: str, tmp_path: Path
+) -> None:
+    for key in ("commands", "custom"):
+        for value in shapes(text):
+            fields: JsonObject = {"agents": [f"./{CRITIC}"], key: value}
+            manifest, entry = (fields, None) if part == "manifest" else (None, fields)
+            with pytest.raises(Rejected) as outcome:
+                _ = claude(market(tmp_path, manifest=manifest, entry=entry), tmp_path)
+            assert outcome.value.code == "SHARED_AGENT_FILE", value
+
+
+@pytest.mark.parametrize("text", [s.replace("agents", "aides") for s in SPELLINGS[:15]])
+def test_a_named_file_outside_the_scan_stays_and_leaves_the_list(text: str, tmp_path: Path) -> None:
+    path = "aides/critic.md"
+    for value in shapes(text):
+        source = market(tmp_path, path, manifest={"agents": [f"./{path}"], "custom": value})
+        files, _ = claude(source, tmp_path)
+        assert path in files
+        assert manifest_of(files)["agents"] == []
+        assert manifest_of(files)["custom"] == value
+
+
+def test_a_command_of_a_hook_that_names_the_file_rejects(tmp_path: Path) -> None:
+    command: JsonObject = {"type": "command", "command": f"cat ${{CLAUDE_PLUGIN_ROOT}}/{CRITIC}"}
+    with pytest.raises(Rejected) as outcome:
+        _ = claude(market(tmp_path, manifest={"hooks": {"Stop": [{"hooks": [command]}]}}), tmp_path)
+    assert outcome.value.code == "SHARED_AGENT_FILE"
+
+
+OTHERS: dict[str, Json] = {
+    "another file": "./agents/critic.md.txt",
+    "another directory": "./subagents/critic.md",
+    "a hidden directory": "./.agents/critic.md",
+    "a longer name": "./agents/critic.mdx",
+    "a word": "agents",
+    "a directory beside it": "./agents/critic",
+    "a command of Claude": "Use /agents to see them.",
+    "another tree": "./other/agents/critic.md",
+    "a page": "https://example.com/agents/critic.md",
+    "a command in the root": "cd ${CLAUDE_PLUGIN_ROOT} && ./check.sh",
+    "no string": [1, 1.5, True, None, {}],
+}
+
+
+@pytest.mark.parametrize("value", OTHERS.values(), ids=OTHERS)
+def test_a_string_that_names_another_file_does_not_keep_it(value: Json, tmp_path: Path) -> None:
+    files, _ = claude(market(tmp_path, manifest={"custom": value}), tmp_path)
+    assert CRITIC not in files
+
+
+@pytest.mark.parametrize("manifestless", [False, True], ids=["manifest", "entry"])
+def test_what_is_written_never_names_a_file_that_is_not(
+    *, manifestless: bool, tmp_path: Path
+) -> None:
+    """The check reads the output, so it also finds a field that no rule looked at before."""
+    source = market(tmp_path)
+    (plugin,) = source.plugins
+    sections: JsonObject = {"claude": {"manifestless": True}} if manifestless else {}
+    plugin = (
+        replace(plugin, description=f"The prompt is in {CRITIC}.", extensions=sections)
+        if manifestless
+        else replace(plugin, keywords=(CRITIC,))
+    )
+    with pytest.raises(Rejected) as outcome:
+        _ = claude(replace(source, plugins=(plugin,)), tmp_path)
+    assert outcome.value.code == "WITHHELD_FILE_NAMED"
