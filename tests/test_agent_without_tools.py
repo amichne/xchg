@@ -297,6 +297,31 @@ def test_a_new_manifest_gets_each_field_that_an_entry_cannot_give(tmp_path: Path
         assert findings_about(findings, "claude.entry.strict") == dropped
 
 
+@pytest.mark.parametrize("target", HOSTS)
+def test_a_file_that_the_list_of_its_author_lacks_is_reported(target: str, tmp_path: Path) -> None:
+    """It is no agent of Claude, so an ingest gives a file, and each projection says so."""
+    files, _ = claude(market(tmp_path, tools=EveryTool(), beside=OTHERS[1:3]), tmp_path)
+    files[".claude-plugin/plugin.json"] = (
+        b'{"name": "kit", "version": "1.0.0", "agents": ["./agents/b.md"]}'
+    )
+    del files[".claude-plugin/xchg-lock.json"]
+    for path, data in files.items():
+        at = tmp_path / ("" if path.startswith(".claude-plugin/m") else "plugins/kit") / path
+        at.parent.mkdir(parents=True, exist_ok=True)
+        _ = at.write_bytes(data)
+    local = HOSTS["claude"].ingest(tmp_path)
+    assert [agent.path for agent in local.plugins[0].of(Agent)] == ["agents/b.md"]
+    lacking = [
+        (f.subject, f.code)
+        for f in HOSTS[target].project(local, tmp_path).findings
+        if "does not list this file" in f.detail
+    ]
+    assert lacking == [
+        ("agents/critic.md", Code.REFERENCE_ONLY),
+        ("agents/review/deep/a.md", Code.REFERENCE_ONLY),
+    ]
+
+
 def test_an_entry_adds_an_agent_to_the_list_of_the_manifest(tmp_path: Path) -> None:
     source = market(
         tmp_path, tools=EveryTool(), manifest={"agents": []}, entry={"agents": [f"./{CRITIC}"]}

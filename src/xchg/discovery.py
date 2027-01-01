@@ -40,9 +40,17 @@ class ClaudeAgents:
     """The files in `agents` of the catalog entry."""
 
     def registers(self, key: str) -> bool:
-        """Whether Claude registers the file `key`. The scan reads `agents/` at every depth."""
-        scanned = key.endswith(".md") and key.startswith(CLAUDE_AGENTS + "/")
-        return key in self.added or (scanned if self.listed is None else key in self.listed)
+        """Whether Claude registers the file `key`."""
+        return key in self.added or (_scanned(key) if self.listed is None else key in self.listed)
+
+    def leaves_out(self, key: str) -> bool:
+        """Whether Claude would register the file `key` without the list of the manifest."""
+        return _scanned(key) and not self.registers(key)
+
+
+def _scanned(key: str) -> bool:
+    """Whether the file is where Claude scans for agents, which is `agents/` at every depth."""
+    return key.endswith(".md") and key.startswith(CLAUDE_AGENTS + "/")
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,0 +1,47 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 4,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/review-kit"
+      },
+      "version": "1.0.0",
+      "description": "Review a change.",
+      "components": [
+        {
+          "kind": "AGENT",
+          "name": "critic",
+          "path": "agents/critic.md",
+          "description": "Find what a change misses.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "entry": {
+            "description": "Review a change."
+          },
+          "manifest": {
+            "agents": [
+              "./agents/critic.md"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

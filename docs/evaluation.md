@@ -518,8 +518,8 @@ skills:
   | the catalog entry | a list, also `[]` | Its files too, beside the scan or the list of `plugin.json` |
 
   `ClaudeAgents` in `discovery.py` is the one author of this rule. So a file below `agents/` that the
-  list of `plugin.json` lacks is no component for an ingest, and a projection reports it as
-  `REFERENCE_ONLY`.
+  list of `plugin.json` lacks is no component for an ingest. An ingest has no findings, so `check` and
+  each projection of the ingested plugin report the file as `REFERENCE_ONLY`.
 - An entry cannot stop the scan. So the list of an entry goes to `plugin.json` when an agent has no
   tool, with a `REWRITTEN` finding.
 - A plugin without `plugin.json` gets one for the list, with a `DERIVED` finding. Before, its entry was

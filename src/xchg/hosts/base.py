@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Protocol
 from xchg import (
     agentfile,
     agentheader,
+    agentlist,
     agenttools,
     headerkey,
     hookformat,
@@ -575,7 +576,27 @@ class Builder:
             self._state_invocation(plugin, skill, result, own=own)
             self._state_facts(plugin, skill, result)
         agents = self._state_agents(plugin, origin, named, result)
+        self._note_unlisted(plugin, result)
         return Payload(result, hooks, agents)
+
+    def _note_unlisted(self, plugin: Plugin, files: Mapping[str, File]) -> None:
+        """Report each file that a Claude author keeps below `agents/` and out of the list.
+
+        An ingest gives no component for it and has no findings, so each projection tells.
+        """
+        if self.market.origin != CLAUDE.name or not isinstance(plugin.source, LocalSource):
+            return
+        stated = (section(plugin.extensions, CLAUDE.name, part) for part in ("manifest", "entry"))
+        manifest, entry = (fields or {} for fields in stated)
+        read = agentlist.read(manifest, entry)
+        known = {component.path for component in plugin.of(Agent)}
+        for path in files:
+            if read.leaves_out(path) and path not in known:
+                detail = (
+                    "The 'agents' key of the Claude manifest does not list this file, so Claude "
+                    "does not register it, and xchg carries it as a file"
+                )
+                self.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
 
     def _authored_hooks(
         self, plugin: Plugin, origin: Convention, files: Mapping[str, File]
