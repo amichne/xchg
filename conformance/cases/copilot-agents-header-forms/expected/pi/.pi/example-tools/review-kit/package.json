@@ -1,0 +1,20 @@
+{
+  "name": "example-tools-pi-review-kit",
+  "version": "1.0.0",
+  "description": "Review a change.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [
+      "./prompts/example-tools-edge.md",
+      "./prompts/example-tools-merge.md",
+      "./prompts/example-tools-quoted-key.md",
+      "./prompts/example-tools-space.md",
+      "./prompts/example-tools-tab.md"
+    ],
+    "extensions": []
+  }
+}

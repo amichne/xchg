@@ -10,17 +10,23 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+SPACES = " \t\n"
+"""Each character that YAML takes for a space, or that ends a line of a header.
+
+Every reader of a header uses it for what ends a word and what can stand before a string. Any other
+character, such as a no-break space, is a part of a word, although Python calls some of them space.
+"""
 QUOTED = re.compile(r"(?s:\"(?P<double>(?:[^\"\\]|\\.)*)\"|'(?P<single>(?:[^']|'')*)'(?!'))")
 """A quoted string on one line or more."""
 _QUOTES = ('"', "'")
 _OPENERS = ("[", "{")
 _INDICATOR = re.compile(r"[-?:](?:[ \t]+|$)")
-_PROPERTIES = re.compile(r"(?:[&!][^\s,\[\]{}]*[ \t]+)*")
+_PROPERTIES = re.compile(rf"(?:[&!][^{SPACES},\[\]{{}}]*[ \t]+)*")
 _KEY_MARK = re.compile(r":(?:[ \t]+|$)")
 _KEY_END = re.compile(r"[ \t]*:(?:[ \t]+|(?=\n)|\Z)")
 _COMMENT = re.compile(r"(?:^|(?<=[ \t]))#")
 _BLOCK_SCALAR = re.compile(r"[|>][-+0-9]*[ \t]*(?:(?<=[ \t])#.*)?")
-_NAME = re.compile(r"[&!*][^\s,\[\]{}]*")
+_NAME = re.compile(rf"[&!*][^{SPACES},\[\]{{}}]*")
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,7 +126,7 @@ def _flow(text: str, at: int) -> int | None:
     depth, starts, joined, plain = 0, True, False, False
     while at < len(text):
         char, after = text[at], text[at + 1 : at + 2]
-        if char.isspace():
+        if char in SPACES:
             at, plain = at + 1, False
         elif char == "#" and not plain:
             at = _line_end(text, at)

@@ -1,0 +1,44 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No pi field holds this copilot value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/x.md",
+    "detail": "Agent 'x' may use only READ, SEARCH: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/y.md",
+    "detail": "Agent 'y' may use only READ: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/x.md",
+    "detail": "copilot reads past the byte order mark that starts the file. pi gets the agent without it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-x.md",
+    "detail": "Converted agents/x.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-y.md",
+    "detail": "Converted agents/y.md to a Pi prompt that keeps only its description"
+  }
+]

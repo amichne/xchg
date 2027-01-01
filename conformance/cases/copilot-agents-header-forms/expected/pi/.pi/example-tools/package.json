@@ -1,0 +1,20 @@
+{
+  "name": "example-tools-pi",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [
+      "./review-kit/prompts/example-tools-edge.md",
+      "./review-kit/prompts/example-tools-merge.md",
+      "./review-kit/prompts/example-tools-quoted-key.md",
+      "./review-kit/prompts/example-tools-space.md",
+      "./review-kit/prompts/example-tools-tab.md"
+    ],
+    "extensions": []
+  }
+}

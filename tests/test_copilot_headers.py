@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -22,11 +23,12 @@ from test_copilot_agents import (
     stated,
 )
 
-from xchg import copilotheader, ir
+from xchg import agentfile, copilotheader, ir, yamltext
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected
 from xchg.normal import check
 from xchg.paths import Memory
+from xchg.yamltext import Text, Unread
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -125,6 +127,12 @@ REGISTERED = {
     "a bracket at the edge of a map": header(DESCRIBED, "x:", "  y: [", "    a", "  ]"),
     "a colon at a quoted key in braces": header(DESCRIBED, "x: {'a':b, \"c\":[d]}"),
     "a tag after a tab": header("description: !!str\tWorks."),
+    "comments around the parts of a list": header(
+        DESCRIBED, "x: [ ", "# a", "  'b'", '  # " c', "  , d", "", "  # e", "  ] # f", "  # g"
+    ),
+    "a string that ends with a line like a comment": header(DESCRIBED, 'x: ["a', '  # b"]'),
+    "a line break that an escape removes": header(DESCRIBED, 'x: ["a\\', '  b", c]'),
+    "a tab before a string in brackets": header(DESCRIBED, "x: [\t'a]']"),
     "a merge": header("<<: {a: b}", DESCRIBED),
     "lists in lists": header(DESCRIBED, "x:", "  " + "- " * 32 + "a"),
     "a string that a later line closes": header('description: "Use when: x', "", '  and y."'),
@@ -158,6 +166,7 @@ UNDECIDED = {
     "a name that no run covers": header(DESCRIBED, "name: 00.5"),
     "a later line with a colon": header("description: Use", "  when: x"),
     "a merge that can give a name": header(DESCRIBED, "<<: {name: 3}"),
+    "a merge that can give a description": header(DESCRIBED, "<<: {description: Other.}"),
     "a merge with an escape": header(DESCRIBED, r'<<: {"n\x61me": 3}'),
     "a merge of no map": header(DESCRIBED, "<<: 3"),
     "a merge of a list": header(DESCRIBED, "<<: [a]"),
@@ -170,6 +179,20 @@ UNDECIDED = {
     "text right after a colon after a list": header(DESCRIBED, "x: [a]:b"),
     "a list as a key": header(DESCRIBED, "x:", "  - [a, b]: c"),
     "an item at the left edge in brackets": header(DESCRIBED, "x: [", "a", "]"),
+    "a comment in a word in brackets": header(DESCRIBED, "x: [a", "  # b", "  c]"),
+    "a string that ends on a line like a comment": header(DESCRIBED, "x: ['a", "  # b' c", "  d']"),
+    "such a string in a map": header(DESCRIBED, 'x: {k: "a', '  # b" c', '  d"}'),
+    "such a string in a list on lines": header(DESCRIBED, "x:", '  - ["a', '    # b" c', '    d"]'),
+    "a bad escape on a line like a comment": header(DESCRIBED, 'x: ["a', r"  # \d", '  d"]'),
+    "a line like a comment at the left edge": header(DESCRIBED, 'x: ["a', "# b", '  d"]'),
+    "such a line in single quotes": header(DESCRIBED, "x: ['a", "# b", "  d']"),
+    "such a line after an escaped line break": header(DESCRIBED, 'x: ["a\\', "# b", '  d"]'),
+    "a dash at the left edge in brackets": header(DESCRIBED, 'x: ["a', '- b"]'),
+    "such a dash above another line": header(DESCRIBED, 'x: ["a', "- b", '  c"]'),
+    "such a line at the edge of a value": header(DESCRIBED, "x:", '  ["a', "  # b", '  d"]'),
+    "a comment below a part of the brackets": header(DESCRIBED, "x: [a, # b", "  c]"),
+    "a key over two lines in braces": header(DESCRIBED, "x: {a", "  b: c}"),
+    "a colon below its key in braces": header(DESCRIBED, 'x: {"a"', "  : c}"),
     "a word and no space in braces": header(DESCRIBED, 'x: {a:"b"}'),
     "two brackets at the left edge": header(DESCRIBED, "x: [[", "]", "]"),
     "a list that goes on after the left edge": header(DESCRIBED, "x: [[", "  a", "], b]"),
@@ -187,6 +210,9 @@ UNDECIDED = {
     "a tab before a comment alone": header(DESCRIBED, "x:", "\t# y"),
     "33 lists in lists": header(DESCRIBED, "x:", "  " + "- " * 33 + "a"),
     "many lists in lists": header(DESCRIBED, "x:", "  " + "- " * 800 + "a"),
+    "20 maps and 13 brackets": header(
+        DESCRIBED, *(" " * n + "x:" for n in range(20)), " " * 20 + "x: " + "[" * 13 + "]" * 13
+    ),
     "many maps in maps": header(DESCRIBED, *(" " * n + "x:" for n in range(400))),
     "text below a string": header('description: "Works." x'),
     "an escape that YAML has not": header(r'description: "a \d"'),
@@ -745,6 +771,18 @@ MEASURED: dict[str, tuple[bool, tuple[str, ...]]] = {
     "run 6 m15": (True, ("description: Works.", "<<: {a: b}")),
     "run 6 m17": (False, ('description: "Works.',)),
     "y, run 6": (True, ("description: Control.",)),
+    "run 7 n01": (True, ("description: Works.", "<<: {<<: 3}")),
+    "run 7 n02": (True, ("description: Works.", "x: {<<: 3}")),
+    "run 7 n06": (True, ("description: Works.", 'meta: {"a":1,"b":2}')),
+    "run 7 n07": (True, ("hint: [\xa0'b]", "description: Works.")),
+    "y, run 7": (True, ("description: Control.",)),
+    "run 9 q02": (True, ("description: Works.", 'x: ["a', "  # b", '  d"]')),
+    "run 9 q03": (True, ("description: Works.", "x: ['a", "  # b", "  d']")),
+    "run 9 q04": (True, ("description: Works.", "x: [a,", "  # b", "  d]")),
+    "run 9 q05": (False, ("a: &a x", "hint: *a\xa0b", "description: Works.")),
+    "run 9 q06": (True, ("description: \xa0Works.",)),
+    "run 9 q07": (True, ("description: Works.", 'x: {k: "a', "  # b", '  d"}')),
+    "run 9 q08": (True, ('x: ["a', "  # b", '  d"]', "description: Works.")),
 }
 """Runs of Copilot CLI 1.0.129 on 2027-01-01: whether it registered a file with these lines."""
 
@@ -758,9 +796,98 @@ def test_each_measured_header_has_the_measured_verdict(
     assert agent_paths(HOSTS["copilot"].ingest(source)) == ({X, Y} if registers else {X})
 
 
+STRICTER: dict[str, tuple[str, ...]] = {
+    "run 7 n03": ("description: Works.", "<<: 3"),
+    "run 7 n04": ("description: Works.", "<<: {description: Other.}"),
+    "run 7 n05": ("<<: {description: Other.}",),
+    "run 7 n08": ("description: Works.", "x:", "  " + "- " * 33 + "a"),
+    "run 7 n09": ("description: Works.", "x:", "  " + "- " * 60 + "a"),
+    "run 7 n10": ("description: Works.", "x: " + "[" * 40 + "a" + "]" * 40),
+    "run 7 n11": ("description: Works.", "<<: [a]"),
+    "run 9 q01": ("description: Works.", 'x: ["a', '  # b" c', '  d"]'),
+}
+
+
+@pytest.mark.parametrize("lines", STRICTER.values(), ids=STRICTER)
+def test_a_measured_header_outside_the_rules_stays_in_doubt(lines: tuple[str, ...]) -> None:
+    """Copilot registered each file but n05 and q01. xchg rejects them, which loses no agent silently."""
+    verdict = copilotheader.judge(Y, header(*lines).encode())
+    assert isinstance(verdict, copilotheader.Doubtful)
+
+
+@pytest.mark.parametrize(
+    ("lists", "brackets", "registers"),
+    [(0, 32, True), (0, 33, False), (20, 12, True), (20, 13, False), (32, 1, False)],
+)
+def test_one_bound_counts_lists_on_lines_and_in_brackets(
+    lists: int, brackets: int, *, registers: bool
+) -> None:
+    text = header(DESCRIBED, "x:", "  " + "- " * lists + "[" * brackets + "]" * brackets)
+    verdict = copilotheader.judge(Y, text.encode())
+    assert isinstance(verdict, copilotheader.Registers if registers else copilotheader.Doubtful)
+
+
+SPACES = [chr(code) for code in range(sys.maxunicode + 1) if chr(code).isspace()]
+"""What Python takes for white space. YAML has only the space, the tab, and the line break."""
+NEAR_A_SPACE = (
+    "hint: [{}'b]",
+    "hint: [a,{}'b]",
+    'hint: [a{}"b]',
+    "hint: [&a{}'b]",
+    "hint: [a{}#b]",
+    "hint: {{a:{}'b}}",
+    "hint: {{{}'a: b}}",
+    "hint: {}'b",
+    "hint: a{}'b",
+    "hint: {}[b",
+    "hint: &a{}'b",
+    "hint: {}|",
+    "hint:{}'b",
+    "hint:\n  - {}'b",
+    "hint:\n  {}'b",
+)
+
+
+@pytest.mark.parametrize("line", NEAR_A_SPACE)
+@pytest.mark.parametrize("space", SPACES, ids=ascii)
+def test_a_header_that_registers_gives_its_description(space: str, line: str) -> None:
+    """The judge and the reader of the description agree on what is a space."""
+    data = header(line.format(space), DESCRIBED).encode()
+    match copilotheader.judge(Y, data):
+        case copilotheader.Registers():
+            assert agentfile.described(data) == Text("Works.")
+        case copilotheader.PassedOver() | copilotheader.Doubtful():
+            pass
+
+
+@pytest.mark.parametrize("space", ["\xa0", "\u3000", "\u2003"])
+def test_an_unusual_space_in_brackets_is_a_character(space: str, tmp_path: Path) -> None:
+    """Run 7 n07, and characters to which the same rule applies."""
+    source = copilot(tmp_path, {}, Y)
+    rewrite(source, Y, header(f"hint: [{space}'b]", DESCRIBED))
+    market = HOSTS["copilot"].ingest(source)
+    assert y_of(market).description == "Works."
+    files = HOSTS["codex"].project(market, source).files
+    (path,) = [path for path in files if path.endswith("y.toml")]
+    assert 'description = "Works."' in files[path].data.decode()
+
+
+def test_a_description_that_xchg_cannot_read_leaves_a_doubt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No known header gets here, because the judge and the reader have the same rules."""
+
+    def unread(_inner: list[str], _key: str) -> Unread:
+        return Unread("no reading")
+
+    monkeypatch.setattr(yamltext, "read", unread)
+    verdict = copilotheader.judge(Y, header(DESCRIBED).encode())
+    assert verdict == copilotheader.Doubtful("no reading")
+
+
 TOOLS: dict[str, tuple[str, ...]] = {
     "run 6 m01": ("tools: [", "  read", "]"),
-    "run 6 m02": ("tools: [", "  read", "  ]"),
+    "run 6 m02": ("tools: [", "  read,", "  search", "  ]"),
     "run 6 m08": ("tools: [read, search,]",),
     "run 6 m16": ("tools: !!seq [read]",),
 }

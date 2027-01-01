@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 
 from xchg import agentfile, blockyaml, copilotflow, copilotscalar, frontmatter, yamlspan, yamltext
-from xchg.copilotflow import Flow
+from xchg.copilotflow import DEEPEST, Flow
 from xchg.copilotscalar import Scalar
 from xchg.frontmatter import Edge, Framed, Unclear, Unframed
 from xchg.yamltext import Missing, Text, Unread
@@ -46,7 +46,6 @@ _MERGE_LINE = re.compile(r"<<:(?:[ \t].*)?")
 _GIVES_A_FACT = re.compile(r"name|description|\\")
 """What a merged map has when it can state a fact: the word, or an escape that can spell it."""
 _COLON_AFTER = re.compile(r"[ \t]*:(?:[ \t].*)?")
-_DEEPEST = 32
 
 
 class Reason(Enum):
@@ -145,9 +144,25 @@ def _document(document: str) -> Verdict:
         case Unclear(reason=reason):
             return Doubtful(reason)
         case Framed() as framed if framed == frontmatter.split(document):
-            return _header([blockyaml.bare(line) for line in framed.inner])
+            return _readable(framed, _header([blockyaml.bare(line) for line in framed.inner]))
         case Framed():
             return Doubtful("the line that ends the frontmatter has a space after it")
+
+
+def _readable(frame: Framed, verdict: Verdict) -> Verdict:
+    """The verdict, or a doubt when xchg cannot read the description of an agent that registers.
+
+    So an ingest never takes the name of the agent for a description that it did not read.
+    """
+    match verdict:
+        case PassedOver() | Doubtful():
+            return verdict
+        case Registers():
+            match yamltext.read(frame.inner, _DESCRIPTION):
+                case Unread(reason):
+                    return Doubtful(reason)
+                case Text() | Missing():
+                    return verdict
 
 
 def _header(lines: list[str]) -> Verdict:
@@ -303,11 +318,11 @@ def _value(part: _Part, depth: int) -> _Read:
         return Doubtful(f"{part.line!r} can merge more than a map that states no fact")
     if _BLANK.fullmatch(part.value):
         return _node(part.below, depth)
-    if _has_colon_after(part.value):
+    if _has_colon_after(part.value, depth):
         return PassedOver(Reason.NO_YAML)
     if yamltext.has_key_mark(part.value) or _NO_START.fullmatch(part.value):
         return PassedOver(Reason.NO_YAML)
-    return _scalar(part.value, part.below)
+    return _scalar(part.value, part.below, depth)
 
 
 def _is_idle_merge(part: _Part) -> bool:
@@ -316,10 +331,10 @@ def _is_idle_merge(part: _Part) -> bool:
     return text.startswith("{") and _GIVES_A_FACT.search(text) is None
 
 
-def _has_colon_after(value: str) -> bool:
+def _has_colon_after(value: str, depth: int) -> bool:
     """Whether a string or brackets end on the line of their key, with the mark of a key after them."""
     if value.startswith(("[", "{")):
-        flow, rest = copilotflow.read(value)
+        flow, rest = copilotflow.read(value, depth)
         return flow is Flow.READ and _COLON_AFTER.fullmatch(rest) is not None
     string = yamlspan.QUOTED.match(value)
     return string is not None and _COLON_AFTER.fullmatch(value, string.end()) is not None
@@ -342,10 +357,15 @@ def _content(block: list[str], start: int, depth: int) -> _Read:
     """The value whose first line with content is at `start`."""
     is_list = _ITEM.fullmatch(block[start]) is not None
     if not is_list and blockyaml.key_of(block[start]) is None:
-        return _scalar(block[start], [" " + line for line in block[start + 1 :]])
-    if depth == _DEEPEST:
-        return Doubtful(f"its frontmatter has more than {_DEEPEST} lists and maps in each other")
+        return _scalar(block[start], [_deeper(line) for line in block[start + 1 :]], depth)
+    if depth == DEEPEST:
+        return Doubtful(f"its frontmatter has more than {DEEPEST} lists and maps in each other")
     return _items(block, depth + 1) if is_list else _map(block, depth + 1)
+
+
+def _deeper(line: str) -> str:
+    """A line below the first one of a value. A comment at its depth stays at the left edge."""
+    return line if line.startswith("#") else " " + line
 
 
 def _map(block: list[str], depth: int) -> _Read:
@@ -358,13 +378,13 @@ def _map(block: list[str], depth: int) -> _Read:
     return _first_refused([_value(part, depth) for part in parts]) or _NoScalar.COLLECTION
 
 
-def _scalar(value: str, below: list[str]) -> _Read:
+def _scalar(value: str, below: list[str], depth: int) -> _Read:
     """A text that starts on this line, or a list, a map, or an alias."""
     tabbed = next((line for line in below if _TAB_FIRST.match(line)), None)
     if tabbed is not None:
         return Doubtful(f"{tabbed!r} has a tab first, and goes on with a value")
     if value.startswith(("[", "{")):
-        return _flow(value, below)
+        return _flow(value, below, depth)
     return _alias(value) if value.startswith("*") else _text(value, below)
 
 
@@ -389,26 +409,27 @@ def _alias(value: str) -> PassedOver | Doubtful:
     return Doubtful(f"{value!r} starts like an alias")
 
 
-def _flow(value: str, below: list[str]) -> _Read:
+def _flow(value: str, below: list[str], depth: int) -> _Read:
     """A list or a map in brackets. Each line below its first one is deeper, or only ends it."""
-    lines = [line for line in below if not _BLANK.fullmatch(line)]
-    flow, rest = copilotflow.read(" ".join([value, *(line.strip(" ") for line in lines)]))
+    flow, rest = copilotflow.read("\n".join([value, *below]), depth)
     match flow:
         case Flow.REFUSED:
             return PassedOver(Reason.NO_YAML)
         case Flow.ALIAS:
             return _ALIASED
-        case Flow.READ if _ends(rest, [value, *lines]):
+        case Flow.READ if _ends(rest, below):
             return _NoScalar.COLLECTION
         case Flow.READ | Flow.UNCLEAR:
             return Doubtful(f"{value!r} starts a list or a map that xchg does not read")
 
 
-def _ends(rest: str, lines: list[str]) -> bool:
-    """Whether only a comment on the last line follows the value, and each line is deep enough."""
+def _ends(rest: str, below: list[str]) -> bool:
+    """Whether only comments follow the value, and each line is deep enough."""
+    after, *others = rest.split("\n")
+    content = [line for line in below if not _BLANK.fullmatch(line)]
     return (
-        _AFTER.fullmatch(rest) is not None
-        and lines[-1].endswith(rest.strip(" "))
-        and all(line.startswith(" ") for line in lines[1:-1])
-        and (len(lines) == 1 or lines[-1].startswith((" ", "]", "}")))
+        _AFTER.fullmatch(after) is not None
+        and all(_BLANK.fullmatch(line) for line in others)
+        and all(line.startswith(" ") for line in content[:-1])
+        and all(line.startswith((" ", "]", "}")) for line in content[-1:])
     )
