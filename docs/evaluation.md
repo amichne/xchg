@@ -2714,12 +2714,16 @@ sends, and its files hold no session source and no status message.
 xchg will serve the hooks, instructions, and MCP servers of a plugin on Pi with an extension that it
 owns. The extension is one JavaScript file with the same bytes in every package, and a data file,
 `xchg/plugin.json`, that says what one plugin gives to it. This section is the contract of the data
-file. No projection writes the file yet, no JavaScript reads it, and no run of Pi covers it.
+file. The JavaScript file is `src/xchg/piruntime/extension.mjs`. It reads and checks the data file,
+and serves nothing from it yet. No projection ships either file yet, and no run of Pi covers them.
 
 `schema/PiExtension.pkl` is the contract, schema version 1, and `src/xchg/piextension.py` has the
-types and the only Python codec. Both give the same answer for each document in
-`conformance/pi-extension`. An `expected.json` names the reason and the place of each refusal.
-`test_pi_extension_contract.py` holds the error of Pkl to the same place and cause.
+types and the only Python codec. `read` in the JavaScript file is the third reader. All three give
+the same answer for each document in `conformance/pi-extension`. An `expected.json` names the reason
+and the place of each refusal. `test_pi_extension_contract.py` holds the error of Pkl to the same
+place and cause. `test_pi_runtime.py` holds JavaScript to the same reason and path, and to the
+answer of Python for each change of one value or field in the documents that it varies. The factory
+of the extension throws for a data file that `read` refuses.
 
 ```json
 {
@@ -2758,6 +2762,11 @@ types and the only Python codec. Both give the same answer for each document in
   Null is not legal. An unknown field refuses at every level. So a document states an empty list, as
   [hook bindings](#hook-bindings) do.
 - A number is an integer without a fraction and an exponent, so `1.0` and `1e0` are not 1.
+- An integer with more than 4300 digits refuses with `INVALID_JSON` at `$`. The number is the default
+  of the Python interpreter, and the JavaScript reader states the same one. No field admits such an
+  integer in any case. The codec does not fix the number, so with another `PYTHONINTMAXSTRDIGITS`
+  Python can give another reason and place, and it never accepts such a document. Pkl has no such
+  limit and refuses the integer at its field.
 - `instructions`, `hooks`, and `mcp` have one entry for each component. A name occurs once in a
   list. The IR does not demand that: two MCP files of a Claude plugin both have the name `mcp`. A
   projection must give them different names. A name of a server occurs once in the whole document,
@@ -2776,9 +2785,9 @@ An MCP server has one of two forms, and only these fields:
 | `STDIO` | `name`, `command`, `args`, `env` | `cwd` |
 | `HTTP` | `name`, `url`, `headers` | none |
 
-The JavaScript file will run the command and open the URL of a server, and check nothing again. So
-each text has a closed set of legal values, a type in `piextension.py`, and the same pattern in both
-readers:
+The JavaScript file will run the command and open the URL of a server, and check nothing again after
+`read`. So each text has a closed set of legal values, a type in `piextension.py`, and the same
+pattern in all three readers:
 
 | Text | Type | Legal | Longest | Refused with | Expanded by the runtime |
 | --- | --- | --- | --- | --- | --- |
@@ -2801,8 +2810,8 @@ and a reader holds all of it in memory. The unit is a Unicode code point, so Jav
 bounds are larger than the known files need, and small enough that Java's engine, which recurses for
 each repeat of a group, never fails on one. Three follow a standard or a limit: a path to a program
 has at most 4096 bytes on Linux, a command line 32767 characters on Windows, and RFC 9110 asks each
-reader to take a URL of 8000 octets. `conformance/pi-extension/bounds.json` lists each bound for a
-third reader, and the test makes the documents at the bound and one past it.
+reader to take a URL of 8000 octets. `conformance/pi-extension/bounds.json` lists each bound, and
+the tests of the three readers make the documents at the bound and one past it.
 
 The runtime resolves each path against the root directory of the plugin, which is the parent of the
 directory `xchg` that holds the data file and the JavaScript file. As a URL, the base is that of the
@@ -2863,7 +2872,8 @@ bindings. For an unknown field that path ends at the object that holds it.
 ### Files that a parser repairs
 
 A JSON parser can turn an illegal file into a legal value. `conformance/pi-extension/invalid-bytes`
-holds such files, with their own `expected.json`, and the JavaScript reader must refuse them too:
+holds such files, with their own `expected.json`, and the JavaScript reader refuses them too. It
+takes the grammar from `JSON.parse` and then walks the same text for what that hides:
 
 | In the file | What `JSON.parse` or a text read does |
 | --- | --- |
