@@ -14,7 +14,7 @@ package = false
 [tool.pyright]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
-include = ["src", "tests", "launch.py", "check.py", "live.py"]
+include = ["src", "tests", "launch.py", "check.py", "live.py", "drift.py"]
 extraPaths = ["src", "tests"]
 exclude = ["**/.venv", "conformance"]
 reportMatchNotExhaustive = "error"

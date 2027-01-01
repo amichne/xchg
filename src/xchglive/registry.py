@@ -1,0 +1,347 @@
+"""The one request to the npm registry: the document of a package, or why there is none.
+
+It goes to one host, over HTTPS, and follows no redirect. It sends no credential and says nothing of
+who asks. It reads no proxy from the environment, because the URL of a proxy can hold a password.
+
+One deadline covers everything from the lookup of the name to the last byte. `http.client` has no such
+limit: inside one call it reads any number of headers, interim answers, and trailers. So each wait on
+the socket gets its time from `_Deadline`. Only the lookup runs on a thread, because it takes no
+timeout. A thread for the whole request would be simpler, but after the deadline it would still hold
+the connection.
+"""
+
+from __future__ import annotations
+
+import socket
+import ssl
+from contextlib import contextmanager
+from dataclasses import dataclass
+from enum import StrEnum
+from http.client import HTTPException, HTTPResponse
+from io import BufferedReader, RawIOBase
+from queue import Empty, SimpleQueue
+from threading import Thread
+from time import monotonic
+from typing import TYPE_CHECKING, cast, override
+from urllib.parse import quote
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
+    from _typeshed import WriteableBuffer
+
+HOST = "registry.npmjs.org"
+USER_AGENT = "xchg-drift"
+_OK = 200
+_PART = 65536
+
+
+@dataclass(frozen=True, slots=True)
+class Limits:
+    size: int
+    """The most bytes of a document."""
+    wait: float
+    """The most seconds for one wait on the network: a lookup, a connection, or a part of the answer."""
+    total: float
+    """The most seconds from the lookup of the name to the last byte."""
+
+
+LIMITS = Limits(size=64 * 1024 * 1024, wait=30, total=120)
+
+
+@dataclass(frozen=True, slots=True)
+class NoTls:
+    """Plain HTTP, for a test server on this machine."""
+
+
+@dataclass(frozen=True, slots=True)
+class Server:
+    host: str
+    port: int
+    tls: ssl.SSLContext | NoTls
+
+
+class Phase(StrEnum):
+    """What the request waited for. The value is a part of the message."""
+
+    LOOKUP = "the lookup of the name"
+    CONNECTION = "the connection"
+    TLS = "the TLS handshake"
+    HEAD = "the head of the answer"
+    """Also the request itself, and each interim answer, such as `100 Continue`."""
+    BODY = "the document"
+    """Also the trailers after it."""
+
+
+@dataclass(frozen=True, slots=True)
+class Fetched:
+    data: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class Unreachable:
+    """The name does not resolve, or nothing takes the connection."""
+
+    cause: str
+
+    @override
+    def __str__(self) -> str:
+        return f"no connection: {self.cause}"
+
+
+@dataclass(frozen=True, slots=True)
+class Insecure:
+    """TLS failed, as for a certificate that nothing vouches for."""
+
+    cause: str
+
+    @override
+    def __str__(self) -> str:
+        return f"no trusted TLS connection: {self.cause}"
+
+
+@dataclass(frozen=True, slots=True)
+class HttpStatus:
+    """The registry answered, with another status than 200. A redirect is one of these."""
+
+    status: int
+
+    @override
+    def __str__(self) -> str:
+        return f"HTTP status {self.status}"
+
+
+@dataclass(frozen=True, slots=True)
+class TooLarge:
+    size: int
+
+    @override
+    def __str__(self) -> str:
+        return f"the document is over {self.size} bytes"
+
+
+@dataclass(frozen=True, slots=True)
+class TimedOut:
+    limits: Limits
+    phase: Phase
+
+    @override
+    def __str__(self) -> str:
+        return (
+            f"out of time in {self.phase}: {self.limits.wait} s for each wait, "
+            f"{self.limits.total} s in all"
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class BrokenOff:
+    """The answer stopped before its end, or it is not HTTP."""
+
+    cause: str
+
+    @override
+    def __str__(self) -> str:
+        return f"the answer broke off: {self.cause}"
+
+
+type Failure = Unreachable | Insecure | HttpStatus | TooLarge | TimedOut | BrokenOff
+
+
+def fetch(package: str) -> Fetched | Failure:
+    """Get `https://registry.npmjs.org/<package>`."""
+    return get(npm_registry(), package, LIMITS)
+
+
+def npm_registry() -> Server:
+    """The default context checks the certificate and the name in it."""
+    return Server(HOST, 443, ssl.create_default_context())
+
+
+def get(
+    server: Server, package: str, limits: Limits, clock: Callable[[], float] = monotonic
+) -> Fetched | Failure:
+    """Ask for the document of a package on a new connection, and close it."""
+    deadline = _Deadline(limits, clock, clock() + limits.total)
+    try:
+        with _connected(server, deadline) as peer:
+            return _ask(peer, server, package, deadline)
+    except _Stopped as stop:
+        return stop.failure
+
+
+class _Stopped(Exception):  # noqa: N818 - it carries a result and is no error of its own.
+    def __init__(self, failure: Failure) -> None:
+        super().__init__(str(failure))
+        self.failure = failure
+
+
+@dataclass(frozen=True, slots=True)
+class _Deadline:
+    limits: Limits
+    clock: Callable[[], float]
+    end: float
+
+    def left(self) -> float:
+        """The seconds that the next wait can take."""
+        left = self.end - self.clock()
+        if left <= 0:
+            raise TimeoutError
+        return min(self.limits.wait, left)
+
+    @contextmanager
+    def step(self, phase: Phase, broken: type[Unreachable | BrokenOff]) -> Iterator[None]:
+        """Turn each error of a step into its failure. `broken` is the one for any other cause."""
+        try:
+            yield
+        except TimeoutError as error:
+            raise _Stopped(TimedOut(self.limits, phase)) from error
+        except ssl.SSLError as error:
+            raise _Stopped(Insecure(_cause(error))) from error
+        except OSError as error:
+            raise _Stopped(broken(_cause(error))) from error
+        except HTTPException as error:
+            # Its text can hold bytes of the server.
+            raise _Stopped(BrokenOff(type(error).__name__)) from error
+
+
+def _cause(error: OSError) -> str:
+    return error.strerror or type(error).__name__
+
+
+@contextmanager
+def _connected(server: Server, deadline: _Deadline) -> Iterator[socket.socket]:
+    with deadline.step(Phase.LOOKUP, Unreachable):
+        addresses = _addresses(server, deadline)
+    with deadline.step(Phase.CONNECTION, Unreachable):
+        plain = _open(addresses, deadline)
+    with plain:
+        match server.tls:
+            case NoTls():
+                yield plain
+            case ssl.SSLContext() as context:
+                with deadline.step(Phase.TLS, Unreachable):
+                    # Python holds the whole handshake to this one timeout.
+                    plain.settimeout(deadline.left())
+                    secure = context.wrap_socket(plain, server_hostname=server.host)
+                with secure:
+                    yield secure
+
+
+type _SocketAddress = tuple[str, int] | tuple[str, int, int, int] | tuple[int, bytes]
+type _Address = tuple[socket.AddressFamily, _SocketAddress]
+
+
+def _addresses(server: Server, deadline: _Deadline) -> list[_Address]:
+    """Look the name up on a thread. One that is late fills a queue that nobody reads any more."""
+    found: SimpleQueue[list[_Address] | OSError] = SimpleQueue()
+
+    def look_up() -> None:
+        try:
+            listed = socket.getaddrinfo(server.host, server.port, type=socket.SOCK_STREAM)
+            found.put([(family, address) for family, _, _, _, address in listed])
+        except OSError as error:
+            found.put(error)
+
+    Thread(target=look_up, daemon=True).start()
+    try:
+        answer = found.get(timeout=deadline.left())
+    except Empty:
+        raise TimeoutError from None
+    if isinstance(answer, OSError):
+        raise answer
+    return answer
+
+
+def _open(addresses: list[_Address], deadline: _Deadline) -> socket.socket:
+    """Connect to the first address that answers."""
+    last = OSError("the name has no address")
+    for family, address in addresses:
+        try:
+            return _open_one(family, address, deadline)
+        except OSError as error:
+            last = error
+    raise last
+
+
+def _open_one(
+    family: socket.AddressFamily, address: _SocketAddress, deadline: _Deadline
+) -> socket.socket:
+    peer = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        peer.settimeout(deadline.left())
+        peer.connect(address)
+    except OSError:
+        peer.close()
+        raise
+    return peer
+
+
+class _Timed(RawIOBase):
+    """The bytes of a connection. Each read has the time that the deadline leaves."""
+
+    def __init__(self, peer: socket.socket, deadline: _Deadline) -> None:
+        super().__init__()
+        self._peer = peer
+        self._deadline = deadline
+
+    @override
+    def readable(self) -> bool:
+        return True
+
+    @override
+    def readinto(self, buffer: WriteableBuffer, /) -> int:
+        self._peer.settimeout(self._deadline.left())
+        return self._peer.recv_into(buffer)
+
+
+@dataclass(frozen=True, slots=True)
+class _Source:
+    """The one method of a socket that `HTTPResponse` calls."""
+
+    peer: socket.socket
+    deadline: _Deadline
+
+    def makefile(self, mode: str) -> BufferedReader:
+        del mode  # It is always `rb`.
+        return BufferedReader(_Timed(self.peer, self.deadline), _PART)
+
+
+def _ask(
+    peer: socket.socket, server: Server, package: str, deadline: _Deadline
+) -> Fetched | Failure:
+    lines = (
+        f"GET /{quote(package, safe='@/')} HTTP/1.1",
+        f"Host: {server.host}",
+        "Accept: application/json",
+        "Accept-Encoding: identity",
+        f"User-Agent: {USER_AGENT}",
+        "Connection: close",
+    )
+    with HTTPResponse(cast("socket.socket", _Source(peer, deadline)), method="GET") as response:
+        with deadline.step(Phase.HEAD, BrokenOff):
+            peer.settimeout(deadline.left())
+            peer.sendall("".join(f"{line}\r\n" for line in (*lines, "")).encode("ascii"))
+            _begin(response)
+        if response.status != _OK:
+            return HttpStatus(response.status)
+        with deadline.step(Phase.BODY, BrokenOff):
+            return _body(response, deadline.limits.size)
+
+
+def _begin(response: HTTPResponse) -> None:
+    """Read the head. `http.client` lets the error of `int` for a length of over 4300 digits out."""
+    try:
+        response.begin()
+    except ValueError as error:
+        raise _Stopped(BrokenOff("a header holds a number that cannot be read")) from error
+
+
+def _body(response: HTTPResponse, size: int) -> Fetched | TooLarge | BrokenOff:
+    data = bytearray()
+    while part := response.read1(_PART):
+        data += part
+        if len(data) > size:
+            return TooLarge(size)
+    # `http.client` does not say that bytes of the stated length are missing.
+    missing = response.length
+    return BrokenOff(f"{missing} bytes are missing") if missing else Fetched(bytes(data))
