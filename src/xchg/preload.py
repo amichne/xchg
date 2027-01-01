@@ -38,22 +38,28 @@ _NO_STRING = re.compile(
 """
 _COMMENT = r"(?:[ \t]+#.*)?"
 _BLANK = re.compile(r"[ \t]*(?:#.*)?")
+_NO_TEXT_IN_IT = re.compile(r"[ \t]*(?:#[^\"']*)?")
+"""A line without content, wherever it is. A `#` line with a quote can end a string above it."""
 _ITEM = re.compile(rf"(?P<indent> *)- +(?P<name>[^#]*?)[ \t]*{_COMMENT}")
 _FLOW = re.compile(rf"\[(?P<names>[^\[\]#]*)\]{_COMMENT}")
-_OPENING = re.compile(r"[ \t]*---(?:[ \t].*)?")
+_BEFORE = re.compile(r"[\ufeff\s]*")
+_MARK = re.compile(r"(?:---|\.\.\.)(?:[ \t](?P<content>.*))?")
+"""A line that starts or ends a YAML document. What follows the mark is content."""
 _CLOSING = re.compile(r"---[ \t]*")
-_BREAK = re.compile(r"\r\n|[\n\r\x85\u2028\u2029]")
+_BREAKS = (re.compile(r"\r\n|[\n\r]"), re.compile(r"\r\n|[\n\r\x85\u2028\u2029]"))
+"""What ends a line in YAML 1.2, and in YAML 1.1. Where one reader sees `---`, the other may not."""
 _ESCAPED = re.compile(r"\\(?:x([0-9A-Fa-f]{2})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8}))")
 _FOLD = re.compile(r"\\\n[ \t]*")
 """A line break that a double-quoted string leaves out."""
 _KEY_FIRST = re.compile(rf"[\"']?{KEY}[\"']?[ \t]*:")
 _SCALAR = re.compile(
-    rf"(?m:(?:^|[\[{{,]|[?-][ \t]|[&!][^\s&!]*[ \t])[ \t]*[\"']?{KEY}[\"']?[ \t]*(?:[:,\]}}#]|$))"
+    rf"(?m:(?:^|[\[{{,]|[?-][ \t]|[&!][^\s&!]*[ \t])[ \t]*\??[\"']?{KEY}[\"']?[ \t]*(?:[:,\]}}#]|$))"
 )
 """The word where a whole scalar can be.
 
-It starts a line, or follows a bracket, a comma, an indicator, an anchor, or a tag. It ends a
-line, or comes before a colon, a comma, a bracket, or a comment.
+It starts a line, or follows a bracket, a comma, an indicator, an anchor, or a tag. A `?` can
+touch it, because a flow mapping needs no space there. It ends a line, or comes before a colon,
+a comma, a bracket, or a comment.
 """
 _HIDES_A_KEY = re.compile(r"[{!&*]|<<|\?(?:[ \t]|$)")
 """A top-level line that starts like this can have a key that `_KEY_FIRST` does not see.
@@ -178,24 +184,36 @@ def _refused(text: str, reason: str) -> Opaque | Undecidable:
 
 
 def _may_hold_key(text: str) -> bool:
-    """Look at the lines that are no deeper than the first one, where top-level keys are."""
-    spelled = _ESCAPED.sub(_unescaped, text.removeprefix("\ufeff"))
+    spelled = _ESCAPED.sub(_unescaped, _BEFORE.sub("", text, count=1))
+    return any(_shows_key(breaks.split(spelled)) for breaks in _BREAKS)
+
+
+def _shows_key(document: list[str]) -> bool:
+    """Look at the lines that are no deeper than the first one, where top-level keys are.
+
+    The content of a `---` line is one of them too. A mark and a directive have no depth.
+    """
+    top: list[str] = []
     lines: list[str] = []
-    opened = False
-    for line in _BREAK.split(spelled):
-        if not opened and _OPENING.fullmatch(line):
-            opened = True
-        elif opened and _CLOSING.fullmatch(line):
-            break
-        elif not _BLANK.fullmatch(line):
-            lines.append(line)
-    top = [line.lstrip(" \t") for line in lines if _column(line) <= _column(lines[0])]
+    depth: int | None = None
+    opening, *below = document
+    for line in (opening, *takewhile(lambda line: not _CLOSING.fullmatch(line), below)):
+        mark = _MARK.fullmatch(line)
+        content = line if mark is None else mark["content"] or ""
+        if not _NO_TEXT_IN_IT.fullmatch(content):
+            lines.append(content)
+        if _BLANK.fullmatch(content):
+            continue
+        if depth is None and mark is None and not line.startswith("%"):
+            depth = _column(line)
+        if depth is None or mark is not None or _column(line) <= depth:
+            top.append(content.lstrip(" \t"))
     if any(_KEY_FIRST.match(line) for line in top):
         return True
     if not any(_HIDES_A_KEY.match(line) for line in top):
         return False
-    below = "\n".join(lines)
-    return any(_SCALAR.search(form) for form in (below, _FOLD.sub("", below)))
+    whole = "\n".join(lines)
+    return any(_SCALAR.search(form) for form in (whole, _FOLD.sub("", whole)))
 
 
 def _column(line: str) -> int:

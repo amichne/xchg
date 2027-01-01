@@ -397,8 +397,16 @@ with one plain name on each line, and a list in brackets on one line.
   - A top-level line starts with `{`, `<<`, `&`, `*`, `!`, or a `?` that stands alone, and the word
     `skills` is anywhere in the frontmatter where a whole scalar can be. There it starts a line, or
     follows a bracket, a comma, a `?` or `-`, an anchor, or a tag, and it ends the line or comes
-    before a colon, a comma, a bracket, or a comment. So `description: "Audit skills: names"` above
+    before a colon, a comma, a bracket, or a comment. A `?` can touch the word, because
+    `{?skills: [review]}` states the key. So `description: "Audit skills: names"` above
     `<<: *b` does not reject, but it does when the sentence wraps in front of `skills`.
+
+  The text after `---` or `...` on one line is a top-level line too, so
+  `--- {name: critic, skills: [review]}` rejects. Those two marks and a `%` directive are not the
+  first line that gives the depth. A later `---` line with text, or a `...`, does not end the
+  search, so the word in a second YAML document counts. In a comment line, only a word after a
+  quote counts, because a string that wraps can hold the `#`. YAML 1.1 ends a line at more
+  characters than YAML 1.2, and the search looks at the lines of both.
 - A name that is no skill of the plugin rejects. This is how `invocation` treats an input that the
   IR cannot hold, and ingest has no findings. Claude would skip such a name.
 

@@ -116,6 +116,14 @@ WITHOUT_KEY = {
     "a flow mapping and a longer key": b"---\n{name: critic, skills-dir: x}\n---\n",
     "an explicit key with another name": framed("? &a tools\n: [Read]\n"),
     "an alias of another name": framed("name: &k tools\n*k : [Read]\n"),
+    "a compact explicit key with another name": b"---\n{?name: critic}\n---\n",
+    "a question in a flow mapping": b'---\n{name: "Which skills? skills-dir"}\n---\n',
+    "a flow mapping on the opening line": b"--- {name: critic}\n---\n",
+    "a flow mapping on the opening line and the word in a sentence": (
+        b'--- {name: critic, description: "Audit skills: names"}\n---\n'
+    ),
+    "a block scalar on the opening line": b"--- |\n  skills are text\n---\n",
+    "a flow mapping and the word in a comment": b"---\n{name: critic}\n# Ask, skills: x\n---\n",
     "no frontmatter": b"skills: [review]\n",
     "no closing delimiter": b"---\nname: critic\n",
     "a byte order mark": b"\xef\xbb\xbf---\nname: critic\n---\nskills: [review]\n",
@@ -166,6 +174,34 @@ HIDDEN_KEY = {
     "without a closing delimiter": b"---\nskills: [review]\n",
     "in a file that is not UTF-8": b"---\nname: \xff\nskills: [review]\n---\n",
     "after an unusual line break": framed("name: a\rskills: [review]\n"),
+    "below dashes that only YAML 1.1 puts on a line": framed(
+        "name: a\u2028---\nskills: [review]\n"
+    ),
+    "as a compact explicit key": b'---\n{?"skills": [review]}\n---\n',
+    "as a compact explicit key without quotes": b"---\n{?skills: [review]}\n---\n",
+    "as a compact explicit key after a comma": b"---\n{name: critic,?'skills': [review]}\n---\n",
+    "as a compact explicit key on its own line": b"---\n{\n?skills\n: [review]}\n---\n",
+    "as a compact explicit key with an escape": b'---\n{?"sk\\x69lls": [review]}\n---\n',
+    "as a compact explicit key that wraps": b'---\n{?"ski\\\n  lls": [review]}\n---\n',
+    "as a compact explicit key in a merged mapping": framed(
+        "base: &b {?skills: [review]}\n<<: *b\n"
+    ),
+    "in a flow mapping on the opening line": b"--- {name: critic, skills: [review]}\n---\n",
+    "in a flow mapping that starts on the opening line": (
+        b"--- {name: critic,\n  skills: [review]}\n---\n"
+    ),
+    "in a flow mapping after a tab": b"---\t{skills: [review]}\n---\n",
+    "in a flow mapping after a tag and an anchor": b"--- !!map &a {skills: [review]}\n---\n",
+    "below a tag on the opening line": b"--- !!map\n  name: critic\n  skills: [review]\n---\n",
+    "in a block mapping on the opening line": b"--- skills: [review]\n---\n",
+    "on a second opening line": b"---\n\n--- {skills: [review]}\n---\n",
+    "below a second opening line": b"---\n--- # agent\n  skills: [review]\n---\n",
+    "below a document end": b"---\n...\n  skills: [review]\n---\n",
+    "below a directive": b"---\n%YAML 1.1\n--- # agent\n  skills: [review]\n---\n",
+    "after a string that wraps at a number sign": (
+        b'---\n{name: "a\n  # b", skills: [review]}\n---\n'
+    ),
+    "above a document end": b"--- {skills: [review]}\n...\nmore\n---\n",
     "after dashes in a wrapped description": framed(
         'description: "a\n  ---\n  b"\nskills: [review]\n'
     ),
