@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from xchg.ir import Kind
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Container, Iterable
 
     from xchg.jsonvalue import Json, JsonObject
 
@@ -139,6 +139,23 @@ def copilot_manifest(manifest: JsonObject) -> CopilotManifest:
         return CopilotManifest.LEGACY
     supported = schema in AGENT_PLUGINS_VERSIONS
     return CopilotManifest.AGENT_PLUGINS if supported else CopilotManifest.UNSUPPORTED
+
+
+COPILOT_BEFORE_LEGACY_ROOT = ".plugin/plugin.json"
+"""The one manifest that Copilot reads before a legacy `plugin.json` at the root.
+
+It reads `.github/plugin/plugin.json` and `.claude-plugin/plugin.json` after that one, and each of them
+after an Agent Plugins manifest at the root.
+"""
+
+
+def copilot_preferred(files: Container[str], manifest: JsonObject) -> str | None:
+    """The file of the plugin that Copilot reads in place of this manifest at the root, or None."""
+    match copilot_manifest(manifest):
+        case CopilotManifest.LEGACY:
+            return COPILOT_BEFORE_LEGACY_ROOT if COPILOT_BEFORE_LEGACY_ROOT in files else None
+        case CopilotManifest.AGENT_PLUGINS | CopilotManifest.UNSUPPORTED:
+            return None
 
 
 def hooks_rule(host: HostName, manifest: JsonObject) -> HooksRule:

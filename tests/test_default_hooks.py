@@ -516,3 +516,49 @@ def test_the_schema_in_an_ir_of_another_origin_keeps_its_hooks(
     assert written.pop("$schema") == schema
     assert written["hooks"]
     assert written == json.loads(HOSTS[host].project(plain, tmp_path).files[name].data)
+
+
+PREFERRED = ".plugin/plugin.json"
+OVERRIDDEN = (
+    f"kit: copilot reads {PREFERRED} before a legacy plugin.json at the root, so {PREFERRED} says what "
+    "copilot loads, and xchg reads only the one at the root"
+)
+
+
+def with_preferred(source: Path) -> Path:
+    path = source / TREES["copilot"][1] / PREFERRED
+    path.parent.mkdir()
+    _ = path.write_bytes(dumps({"name": "kit", "hooks": f"./{OWN}"}))
+    return source
+
+
+@pytest.mark.parametrize("fields", [{}, {"hooks": f"./{ROOT_FILE}"}], ids=["no field", "a path"])
+def test_a_manifest_that_copilot_reads_first_rejects(fields: JsonObject, tmp_path: Path) -> None:
+    source = with_preferred(tree(tmp_path, "copilot", fields, {}, ROOT_FILE, OWN))
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].ingest(source)
+    assert (outcome.value.code, outcome.value.message) == ("UNSUPPORTED_MANIFEST", OVERRIDDEN)
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_an_agent_plugin_manifest_at_the_root_is_read_first(version: str, tmp_path: Path) -> None:
+    manifest: JsonObject = {"$schema": AGENT_PLUGINS.format(version)}
+    source = with_preferred(tree(tmp_path, "copilot", manifest, {}, ROOT_FILE, OWN, NAMESPACED))
+    assert hook_paths(check(HOSTS["copilot"], source).market) == [NAMESPACED]
+
+
+@pytest.mark.parametrize("later", [".github/plugin/plugin.json", ".claude-plugin/plugin.json"])
+def test_a_manifest_that_copilot_reads_later_says_nothing(later: str, tmp_path: Path) -> None:
+    source = tree(tmp_path, "copilot", {}, {}, ROOT_FILE, later)
+    assert hook_paths(HOSTS["copilot"].ingest(source)) == [ROOT_FILE]
+
+
+def test_a_stored_manifest_that_copilot_reads_first_rejects(tmp_path: Path) -> None:
+    """Copilot would read it in place of the one that the projection writes."""
+    source = composed(tmp_path, PREFERRED, hooks=(OWN,))
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].project(source, tmp_path)
+    assert (outcome.value.code, outcome.value.message) == ("UNSUPPORTED_MANIFEST", OVERRIDDEN)
+    assert HOSTS["codex"].project(source, tmp_path).files
+    agent = agent_plugin(tmp_path, PREFERRED, hooks=(), origin="pi")
+    assert HOSTS["copilot"].project(agent, tmp_path).files

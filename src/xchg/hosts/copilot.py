@@ -19,6 +19,7 @@ from xchg.discovery import (
     Named,
     component_at,
     copilot_manifest,
+    copilot_preferred,
     found,
     with_manifest,
 )
@@ -81,6 +82,7 @@ from xchg.jsonvalue import (
 from xchg.paths import File, read_required, read_tree, relative
 
 if TYPE_CHECKING:
+    from collections.abc import Container
     from pathlib import Path
 
     from xchg.hosts.base import Place
@@ -145,6 +147,7 @@ class Copilot:
         consumed = {"name", *shared.consumed}
         components = _components(name, files, manifest, consumed)
         _supported(name, manifest)
+        _read_first(name, files, manifest)
         by_default = default_hooks(files, COPILOT, manifest, name)
         if by_default:
             mark_default(extension, COPILOT, manifest)
@@ -233,6 +236,7 @@ class Copilot:
         manifest = manifest_fields(plugin)
         manifest.update(registration)
         manifest.update(without(hooks.manifest, set(manifest)))
+        _read_first(plugin.name, files, manifest)
         build.put_json(place, MANIFEST, manifest)
         named = Named(
             skills=skills.directory,
@@ -302,6 +306,17 @@ def _supported(plugin: str, manifest: JsonObject) -> None:
                 f"a plugin with another one, and its manifest has the '$schema' "
                 f"{manifest['$schema']!r}",
             )
+
+
+def _read_first(plugin: str, files: Container[str], manifest: JsonObject) -> None:
+    """Reject a plugin in which Copilot reads another manifest than the one at the root."""
+    preferred = copilot_preferred(files, manifest)
+    if preferred is not None:
+        raise Rejected(
+            "UNSUPPORTED_MANIFEST",
+            f"{plugin}: copilot reads {preferred} before a legacy {MANIFEST} at the root, so "
+            f"{preferred} says what copilot loads, and xchg reads only the one at the root",
+        )
 
 
 def _nameable(plugin: Plugin, hooks: RegisteredHooks) -> None:
