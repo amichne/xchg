@@ -2059,6 +2059,29 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 | `copilot-camel-case-event` | Copilot | Claude, Codex | `SessionStart` runs everywhere, and a `DROPPED` finding announces that `preToolUse` does not |
 | `copilot-snake-case-events` | Copilot | Claude, Codex | all four modeled events run on all three |
 
+Each `case.json` also lists, in `proves`, the features that the case proves on each of its hosts. The set
+is closed: `PlaceFeature` in `src/xchglive/feature.py` has each name, and a test fails for one that no
+case proves. Another test compares each list with the tree that the host installs. In this table a case
+stands for its run on the host of the column:
+
+| Feature | The host | Claude | Codex | Copilot |
+| --- | --- | --- | --- | --- |
+| `HOOKS_DEFAULT_PLACE` | runs the file at its default place when the manifest names none | `claude-default-file`, `codex-default-file` | `codex-default-file` | no case |
+| `HOOKS_DEFAULT_PLACE_NAMED` | runs the file at a default place once when the manifest names it | no case | `claude-default-file` | every case with Copilot |
+| `HOOKS_DEFAULT_PLACE_REPLACED` | does not run the file at the default place when the manifest names another one | not a rule of Claude | `codex-own-file-beside-default` | no case |
+| `HOOKS_MANIFEST_FILE` | runs a file that only the manifest leads to | `codex-own-file`, each `copilot-*` case | `codex-own-file`, `codex-own-file-beside-default`, each `copilot-*` case | no case |
+| `HOOKS_SNAKE_CASE_EVENTS` | runs an entry with the event name of its snake_case payloads, as `PreToolUse` | no second name | no second name | every case with Copilot |
+| `HOOKS_CAMEL_CASE_EVENTS` | runs an entry with the event name of its camelCase payloads, as `preToolUse` | no second name | no second name | `copilot-basic`, `copilot-camel-case-event` |
+
+The features of the events, such as `HOOK_EVENT_STOP`, are not in `proves`: they follow from the
+`expected` runs of the host. `scope_of` in `src/xchglive/scope.py` tells which features a run puts in
+doubt. A missing hook beside others compromises its event and the event-name features
+(`HOOKS_SNAKE_CASE_EVENTS`, `HOOKS_CAMEL_CASE_EVENTS`) that `proves` lists for the host. The host did find
+the file, so the other features stay out. An observed run does not tell the spelling of the missing
+entry: when a case proves both spellings, both are compromised, also the one that still works. When no
+hook ran, or an unexpected one did, every feature that `proves` lists for the host is compromised too.
+`bin/live` does not print this yet.
+
 Every host of a case must run at least one hook. Without that rule, a plugin that did not load would
 pass where the case expects nothing.
 
