@@ -30,6 +30,16 @@ if TYPE_CHECKING:
     from xchg.ir import Model, Tools
 
 HOSTS_WITHOUT_A_FILE = ("codex", "amp", "pi")
+EVERY_TOOL = {
+    "codex": "xchg knows no codex field for the tools, so the agent gets every tool on codex",
+    "amp": "xchg knows no amp field for the tools, so the agent gets every tool on amp",
+    "pi": "a Pi prompt has no field for the tools, so the prompt runs with every tool of the session",
+}
+OTHER_MODEL = {
+    "codex": "xchg knows no codex field for the model, so codex chooses it",
+    "amp": "xchg knows no amp field for the model, so amp chooses it",
+    "pi": "a Pi prompt has no field for the model, so the prompt runs on the model of the session",
+}
 SOME = OnlyTools((Capability.READ, Capability.SHELL))
 
 
@@ -42,7 +52,10 @@ def losses(  # noqa: PLR0913
     text: str = "Look.",
     document: str = "---\nname: critic\ndescription: Look.\n---\n\nFind it.\n",
 ) -> tuple[dict[str, str], list[tuple[Code, str]]]:
-    """The files with the agent, and each finding about it, for a composed plugin."""
+    """The files with the agent, and each finding about it, for a composed plugin.
+
+    `test_pi_subagents.py` has the profile that Pi also gets for an agent with a tool limit.
+    """
     _ = (root / "critic.md").write_text(document)
     agent = Agent(
         "critic",
@@ -57,9 +70,13 @@ def losses(  # noqa: PLR0913
     plugin = Plugin("kit", ComposedSource(), version="1.0.0", components=(agent,))
     projection = HOSTS[target].project(Marketplace("claude", "tools", (plugin,)), root)
     return (
-        {path: f.data.decode() for path, f in projection.files.items() if "critic" in path},
-        [(f.code, f.detail) for f in projection.findings if "critic" in f.subject],
+        {path: f.data.decode() for path, f in projection.files.items() if _names(path)},
+        [(f.code, f.detail) for f in projection.findings if _names(f.subject)],
     )
+
+
+def _names(path: str) -> bool:
+    return "critic" in path and "subagents/" not in path
 
 
 @pytest.mark.parametrize("target", HOSTS_WITHOUT_A_FILE)
@@ -81,8 +98,7 @@ def test_lost_tools_are_dropped_and_mean_every_tool(
     assert [finding for finding in findings if finding not in others] == [
         (
             Code.DROPPED,
-            f"Agent 'critic' may use {said}: xchg knows no {target} field for the tools, so "
-            f"the agent gets every tool on {target}",
+            f"Agent 'critic' may use {said}: {EVERY_TOOL[target]}",
         )
     ]
 
@@ -95,8 +111,7 @@ def test_a_lost_model_is_dropped(target: str, tmp_path: Path) -> None:
     assert [finding for finding in findings if finding not in others] == [
         (
             Code.DROPPED,
-            f"Agent 'critic' runs on the claude model 'opus': xchg knows no {target} field for "
-            f"the model, so {target} chooses it",
+            f"Agent 'critic' runs on the claude model 'opus': {OTHER_MODEL[target]}",
         )
     ]
 
@@ -115,7 +130,7 @@ def test_the_description_of_a_pi_prompt_is_the_one_in_the_ir(document: str, tmp_
         tmp_path, "pi", EveryTool(), InheritedModel(), text="Find: a gap.", document=document
     )
     prompts = [text for path, text in files.items() if "/prompts/" in path]
-    assert prompts == ['---\ndescription: "Find: a gap."\n---\nFind it.\n']
+    assert prompts == ['---\ndescription: "Find: a gap."\n---\nFind it.\n\n$ARGUMENTS\n']
     assert all(code is not Code.DERIVED for code, _ in findings)
 
 
@@ -145,8 +160,7 @@ def test_the_source_host_of_a_local_agent_makes_no_difference(tmp_path: Path) ->
     for target in HOSTS_WITHOUT_A_FILE:
         projection = HOSTS[target].project(Marketplace("claude", "tools", (plugin,)), tmp_path)
         assert [f.detail for f in projection.findings if "every tool" in f.detail] == [
-            f"Agent 'critic' may use only READ, SHELL: xchg knows no {target} field for the "
-            f"tools, so the agent gets every tool on {target}"
+            f"Agent 'critic' may use only READ, SHELL: {EVERY_TOOL[target]}"
         ]
 
 

@@ -14,11 +14,11 @@
         "agents/space.md": "sha256:785098fb3216e1417575aac9d7ee59ee4d016b8c13a60914fc20b0a0cb57f0f8",
         "agents/tab.md": "sha256:f4c3caa9a2fa3cbd444f50a2befa675639c627c0d45148f7e67df9bfd4325062",
         "package.json": "sha256:09afa2e3f58adbf916cb839e5774fa63ff9f291797ada88dcec45df951919166",
-        "prompts/example-tools-edge.md": "sha256:ec4225cd12f01370d92190a3cbbd0c5a13233c2614c7e3b7a6b3c97ea0e8d999",
-        "prompts/example-tools-merge.md": "sha256:ec4225cd12f01370d92190a3cbbd0c5a13233c2614c7e3b7a6b3c97ea0e8d999",
-        "prompts/example-tools-quoted-key.md": "sha256:ec4225cd12f01370d92190a3cbbd0c5a13233c2614c7e3b7a6b3c97ea0e8d999",
-        "prompts/example-tools-space.md": "sha256:ec4225cd12f01370d92190a3cbbd0c5a13233c2614c7e3b7a6b3c97ea0e8d999",
-        "prompts/example-tools-tab.md": "sha256:ec4225cd12f01370d92190a3cbbd0c5a13233c2614c7e3b7a6b3c97ea0e8d999"
+        "prompts/example-tools-edge.md": "sha256:861d80a7cd3a0162240b8c622c4ec32ab8aa3f44f336cba966271d58bbafdd4a",
+        "prompts/example-tools-merge.md": "sha256:861d80a7cd3a0162240b8c622c4ec32ab8aa3f44f336cba966271d58bbafdd4a",
+        "prompts/example-tools-quoted-key.md": "sha256:861d80a7cd3a0162240b8c622c4ec32ab8aa3f44f336cba966271d58bbafdd4a",
+        "prompts/example-tools-space.md": "sha256:861d80a7cd3a0162240b8c622c4ec32ab8aa3f44f336cba966271d58bbafdd4a",
+        "prompts/example-tools-tab.md": "sha256:861d80a7cd3a0162240b8c622c4ec32ab8aa3f44f336cba966271d58bbafdd4a"
       },
       "executables": []
     }

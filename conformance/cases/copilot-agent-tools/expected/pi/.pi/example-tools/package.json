@@ -19,5 +19,10 @@
       "./review-kit/prompts/example-tools-star.md"
     ],
     "extensions": []
+  },
+  "pi-subagents": {
+    "agents": [
+      "./review-kit/subagents"
+    ]
   }
 }

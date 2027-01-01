@@ -275,7 +275,8 @@ has their values, the tool names of each host, and each rejection and finding.
 | Host | Where the list is | Projection |
 | --- | --- | --- |
 | Claude, Copilot | `skills` in the frontmatter of the agent file | The file states the list of the IR. A file with another list is `REWRITTEN` |
-| Codex, Amp, Pi | xchg knows no field | Each agent with a list is `DROPPED`, with the names of its skills |
+| Codex, Amp | xchg knows no field | Each agent with a list is `DROPPED`, with the names of its skills |
+| Pi | `skills` in the child profile of an agent with a tool limit | The profile names each skill that it can, and one `UNSUPPORTED` finding says that the agent must read their texts itself. Each other skill is `DROPPED` with the reason. The prompt has no list, which is `DROPPED` too |
 
 Ingest reads a block list with one plain name on each line, or a list in brackets on one line:
 

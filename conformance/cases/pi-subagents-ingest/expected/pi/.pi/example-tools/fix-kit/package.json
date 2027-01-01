@@ -1,0 +1,22 @@
+{
+  "name": "example-tools-pi-fix-kit",
+  "version": "1.0.0",
+  "description": "Fix a defect.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi-subagents": {
+    "agents": [
+      "./subagents"
+    ]
+  },
+  "pi": {
+    "skills": [],
+    "prompts": [
+      "./prompts/example-tools-fetcher.md",
+      "./prompts/example-tools-fixer.md"
+    ],
+    "extensions": []
+  }
+}

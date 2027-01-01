@@ -38,7 +38,7 @@ class Code(StrEnum):
     UNSUPPORTED = "UNSUPPORTED"
     """The target cannot apply a component's policy; the nearest policy was written."""
     DUPLICATE_NAME = "DUPLICATE_NAME"
-    """Two plugins of one marketplace register a skill under the same name."""
+    """Two plugins of one marketplace register a skill or a Pi child profile under the same name."""
     UNREAD = "UNREAD"
     """A value of a registered hook file that xchg does not model.
 

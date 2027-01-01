@@ -21,7 +21,7 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/reviewer.md",
-    "detail": "Agent 'reviewer' runs on the claude model 'sonnet': xchg knows no pi field for the model, so pi chooses it"
+    "detail": "Agent 'reviewer' runs on the claude model 'sonnet': a Pi prompt has no field for the model, so the prompt runs on the model of the session"
   },
   {
     "plugin": "review-kit",

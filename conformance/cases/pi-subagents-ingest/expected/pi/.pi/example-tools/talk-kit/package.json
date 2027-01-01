@@ -1,0 +1,16 @@
+{
+  "name": "example-tools-pi-talk-kit",
+  "version": "1.0.0",
+  "description": "Talk about a change.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [
+      "./prompts/example-tools-speaker.md"
+    ],
+    "extensions": []
+  }
+}

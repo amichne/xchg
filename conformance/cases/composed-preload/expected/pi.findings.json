@@ -9,19 +9,19 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/absent.md",
-    "detail": "Agent 'absent' preloads plan, review: xchg knows no pi field for this list"
+    "detail": "Agent 'absent' preloads plan, review: a Pi prompt has no field for this list"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/agrees.md",
-    "detail": "Agent 'agrees' preloads plan, review: xchg knows no pi field for this list"
+    "detail": "Agent 'agrees' preloads plan, review: a Pi prompt has no field for this list"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/differs.md",
-    "detail": "Agent 'differs' preloads plan, review: xchg knows no pi field for this list"
+    "detail": "Agent 'differs' preloads plan, review: a Pi prompt has no field for this list"
   },
   {
     "plugin": "review-kit",

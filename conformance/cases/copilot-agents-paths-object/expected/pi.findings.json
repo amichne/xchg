@@ -15,7 +15,7 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/x.agent.md",
-    "detail": "Agent 'x' may use only READ, SEARCH: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+    "detail": "Agent 'x' may use only READ, SEARCH: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
   },
   {
     "plugin": "review-kit",
@@ -34,5 +34,11 @@
     "code": "REWRITTEN",
     "subject": "prompts/example-tools-z.md",
     "detail": "Converted custom/z.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/x.md",
+    "detail": "Converted agents/x.agent.md to a profile for the pi-subagents package, in which the agent has only read, grep, find, ls; Pi without that package has only the prompt"
   }
 ]

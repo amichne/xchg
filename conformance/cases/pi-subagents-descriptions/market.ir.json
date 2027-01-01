@@ -1,0 +1,219 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 5,
+  "origin": "claude",
+  "name": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "description": "Review a change.",
+      "components": [
+        {
+          "kind": "AGENT",
+          "name": "backslash",
+          "path": "agents/backslash.md",
+          "source": "source/backslash.md",
+          "description": "Match \\d+ in C:\\temp.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "colon",
+          "path": "agents/colon.md",
+          "source": "source/colon.md",
+          "description": "Use when: a test fails.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "leading-quote",
+          "path": "agents/leading-quote.md",
+          "source": "source/leading-quote.md",
+          "description": "\"Why\" comes first.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "letter",
+          "path": "agents/letter.md",
+          "source": "source/letter.md",
+          "description": "Prüfe die Änderung, naïve café.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "lines",
+          "path": "agents/lines.md",
+          "source": "source/lines.md",
+          "description": "First: \"one\".\n  # Second \\ line.\n\nThird.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "no-form",
+          "path": "agents/no-form.md",
+          "source": "source/no-form.md",
+          "description": "  A first line with a depth.\nSecond.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "number-sign",
+          "path": "agents/number-sign.md",
+          "source": "source/number-sign.md",
+          "description": "Count # marks. # Not a comment.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "quotes",
+          "path": "agents/quotes.md",
+          "source": "source/quotes.md",
+          "description": "It's for \"why\" and 'how'.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "spaces",
+          "path": "agents/spaces.md",
+          "source": "source/spaces.md",
+          "description": "  Two spaces on each side.  ",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "tab",
+          "path": "agents/tab.md",
+          "source": "source/tab.md",
+          "description": "Before\tafter.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "wrapped-quotes",
+          "path": "agents/wrapped-quotes.md",
+          "source": "source/wrapped-quotes.md",
+          "description": "\"Why\" and \"how\"",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        }
+      ]
+    }
+  ],
+  "owner": {
+    "name": "Example Tools"
+  }
+}

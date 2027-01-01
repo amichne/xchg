@@ -1,0 +1,28 @@
+{
+  "name": "example-tools-pi",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [
+      "./review-kit/prompts/example-tools-claude-code.md",
+      "./review-kit/prompts/example-tools-codex-exec-writer.md",
+      "./review-kit/prompts/example-tools-codex-exec.md",
+      "./review-kit/prompts/example-tools-cursor-agent.md",
+      "./review-kit/prompts/example-tools-release notes.md",
+      "./review-kit/prompts/example-tools-release.chain.md",
+      "./review-kit/prompts/example-tools-scout.md",
+      "./review-kit/prompts/example-tools-v1.2_x.md"
+    ],
+    "extensions": []
+  },
+  "pi-subagents": {
+    "agents": [
+      "./review-kit/subagents"
+    ]
+  }
+}

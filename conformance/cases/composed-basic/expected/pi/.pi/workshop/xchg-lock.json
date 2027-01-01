@@ -19,7 +19,7 @@
         "instructions/style.md": "sha256:07786a12a843fd82314fa16af03c9b00517a31c2763a3f1018e982a6be8857f3",
         "native.ts": "sha256:62eabc2b23e98d73d6881b5d99350ab6692e98947c32d0294ba91d14e31d01ac",
         "package.json": "sha256:d675b762cbabee40af364c784f7dd16f70d320538b0dacedfc295814eb1b2117",
-        "prompts/workshop-critic.md": "sha256:0e8b97e6c2f9c78c877958cb0d232164341a2a33af19f5173dfc9d5e59fc55e7",
+        "prompts/workshop-critic.md": "sha256:1dc6bf72f081dd39b16604b23fd8dd0b6ae41a9068b3105580ac0f52d7f2910d",
         "skills/plan/SKILL.md": "sha256:a7ace9b19e2a29e2db76da7d67de391aca305bcd5e31acb5d70e4c8a8dc5df07",
         "skills/plan/scripts/plan.py": "sha256:7d1e56d4e0a93332d01b2cd47208ab827b40ad27dc7503e7561f389886471735"
       },

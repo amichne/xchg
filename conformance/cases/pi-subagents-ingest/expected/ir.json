@@ -1,0 +1,107 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 5,
+  "origin": "pi",
+  "name": "example-tools",
+  "extensions": {
+    "pi": {
+      "package": {
+        "pi-subagents": {
+          "agents": [
+            "./fix-kit/subagents",
+            "./review-kit/subagents"
+          ]
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".pi/example-tools/review-kit"
+      },
+      "version": "1.0.0",
+      "description": "Review a change.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "COMMAND",
+          "name": "example-tools-critic",
+          "path": "prompts/example-tools-critic.md"
+        },
+        {
+          "kind": "COMMAND",
+          "name": "example-tools-open",
+          "path": "prompts/example-tools-open.md"
+        }
+      ],
+      "extensions": {
+        "pi": {
+          "package": {
+            "pi-subagents": {
+              "agents": [
+                "./subagents"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "fix-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".pi/example-tools/fix-kit"
+      },
+      "version": "1.0.0",
+      "description": "Fix a defect.",
+      "components": [
+        {
+          "kind": "COMMAND",
+          "name": "example-tools-fetcher",
+          "path": "prompts/example-tools-fetcher.md"
+        },
+        {
+          "kind": "COMMAND",
+          "name": "example-tools-fixer",
+          "path": "prompts/example-tools-fixer.md"
+        }
+      ],
+      "extensions": {
+        "pi": {
+          "package": {
+            "pi-subagents": {
+              "agents": [
+                "./subagents"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "talk-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".pi/example-tools/talk-kit"
+      },
+      "version": "1.0.0",
+      "description": "Talk about a change.",
+      "components": [
+        {
+          "kind": "COMMAND",
+          "name": "example-tools-speaker",
+          "path": "prompts/example-tools-speaker.md"
+        }
+      ]
+    }
+  ]
+}

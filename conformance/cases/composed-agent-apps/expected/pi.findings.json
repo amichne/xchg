@@ -21,7 +21,7 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/limited.md",
-    "detail": "Agent 'limited' may use only READ, SEARCH: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+    "detail": "Agent 'limited' may use only READ, SEARCH: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
   },
   {
     "plugin": "review-kit",
@@ -39,7 +39,7 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/toolless.md",
-    "detail": "Agent 'toolless' may use no tool: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+    "detail": "Agent 'toolless' may use no tool: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
   },
   {
     "plugin": "review-kit",
@@ -70,5 +70,17 @@
     "code": "REWRITTEN",
     "subject": "prompts/example-tools-toolless.md",
     "detail": "Converted agents/toolless.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/limited.md",
+    "detail": "Converted agents/limited.md to a profile for the pi-subagents package, in which the agent has only read, grep, find, ls; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/toolless.md",
+    "detail": "Converted agents/toolless.md to a profile for the pi-subagents package, in which the agent has no tool; Pi without that package has only the prompt"
   }
 ]

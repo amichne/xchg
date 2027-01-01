@@ -1,0 +1,28 @@
+{
+  "name": "example-tools-pi",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./review-kit/skills/review"
+    ],
+    "prompts": [
+      "./fix-kit/prompts/example-tools-fetcher.md",
+      "./fix-kit/prompts/example-tools-fixer.md",
+      "./review-kit/prompts/example-tools-critic.md",
+      "./review-kit/prompts/example-tools-open.md",
+      "./talk-kit/prompts/example-tools-speaker.md"
+    ],
+    "extensions": []
+  },
+  "pi-subagents": {
+    "agents": [
+      "./fix-kit/subagents",
+      "./review-kit/subagents"
+    ]
+  }
+}

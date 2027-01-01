@@ -15,31 +15,61 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/caller.agent.md",
-    "detail": "Agent 'caller' may use only github/* of copilot: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+    "detail": "Agent 'caller' may use only github/* of copilot: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/finder.agent.md",
-    "detail": "Agent 'finder' may use only Grep, powershell of copilot: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+    "detail": "Agent 'finder' may use only Grep, powershell of copilot: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/planner.agent.md",
-    "detail": "Agent 'planner' may use only agent, todo of copilot: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+    "detail": "Agent 'planner' may use only agent, todo of copilot: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/reader.agent.md",
-    "detail": "Agent 'reader' may use only read, web, docs/search of copilot: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+    "detail": "Agent 'reader' may use only read, web, docs/search of copilot: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/thinker.agent.md",
-    "detail": "Agent 'thinker' may use no tool: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+    "detail": "Agent 'thinker' may use no tool: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "subagents/caller.md",
+    "detail": "Agent 'caller' may use 'github/*': xchg knows no Pi tool for it, so the profile does not have it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "subagents/planner.md",
+    "detail": "Agent 'planner' may use 'agent': xchg knows no Pi tool for it, so the profile does not have it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "subagents/planner.md",
+    "detail": "Agent 'planner' may use 'todo': xchg knows no Pi tool for it, so the profile does not have it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "subagents/reader.md",
+    "detail": "Agent 'reader' may use 'docs/search': xchg knows no Pi tool for it, so the profile does not have it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "subagents/reader.md",
+    "detail": "Agent 'reader' may use 'web': xchg knows no Pi tool for it, so the profile does not have it"
   },
   {
     "plugin": "review-kit",
@@ -70,5 +100,35 @@
     "code": "REWRITTEN",
     "subject": "prompts/example-tools-thinker.md",
     "detail": "Converted agents/thinker.agent.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/caller.md",
+    "detail": "Converted agents/caller.agent.md to a profile for the pi-subagents package, in which the agent has no tool; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/finder.md",
+    "detail": "Converted agents/finder.agent.md to a profile for the pi-subagents package, in which the agent has only grep, find, ls, bash; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/planner.md",
+    "detail": "Converted agents/planner.agent.md to a profile for the pi-subagents package, in which the agent has no tool; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/reader.md",
+    "detail": "Converted agents/reader.agent.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/thinker.md",
+    "detail": "Converted agents/thinker.agent.md to a profile for the pi-subagents package, in which the agent has no tool; Pi without that package has only the prompt"
   }
 ]

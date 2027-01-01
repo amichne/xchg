@@ -13,14 +13,17 @@
         "agents/reader.agent.md": "sha256:2090989e8b21c39138124ebb3da43a395999d1a108b2ce4f197a3e6790778088",
         "agents/researcher.agent.md": "sha256:eba914312d6399692b358f8faa1531524454eef9c2709b08012a689759be548f",
         "agents/star.agent.md": "sha256:c47ed2ac9495c2a25d21eabd976093fa999b5602acdfe0d11fea6ea0c681c022",
-        "package.json": "sha256:ec8021659e858ac239d37819b79992927d7ecde804bee86b5842935719e527d3",
-        "prompts/example-tools-helper.md": "sha256:96c49fb04d2ed294d5ab2fe9805d0c689df11582c3b14029541d663232899c6d",
-        "prompts/example-tools-maker.md": "sha256:75dbaef9f73cc1b7c663b5bafca7b729d95ad1229213c8c8eb370e5df77b7d64",
-        "prompts/example-tools-reader.md": "sha256:736b7bfacb4655f9549323ec6b4e759144f82d17522687581f61e8bd9a4e6e22",
-        "prompts/example-tools-researcher.md": "sha256:5b23846017a37afea9b77f0735fa3ce13b5f6be117f28bd0f100fa3b0db96f83",
-        "prompts/example-tools-star.md": "sha256:b7cdf970c1d65c47c9de876f9d019e83fa0002e2f90449a57fc3c4b24332f05b",
+        "package.json": "sha256:897b8e285f79fb269c8ea00148d307714283485f8efc0f832fb94db0a922d0be",
+        "prompts/example-tools-helper.md": "sha256:cdf7059030fd1cf927c53abfd0a2f3a1d4c30420d040a31c8d2d40d559c51425",
+        "prompts/example-tools-maker.md": "sha256:792d08fac63ac825e23097d3364464f5131e21d0f4c4d950e01319d47e484e44",
+        "prompts/example-tools-reader.md": "sha256:41d720f94c25b0e6137660f17c05431b6fd890b1ea1770b4d89e3902b3dc8cff",
+        "prompts/example-tools-researcher.md": "sha256:11eae7524aa0d0bd39664fa4d66ce82739c5eb3bda47ecc9c0014e3de776602b",
+        "prompts/example-tools-star.md": "sha256:ee500fc6e4c7b21f72d88dc8900bf9f3e49b441d810c1d9a795ceae041894413",
         "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
-        "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
+        "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949",
+        "subagents/maker.md": "sha256:e416f948c516b6a291df950647a022c3f29b7dfd8320f0ad34645c66284b61da",
+        "subagents/reader.md": "sha256:015281fff876c272d937353b3b7ed270038b1e5cf1bbb9e536cbe671d79c3b04",
+        "subagents/researcher.md": "sha256:87c80562575e28177901d612b21303114c9b7a2ab8c318a59d4935994a7ab1d2"
       },
       "executables": []
     }

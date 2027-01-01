@@ -1,0 +1,31 @@
+{
+  "name": "example-tools-pi",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [
+      "./review-kit/prompts/example-tools-backslash.md",
+      "./review-kit/prompts/example-tools-colon.md",
+      "./review-kit/prompts/example-tools-leading-quote.md",
+      "./review-kit/prompts/example-tools-letter.md",
+      "./review-kit/prompts/example-tools-lines.md",
+      "./review-kit/prompts/example-tools-no-form.md",
+      "./review-kit/prompts/example-tools-number-sign.md",
+      "./review-kit/prompts/example-tools-quotes.md",
+      "./review-kit/prompts/example-tools-spaces.md",
+      "./review-kit/prompts/example-tools-tab.md",
+      "./review-kit/prompts/example-tools-wrapped-quotes.md"
+    ],
+    "extensions": []
+  },
+  "pi-subagents": {
+    "agents": [
+      "./review-kit/subagents"
+    ]
+  }
+}

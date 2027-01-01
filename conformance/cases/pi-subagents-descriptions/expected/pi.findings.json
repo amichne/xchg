@@ -1,0 +1,206 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/backslash.md",
+    "detail": "Agent 'backslash' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/colon.md",
+    "detail": "Agent 'colon' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/leading-quote.md",
+    "detail": "Agent 'leading-quote' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/letter.md",
+    "detail": "Agent 'letter' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/lines.md",
+    "detail": "Agent 'lines' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/no-form.md",
+    "detail": "Agent 'no-form' gets no profile for pi-subagents, so on Pi it is only a prompt: no form of the header gives its description back"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/no-form.md",
+    "detail": "Agent 'no-form' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/number-sign.md",
+    "detail": "Agent 'number-sign' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/quotes.md",
+    "detail": "Agent 'quotes' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/spaces.md",
+    "detail": "Agent 'spaces' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/tab.md",
+    "detail": "Agent 'tab' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/wrapped-quotes.md",
+    "detail": "Agent 'wrapped-quotes' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-backslash.md",
+    "detail": "Converted agents/backslash.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-colon.md",
+    "detail": "Converted agents/colon.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-leading-quote.md",
+    "detail": "Converted agents/leading-quote.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-letter.md",
+    "detail": "Converted agents/letter.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-lines.md",
+    "detail": "Converted agents/lines.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-no-form.md",
+    "detail": "Converted agents/no-form.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-number-sign.md",
+    "detail": "Converted agents/number-sign.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-quotes.md",
+    "detail": "Converted agents/quotes.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-spaces.md",
+    "detail": "Converted agents/spaces.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-tab.md",
+    "detail": "Converted agents/tab.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-wrapped-quotes.md",
+    "detail": "Converted agents/wrapped-quotes.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/backslash.md",
+    "detail": "Converted agents/backslash.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/colon.md",
+    "detail": "Converted agents/colon.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/leading-quote.md",
+    "detail": "Converted agents/leading-quote.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/letter.md",
+    "detail": "Converted agents/letter.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/lines.md",
+    "detail": "Converted agents/lines.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/number-sign.md",
+    "detail": "Converted agents/number-sign.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/quotes.md",
+    "detail": "Converted agents/quotes.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/spaces.md",
+    "detail": "Converted agents/spaces.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/tab.md",
+    "detail": "Converted agents/tab.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/wrapped-quotes.md",
+    "detail": "Converted agents/wrapped-quotes.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  }
+]

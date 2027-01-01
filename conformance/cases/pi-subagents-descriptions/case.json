@@ -1,0 +1,6 @@
+{
+  "ir": "market.ir.json",
+  "targets": [
+    "pi"
+  ]
+}

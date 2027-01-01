@@ -6,6 +6,11 @@
   "keywords": [
     "pi-package"
   ],
+  "pi-subagents": {
+    "agents": [
+      "./subagents"
+    ]
+  },
   "pi": {
     "skills": [
       "./skills/plan",

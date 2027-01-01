@@ -11,10 +11,11 @@
         "agents/x.agent.md": "sha256:4eda6a7f242800daedeccd38ddb9ad11c91dc53ed1afeced7af25451462e31bf",
         "agents/y.md": "sha256:f49d4e8fa3daeeb7938ae49fbe4a17d3916021f84d20c007dbbacdc85e3d53f6",
         "custom/z.md": "sha256:3cc68c3f66aaf210fb55e4582be1c4a4b1904dc588cce5b09bb5461c8886171c",
-        "package.json": "sha256:a7408569ace48502778035e9f697caae083dd810789f2cbf06587d0f0f747c5f",
-        "prompts/example-tools-x.md": "sha256:4c52252a24bd09071e8598a2442672094d7d2a4a46dbcb5f81137678e45fb474",
-        "prompts/example-tools-y.md": "sha256:20c82ea493bbf003db6636b4cdf00a12168f260378f7378f878739411e864b44",
-        "prompts/example-tools-z.md": "sha256:309e255a97e064747d693bcb820af5d78b13515e21d56cef143c6cc9dee203a5"
+        "package.json": "sha256:05eab6e56fa8cb11d8f64020679782ec8b003351610bd353022b2e0f84abba17",
+        "prompts/example-tools-x.md": "sha256:eeb34337c63d99ffc76a40cf653500932c36b0f4587c283bd857c9b600c77919",
+        "prompts/example-tools-y.md": "sha256:6ab41e9e1f45c5d1b8847d9bf7850cfdd4c50a73926412e7152f0ce54d8311bb",
+        "prompts/example-tools-z.md": "sha256:9d315635589a5c4dcafdfd00fdf14e91f5919329696df8fbfd1f78f41ab37584",
+        "subagents/x.md": "sha256:d70e9a9d433b0b033fc05519ce8f0a04e13c5bbfc70eb6356cfe02a2347f0e27"
       },
       "executables": []
     }

@@ -1,0 +1,110 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "DROPPED",
+    "subject": "agents/fetcher.md",
+    "detail": "Agent 'fetcher' may use only Read, Grep, WebFetch of claude: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "DROPPED",
+    "subject": "agents/fixer.md",
+    "detail": "Agent 'fixer' may use only READ, SEARCH, FILE_EDIT, SHELL: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "DROPPED",
+    "subject": "subagents/fetcher.md",
+    "detail": "Agent 'fetcher' may use 'WebFetch': xchg knows no Pi tool for it, so the profile does not have it"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "DROPPED",
+    "subject": "subagents/fixer.md",
+    "detail": "Agent 'fixer' runs on the claude model 'opus': a model name of another host can fail the launch of the agent, so xchg writes no 'model' line"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-fetcher.md",
+    "detail": "Converted agents/fetcher.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-fixer.md",
+    "detail": "Converted agents/fixer.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-fixer.md",
+    "detail": "Pi replaces $1 in a prompt, so each of them has an escape"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/fetcher.md",
+    "detail": "Converted agents/fetcher.md to a profile for the pi-subagents package, in which the agent has only read, grep, find, ls; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/fixer.md",
+    "detail": "Converted agents/fixer.md to a profile for the pi-subagents package, in which the agent has only read, grep, find, ls, edit, write, bash; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "UNSUPPORTED",
+    "subject": "subagents/fetcher.md",
+    "detail": "Agent 'fetcher' may use Grep: the profile has grep, find, ls for it, and so also the work of Glob"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/critic.md",
+    "detail": "Agent 'critic' may use only READ, SEARCH: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/critic.md",
+    "detail": "Agent 'critic' preloads review: a Pi prompt has no field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-critic.md",
+    "detail": "Converted agents/critic.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-open.md",
+    "detail": "Converted agents/open.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/critic.md",
+    "detail": "Converted agents/critic.md to a profile for the pi-subagents package, in which the agent has only read, grep, find, ls; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "UNSUPPORTED",
+    "subject": "subagents/critic.md",
+    "detail": "Agent 'critic' preloads review: in pi-subagents the agent starts with the name, description, and location of each skill, and it must read the text itself"
+  },
+  {
+    "plugin": "talk-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-speaker.md",
+    "detail": "Converted agents/speaker.md to a Pi prompt that keeps only its description"
+  }
+]
