@@ -1,0 +1,1 @@
+{"version":4,"files":{"src/xchg/nativehooks.py":{"blob":"45cbd96d2401455f077c5826cdeaeaef7b9668a8","ranges":[{"start":1,"end":502,"author":"human","identity":"austin"}]},"tests/test_native_hooks_render.py":{"blob":"bcc1cbe4052b267f99fe0ecf468303f2414cc04b","ranges":[{"start":1,"end":184,"author":"human","identity":"austin"}]}},"sessions":{}}
