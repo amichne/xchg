@@ -18,8 +18,9 @@ from xchg import (
     preload,
     skillfacts,
 )
+from xchg.agentlist import Fate, fate
 from xchg.agenttools import EmptyList, NoAgentFile, ToolTable
-from xchg.discovery import HostName, Named, found, scans_for_agents
+from xchg.discovery import HostName, Named, found, registers_agent
 from xchg.findings import Code, Finding
 from xchg.frontmatter import Unframed
 from xchg.headerkey import Absent, Found, Opaque, Undecidable
@@ -86,7 +87,6 @@ from xchg.paths import (
     utf8,
 )
 from xchg.skillfacts import SkillFacts
-from xchg.withheld import AGENTS, Fate, agent_paths, fate, referenced, require_unnamed
 from xchg.yamltext import Missing, Text, Unread
 
 if TYPE_CHECKING:
@@ -268,8 +268,8 @@ class Payload:
     files: dict[str, File]
     """The host module and `Builder.register_hooks` still change these."""
     hooks: AuthoredHooks | NoRoute
-    withheld: Mapping[str, Fate]
-    """The path of each agent that the target must not register, with what happened to its file."""
+    agents: Mapping[str, Fate]
+    """What the target does with each agent, by its path. Empty for a target without agent files."""
 
 
 class InPlace(Enum):
@@ -574,8 +574,8 @@ class Builder:
         for skill in (*plugin.of(Skill), *stored):
             self._state_invocation(plugin, skill, result, own=own)
             self._state_facts(plugin, skill, result)
-        withheld = self._state_agents(plugin, origin, named, result)
-        return Payload(result, hooks, withheld)
+        agents = self._state_agents(plugin, origin, named, result)
+        return Payload(result, hooks, agents)
 
     def _authored_hooks(
         self, plugin: Plugin, origin: Convention, files: Mapping[str, File]
@@ -728,9 +728,9 @@ class Builder:
         The target finds a preloaded skill by its name, so one that it does not register is lost.
         An agent that it does not register starts with no skill at all.
 
-        The result has each agent without a tool that the target has no form for.
+        The result has what the target does with each agent.
         """
-        withheld: dict[str, Fate] = {}
+        fates: dict[str, Fate] = {}
         own = origin == self.target
         match self.target.agent_file:
             case NoAgentFile():
@@ -747,14 +747,18 @@ class Builder:
                     for skill in plugin.of(Skill)
                     if skill.path in paths and skill.path.rsplit("/", 1)[-1] == skill.name
                 }
-                started = found(result, self.target.name, Kind.AGENT, named)
                 for agent in plugin.of(Agent):
                     tools = self._tools(plugin, agent, table)
                     unsayable = tools == NoTool() and table.empty is EmptyList.UNDOCUMENTED
-                    if unsayable and not (own and _says_no_tool(result, agent, table)):
-                        withheld[agent.path] = self._withhold(plugin, agent, result)
+                    decided = fate(
+                        sayable=not unsayable or (own and _says_no_tool(result, agent, table)),
+                        found=registers_agent(self.target.name, agent.path, named),
+                    )
+                    fates[agent.path] = decided
+                    if decided is Fate.WITHHELD:
+                        self._withhold(plugin, agent, result)
                         continue
-                    if agent.path in started or scans_for_agents(self.target.name, agent.path):
+                    if decided is Fate.REGISTERED:
                         lost = tuple(name for name in agent.skills if name not in held)
                         reason = f"{self.target.name} registers no such skill of this plugin"
                     else:
@@ -765,7 +769,7 @@ class Builder:
                     plain = agentheader.states_nothing(header)
                     if agent.path in result or not plain:  # a directory states nothing
                         self._state_agent(plugin, origin, agent, header, table, result)
-        return withheld
+        return fates
 
     def _header(
         self, plugin: Plugin, agent: Agent, held: set[str], tools: Tools
@@ -804,82 +808,16 @@ class Builder:
                     self.note(plugin.name, Code.UNSUPPORTED, agent.path, detail)
                 return written.tools
 
-    def _withhold(self, plugin: Plugin, agent: Agent, result: dict[str, File]) -> Fate:
-        """Keep the target from registering an agent without a tool, for which it has no form."""
+    def _withhold(self, plugin: Plugin, agent: Agent, result: dict[str, File]) -> None:
+        """Report an agent without a tool, for which the target has no form. Its file stays."""
         _ = component_file(result, agent, plugin.name)
         target = self.target.name
-        kept = {
-            part: section(plugin.extensions, target, part) or {} for part in ("manifest", "entry")
-        }
-        listed = {
-            path
-            for part, fields in kept.items()
-            if AGENTS in fields
-            for path in agent_paths(fields[AGENTS], f"{plugin.name}: {target}.{part}.{AGENTS}")
-        }
-        root_name = self.target.root_name
-        decided = fate(
-            scanned=scans_for_agents(target, agent.path),
-            listed=agent.path in listed,
-            shared=_has_component(plugin, agent.path, Agent)
-            or any(
-                referenced(agent.path, fields, self.target.path_fields, root_name)
-                for fields in kept.values()
-            ),
-        )
-        match decided:
-            case Fate.COPIED | Fate.UNLISTED:
-                outcome = "the file keeps its own header"
-            case Fate.REMOVED:
-                del result[agent.path]
-                outcome = "the agent is not written"
-            case Fate.CONFLICT:
-                raise Rejected(
-                    "SHARED_AGENT_FILE",
-                    f"{plugin.name}: {target} would register {agent.path} as an agent with every "
-                    "tool, and another part of the plugin needs the file",
-                )
         detail = (
             f"Agent {agent.name!r} has no tool on {target}, and the documentation of {target} has "
-            f"no form for that, so {outcome}"
+            f"no form for that, so {target} does not register it"
         )
         self.note(plugin.name, Code.DROPPED, agent.path, detail)
         self._lose_preload(plugin, agent, agent.skills, f"{target} gets no such agent")
-        return decided
-
-    def unlist_agents(
-        self, plugin: Plugin, payload: Payload, part: str, fields: JsonObject
-    ) -> None:
-        """Take each withheld agent out of an `agents` field. `_withhold` read its form.
-
-        A list that loses each path stays as an empty list, because the target scans its own
-        directory again without the field.
-        """
-        if not payload.withheld or AGENTS not in fields:
-            return
-        value = fields[AGENTS]
-        listed = value if isinstance(value, list) else [value]
-        kept: list[Json] = []
-        for item in listed:
-            if isinstance(item, str) and _names_one(item, set(payload.withheld)):
-                detail = (
-                    f"Names {item!r}, where the projection writes no agent for {self.target.name}"
-                )
-                self.note(plugin.name, Code.DROPPED, f"{self.target.name}.{part}.{AGENTS}", detail)
-            else:
-                kept.append(item)
-        if len(kept) < len(listed):
-            fields[AGENTS] = kept
-
-    def require_unnamed(self, plugin: Plugin, payload: Payload, written: JsonObject) -> None:
-        """Reject a manifest and an entry that name the file of a withheld agent.
-
-        `source` of an entry is the place of the whole plugin, and not a path in it.
-        """
-        try:
-            require_unnamed(payload.withheld, written, self.target.root_name)
-        except Rejected as rejection:
-            raise Rejected(rejection.code, f"{plugin.name}: {rejection.message}") from None
 
     def _model(self, plugin: Plugin, agent: Agent) -> Model:
         match agent.model:
@@ -1166,13 +1104,17 @@ class Builder:
         return SharedFile(after, mode)
 
     def _shared(self, plugin: Plugin, path: str) -> bool:
-        """Whether something else than a hook component names a hook file, or its directory.
+        """Whether something else than a hook component names a file, or a directory that holds it.
 
         That is another component, or a path that the IR keeps for the manifest or the entry of
-        the target, outside `hooks`. A value is a path in a field that the target reads as one, in
-        any spelling. In another field only a string that starts with `./` is one, so a category
-        is none.
+        the target. A value is a path in a field that the target reads as one, in any spelling.
+        In another field only a string that starts with `./` is one, so a category is none.
         """
+        components = [
+            PluginPath.of_key(component.path)
+            for component in plugin.components
+            if not isinstance(component, Hooks)
+        ]
         kept = (
             section(plugin.extensions, self.target.name, part) for part in ("manifest", "entry")
         )
@@ -1184,9 +1126,7 @@ class Builder:
             if isinstance(item, str) and (key in self.target.path_fields or item.startswith("./"))
         ]
         file = PluginPath.of_key(path)
-        return _has_component(plugin, path, Hooks) or any(
-            named is not None and file.within(named) for named in values
-        )
+        return any(named is not None and file.within(named) for named in (*components, *values))
 
     def _merged(self, plugin: Plugin, origin: Convention, files: dict[str, File]) -> File:
         """One document for all hook files of a pair of hosts that has no `HookRoute`."""
@@ -1612,16 +1552,6 @@ def _named_path(spelling: str) -> PluginPath | None:
         return plugin_path(spelling)
     except Rejected:
         return None
-
-
-def _has_component(plugin: Plugin, path: str, kind: type[Hooks | Agent]) -> bool:
-    """Whether a component of another kind is the file, or a directory that has it."""
-    file = PluginPath.of_key(path)
-    return any(
-        file.within(PluginPath.of_key(component.path))
-        for component in plugin.components
-        if not isinstance(component, kind)
-    )
 
 
 def _names_one(spelling: str, paths: set[str]) -> bool:

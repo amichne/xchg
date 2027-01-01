@@ -10,15 +10,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from xchg import agenttools
+from xchg import agentlist, agenttools
+from xchg.agentlist import AGENTS, Fate
 from xchg.discovery import (
+    CLAUDE_AGENTS,
     CLAUDE_HOOKS,
     CLAUDE_MCP,
     CLAUDE_SKILLS,
     Named,
     component_at,
     found,
-    scans_for_agents,
 )
 from xchg.findings import Code
 from xchg.hosts.base import (
@@ -71,7 +72,6 @@ from xchg.jsonvalue import (
     without,
 )
 from xchg.paths import read_optional, read_required, read_tree, relative
-from xchg.withheld import Fate
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -140,7 +140,7 @@ class Claude:
                 raise Rejected("NAME_MISMATCH", f"{name}: plugin.json names another plugin")
             shared = common(manifest)
         consumed = {"name", *shared.consumed}
-        named = _named(manifest)
+        named = _named(manifest, entry)
         hooks = found(files, CLAUDE.name, Kind.HOOKS, named)
         if isinstance(manifest.get("hooks"), str):
             consumed.add("hooks")
@@ -229,28 +229,32 @@ class Claude:
 
         place = build.places[plugin.name]
         skills = build.skills_scan(market, plugin, fixed=CLAUDE_SKILLS)
-        payload = build.unpack(market, plugin, root, Named(skills=skills.directory))
+        manifestless = CLAUDE.name in plugin.extensions and _manifestless(plugin)
+        stated = {} if manifestless else section(plugin.extensions, CLAUDE.name, "manifest") or {}
+        read = agentlist.read(stated, entry)
+        payload = build.unpack(
+            market, plugin, root, Named(skills=skills.directory, claude_agents=read)
+        )
         files = payload.files
         stored = tuple(files)
         hooks = self._hooks(build, plugin, payload, entry)
         registration = self._registration(plugin, hooks.paths)
         _unregistered(build, plugin, skills, payload)
-        build.unlist_agents(plugin, payload, "manifest", hooks.manifest)
-        build.unlist_agents(plugin, payload, "entry", entry)
         for key, file in files.items():
             build.put(place, key, file)
 
         manifest: JsonObject = {}
-        if CLAUDE.name in plugin.extensions and _manifestless(plugin):
+        if manifestless:
             entry.update(registration)
         else:
             manifest.update(manifest_fields(plugin))
             manifest.update(registration)
             manifest.update(without(hooks.manifest, set(manifest)))
+        if Fate.WITHHELD in payload.agents.values():
+            _list_agents(build, plugin, payload, manifest, entry)
+        if manifest:
             build.put_json(place, MANIFEST, manifest)
-        for written in (manifest, without(entry, {"source"})):
-            build.require_unnamed(plugin, payload, written)
-        build.report_found(plugin, stored, _named(manifest))
+        build.report_found(plugin, stored, _named(manifest, entry))
         return entry
 
     def _registration(self, plugin: Plugin, hooks: tuple[str, ...]) -> JsonObject:
@@ -279,33 +283,83 @@ class Claude:
         return build.register_hooks(plugin, payload, OneDocument(CLAUDE_HOOKS, detail), entry)
 
 
-def _named(manifest: JsonObject) -> Named:
-    """What a manifest changes about where Claude looks."""
+def _named(manifest: JsonObject, entry: JsonObject) -> Named:
+    """What a manifest and an entry change about where Claude looks."""
     mcp = manifest.get("mcpServers")
-    return Named(mcp=relative(mcp) if isinstance(mcp, str) else None)
+    return Named(
+        mcp=relative(mcp) if isinstance(mcp, str) else None,
+        claude_agents=agentlist.read(manifest, entry),
+    )
+
+
+def _list_agents(
+    build: Builder, plugin: Plugin, payload: Payload, manifest: JsonObject, entry: JsonObject
+) -> None:
+    """Name each agent that Claude must register, so that it scans for no other one.
+
+    The list is in `plugin.json`, because only that key replaces the scan. An entry can only add
+    agents, so its list goes there too. Claude refuses an entry with `strict: false` that names
+    components beside a manifest that does, and without the key it joins the two.
+    """
+    for part, fields in (("manifest", manifest), ("entry", entry)):
+        agentlist.require_readable(fields, f"{plugin.name}: {CLAUDE.name}.{part}")
+    if not manifest:  # the plugin had none
+        manifest.update(manifest_fields(plugin))
+    before = agentlist.read(manifest, entry)
+    authored = (before.listed or frozenset[str]()) | before.added
+    own = build.market.origin == CLAUDE.name and isinstance(plugin.source, LocalSource)
+    if own and before.listed is None:  # the source registers these files too
+        authored |= {path for path in payload.files if before.registers(path)}
+    paths = agentlist.listed(payload.agents, authored)
+    if before.listed is None:
+        _note_names(build, plugin, paths)
+        detail = "Lists the agents for Claude, which would also register an agent without a tool"
+        build.note(plugin.name, Code.DERIVED, "claude.manifest.agents", detail)
+    elif before.listed != frozenset(paths):
+        detail = "Lists the agents for Claude again, without an agent that has no tool"
+        build.note(plugin.name, Code.REWRITTEN, "claude.manifest.agents", detail)
+    if before.listed != frozenset(paths):
+        manifest[AGENTS] = ["./" + path for path in paths]
+    if entry.pop(AGENTS, None) is not None:
+        detail = "The list of the manifest has these agents, because an entry only adds to it"
+        build.note(plugin.name, Code.REWRITTEN, "claude.entry.agents", detail)
+    if entry.get("strict") is False:
+        del entry["strict"]
+        detail = "Claude loads no entry with 'strict: false' beside the list of the manifest"
+        build.note(plugin.name, Code.DROPPED, "claude.entry.strict", detail)
+
+
+def _note_names(build: Builder, plugin: Plugin, paths: list[str]) -> None:
+    """Report each agent in a subfolder, whose name on Claude has the folders only after a scan."""
+    for path in paths:
+        folders = path.split("/")[1:-1]
+        if path.startswith(CLAUDE_AGENTS + "/") and folders:
+            detail = (
+                f"Claude names a listed agent without its folders, so the name of this one loses "
+                f"{':'.join(folders) + ':'!r}"
+            )
+            build.note(plugin.name, Code.REWRITTEN, path, detail)
 
 
 def _unregistered(build: Builder, plugin: Plugin, skills: SkillsScan, payload: Payload) -> None:
-    """Report components outside Claude's default discovery locations."""
+    """Report components that Claude does not register."""
     for component in plugin.components:
         if skills.unread and isinstance(component, Skill):
             continue
-        if payload.withheld.get(component.path) is Fate.REMOVED and isinstance(component, Agent):
-            continue
-        reason = _unregistered_reason(component)
+        reason = _unregistered_reason(component, payload)
         if reason is not None:
             build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
 
 
-def _unregistered_reason(component: Component) -> str | None:
-    """Why Claude's default layout does not register this component, or None if it does."""
+def _unregistered_reason(component: Component, payload: Payload) -> str | None:
+    """Why Claude does not register this component, or None if it does."""
     path = component.path
     match component:
         case Skill():
             at = component_at(CLAUDE.name, component.kind, path + "/SKILL.md", Named())
             registered = at == path and path.endswith("/" + component.name)
         case Agent():
-            registered = scans_for_agents(CLAUDE.name, path)
+            registered = payload.agents[path] is Fate.REGISTERED
         case Command():
             registered = component_at(CLAUDE.name, component.kind, path, Named()) == path
         case Hooks() | Mcp():

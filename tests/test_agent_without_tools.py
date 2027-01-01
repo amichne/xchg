@@ -1,13 +1,12 @@
 """Claude has no form for an agent without a tool. So Claude may not register one, by any way.
 
-A file that Claude finds without `tools` gives the agent every tool. The projection removes that
-file, and no manifest may name it after that.
+A file that Claude finds without `tools` gives the agent every tool. The projection keeps that file,
+and a list in the manifest replaces the scan that would find it.
 """
 
 from __future__ import annotations
 
 from dataclasses import replace
-from itertools import product
 from typing import TYPE_CHECKING
 
 import pytest
@@ -35,7 +34,6 @@ from xchg.jsonvalue import Rejected, load
 from xchg.paths import Memory
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
     from pathlib import Path
 
     from xchg.findings import Finding
@@ -103,57 +101,192 @@ def manifest_of(files: dict[str, bytes]) -> JsonObject:
     return value
 
 
-LISTS: dict[str, tuple[Json, Json]] = {
-    "the one path": ([f"./{CRITIC}"], []),
-    "a string": (f"./{CRITIC}", []),
-    "another spelling": (["././agents//critic.md"], []),
-    "beside another": ([f"./{CRITIC}", "./more/aide.md"], ["./more/aide.md"]),
-    "only another": (["./more/aide.md"], ["./more/aide.md"]),
-    "none": ([], []),
+COMMANDS: dict[str, JsonObject] = {
+    "an object": {"commands": {"check": {"source": f"./{CRITIC}"}}},
+    "its directory": {"commands": "./agents/."},
+    "a hook command": {
+        "hooks": {"Stop": [{"hooks": [{"type": "command", "command": f"cat ../{CRITIC}"}]}]}
+    },
+    "nothing": {},
 }
+
+
+def findings_about(findings: tuple[Finding, ...], subject: str) -> list[Code]:
+    return [finding.code for finding in findings if finding.subject == subject]
 
 
 @pytest.mark.parametrize(
     "tools", [NoTool(), NativeTools("copilot", ("github/*",))], ids=["no", "x"]
 )
-@pytest.mark.parametrize(("value", "kept"), LISTS.values(), ids=LISTS)
-def test_no_manifest_names_an_agent_that_is_not_written(
-    value: Json, kept: Json, tools: Tools, tmp_path: Path
+@pytest.mark.parametrize("manifest", COMMANDS.values(), ids=COMMANDS)
+def test_the_file_stays_and_an_empty_list_replaces_the_scan(
+    manifest: JsonObject, tools: Tools, tmp_path: Path
 ) -> None:
-    """An empty list stays. Without the key, Claude would scan `agents/` again."""
-    source = market(tmp_path, tools=tools, manifest={"agents": value})
+    """No field can name an absent file, in any spelling, because no file goes."""
+    source = market(tmp_path, tools=tools, manifest=manifest or None)
     files, findings = claude(source, tmp_path)
-    assert CRITIC not in files
+    assert files[CRITIC].decode() == FILE
+    assert manifest_of(files)["agents"] == []
+    assert {key: manifest_of(files)[key] for key in manifest} == manifest
+    assert not {kind for kind, _ in components(source, tmp_path)} & {Kind.AGENT}
+    assert set(findings_about(findings, CRITIC)) == {Code.DROPPED, Code.REFERENCE_ONLY}
+    assert findings_about(findings, "claude.manifest.agents") == [Code.DERIVED]
+
+
+LISTS: dict[str, tuple[Json, Json]] = {
+    "the one path": ([f"./{CRITIC}"], []),
+    "a string": (f"./{CRITIC}", []),
+    "another spelling": (["././agents//critic.md"], []),
+    "beside another": ([f"./{CRITIC}", "./more/aide.md"], ["./more/aide.md"]),
+    "only another": (["././more/aide.md"], ["././more/aide.md"]),
+    "only another, as a string": ("./more/aide.md", "./more/aide.md"),
+    "none": ([], []),
+}
+
+
+@pytest.mark.parametrize(("value", "kept"), LISTS.values(), ids=LISTS)
+def test_the_list_of_a_manifest_keeps_what_claude_may_register(
+    value: Json, kept: Json, tmp_path: Path
+) -> None:
+    """A path that is no agent of the IR was registered by its author, so it stays."""
+    manifest: JsonObject = {"agents": value, "commands": [f"./{CRITIC}"]}
+    files, findings = claude(market(tmp_path, manifest=manifest), tmp_path)
+    assert CRITIC in files
     assert manifest_of(files)["agents"] == kept
-    assert components(source, tmp_path) == set()
-    named = [f.detail for f in findings if f.subject == "claude.manifest.agents"]
-    assert len(named) == (value != kept)
-    assert all("where the projection writes no agent for claude" in detail for detail in named)
+    assert manifest_of(files)["commands"] == [f"./{CRITIC}"]
+    changed = [Code.REWRITTEN] if value != kept else []
+    assert findings_about(findings, "claude.manifest.agents") == changed
 
 
-def test_no_catalog_entry_names_an_agent_that_is_not_written(tmp_path: Path) -> None:
-    source = market(tmp_path, entry={"agents": [f"./{CRITIC}"]})
-    files, findings = claude(source, tmp_path)
+def beside(path: str) -> Agent:
+    """An agent with tools, from the same source file."""
+    name = path.rsplit("/", 1)[-1].removesuffix(".md")
+    return replace(AGENT, name=name, path=path, tools=OnlyTools((Capability.READ,)))
+
+
+OTHERS = tuple(
+    map(beside, ["helpers/c.md", "agents/b.md", "agents/review/deep/a.md", "agents/review/a b.md"])
+)
+
+
+def test_each_agent_with_tools_that_claude_scans_is_in_the_list(tmp_path: Path) -> None:
+    """Each one by its own file, also below a subfolder. Claude did not scan `helpers/`."""
+    files, findings = claude(market(tmp_path, beside=OTHERS), tmp_path)
+    assert manifest_of(files)["agents"] == [
+        "./agents/b.md",
+        "./agents/review/a b.md",
+        "./agents/review/deep/a.md",
+    ]
+    assert findings_about(findings, "helpers/c.md") == [Code.REFERENCE_ONLY, Code.REWRITTEN]
+    renamed = [f.subject for f in findings if "without its folders" in f.detail]
+    assert renamed == ["agents/review/a b.md", "agents/review/deep/a.md"]
+
+
+def test_an_agent_that_the_list_lacks_is_not_registered(tmp_path: Path) -> None:
+    """The key replaces the scan, so a place below `agents/` is not enough, with or without tools."""
+    for source in (
+        market(tmp_path, beside=OTHERS, manifest={"agents": ["./helpers/c.md"]}),
+        market(tmp_path, beside=OTHERS[1:], manifest={"agents": ["./helpers/c.md"]}),
+        market(tmp_path, "agents/b.md", EveryTool(), manifest={"agents": ["./helpers/c.md"]}),
+    ):
+        files, findings = claude(source, tmp_path)
+        assert manifest_of(files)["agents"] == ["./helpers/c.md"]
+        assert Code.REFERENCE_ONLY in findings_about(findings, "agents/b.md")
+        assert Code.REFERENCE_ONLY not in findings_about(findings, "helpers/c.md")
+        assert not {kind for kind, _ in components(source, tmp_path)} & {Kind.AGENT}
+
+
+def test_no_list_is_added_when_each_agent_has_a_form(tmp_path: Path) -> None:
+    none: tuple[JsonObject | None, ...] = (None, {})
+    for manifest in none:
+        files, findings = claude(
+            market(tmp_path, tools=EveryTool(), beside=OTHERS, manifest=manifest), tmp_path
+        )
+        assert "agents" not in manifest_of(files)
+        assert findings_about(findings, "claude.manifest.agents") == []
+
+
+def entry_of(files: dict[str, bytes]) -> JsonObject:
     catalog = load(files[".claude-plugin/marketplace.json"], "catalog")
     assert isinstance(catalog, dict)
     assert isinstance(catalog["plugins"], list)
     (entry,) = catalog["plugins"]
     assert isinstance(entry, dict)
-    assert entry["agents"] == []
-    assert any(f.subject == "claude.entry.agents" for f in findings)
+    return entry
 
 
+def test_the_list_of_an_entry_goes_to_the_manifest(tmp_path: Path) -> None:
+    """An entry only adds agents. So its list cannot stop a scan, and the manifest gets one list."""
+    entry: JsonObject = {"agents": [f"./{CRITIC}", "./more/aide.md"], "strict": False}
+    files, findings = claude(market(tmp_path, beside=OTHERS[1:2], entry=entry), tmp_path)
+    assert entry_of(files).keys() == {"name", "source"}
+    assert manifest_of(files)["agents"] == ["./agents/b.md", "./more/aide.md"]
+    assert findings_about(findings, "claude.entry.agents") == [Code.REWRITTEN]
+    assert findings_about(findings, "claude.entry.strict") == [Code.DROPPED]
+
+
+def test_an_entry_adds_an_agent_to_the_list_of_the_manifest(tmp_path: Path) -> None:
+    source = market(
+        tmp_path, tools=EveryTool(), manifest={"agents": []}, entry={"agents": [f"./{CRITIC}"]}
+    )
+    files, findings = claude(source, tmp_path)
+    assert (manifest_of(files)["agents"], entry_of(files)["agents"]) == ([], [f"./{CRITIC}"])
+    assert not findings_about(findings, CRITIC)
+    assert components(source, tmp_path) == {(Kind.AGENT, CRITIC)}
+
+
+def test_a_plugin_without_a_manifest_gets_one_for_the_list(tmp_path: Path) -> None:
+    """Without a manifest Claude scans `agents/`, whatever the entry says."""
+    for tools, written in ((NoTool(), True), (EveryTool(), False)):
+        source = market(tmp_path, tools=tools, entry={"category": "x"})
+        (plugin,) = source.plugins
+        sections: JsonObject = {"claude": {"entry": {"category": "x"}, "manifestless": True}}
+        source = replace(source, plugins=(replace(plugin, extensions=sections),))
+        files, _ = claude(source, tmp_path)
+        assert (".claude-plugin/plugin.json" in files) is written
+        if written:
+            assert manifest_of(files)["agents"] == []
+            assert components(source, tmp_path) == set()
+
+
+def test_a_claude_plugin_changes_only_in_its_manifest(tmp_path: Path) -> None:
+    """Claude also registers a file in a subfolder that is no agent of the IR, so the list has it."""
+    files, _ = claude(market(tmp_path, tools=EveryTool(), beside=OTHERS[1:3]), tmp_path)
+    for path, data in files.items():
+        at = tmp_path / ("" if path.startswith(".claude-plugin/m") else "plugins/kit") / path
+        at.parent.mkdir(parents=True, exist_ok=True)
+        _ = at.write_bytes(data)
+    local = HOSTS["claude"].ingest(tmp_path)
+    (plugin,) = local.plugins
+    changed = tuple(
+        replace(agent, tools=NoTool()) if agent.path == CRITIC else agent
+        for agent in plugin.of(Agent)
+    )
+    after, _ = claude(replace(local, plugins=(replace(plugin, components=changed),)), tmp_path)
+    assert manifest_of(after)["agents"] == ["./agents/b.md", "./agents/review/deep/a.md"]
+    assert {path for path in files if after.get(path) != files[path]} == {
+        ".claude-plugin/plugin.json",
+        ".claude-plugin/xchg-lock.json",
+    }
+    assert after.keys() == files.keys()
+
+
+@pytest.mark.parametrize("part", ["manifest", "entry"])
 @pytest.mark.parametrize(
     "value", ["./agents", ["./agents/"], [1], None, {"a": "b"}, ["agents/critic.md"], ["./../x.md"]]
 )
-def test_a_list_that_claude_refuses_rejects(value: Json, tmp_path: Path) -> None:
-    """The validator of Claude refuses each. xchg cannot say that none names the agent."""
+def test_a_list_that_claude_refuses_rejects(value: Json, part: str, tmp_path: Path) -> None:
+    """The validator of Claude refuses each. xchg cannot say which agents it registers."""
+    fields: JsonObject = {"agents": value}
+    manifest, entry = (fields, None) if part == "manifest" else (None, fields)
     with pytest.raises(Rejected) as outcome:
-        _ = claude(market(tmp_path, manifest={"agents": value}), tmp_path)
+        _ = claude(market(tmp_path, manifest=manifest, entry=entry), tmp_path)
     assert outcome.value.code == "UNDECIDABLE_AGENT_LIST"
+    files, _ = claude(market(tmp_path, tools=EveryTool(), manifest=manifest, entry=entry), tmp_path)
+    assert (manifest_of(files) if part == "manifest" else entry_of(files))["agents"] == value
 
 
-def test_a_file_that_claude_does_not_register_stays(tmp_path: Path) -> None:
+def test_a_file_that_claude_does_not_scan_stays(tmp_path: Path) -> None:
     path = "helpers/critic.md"
     source = market(tmp_path, path)
     files, findings = claude(source, tmp_path)
@@ -163,187 +296,20 @@ def test_a_file_that_claude_does_not_register_stays(tmp_path: Path) -> None:
         (
             Code.DROPPED,
             "Agent 'critic' has no tool on claude, and the documentation of claude has no form for "
-            "that, so the file keeps its own header",
+            "that, so claude does not register it",
         ),
         (Code.REFERENCE_ONLY, "Claude does not discover a AGENT at this path"),
     ]
 
 
-@pytest.mark.parametrize("path", ["helpers/critic.md", "agents/review/critic.md"])
-def test_a_file_that_claude_registers_in_another_way_is_not_written(
-    path: str, tmp_path: Path
-) -> None:
-    """The manifest can name any file, and Claude reads `agents/` at every depth."""
-    manifest: JsonObject | None = {"agents": [f"./{path}"]} if "helpers" in path else None
-    files, findings = claude(market(tmp_path, path, manifest=manifest), tmp_path)
-    assert path not in files
-    about = [f for f in findings if f.subject == path]
-    assert [f.code for f in about] == [Code.DROPPED]
-    assert about[0].detail.endswith("so the agent is not written")
-
-
-def test_a_command_that_shares_the_file_stays(tmp_path: Path) -> None:
-    path = "commands/check.md"
+@pytest.mark.parametrize("path", ["commands/check.md", CRITIC])
+def test_a_command_can_share_the_file(path: str, tmp_path: Path) -> None:
     source = market(tmp_path, path, beside=(Command("check", path, "source/critic.md"),))
     assert ir.decode(ir.encode(source)) == source
     files, _ = claude(source, tmp_path)
     assert files[path].decode() == FILE
-    assert components(source, tmp_path) == {(Kind.COMMAND, path)}
-
-
-def test_a_shared_file_leaves_the_list_of_agents_and_stays(tmp_path: Path) -> None:
-    path = "commands/check.md"
-    source = market(
-        tmp_path,
-        path,
-        beside=(Command("check", path, "source/critic.md"),),
-        manifest={"agents": [f"./{path}"]},
-    )
-    files, _ = claude(source, tmp_path)
     assert manifest_of(files)["agents"] == []
-    assert components(source, tmp_path) == {(Kind.COMMAND, path)}
-
-
-SHARED: dict[str, tuple[tuple[Component, ...], JsonObject | None]] = {
-    "a command": ((Command("check", CRITIC, "source/critic.md"),), None),
-    "the manifest": ((), {"commands": [f"./{CRITIC}"]}),
-}
-
-
-@pytest.mark.parametrize(("beside", "manifest"), SHARED.values(), ids=SHARED)
-def test_a_shared_file_that_claude_would_register_as_the_agent_rejects(
-    beside: tuple[Component, ...], manifest: JsonObject | None, tmp_path: Path
-) -> None:
-    with pytest.raises(Rejected) as outcome:
-        _ = claude(market(tmp_path, beside=beside, manifest=manifest), tmp_path)
-    assert outcome.value.code == "SHARED_AGENT_FILE"
-
-
-SPELLINGS = (
-    "agents/critic.md",
-    "./agents/critic.md",
-    "././agents//critic.md",
-    "./agents/review/../critic.md",
-    "${CLAUDE_PLUGIN_ROOT}/agents/critic.md",
-    "$CLAUDE_PLUGIN_ROOT/agents/critic.md",
-    'cat "${CLAUDE_PLUGIN_ROOT}"/agents/critic.md | head',
-    "sh -c 'cat \"${CLAUDE_PLUGIN_ROOT}/agents/critic.md\"'",
-    "cd ${CLAUDE_PLUGIN_ROOT}; cat agents/critic.md",
-    "agents\\critic.md",
-    'cat "$(dirname "$0")/../agents/critic.md"',
-    "cat ${CLAUDE_PLUGIN_ROOT}/../kit/agents/critic.md",
-    "read(process.env.CLAUDE_PLUGIN_ROOT + '/agents/critic.md')",
-    "type %CLAUDE_PLUGIN_ROOT%\\agents\\critic.md",
-    "cat ${CLAUDE_PLUGIN_ROOT:-.}/agents/critic.md",
-    "./agents/x+y/../critic.md",
-    "./agents/a b/../critic.md",
-    "cat ${CLAUDE_PLUGIN_ROOT}/agents/critic.md x+y/../z",
-    "./Agents/critic.md",
-    "**/*.md",
-    "*/critic.md",
-    "cat {agents,commands}/critic.md",
-    "./agents",
-    "./agents/",
-    "./",
-    "${CLAUDE_PLUGIN_ROOT}",
-    "${CLAUDE_PLUGIN_ROOT}/agents/",
-    "cat agents/*.md",
-    "cat ${CLAUDE_PLUGIN_ROOT}/*/critic.md",
-)
-"""Each form of a string that names the file, or a directory that holds it."""
-
-
-def shapes(text: str) -> Iterator[Json]:
-    """The string at each depth from 1 to 4, below each mix of objects and lists."""
-    for depth in range(4):
-        for steps in product(("object", "list"), repeat=depth):
-            value: Json = text
-            for step in steps:
-                value = {"source": value, "on": True} if step == "object" else [1, None, value]
-            yield value
-
-
-@pytest.mark.parametrize("part", ["manifest", "entry"])
-@pytest.mark.parametrize("text", SPELLINGS)
-def test_a_string_at_any_depth_that_names_the_file_rejects(
-    text: str, part: str, tmp_path: Path
-) -> None:
-    for key in ("commands", "custom"):
-        for value in shapes(text):
-            fields: JsonObject = {"agents": [f"./{CRITIC}"], key: value}
-            manifest, entry = (fields, None) if part == "manifest" else (None, fields)
-            with pytest.raises(Rejected) as outcome:
-                _ = claude(market(tmp_path, manifest=manifest, entry=entry), tmp_path)
-            assert outcome.value.code == "SHARED_AGENT_FILE", value
-
-
-@pytest.mark.parametrize("text", [s.replace("agents", "aides") for s in SPELLINGS[:18]])
-def test_a_named_file_outside_the_scan_stays_and_leaves_the_list(text: str, tmp_path: Path) -> None:
-    path = "aides/critic.md"
-    for value in shapes(text):
-        source = market(tmp_path, path, manifest={"agents": [f"./{path}"], "custom": value})
-        files, _ = claude(source, tmp_path)
-        assert path in files
-        assert manifest_of(files)["agents"] == []
-        assert manifest_of(files)["custom"] == value
-
-
-def test_a_command_of_a_hook_that_names_the_file_rejects(tmp_path: Path) -> None:
-    command: JsonObject = {"type": "command", "command": f"cat ${{CLAUDE_PLUGIN_ROOT}}/{CRITIC}"}
-    with pytest.raises(Rejected) as outcome:
-        _ = claude(market(tmp_path, manifest={"hooks": {"Stop": [{"hooks": [command]}]}}), tmp_path)
-    assert outcome.value.code == "SHARED_AGENT_FILE"
-
-
-@pytest.mark.parametrize("value", ["agents", ["agents"]], ids=["a string", "a list"])
-def test_one_word_is_a_directory_in_a_field_of_paths(value: Json, tmp_path: Path) -> None:
-    with pytest.raises(Rejected) as outcome:
-        _ = claude(market(tmp_path, manifest={"commands": value}), tmp_path)
-    assert outcome.value.code == "SHARED_AGENT_FILE"
-
-
-OTHERS: dict[str, Json] = {
-    "another file": "./agents/critic.md.txt",
-    "another directory": "./subagents/critic.md",
-    "a hidden directory": "./.agents/critic.md",
-    "a longer name": "./agents/critic.mdx",
-    "a word": "agents",
-    "a directory beside it": "./agents/critic",
-    "a command of Claude": "Use /agents to see them.",
-    "another tree": "./other/agents/critic.md",
-    "a page": "https://example.com/agents/critic.md",
-    "a command in the root": "cd ${CLAUDE_PLUGIN_ROOT} && ./check.sh",
-    "a pattern for other files": "**/*.ts",
-    "a matcher of a hook": "*",
-    "a schedule": "*/5 * * * *",
-    "bold text": "Runs **fast** checks.",
-    "an ellipsis": "main..topic",
-    "no string": [1, 1.5, True, None, {}],
-}
-
-
-@pytest.mark.parametrize("value", OTHERS.values(), ids=OTHERS)
-def test_a_string_that_names_another_file_does_not_keep_it(value: Json, tmp_path: Path) -> None:
-    files, _ = claude(market(tmp_path, manifest={"custom": value}), tmp_path)
-    assert CRITIC not in files
-
-
-@pytest.mark.parametrize("manifestless", [False, True], ids=["manifest", "entry"])
-def test_what_is_written_never_names_a_file_that_is_not(
-    *, manifestless: bool, tmp_path: Path
-) -> None:
-    """The check reads the output, so it also finds a field that no rule looked at before."""
-    source = market(tmp_path)
-    (plugin,) = source.plugins
-    sections: JsonObject = {"claude": {"manifestless": True}} if manifestless else {}
-    plugin = (
-        replace(plugin, description=f"The prompt is in {CRITIC}.", extensions=sections)
-        if manifestless
-        else replace(plugin, keywords=(CRITIC,))
-    )
-    with pytest.raises(Rejected) as outcome:
-        _ = claude(replace(source, plugins=(plugin,)), tmp_path)
-    assert outcome.value.code == "WITHHELD_FILE_NAMED"
+    assert not {kind for kind, _ in components(source, tmp_path)} & {Kind.AGENT}
 
 
 def test_an_agent_with_tools_below_a_subfolder_is_registered(tmp_path: Path) -> None:

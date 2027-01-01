@@ -7,9 +7,15 @@
   },
   {
     "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "claude.manifest.agents",
+    "detail": "Lists the agents for Claude, which would also register an agent without a tool"
+  },
+  {
+    "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/caller.agent.md",
-    "detail": "Agent 'caller' has no tool on claude, and the documentation of claude has no form for that, so the agent is not written"
+    "detail": "Agent 'caller' has no tool on claude, and the documentation of claude has no form for that, so claude does not register it"
   },
   {
     "plugin": "review-kit",
@@ -27,7 +33,19 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/thinker.agent.md",
-    "detail": "Agent 'thinker' has no tool on claude, and the documentation of claude has no form for that, so the agent is not written"
+    "detail": "Agent 'thinker' has no tool on claude, and the documentation of claude has no form for that, so claude does not register it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/caller.agent.md",
+    "detail": "Claude does not discover a AGENT at this path"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/thinker.agent.md",
+    "detail": "Claude does not discover a AGENT at this path"
   },
   {
     "plugin": "review-kit",

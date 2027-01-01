@@ -134,7 +134,7 @@ that holds a file at, beside, and below every place.
 | Host | Kind | Place |
 | --- | --- | --- |
 | Claude | `SKILL` | `skills/<name>/SKILL.md` |
-| Claude | `AGENT` | `agents/*.md`. Claude also reads the subfolders, and a projection counts an agent there as registered |
+| Claude | `AGENT` | `agents/*.md`, or those of them that `agents` in the manifest or the entry names. Claude also reads the subfolders, and a projection counts an agent there as registered |
 | Claude | `COMMAND` | `commands/**/*.md` |
 | Claude | `HOOKS` | `hooks/hooks.json`, also when the manifest names another hook file |
 | Claude | `MCP` | `.mcp.json`, unless the manifest names another MCP file |
@@ -502,44 +502,34 @@ skills:
   documented form for it, and a file without the key would give the agent every tool. So Claude may
   not register the agent, and a `DROPPED` finding names it. The same holds for `NONE`.
 
-  | Claude would register the file as an agent | Something else uses the file | Result |
-  | --- | --- | --- |
-  | no | either | The file is copied with its own header, and is `REFERENCE_ONLY` |
-  | only because `agents` names it | yes | The file is copied, and leaves `agents` |
-  | yes | no | The file is not written, and leaves `agents` |
-  | because it is below `agents/` | yes | The projection rejects with `SHARED_AGENT_FILE` |
+  The file stays with its bytes, and is `REFERENCE_ONLY`, so another component, a hook, or a
+  manifest field can still use it. When a plugin has such an agent, `plugin.json` gets a list in
+  `agents`. It has the file of each other agent that Claude registered before, also in a subfolder,
+  sorted by path, and it is `[]` when there is none. A path that the author listed stays when the IR
+  has no agent for it. So does a file below `agents/` of a local Claude plugin. A plugin in which each
+  agent has a form gets no list.
+- What Claude registers was measured with Claude Code 2.1.358, by `claude plugin validate`, and by
+  `claude plugin details` after an installation from a local marketplace:
 
-  Something else is another component at the path, such as a command, or a string at any depth of
-  the manifest extension or the catalog entry, outside `agents`. So the object form
-  `"commands": {"check": {"source": "./agents/critic.md"}}` counts, and so does the command of an
-  inline hook. Only values count: a key of an object is the name of a field or of a command, and xchg
-  does not read it as a path. Claude reads `agents/` at every depth.
-- A string names the file with or without `./`, after the root variable, after any other variable, and
-  as a part of a longer text. Quotes, `\`, `//`, `/./`, and letter case make no difference.
-  A name that ends a longer literal path, such as `other/agents/critic.md`, is another file.
-- A string with a `..` segment counts for every withheld file, wherever it leads. So
-  `./agents/x+y/../critic.md` counts, and so does `./scripts/../check.sh`. `claude plugin validate` of
-  Claude Code 2.1.358 refuses a manifest path with `..`, also when the file is there.
-- A directory that has the file counts too, such as `./agents`, `${CLAUDE_PLUGIN_ROOT}/agents/`, or a
-  pattern such as `agents/*.md`: a host that reads the directory would miss the file. A path that starts
-  with a pattern, such as `**/*.md` or `*/critic.md`, counts when its last name can match the file or a
-  directory that has it. `**/*.ts` does not, and neither does a pattern without `/`, such as the `*`
-  of a hook matcher. The root of the
-  plugin counts when it is the whole string, as in `"./"`. A command that only starts in the root, such
-  as `cd ${CLAUDE_PLUGIN_ROOT} && ./check.sh`, names no file. One word, such as `agents`, is no path,
-  except in a field that Claude reads as one.
-- Before the projection returns, it reads each string of the written manifest and catalog entry again.
-  One that names a file that the projection removed, or a directory below the root that had it,
-  rejects with `WITHHELD_FILE_NAMED`. So does `agents` when it still names a withheld file. This also
-  covers a field of the IR, such as `description`. `source` of the entry is the place of the plugin,
-  and is not read.
-- The IR can hold an `agents` field for the manifest or the catalog entry of Claude. It is a path or
-  a list of paths, each from `./` to `.md`. A path of an agent that Claude may not register leaves it
-  with a `DROPPED` finding. A list that loses each path stays as `[]`: the field replaces the scan of
-  `agents/`, so without it Claude would read the directory again. When an agent of the plugin may not
-  be registered and the field has another form, such as a directory, the projection rejects with
-  `UNDECIDABLE_AGENT_LIST`. The forms come from `claude plugin validate` of Claude Code 2.1.358. It
-  refuses a directory and a path to no file, and it accepts `[]` and then lists no agent.
+  | `agents` in | Value | Claude registers |
+  | --- | --- | --- |
+  | neither | | Each `.md` file below `agents/`, at every depth |
+  | `plugin.json` | a list, also `[]` | The files in the list, and no other file below `agents/` |
+  | the catalog entry | a list, also `[]` | Its files too, beside the scan or the list of `plugin.json` |
+
+  `ClaudeAgents` in `discovery.py` is the one author of this rule. So a file below `agents/` that the
+  list of `plugin.json` lacks is no component for an ingest, and a projection reports it as
+  `REFERENCE_ONLY`.
+- An entry cannot stop the scan. So the list of an entry goes to `plugin.json` when an agent has no
+  tool, with a `REWRITTEN` finding, and a plugin without `plugin.json` gets one. Claude loads no plugin
+  in which both the entry and `plugin.json` name components and the entry has `strict: false`. So
+  `strict: false` leaves the entry then, with a `DROPPED` finding. Without it Claude joins the two.
+- Claude names a scanned agent with its subfolders, as in `kit:review:critic`, and a listed one without
+  them, as in `kit:critic`. A `REWRITTEN` finding names each agent that loses them. xchg does not look
+  for two listed agents that get one name this way.
+- An `agents` value is a path or a list of paths, each from `./` to `.md`. Claude refuses any other
+  form, such as a directory. When an agent of the plugin has no tool, such a value rejects with
+  `UNDECIDABLE_AGENT_LIST`. Otherwise it stays as it is, and counts as no list.
 - The model of another host has no slot. It is `DROPPED` with its name.
 - Codex, Amp, and Pi have no agent file that xchg knows. `tools` other than `EVERY` and `model`
   other than `INHERIT` are `DROPPED` there, one finding for each, and the finding for the tools says
@@ -563,8 +553,7 @@ skills:
   `INVALID_SHAPE` when it must.
 
 **Limits.** An agent of Claude with `disallowedTools` and no `tools` is `EVERY` in the IR, and only
-the finding of a projection to another host names the key. A command that builds the path of a
-withheld file from parts, and a script or a hook file that names it, are not found. No Claude or Copilot session has loaded a written file.
+the finding of a projection to another host names the key. No Claude or Copilot session has loaded a written file.
 
 ### Preloaded skills
 

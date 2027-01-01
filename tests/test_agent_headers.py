@@ -337,16 +337,16 @@ def test_claude_gets_no_agent_without_a_tool(
 ) -> None:
     """Without a documented form for no tool, a written file could give it every tool."""
     projection = HOSTS["claude"].project(composed(tmp_path, tools), tmp_path)
-    assert not any("critic" in path for path in projection.files)
     after = HOSTS["claude"].ingest(Memory(projection.files))
     assert [agent for plugin in after.plugins for agent in plugin.of(Agent)] == []
     assert [(f.code, f.detail) for f in projection.findings if f.subject == "agents/critic.md"] == [
         (
             Code.DROPPED,
             "Agent 'critic' has no tool on claude, and the documentation of claude has no form for "
-            "that, so the agent is not written",
+            "that, so claude does not register it",
         ),
         *(left_out(name, "copilot", "claude") for name in lost),
+        (Code.REFERENCE_ONLY, "Claude does not discover a AGENT at this path"),
     ]
 
 

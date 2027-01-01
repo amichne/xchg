@@ -8,10 +8,12 @@
       "name": "review-kit",
       "path": "plugins/review-kit",
       "files": {
-        ".claude-plugin/plugin.json": "sha256:f67081befcdb8738aa14716c3aac64c06b5ad4f607523a44e4e5fef2857f546d",
+        ".claude-plugin/plugin.json": "sha256:1df75731cc8a886dec847a69be62aac3583b5aaafafa590022a1e00af7155c06",
+        "agents/caller.agent.md": "sha256:24f13550d240a7043355064c1fa4b8ccde15d16e24b5b318d93924df7a16e403",
         "agents/finder.agent.md": "sha256:4d285a6a4a07a5a18011de9af129457ce8c0eb6dcd9f1ba862ec40c693c95593",
         "agents/planner.agent.md": "sha256:80e204793fa704ef32e33a04f37ba2b1156ccb03a7e4c9d80c63f6ceb30c994c",
         "agents/reader.agent.md": "sha256:e57d496509cfc38c8d287694add953f206ec4286d2f2b3062bb2d3f04757b125",
+        "agents/thinker.agent.md": "sha256:9f45727382c75fbf297edb9ae4c1d167910058c279936895c3a53adfc51ccd86",
         "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
         "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
       },

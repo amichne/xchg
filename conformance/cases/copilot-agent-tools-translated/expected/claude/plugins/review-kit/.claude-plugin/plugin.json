@@ -1,5 +1,10 @@
 {
   "name": "review-kit",
   "version": "1.0.0",
-  "description": "Review a change."
+  "description": "Review a change.",
+  "agents": [
+    "./agents/finder.agent.md",
+    "./agents/planner.agent.md",
+    "./agents/reader.agent.md"
+  ]
 }
