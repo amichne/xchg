@@ -122,24 +122,26 @@ class CopilotManifest(Enum):
     """Which format a root `plugin.json` of Copilot has. Its `$schema` alone decides."""
 
     LEGACY = "LEGACY"
-    AGENT_PLUGINS = "AGENT_PLUGINS"
-    """A version of Agent Plugins that Copilot supports. Only `name` and metadata are its fields."""
+    AGENT_PLUGINS_1_0 = "AGENT_PLUGINS_1_0"
+    """Agent Plugins 1.0.0. Only `name` and metadata are its fields."""
+    AGENT_PLUGINS_1_1 = "AGENT_PLUGINS_1_1"
+    """Agent Plugins 1.1.0. Copilot also loads a root `hooks.json` of it in the portable form."""
     UNSUPPORTED = "UNSUPPORTED"
     """Another version of Agent Plugins. Copilot rejects the whole plugin."""
 
 
 AGENT_PLUGINS = "https://agent-plugins.org/schemas/"
-AGENT_PLUGINS_VERSIONS = frozenset(
-    f"{AGENT_PLUGINS}{version}/plugin.schema.json" for version in ("1.0.0", "1.1.0")
-)
+AGENT_PLUGINS_SCHEMAS = {
+    f"{AGENT_PLUGINS}1.0.0/plugin.schema.json": CopilotManifest.AGENT_PLUGINS_1_0,
+    f"{AGENT_PLUGINS}1.1.0/plugin.schema.json": CopilotManifest.AGENT_PLUGINS_1_1,
+}
 
 
 def copilot_manifest(manifest: JsonObject) -> CopilotManifest:
     schema = manifest.get("$schema")
     if not isinstance(schema, str) or not schema.startswith(AGENT_PLUGINS):
         return CopilotManifest.LEGACY
-    supported = schema in AGENT_PLUGINS_VERSIONS
-    return CopilotManifest.AGENT_PLUGINS if supported else CopilotManifest.UNSUPPORTED
+    return AGENT_PLUGINS_SCHEMAS.get(schema, CopilotManifest.UNSUPPORTED)
 
 
 COPILOT_BEFORE_LEGACY_ROOT = ".plugin/plugin.json"
@@ -155,7 +157,22 @@ def copilot_preferred(files: Container[str], manifest: JsonObject) -> str | None
     match copilot_manifest(manifest):
         case CopilotManifest.LEGACY:
             return COPILOT_BEFORE_LEGACY_ROOT if COPILOT_BEFORE_LEGACY_ROOT in files else None
-        case CopilotManifest.AGENT_PLUGINS | CopilotManifest.UNSUPPORTED:
+        case (
+            CopilotManifest.AGENT_PLUGINS_1_0
+            | CopilotManifest.AGENT_PLUGINS_1_1
+            | CopilotManifest.UNSUPPORTED
+        ):
+            return None
+
+
+def copilot_portable(files: Container[str], manifest: JsonObject) -> str | None:
+    """The hook file that Copilot can load in the portable form, which xchg does not model, or None."""
+    match copilot_manifest(manifest):
+        case CopilotManifest.AGENT_PLUGINS_1_1:
+            return COPILOT_HOOKS if COPILOT_HOOKS in files else None
+        case (
+            CopilotManifest.LEGACY | CopilotManifest.AGENT_PLUGINS_1_0 | CopilotManifest.UNSUPPORTED
+        ):
             return None
 
 
@@ -268,7 +285,7 @@ def _copilot_rule(manifest: JsonObject) -> HooksRule:
                 return HooksKey.ABSENT
             documented = _copilot_documents(manifest["hooks"])
             return HooksKey.REPLACES if documented else HooksKey.UNDOCUMENTED
-        case CopilotManifest.AGENT_PLUGINS:
+        case CopilotManifest.AGENT_PLUGINS_1_0 | CopilotManifest.AGENT_PLUGINS_1_1:
             return FixedHooks((COPILOT_AGENT_PLUGINS_HOOKS,))
         case CopilotManifest.UNSUPPORTED:
             return FixedHooks(())  # Copilot rejects the whole plugin

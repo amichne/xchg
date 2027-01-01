@@ -25,6 +25,7 @@ from xchg.agenttools import EmptyList, NoAgentFile, ToolTable
 from xchg.claudehooks import InlineHooks, Manifest, NoInlineHooks, NoManifest
 from xchg.discovery import (
     CLAUDE_HOOKS,
+    COPILOT_HOOKS,
     FixedHooks,
     HookFile,
     HooksKey,
@@ -1658,8 +1659,8 @@ def default_hooks(
     if len(paths) > 1:
         raise Rejected(
             "UNDECIDABLE_HOOKS",
-            f"{plugin}: the page of {host.name} names {' or '.join(sorted(paths))} as the default hook "
-            "file, and does not say which one it loads when a plugin has both",
+            f"{plugin}: {host.name} loads {' or '.join(sorted(paths))} by default, and xchg does not "
+            f"model a plugin that has both; Copilot CLI 1.0.129 ran only {COPILOT_HOOKS}",
         )
     return paths
 

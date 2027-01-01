@@ -19,6 +19,7 @@ from xchg.discovery import (
     Named,
     component_at,
     copilot_manifest,
+    copilot_portable,
     copilot_preferred,
     found,
     with_manifest,
@@ -148,6 +149,7 @@ class Copilot:
         components = _components(name, files, manifest, consumed)
         _supported(name, manifest)
         _read_first(name, files, manifest)
+        _no_portable(name, files, manifest)
         by_default = default_hooks(files, COPILOT, manifest, name)
         if by_default:
             _ranked(name, entry, by_default[0])
@@ -239,6 +241,8 @@ class Copilot:
         manifest.update(registration)
         manifest.update(without(hooks.manifest, set(manifest)))
         _read_first(plugin.name, files, manifest)
+        _no_portable(plugin.name, files, manifest)
+        _names_a_file(plugin.name, files, manifest)
         build.put_json(place, MANIFEST, manifest)
         named = Named(
             skills=skills.directory,
@@ -299,7 +303,11 @@ class Copilot:
 def _supported(plugin: str, manifest: JsonObject) -> None:
     """Reject a manifest that Copilot rejects, because then it loads nothing of the plugin."""
     match copilot_manifest(manifest):
-        case CopilotManifest.LEGACY | CopilotManifest.AGENT_PLUGINS:
+        case (
+            CopilotManifest.LEGACY
+            | CopilotManifest.AGENT_PLUGINS_1_0
+            | CopilotManifest.AGENT_PLUGINS_1_1
+        ):
             return
         case CopilotManifest.UNSUPPORTED:
             raise Rejected(
@@ -321,13 +329,39 @@ def _read_first(plugin: str, files: Container[str], manifest: JsonObject) -> Non
         )
 
 
+def _no_portable(plugin: str, files: Container[str], manifest: JsonObject) -> None:
+    """Reject a hook file that Copilot can load in a form that xchg does not model."""
+    path = copilot_portable(files, manifest)
+    if path is not None:
+        raise Rejected(
+            "UNSUPPORTED_HOOKS",
+            f"{plugin}: with an Agent Plugins 1.1.0 manifest, copilot also loads a {path} at the root "
+            "in the portable form, which xchg does not model",
+        )
+
+
+def _names_a_file(plugin: str, files: Container[str], manifest: JsonObject) -> None:
+    """Reject a `hooks` path of a legacy manifest at which the output has no file.
+
+    Copilot then loads the default file, so such a value does not replace it.
+    """
+    value = manifest.get("hooks")
+    legacy = copilot_manifest(manifest) is CopilotManifest.LEGACY
+    if legacy and isinstance(value, str) and relative(value) not in files:
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{plugin}: extensions.copilot.manifest.hooks names {value!r}, where the output has no "
+            "file, and Copilot CLI 1.0.129 then loads the default hook file",
+        )
+
+
 def _ranked(plugin: str, entry: JsonObject, path: str) -> None:
     """Reject a hook file that Copilot loads by default when the catalog entry has hooks too."""
     if "hooks" in entry:
         raise Rejected(
             "UNDECIDABLE_HOOKS",
-            f"{plugin}: no page of copilot says whether the 'hooks' value of the catalog entry "
-            f"replaces {path}",
+            f"{plugin}: the page of copilot documents a 'hooks' value in the catalog entry, and xchg "
+            f"does not model one beside {path}; Copilot CLI 1.0.129 ignored the value",
         )
 
 
@@ -341,7 +375,8 @@ def _nameable(plugin: Plugin, hooks: RegisteredHooks) -> None:
             raise Rejected(
                 "UNSUPPORTED_MANIFEST",
                 f"{plugin.name}: an Agent Plugins manifest of copilot cannot name {path}, and "
-                f"copilot loads only {COPILOT_AGENT_PLUGINS_HOOKS}",
+                "copilot loads the hooks that xchg can write only from "
+                f"{COPILOT_AGENT_PLUGINS_HOOKS}",
             )
 
 

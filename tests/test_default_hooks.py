@@ -1,7 +1,7 @@
 """No projection puts a hook file where its target loads hooks by default, unless xchg registers it.
 
-Claude, Codex, and Copilot each document such a place. docs/evaluation.md cites the pages. No Codex or
-Copilot binary ran here.
+Claude, Codex, and Copilot each document such a place. docs/evaluation.md cites the pages and the runs of
+each host. No host binary runs in these tests.
 """
 
 from __future__ import annotations
@@ -283,8 +283,8 @@ def test_two_default_files_of_copilot_reject(target: str, tmp_path: Path) -> Non
         _ = HOSTS[target].project(HOSTS["copilot"].ingest(source), source)
     assert outcome.value.code == "UNDECIDABLE_HOOKS"
     assert outcome.value.message == (
-        "kit: the page of copilot names hooks.json or hooks/hooks.json as the default hook file, and "
-        "does not say which one it loads when a plugin has both"
+        "kit: copilot loads hooks.json or hooks/hooks.json by default, and xchg does not model a "
+        "plugin that has both; Copilot CLI 1.0.129 ran only hooks.json"
     )
 
 
@@ -370,7 +370,8 @@ def test_an_agent_plugin_of_copilot_has_its_own_hook_file(
 ) -> None:
     """The page says that Copilot ignores `hooks` in such a manifest, and the legacy places too."""
     manifest: JsonObject = {"$schema": AGENT_PLUGINS.format(version), **fields}
-    source = tree(tmp_path, "copilot", manifest, {}, ROOT_FILE, FILE, OWN, NAMESPACED)
+    unread = (ROOT_FILE,) if version == "1.0.0" else ()
+    source = tree(tmp_path, "copilot", manifest, {}, *unread, FILE, OWN, NAMESPACED)
     checked = check(HOSTS["copilot"], source)
     assert hook_paths(checked.market) == [NAMESPACED]
     name = "/".join(TREES["copilot"][1:])
@@ -431,7 +432,7 @@ def test_a_hook_file_that_an_agent_plugin_cannot_name_rejects(tmp_path: Path) ->
         written = ROOT_FILE if origin == "codex" else OWN
         assert outcome.value.message == (
             f"kit: an Agent Plugins manifest of copilot cannot name {written}, and copilot loads "
-            f"only {NAMESPACED}"
+            f"the hooks that xchg can write only from {NAMESPACED}"
         )
 
 
@@ -532,7 +533,7 @@ def test_a_manifest_that_copilot_reads_first_rejects(fields: JsonObject, tmp_pat
 @pytest.mark.parametrize("version", VERSIONS)
 def test_an_agent_plugin_manifest_at_the_root_is_read_first(version: str, tmp_path: Path) -> None:
     manifest: JsonObject = {"$schema": AGENT_PLUGINS.format(version)}
-    source = with_preferred(tree(tmp_path, "copilot", manifest, {}, ROOT_FILE, OWN, NAMESPACED))
+    source = with_preferred(tree(tmp_path, "copilot", manifest, {}, OWN, NAMESPACED))
     assert hook_paths(check(HOSTS["copilot"], source).market) == [NAMESPACED]
 
 
@@ -557,7 +558,10 @@ ENTRY_HOOKS: list[Json] = [f"./{OWN}", event("Stop"), {}, None]
 
 
 def unranked(path: str) -> str:
-    return f"kit: no page of copilot says whether the 'hooks' value of the catalog entry replaces {path}"
+    return (
+        "kit: the page of copilot documents a 'hooks' value in the catalog entry, and xchg does not "
+        f"model one beside {path}; Copilot CLI 1.0.129 ignored the value"
+    )
 
 
 @pytest.mark.parametrize("value", ENTRY_HOOKS)
@@ -703,3 +707,76 @@ def test_a_path_of_codex_that_leaves_the_plugin_rejects(tmp_path: Path) -> None:
 def test_codex_does_not_load_a_hook_file_at_the_root(tmp_path: Path) -> None:
     source = tree(tmp_path, "codex", {}, {}, ROOT_FILE)
     assert hook_paths(check(HOSTS["codex"], source).market) == []
+
+
+PORTABLE = (
+    "kit: with an Agent Plugins 1.1.0 manifest, copilot also loads a hooks.json at the root in the "
+    "portable form, which xchg does not model"
+)
+
+
+@pytest.mark.parametrize("files", [(ROOT_FILE,), (ROOT_FILE, NAMESPACED)], ids=["alone", "both"])
+def test_ingest_rejects_a_root_hook_file_of_agent_plugins_1_1(
+    files: tuple[str, ...], tmp_path: Path
+) -> None:
+    manifest: JsonObject = {"$schema": AGENT_PLUGINS.format("1.1.0")}
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].ingest(tree(tmp_path, "copilot", manifest, {}, *files))
+    assert (outcome.value.code, outcome.value.message) == ("UNSUPPORTED_HOOKS", PORTABLE)
+
+
+@pytest.mark.parametrize("origin", ["copilot", "pi"])
+def test_a_stored_root_hook_file_of_agent_plugins_1_1_rejects(origin: str, tmp_path: Path) -> None:
+    def stored(version: str) -> Marketplace:
+        manifest: JsonObject = {"$schema": AGENT_PLUGINS.format(version)}
+        sections: JsonObject = {"copilot": {"manifest": manifest}}
+        return composed(tmp_path, ROOT_FILE, origin=origin, sections=sections)
+
+    assert HOSTS["copilot"].project(stored("1.0.0"), tmp_path).files
+    later = stored("1.1.0")
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].project(later, tmp_path)
+    assert (outcome.value.code, outcome.value.message) == ("UNSUPPORTED_HOOKS", PORTABLE)
+
+
+@pytest.mark.parametrize("value", ["./absent.json", "absent.json"])
+def test_a_kept_path_of_copilot_without_a_file_rejects(value: str, tmp_path: Path) -> None:
+    """Copilot 1.0.129 then ran the default file, so the value does not replace it."""
+    sections: JsonObject = {"copilot": {"manifest": {"hooks": value}}}
+    source = composed(tmp_path, ROOT_FILE, origin="copilot", sections=sections)
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].project(source, tmp_path)
+    assert (outcome.value.code, outcome.value.message) == (
+        "INVALID_EXTENSION",
+        f"kit: extensions.copilot.manifest.hooks names {value!r}, where the output has no file, and "
+        "Copilot CLI 1.0.129 then loads the default hook file",
+    )
+    foreign = composed(tmp_path, ROOT_FILE, sections=sections)
+    refused("copilot", foreign, tmp_path, ROOT_FILE)
+
+
+def test_an_agent_plugin_may_keep_a_path_without_a_file(tmp_path: Path) -> None:
+    """Copilot ignores the field."""
+    manifest: JsonObject = {"$schema": AGENT_PLUGINS.format("1.0.0"), "hooks": "./absent.json"}
+    source = tree(tmp_path, "copilot", manifest, {}, NAMESPACED)
+    assert hook_paths(check(HOSTS["copilot"], source).market) == [NAMESPACED]
+
+
+def test_a_named_file_of_copilot_that_is_absent_rejects(tmp_path: Path) -> None:
+    source = tree(tmp_path, "copilot", {"hooks": f"./{OWN}"}, {}, ROOT_FILE)
+    with pytest.raises(Rejected) as outcome:
+        _ = check(HOSTS["copilot"], source)
+    assert outcome.value.code == "MISSING_COMPONENT"
+
+
+@pytest.mark.parametrize("place", [".github/plugin/plugin.json", ".claude-plugin/plugin.json"])
+def test_a_copilot_plugin_without_a_root_manifest_rejects(place: str, tmp_path: Path) -> None:
+    """Copilot reads the other place, and xchg says that it found no manifest."""
+    source = tree(tmp_path, "copilot", {}, {}, ROOT_FILE)
+    kit = source / TREES["copilot"][1]
+    (kit / place).parent.mkdir(parents=True)
+    _ = (kit / "plugin.json").rename(kit / place)
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].ingest(source)
+    assert "plugin.json" in outcome.value.message
+    assert outcome.value.code == "MISSING_FILE"
