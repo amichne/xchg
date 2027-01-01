@@ -116,6 +116,39 @@ WITHOUT_KEY = {
     "a flow mapping and a longer key": b"---\n{name: critic, skills-dir: x}\n---\n",
     "an explicit key with another name": framed("? &a tools\n: [Read]\n"),
     "an alias of another name": framed("name: &k tools\n*k : [Read]\n"),
+    "a compact explicit key with another name": b"---\n{?name: critic}\n---\n",
+    "a question in a flow mapping": b'---\n{name: "Which skills? skills-dir"}\n---\n',
+    "a flow mapping on the opening line": b"--- {name: critic}\n---\n",
+    "a flow mapping on the opening line and the word in a sentence": (
+        b'--- {name: critic, description: "Audit skills: names"}\n---\n'
+    ),
+    "a block scalar on the opening line": b"--- |\n  skills are text\n---\n",
+    "a flow mapping and the word in a comment": b"---\n{name: critic}\n# Ask, skills: x\n---\n",
+    "the word in a comment line in front of a quote": (
+        b"---\n{name: critic}\n# Ask, skills: don't\n---\n"
+    ),
+    "the word in a comment line after a quote": (
+        b"---\n{name: critic}\n# Don't ask, skills: x\n---\n"
+    ),
+    "the word in a comment line after a quote of another kind": (
+        b'---\n{name: "critic"}\n# Don\'t ask, skills: x\n---\n'
+    ),
+    "the word in a comment line below a comment with a quote": (
+        b"---\n{name: critic}\n# Don't\n# Don't ask, skills: x\n---\n"
+    ),
+    "a closing line with a space above bold text": (
+        b"---\nname: critic\n--- \n**Check** agents, skills, hooks.\n"
+    ),
+    "a closing line with a space above a bullet": (
+        b"---\nname: critic\n--- \n* Check agents, skills, hooks.\n"
+    ),
+    "a closing line with a tab": b"---\nname: critic\n---\t\nskills: how to use them\n",
+    "a closing line between carriage returns": (
+        b"--- # agent\nname: critic\r---\rskills: how to use them\n"
+    ),
+    "a byte order mark in front of a comment without the word": (
+        b"---\n{name: critic}\n\xef\xbb\xbf# Don't ask\n---\n"
+    ),
     "no frontmatter": b"skills: [review]\n",
     "no closing delimiter": b"---\nname: critic\n",
     "a byte order mark": b"\xef\xbb\xbf---\nname: critic\n---\nskills: [review]\n",
@@ -166,6 +199,64 @@ HIDDEN_KEY = {
     "without a closing delimiter": b"---\nskills: [review]\n",
     "in a file that is not UTF-8": b"---\nname: \xff\nskills: [review]\n---\n",
     "after an unusual line break": framed("name: a\rskills: [review]\n"),
+    "below dashes that only YAML 1.1 puts on a line": framed(
+        "name: a\u2028---\nskills: [review]\n"
+    ),
+    "as a compact explicit key": b'---\n{?"skills": [review]}\n---\n',
+    "as a compact explicit key without quotes": b"---\n{?skills: [review]}\n---\n",
+    "as a compact explicit key after a comma": b"---\n{name: critic,?'skills': [review]}\n---\n",
+    "as a compact explicit key on its own line": b"---\n{\n?skills\n: [review]}\n---\n",
+    "as a compact explicit key with an escape": b'---\n{?"sk\\x69lls": [review]}\n---\n',
+    "as a compact explicit key that wraps": b'---\n{?"ski\\\n  lls": [review]}\n---\n',
+    "as a compact explicit key in a merged mapping": framed(
+        "base: &b {?skills: [review]}\n<<: *b\n"
+    ),
+    "in a flow mapping on the opening line": b"--- {name: critic, skills: [review]}\n---\n",
+    "in a flow mapping that starts on the opening line": (
+        b"--- {name: critic,\n  skills: [review]}\n---\n"
+    ),
+    "in a flow mapping after a tab": b"---\t{skills: [review]}\n---\n",
+    "in a flow mapping after a tag and an anchor": b"--- !!map &a {skills: [review]}\n---\n",
+    "below a tag on the opening line": b"--- !!map\n  name: critic\n  skills: [review]\n---\n",
+    "in a block mapping on the opening line": b"--- skills: [review]\n---\n",
+    "on a second opening line": b"---\n\n--- {skills: [review]}\n---\n",
+    "below a second opening line": b"---\n--- # agent\n  skills: [review]\n---\n",
+    "below a document end": b"---\n...\n  skills: [review]\n---\n",
+    "below a directive": b"---\n%YAML 1.1\n--- # agent\n  skills: [review]\n---\n",
+    "after a byte order mark below the delimiter": (b"---\n\xef\xbb\xbfskills: [review]\n---\n"),
+    "after a byte order mark that hides the depth": (
+        b"---\n\xef\xbb\xbf  name: critic\n  skills: [review]\n...\n---\n"
+    ),
+    "on a line of a flow mapping that a byte order mark starts": (
+        b"---\n{name: x,\n\xef\xbb\xbf# a, skills: [review]}\n---\n"
+    ),
+    "after a byte order mark in a flow mapping": (
+        b"---\n{name: x,\n\xef\xbb\xbfskills: [review]}\n---\n"
+    ),
+    "beside a key that a byte order mark moves": (
+        b"---\n\xef\xbb\xbfname: x\n skills: [review]\n---\n"
+    ),
+    "beside an indented key that a byte order mark moves": (
+        b"---\n\xef\xbb\xbf  name: x\n   skills: [review]\n---\n"
+    ),
+    "below a comment after a byte order mark": (
+        b"---\n\xef\xbb\xbf# a\n  skills: [review]\n...\n---\n"
+    ),
+    "in an indented second document": (b"---\nname: x\n--- # two\n  skills: [review]\n---\n"),
+    "in an indented document below a document end": (
+        b"---\nname: x\n...\n  skills: [review]\n---\n"
+    ),
+    "below a second opening line with a space": b"---\n--- \nskills: [review]\n---\n",
+    "below a delimiter that ends at a carriage return": (
+        b"---\nname: x\r---\rskills: [review]\n---\n"
+    ),
+    "after a string that wraps at a number sign": (
+        b'---\n{name: "a\n  # b", skills: [review]}\n---\n'
+    ),
+    "after a second string that opens on a wrapped line with a number sign": (
+        b"---\n{name: \"a\n  # b\", note: 'c\n  # d', skills: [review]}\n---\n"
+    ),
+    "above a document end": b"--- {skills: [review]}\n...\nmore\n---\n",
     "after dashes in a wrapped description": framed(
         'description: "a\n  ---\n  b"\nskills: [review]\n'
     ),
@@ -181,6 +272,40 @@ def test_a_key_that_a_host_could_find_is_never_dropped(data: bytes) -> None:
         with pytest.raises(Rejected) as outcome:
             _ = refuse()
         assert outcome.value.code == "UNDECIDABLE_PRELOAD"
+
+
+WORD_IN_ANOTHER_PLACE = {
+    "text of a string that wraps to the left edge": framed(
+        'description: "Use\nskills: all of them"\n'
+    ),
+    "text of a string that wraps, above a merge": framed(
+        'description: "Use\n  skills: all of them"\nbase: &b {model: x}\n<<: *b\n'
+    ),
+    "text of a block scalar on the opening line": b"--- |\nskills: all of them\n---\n",
+    "text that a colon joins to the word": b"---\nskills:review\n---\n",
+    "a comment at the end of a line": b"---\n{name: critic} # Ask, skills: x\n---\n",
+    "a comment line after a quote that a line above has too": (
+        b"---\n{name: 'critic'}\n# Don't ask, skills: x\n---\n"
+    ),
+    "a key of an inner mapping": b"---\n{name: critic, metadata: {skills: 3}}\n---\n",
+    "an item of a list": b"---\n{name: critic, tags: [skills]}\n---\n",
+    "a value with an anchor": b"---\n{name: critic, topic: &t skills}\n---\n",
+    "a whole document": b"--- !!str skills\n---\n",
+    "text that is not YAML": b"---\n{name: critic, skills\n---\n",
+    "the body above a rule, below a closing line with a space": (
+        b"---\nname: critic\n--- \n* Check agents, skills, hooks.\n\n---\n\nMore.\n"
+    ),
+    "a document that the host does not read": b"---\nname: critic\n--- # b\nskills: [a]\n---\n",
+    "a mapping with a tag that a reader refuses": b"---\n!!str {skills: [review]}\n---\n",
+}
+"""Each reason why a file rejects although no host finds the key. The documentation has the list."""
+
+
+@pytest.mark.parametrize("data", WORD_IN_ANOTHER_PLACE.values(), ids=WORD_IN_ANOTHER_PLACE)
+def test_the_word_in_another_place_rejects_too(data: bytes) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = preload.names(data, WHERE)
+    assert outcome.value.code == "UNDECIDABLE_PRELOAD"
 
 
 @pytest.mark.parametrize("wanted", [(), ("plan",), ("review", "plan"), ("release notes", "3d")])
