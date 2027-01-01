@@ -2075,8 +2075,12 @@ stands for its run on the host of the column:
 
 The features of the events, such as `HOOK_EVENT_STOP`, are not in `proves`: they follow from the
 `expected` runs of the host. `scope_of` in `src/xchglive/scope.py` tells which features a run puts in
-doubt. A missing hook beside others compromises only its event. When no hook ran, or an unexpected one
-did, the features that `proves` lists for the host are compromised too. `bin/live` does not print this yet.
+doubt. A missing hook beside others compromises its event and the event-name features
+(`HOOKS_SNAKE_CASE_EVENTS`, `HOOKS_CAMEL_CASE_EVENTS`) that `proves` lists for the host. The host did find
+the file, so the other features stay out. An observed run does not tell the spelling of the missing
+entry: when a case proves both spellings, both are compromised, also the one that still works. When no
+hook ran, or an unexpected one did, every feature that `proves` lists for the host is compromised too.
+`bin/live` does not print this yet.
 
 Every host of a case must run at least one hook. Without that rule, a plugin that did not load would
 pass where the case expects nothing.

@@ -175,10 +175,15 @@ def places_in(host: LiveHost, files: Mapping[str, bytes]) -> set[PlaceFeature]:
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
 def test_the_features_of_a_case_are_the_ones_that_its_trees_use(case: Case) -> None:
     """`proves` is written by hand. This holds it to the tree that each host installs."""
-    market = HOSTS[case.origin].ingest(case.input.path)
+    root = case.input.path
+    market = HOSTS[case.origin].ingest(root)
     for host, proof in case.proves.items():
-        projected = HOSTS[host].project(market, case.input.path).files
-        files = {str(path): file.data for path, file in projected.items()}
+        if host is case.origin:
+            authored = (path for path in root.rglob("*") if path.is_file())
+            files = {path.relative_to(root).as_posix(): path.read_bytes() for path in authored}
+        else:
+            projected = HOSTS[host].project(market, root).files
+            files = {str(path): file.data for path, file in projected.items()}
         assert proof.places == places_in(host, files), host
 
 

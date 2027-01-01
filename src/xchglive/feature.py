@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
 from xchg.hookbinding import Event
@@ -36,6 +36,28 @@ class PlaceFeature(StrEnum):
     """Copilot runs an entry with the event name of its snake_case payloads, as `PreToolUse`."""
     HOOKS_CAMEL_CASE_EVENTS = "HOOKS_CAMEL_CASE_EVENTS"
     """Copilot runs an entry with the event name of its camelCase payloads, as `preToolUse`."""
+
+
+class PlaceKind(Enum):
+    """Which step to a hook a place feature is about, and so which difference puts it in doubt."""
+
+    FILE = "FILE"
+    """How the host finds the hook file. A host that ran one hook of the file did find it."""
+    EVENT_NAME = "EVENT_NAME"
+    """How the host reads the name of one entry, so it can lose one hook and run the others."""
+
+
+def kind_of(place: PlaceFeature) -> PlaceKind:
+    match place:
+        case (
+            PlaceFeature.HOOKS_DEFAULT_PLACE
+            | PlaceFeature.HOOKS_DEFAULT_PLACE_NAMED
+            | PlaceFeature.HOOKS_DEFAULT_PLACE_REPLACED
+            | PlaceFeature.HOOKS_MANIFEST_FILE
+        ):
+            return PlaceKind.FILE
+        case PlaceFeature.HOOKS_SNAKE_CASE_EVENTS | PlaceFeature.HOOKS_CAMEL_CASE_EVENTS:
+            return PlaceKind.EVENT_NAME
 
 
 class EventFeature(StrEnum):
@@ -86,3 +108,6 @@ class Proof:
     """Never empty in a case that was read."""
     expected: Observation
     """Never empty in a case that was read."""
+
+    def of_kind(self, kind: PlaceKind) -> frozenset[PlaceFeature]:
+        return frozenset(place for place in self.places if kind_of(place) is kind)
