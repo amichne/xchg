@@ -1,0 +1,94 @@
+{
+  "source": "claude",
+  "target": "pi",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "EXTRA_FIELD",
+        "where": "description"
+      }
+    },
+    {
+      "position": 1,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "STATUS_NOT_ALWAYS_SHOWN",
+          "status": "Loading policy"
+        }
+      ]
+    },
+    {
+      "position": 2,
+      "outcome": "SAME"
+    },
+    {
+      "position": 3,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "FAILURE_BLOCKS"
+        }
+      ]
+    },
+    {
+      "position": 4,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "NARROWER",
+          "written": "EXACT"
+        },
+        {
+          "type": "STATUS_NOT_ALWAYS_SHOWN",
+          "status": "Checking"
+        },
+        {
+          "type": "FAILURE_BLOCKS"
+        }
+      ]
+    },
+    {
+      "position": 5,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "NARROWER",
+          "written": "EXACT"
+        },
+        {
+          "type": "FAILURE_BLOCKS"
+        },
+        {
+          "type": "VARIABLE_NOT_DOCUMENTED",
+          "variable": "CLAUDE_ENV_FILE"
+        }
+      ]
+    },
+    {
+      "position": 6,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "UNKNOWN_EVENT",
+        "where": "PostToolUse[0]"
+      }
+    },
+    {
+      "position": 7,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "VARIABLE_NOT_DOCUMENTED",
+          "variable": "CLAUDE_PLUGIN_DATA"
+        }
+      ]
+    }
+  ]
+}

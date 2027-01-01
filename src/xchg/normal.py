@@ -133,8 +133,8 @@ def _unread_in(host: HookHost, plugin: ir.Plugin, files: Mapping[str, File]) -> 
     for component in plugin.of(ir.Hooks):
         data = component_file(files, component, plugin.name).data
         _ = utf8(data, f"{plugin.name}: {component.path}")
-        sources[component.path] = SourceFile(component.path, data)
-    for file in translate_files(host, host, tuple(sources.values())).files:
+        sources[component.path] = SourceFile(host, component.path, data)
+    for file in translate_files(host, tuple(sources.values())).files:
         for extra in file.fields:
             yield from _unmodeled(plugin.name, extra.entry, _Part.FIELD)
         for entry in file.entries:

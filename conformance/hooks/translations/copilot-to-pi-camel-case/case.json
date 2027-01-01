@@ -1,0 +1,50 @@
+{
+  "source": "copilot",
+  "target": "pi",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "MISSING_ROWS",
+        "rows": [
+          {
+            "type": "PAYLOAD",
+            "payload": "CAMEL_CASE"
+          }
+        ]
+      }
+    },
+    {
+      "position": 1,
+      "outcome": "SAME"
+    },
+    {
+      "position": 2,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "MISSING_ROWS",
+        "rows": [
+          {
+            "type": "PAYLOAD",
+            "payload": "CAMEL_CASE"
+          },
+          {
+            "type": "TOOL",
+            "tool": "SHELL",
+            "payload": "CAMEL_CASE"
+          }
+        ]
+      }
+    },
+    {
+      "position": 3,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "FAILURE_NOT_KNOWN",
+        "side": "copilot"
+      }
+    }
+  ]
+}

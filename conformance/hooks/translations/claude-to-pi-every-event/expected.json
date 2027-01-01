@@ -1,0 +1,49 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 3,
+  "bindings": [
+    {
+      "event": "SESSION_START",
+      "payload": "SNAKE_CASE",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "STARTUP",
+          "RESUME"
+        ]
+      },
+      "command": "sh ${XCHG_PLUGIN_ROOT}/hooks/context.sh",
+      "timeout": 10,
+      "status": "Loading policy"
+    },
+    {
+      "event": "PROMPT_SUBMIT",
+      "payload": "SNAKE_CASE",
+      "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/prompt.sh"
+    },
+    {
+      "event": "PRE_TOOL",
+      "payload": "SNAKE_CASE",
+      "tool": "FILE_EDIT",
+      "command": "\"$XCHG_PLUGIN_ROOT/hooks/guard.sh\""
+    },
+    {
+      "event": "PRE_TOOL",
+      "payload": "SNAKE_CASE",
+      "tool": "SHELL",
+      "command": "true",
+      "status": "Checking"
+    },
+    {
+      "event": "PRE_TOOL",
+      "payload": "SNAKE_CASE",
+      "tool": "FILE_EDIT",
+      "command": "cat $CLAUDE_ENV_FILE"
+    },
+    {
+      "event": "STOP",
+      "payload": "SNAKE_CASE",
+      "command": "ls $CLAUDE_PLUGIN_DATA"
+    }
+  ]
+}

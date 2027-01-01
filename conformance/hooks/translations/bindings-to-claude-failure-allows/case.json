@@ -1,0 +1,45 @@
+{
+  "source": "pi",
+  "target": "claude",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "FAILURE_ALLOWS"
+        }
+      ]
+    },
+    {
+      "position": 1,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "FAILURE_ALLOWS"
+        },
+        {
+          "type": "VARIABLE_WIDER_SCOPE",
+          "variable": "CLAUDE_ENV_FILE",
+          "read": "NO_ROW",
+          "written": "SESSION_START"
+        }
+      ]
+    },
+    {
+      "position": 2,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "EXACT",
+          "written": "NARROWER"
+        },
+        {
+          "type": "FAILURE_ALLOWS"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 3,
+  "bindings": [
+    {
+      "event": "PROMPT_SUBMIT",
+      "payload": "SNAKE_CASE",
+      "command": "ls $CLAUDE_PROJECT_DIR"
+    },
+    {
+      "event": "PRE_TOOL",
+      "payload": "SNAKE_CASE",
+      "tool": "FILE_EDIT",
+      "command": "${XCHG_PLUGIN_ROOT}/guard.sh",
+      "status": "Checking"
+    },
+    {
+      "event": "SESSION_START",
+      "payload": "SNAKE_CASE",
+      "sources": {
+        "type": "EVERY"
+      },
+      "command": "true"
+    }
+  ]
+}

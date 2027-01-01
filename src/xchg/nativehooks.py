@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from enum import Enum, StrEnum
-from typing import TYPE_CHECKING, ClassVar, Literal
+from typing import TYPE_CHECKING, ClassVar, Final, Literal
 from urllib.parse import urlsplit
 
 from xchg.hookbinding import (
@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
 
     from xchg.hookbinding import Binding, SessionSources
+    from xchg.hooktranslate import HookSide
     from xchg.jsonvalue import Json, JsonObject
 
 
@@ -1335,13 +1336,14 @@ type Row = Payload | ToolWithPayload | SessionSources | Field
 
 @dataclass(frozen=True, slots=True)
 class MissingRows:
-    """The host's table has no name for a part of a binding. Every such part is in `rows`.
+    """A side has no name for a part of a binding. Every such part is in `rows`.
 
-    A `Payload` among the rows means that the host sends it under no spelling of any event. A
-    matcher of a tool belongs to such a spelling, so a tool's own row is missing with it.
+    `Writer` names a host here, and `hooktranslate` also a target without a hook file. A `Payload`
+    among the rows means that the side sends it for no event. On a host a matcher of a tool belongs
+    to a spelling of an event, so a tool's own row is missing with the payload.
     """
 
-    host: HookHost
+    host: HookSide
     rows: tuple[Row, ...]
 
 
@@ -1427,7 +1429,7 @@ class Writer:
     """
 
     def __init__(self, host: HookHost) -> None:
-        self._host = host
+        self.host: Final = host
         self._table = names(host)
         self._entries: dict[str, list[Json]] = {}
 
@@ -1435,10 +1437,10 @@ class Writer:
         """Put a binding after the others. A note names it by the position that the caller gives."""
         stated = _stated(binding, self._table)
         if not isinstance(stated, _Stated):
-            return MissingRows(self._host, stated)
+            return MissingRows(self.host, stated)
         event = stated.trigger.event
         if event in self._entries and event != next(reversed(self._entries)):
-            return SplitEvent(self._host, binding.event, binding.payload)
+            return SplitEvent(self.host, binding.event, binding.payload)
         self._entries.setdefault(event, []).append(_native(stated, self._table.form))
         return Placed(_notes(position, stated.trigger.matcher))
 
@@ -1477,6 +1479,45 @@ def render(host: HookHost, bindings: Sequence[Binding]) -> Rendered | Refused:
     if split:
         return split[0]
     return Rendered(writer.data(), tuple(notes))
+
+
+class NotNormal(Enum):
+    """Why a hook file stays a file, because bindings would not give it back byte for byte."""
+
+    UNREADABLE = "UNREADABLE"
+    """`parse` rejects the file."""
+    NO_ENTRY = "NO_ENTRY"
+    """The file states no hook, and nothing else."""
+    NOT_EXACT = "NOT_EXACT"
+    """A part has no binding, or `render` would write another spelling of an entry."""
+    OTHER_BYTES = "OTHER_BYTES"
+    """`render` would write the same entries in another layout."""
+
+
+def normal_form(host: HookHost, data: bytes) -> tuple[Binding, *tuple[Binding, ...]] | NotNormal:
+    """The bindings of a file that `render` gives back with the same bytes, or why there are none.
+
+    No ingest calls this yet.
+    """
+    try:
+        entries = parse(host, data)
+    except Rejected:
+        return NotNormal.UNREADABLE
+    bindings: list[Binding] = []
+    for entry in entries:
+        match entry:
+            case Exact(binding=binding):
+                bindings.append(binding)
+            case SpellingOnly() | Respelled() | Unmodeled():
+                return NotNormal.NOT_EXACT
+    if not bindings:
+        return NotNormal.NO_ENTRY
+    match render(host, bindings):
+        case Rendered(data=written) if written == data:
+            first, *others = bindings
+            return (first, *others)
+        case Rendered() | MissingRows() | SplitEvent():
+            return NotNormal.OTHER_BYTES
 
 
 def _notes(position: int, matcher: _Matcher) -> tuple[CoverageNote, ...]:

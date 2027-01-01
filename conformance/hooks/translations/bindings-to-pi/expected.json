@@ -1,0 +1,29 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 3,
+  "bindings": [
+    {
+      "event": "STOP",
+      "payload": "SNAKE_CASE",
+      "command": "true"
+    },
+    {
+      "event": "SESSION_START",
+      "payload": "SNAKE_CASE",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "CLEAR",
+          "COMPACT"
+        ]
+      },
+      "command": "true"
+    },
+    {
+      "event": "STOP",
+      "payload": "SNAKE_CASE",
+      "command": "echo $CLAUDE_PROJECT_DIR",
+      "status": "Tidying"
+    }
+  ]
+}

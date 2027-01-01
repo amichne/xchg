@@ -1,0 +1,29 @@
+{
+  "source": "pi",
+  "target": "codex",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "VARIABLE_NOT_DOCUMENTED",
+          "variable": "CLAUDE_PROJECT_DIR"
+        }
+      ]
+    },
+    {
+      "position": 1,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "FAILURE_NOT_KNOWN",
+        "side": "codex"
+      }
+    },
+    {
+      "position": 2,
+      "outcome": "SAME"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "source": "pi",
+  "target": "copilot",
+  "result": "NOTHING_KEPT",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "FAILURE_NOT_KNOWN",
+        "side": "copilot"
+      }
+    }
+  ]
+}

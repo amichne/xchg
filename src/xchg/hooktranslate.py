@@ -1,20 +1,26 @@
-"""Translate one host's hook file into another host's, and account for each entry of it.
+"""Translate hooks for another host, and account for each entry of them.
 
 `parse` reads the entries and `Writer` writes them. This module adds the decision about each
 entry, from the coverage that `parse` gave with it and the note that `Writer` gave for it. It also
 decides which parts of a hook can be left out for a host that has no row for them. A projection
 calls `translate_files` for the hook files of a plugin, and `findings` for each outcome.
+
+`serve` does the same for a target that gets bindings in place of a hook file. No projection calls
+it yet, and none gives `SourceBindings` to `translate_files`.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from datetime import date
 from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
 from xchg.findings import Code, Finding
 from xchg.hookbinding import (
     EverySource,
+    Extent,
+    HostVariable,
     OnlySources,
     Payload,
     PreTool,
@@ -30,12 +36,15 @@ from xchg.hookformat import Format
 from xchg.jsonvalue import Rejected, array, load, obj, text
 from xchg.nativehooks import (
     Coverage,
+    Documentation,
     Exact,
     Field,
+    HookHost,
     MissingRows,
     NoRow,
     NoTool,
     Placed,
+    Rendered,
     Respelled,
     SpellingOnly,
     SplitEvent,
@@ -45,6 +54,7 @@ from xchg.nativehooks import (
     host_variables,
     names,
     parse,
+    render,
 )
 
 if TYPE_CHECKING:
@@ -52,7 +62,17 @@ if TYPE_CHECKING:
 
     from xchg.hookbinding import Binding, Event, SessionSources
     from xchg.jsonvalue import Json, JsonObject
-    from xchg.nativehooks import CoverageNote, Entry, HookHost, Names, Read, Refused, Row
+    from xchg.nativehooks import CoverageNote, Entry, Read, Refused, Row
+
+
+class Extension(Enum):
+    """A host that an extension of xchg is to serve. It gets bindings, and no hook file."""
+
+    PI = "pi"
+
+
+type HookSide = HookHost | Extension
+"""Where hooks come from or go to."""
 
 
 class SameTools(Enum):
@@ -147,18 +167,95 @@ class StatusNotWritten:
     status: Status
 
 
+@dataclass(frozen=True, slots=True)
+class StatusNotAlwaysShown:
+    """The target holds the status message, and shows none in its print and JSON modes."""
+
+    status: Status
+
+
+class FailedHook(Enum):
+    """What a side does with the tool call when a hook before it fails.
+
+    A hook fails when its command does not start, runs out of time, or ends with a status that
+    does not decide about the call.
+    """
+
+    BLOCKS = "BLOCKS"
+    ALLOWS = "ALLOWS"
+
+
+@dataclass(frozen=True, slots=True)
+class Specified:
+    """xchg itself decides it, because its extension runs the hook."""
+
+    section: str
+    """The heading in `docs/evaluation.md` with the contract."""
+
+
+@dataclass(frozen=True, slots=True)
+class FailureFact:
+    """What a side does about a failed hook, which cannot be stated without evidence."""
+
+    call: FailedHook
+    evidence: Documentation | Specified
+
+
+class NotKnown(Enum):
+    """No evidence says what the side does about a failed hook. An assumption is none."""
+
+    NOT_KNOWN = "NOT_KNOWN"
+
+
+@dataclass(frozen=True, slots=True)
+class FailureNotKnown:
+    """A reason to lose a hook before a tool: one side of the pair has no `FailureFact`.
+
+    A guard could then block every call on the target, or let every call pass, and nothing would
+    say so.
+    """
+
+    side: HookSide
+    """The side without a fact."""
+
+
+@dataclass(frozen=True, slots=True)
+class FailureBlocks:
+    """A hook that fails before a tool call blocks the call on the target, and not on the source."""
+
+
+@dataclass(frozen=True, slots=True)
+class FailureAllows:
+    """A hook that fails before a tool call blocks the call on the source, and not on the target.
+
+    So a guard that cannot run lets every call pass on the target.
+    """
+
+
+class SameFailure(Enum):
+    """A failed hook does the same on both sides, or the pair predates the rule about it."""
+
+    SAME_FAILURE = "SAME_FAILURE"
+
+
 type StartDifference = NotProven | SourcesWidened
 """What can start the hook at another time. A tool and a session source never start one hook."""
+type StatusDifference = StatusNotWritten | StatusNotAlwaysShown
+type FailureDifference = FailureBlocks | FailureAllows
 type VariableDifference = NotDocumented | NarrowerScope | WiderScope
-type Difference = StartDifference | StatusNotWritten | VariableDifference
+type Difference = StartDifference | StatusDifference | FailureDifference | VariableDifference
 type Differences = (
     tuple[StartDifference, *tuple[VariableDifference, ...]]
-    | tuple[StartDifference, StatusNotWritten, *tuple[VariableDifference, ...]]
-    | tuple[StatusNotWritten, *tuple[VariableDifference, ...]]
+    | tuple[StartDifference, StatusDifference, *tuple[VariableDifference, ...]]
+    | tuple[StartDifference, FailureDifference, *tuple[VariableDifference, ...]]
+    | tuple[StartDifference, StatusDifference, FailureDifference, *tuple[VariableDifference, ...]]
+    | tuple[StatusDifference, *tuple[VariableDifference, ...]]
+    | tuple[StatusDifference, FailureDifference, *tuple[VariableDifference, ...]]
+    | tuple[FailureDifference, *tuple[VariableDifference, ...]]
     | tuple[VariableDifference, *tuple[VariableDifference, ...]]
 )
-"""Everything that is not proven the same, in this order: at least one part, and the start and the
-status at most once each."""
+"""Everything that is not proven the same, in this order: at least one part, and the start, the
+status, and the failure at most once each."""
 
 
 def compared(read: Coverage, written: Coverage) -> SameTools | NotProven:
@@ -231,8 +328,9 @@ class Same:
 class Changed:
     """The target file holds the entry, but its hook can do something else there.
 
-    It can start for other tools or for more session sources, it can lack its status message, or a
-    variable that its command names can be set for other hooks.
+    It can start for other tools or for more session sources, it can lack its status message, its
+    failure can block or allow a tool call, or a variable that its command names can be set for
+    other hooks.
     """
 
     position: int
@@ -246,7 +344,7 @@ class Changed:
 
 @dataclass(frozen=True, slots=True)
 class NotWritten:
-    """A binding that the target host's file cannot hold, with everything that `Writer` says.
+    """A binding that the target cannot hold, or that xchg cannot carry to it, with every reason.
 
     A `SplitEvent` drops the later entry, because the order of the kept ones never changes. No
     file leads to one today: `parse` gives the entries of one event together, and two events of
@@ -255,7 +353,7 @@ class NotWritten:
     """
 
     read: Read
-    refused: Refused
+    refused: Refused | FailureNotKnown
 
 
 @dataclass(frozen=True, slots=True)
@@ -358,7 +456,7 @@ class Reduced:
 
 @dataclass(frozen=True, slots=True)
 class Held:
-    """The file holds the binding of `reduced`. The notes are the ones of `Writer` for it."""
+    """The target holds the binding of `reduced`. The notes are the ones of `Writer` for it."""
 
     reduced: Reduced
     notes: tuple[CoverageNote, ...]
@@ -392,6 +490,29 @@ def place(writer: Writer, position: int, binding: Binding) -> Held | Refused:
             return refused
 
 
+def _extended(target: Extension, binding: Binding) -> Held | MissingRows:
+    """What an extension does with a binding. It matches the neutral tool itself, so it has no note.
+
+    Pi's extension gives a command only the payload `SNAKE_CASE`, and holds every other part.
+    """
+    match target:
+        case Extension.PI:
+            match binding.payload:
+                case Payload.SNAKE_CASE:
+                    return Held(Reduced(binding, AsRead.AS_READ, AsRead.AS_READ), ())
+                case Payload.CAMEL_CASE:
+                    return MissingRows(target, _without_payload(binding))
+
+
+def _without_payload(binding: Binding) -> tuple[Row, ...]:
+    """The rows that are missing with a payload, as `Writer` names them."""
+    match binding:
+        case PreTool(tool=tool, payload=payload):
+            return (payload, ToolWithPayload(tool, payload))
+        case SessionStart() | PromptSubmit() | Stop():
+            return (binding.payload,)
+
+
 def _for_every_source(reduced: Reduced) -> Reduced:
     match reduced.binding:
         case SessionStart(sources=OnlySources() as read) as binding:
@@ -419,7 +540,7 @@ def translate(source: HookHost, target: HookHost, data: bytes) -> Translation:
     """
     writer = Writer(target)
     outcomes = tuple(
-        _outcome(position, entry, writer, source, target)
+        _decided(position, entry, source, writer).outcome
         for position, entry in enumerate(parse(source, data))
     )
     dropped = tuple(found for found in outcomes if isinstance(found, Dropped))
@@ -428,44 +549,120 @@ def translate(source: HookHost, target: HookHost, data: bytes) -> Translation:
     return Translated(writer.data(), outcomes)
 
 
-def _outcome(
-    position: int, entry: Entry, writer: Writer, source: HookHost, target: HookHost
-) -> Outcome:
+@dataclass(frozen=True, slots=True)
+class _Put:
+    """The target holds an entry, in the form of a binding that can lack a part."""
+
+    outcome: Kept
+    binding: Binding
+
+
+@dataclass(frozen=True, slots=True)
+class _Lost:
+    outcome: Dropped
+
+
+def _decided(
+    position: int, entry: Entry, source: HookSide, target: Writer | Extension
+) -> _Put | _Lost:
+    """What becomes of an entry, for every source and every target. Nothing else decides it."""
     match entry:
         case Unmodeled():
-            return Dropped(position, entry)
+            return _Lost(Dropped(position, entry))
         case Exact() | SpellingOnly() | Respelled():
-            match place(writer, position, entry.binding):
-                case MissingRows() | SplitEvent() as refused:
-                    return Dropped(position, NotWritten(entry, refused))
-                case Held(reduced=reduced, notes=notes):
-                    if source is target:
-                        return _kept(position, entry, reduced, _rewritten(entry, notes), ())
-                    variables = _variables(entry, names(source), names(target))
-                    return _kept(position, entry, reduced, _carried(entry, notes), variables)
+            side = target.host if isinstance(target, Writer) else target
+            match _failure(source, side, entry.binding):
+                case FailureNotKnown() as unknown:
+                    refused = _refusal(side, entry.binding, unknown)
+                    return _Lost(Dropped(position, NotWritten(entry, refused)))
+                case SameFailure() | FailureBlocks() | FailureAllows() as failure:
+                    return _put(position, entry, source, target, failure)
+
+
+def _refusal(
+    side: HookSide, binding: Binding, unknown: FailureNotKnown
+) -> Refused | FailureNotKnown:
+    """Why a hook is lost. What the target cannot hold comes before what nobody knows.
+
+    A `Writer` keeps what it can place, so a new one gives the answer.
+    """
+    match _held(Writer(side) if isinstance(side, HookHost) else side, 0, binding):
+        case MissingRows() | SplitEvent() as refused:
+            return refused
+        case Held():
+            return unknown
+
+
+def _put(
+    position: int,
+    entry: Read,
+    source: HookSide,
+    target: Writer | Extension,
+    failure: SameFailure | FailureDifference,
+) -> _Put | _Lost:
+    match _held(target, position, entry.binding):
+        case MissingRows() | SplitEvent() as refused:
+            return _Lost(Dropped(position, NotWritten(entry, refused)))
+        case Held(reduced=reduced, notes=notes):
+            side = target.host if isinstance(target, Writer) else target
+            if source is side:
+                tools, variables = _rewritten(entry, notes), ()
+            else:
+                tools, variables = _carried(entry, notes), _variables(entry, source, side)
+            parts = (_start(reduced, tools), _status(source, side, reduced), failure)
+            return _Put(_kept(position, entry, parts, variables), reduced.binding)
+
+
+def _held(target: Writer | Extension, position: int, binding: Binding) -> Held | Refused:
+    match target:
+        case Writer():
+            return place(target, position, binding)
+        case Extension.PI:
+            return _extended(target, binding)
 
 
 def _kept(
     position: int,
     read: Read,
-    reduced: Reduced,
-    tools: SameTools | NotProven,
+    parts: tuple[
+        SameTools | StartDifference, AsRead | StatusDifference, SameFailure | FailureDifference
+    ],
     variables: tuple[VariableDifference, ...],
 ) -> Kept:
     """The only place that decides between `Same` and `Changed`."""
-    start, status = _start(reduced, tools), reduced.status
-    match start, status:
-        case ((NotProven() | SourcesWidened()), StatusNotWritten()):
-            return Changed(position, read, (start, status, *variables))
-        case ((NotProven() | SourcesWidened()), AsRead()):
-            return Changed(position, read, (start, *variables))
-        case SameTools(), StatusNotWritten():
-            return Changed(position, read, (status, *variables))
-        case SameTools(), AsRead():
+    start, status, failure = parts
+    found: Differences
+    match start, status, failure:
+        case (
+            (NotProven() | SourcesWidened()),
+            (StatusNotWritten() | StatusNotAlwaysShown()),
+            (FailureBlocks() | FailureAllows()),
+        ):
+            found = (start, status, failure, *variables)
+        case (
+            (NotProven() | SourcesWidened()),
+            (StatusNotWritten() | StatusNotAlwaysShown()),
+            SameFailure(),
+        ):
+            found = (start, status, *variables)
+        case ((NotProven() | SourcesWidened()), AsRead(), (FailureBlocks() | FailureAllows())):
+            found = (start, failure, *variables)
+        case ((NotProven() | SourcesWidened()), AsRead(), SameFailure()):
+            found = (start, *variables)
+        case SameTools(), (StatusNotWritten() | StatusNotAlwaysShown()), (
+            FailureBlocks() | FailureAllows()
+        ):
+            found = (status, failure, *variables)
+        case SameTools(), (StatusNotWritten() | StatusNotAlwaysShown()), SameFailure():
+            found = (status, *variables)
+        case SameTools(), AsRead(), (FailureBlocks() | FailureAllows()):
+            found = (failure, *variables)
+        case SameTools(), AsRead(), SameFailure():
             if not variables:
                 return Same(position, read)
             first, *others = variables
-            return Changed(position, read, (first, *others))
+            found = (first, *others)
+    return Changed(position, read, found)
 
 
 def _start(reduced: Reduced, tools: SameTools | NotProven) -> SameTools | StartDifference:
@@ -477,13 +674,111 @@ def _start(reduced: Reduced, tools: SameTools | NotProven) -> SameTools | StartD
             return tools
 
 
-def _variables(read: Read, source: Names, target: Names) -> tuple[VariableDifference, ...]:
+def _status(source: HookSide, target: HookSide, reduced: Reduced) -> StatusDifference | AsRead:
+    """What becomes of the status message. No side shows less of a status than it does itself."""
+    match reduced.status:
+        case StatusNotWritten() as lost:
+            return lost
+        case AsRead():
+            status = reduced.binding.status
+            if status is None or source is target:
+                return AsRead.AS_READ
+            match target:
+                case HookHost():
+                    return AsRead.AS_READ
+                case Extension.PI:
+                    return StatusNotAlwaysShown(status)
+
+
+CLAUDE_FAILURE = Documentation(
+    "https://code.claude.com/docs/en/hooks",
+    "On `PreToolUse`, a timed-out `command`, `http`, or `mcp_tool` hook doesn't block the tool call",
+    date(2027, 1, 1),
+)
+"""The sentence goes on with the exception for `onFailure`, a field that no binding can hold.
+
+`docs/evaluation.md` also quotes what the page says about a hook that fails in another way.
+"""
+
+
+def failed_hook(side: HookSide) -> FailureFact | NotKnown:
+    """What each side does when a hook before a tool fails, with the evidence for it."""
+    match side:
+        case HookHost.CLAUDE:
+            return FailureFact(FailedHook.ALLOWS, CLAUDE_FAILURE)
+        case HookHost.CODEX | HookHost.COPILOT:
+            return NotKnown.NOT_KNOWN
+        case Extension.PI:
+            return FailureFact(FailedHook.BLOCKS, Specified("Hooks without a hook file"))
+
+
+def compared_failures(read: FailedHook, written: FailedHook) -> SameFailure | FailureDifference:
+    """Whether a failed hook does something else on the target."""
+    match read, written:
+        case FailedHook.ALLOWS, FailedHook.BLOCKS:
+            return FailureBlocks()
+        case FailedHook.BLOCKS, FailedHook.ALLOWS:
+            return FailureAllows()
+        case (FailedHook.ALLOWS, FailedHook.ALLOWS) | (FailedHook.BLOCKS, FailedHook.BLOCKS):
+            return SameFailure.SAME_FAILURE
+
+
+def _failure(
+    source: HookSide, target: HookSide, binding: Binding
+) -> SameFailure | FailureDifference | FailureNotKnown:
+    """Only the hook before a tool has a call that its failure can block."""
+    match binding:
+        case PreTool():
+            match failed_hook(source), failed_hook(target):
+                case FailureFact(call=read), FailureFact(call=written):
+                    return compared_failures(read, written)
+                case NotKnown(), (FailureFact() | NotKnown()):
+                    return _without_fact(source, target, source)
+                case FailureFact(), NotKnown():
+                    return _without_fact(source, target, target)
+        case SessionStart() | PromptSubmit() | Stop():
+            return SameFailure.SAME_FAILURE
+
+
+def _without_fact(
+    source: HookSide, target: HookSide, unknown: HookSide
+) -> SameFailure | FailureNotKnown:
+    """A hook is lost when nobody knows the failure on one side, if the other one is an extension.
+
+    The pairs of two hosts with hook files predate this rule and keep the hook.
+    """
+    match source, target:
+        case HookHost(), HookHost():
+            return SameFailure.SAME_FAILURE
+        case (Extension.PI, HookHost() | Extension.PI) | (HookHost(), Extension.PI):
+            return FailureNotKnown(unknown)
+
+
+PI_ENVIRONMENT = HostVariable(
+    "CLAUDE_PROJECT_DIR", Extent.NAME, Scope.EVERY_HOOK, "the environment of Pi"
+)
+"""The only host variable that Pi's extension is to set, besides the root variable.
+
+It sets the variable for each command that it runs, and Pi runs no other hook command.
+"""
+
+
+def _scope_of(side: HookSide, name: str) -> Scope | NoRow:
+    """For which hooks a side sets an environment variable."""
+    match side:
+        case HookHost():
+            return names(side).scope_of(name)
+        case Extension.PI:
+            return PI_ENVIRONMENT.scope if PI_ENVIRONMENT.includes(name) else NoRow.NO_ROW
+
+
+def _variables(read: Read, source: HookSide, target: HookSide) -> tuple[VariableDifference, ...]:
     """Each host variable of the command that the two hosts may not set for the same hooks.
 
     A name counts whichever host documents it.
     """
     compared_names = (
-        compared_scopes(name, source.scope_of(name), target.scope_of(name))
+        compared_scopes(name, _scope_of(source, name), _scope_of(target, name))
         for name in host_variables(read.binding.command)
     )
     return tuple(found for found in compared_names if not isinstance(found, SameHooks))
@@ -527,6 +822,9 @@ class DifferenceCode(StrEnum):
     TOOLS_NOT_PROVEN = "TOOLS_NOT_PROVEN"
     SOURCES_WIDENED = "SOURCES_WIDENED"
     STATUS_NOT_WRITTEN = "STATUS_NOT_WRITTEN"
+    STATUS_NOT_ALWAYS_SHOWN = "STATUS_NOT_ALWAYS_SHOWN"
+    FAILURE_BLOCKS = "FAILURE_BLOCKS"
+    FAILURE_ALLOWS = "FAILURE_ALLOWS"
     VARIABLE_NOT_DOCUMENTED = "VARIABLE_NOT_DOCUMENTED"
     VARIABLE_NARROWER_SCOPE = "VARIABLE_NARROWER_SCOPE"
     VARIABLE_WIDER_SCOPE = "VARIABLE_WIDER_SCOPE"
@@ -536,6 +834,7 @@ class ReasonCode(StrEnum):
     UNMODELED = "UNMODELED"
     MISSING_ROWS = "MISSING_ROWS"
     SPLIT_EVENT = "SPLIT_EVENT"
+    FAILURE_NOT_KNOWN = "FAILURE_NOT_KNOWN"
 
 
 class RowCode(StrEnum):
@@ -592,6 +891,24 @@ def _encoded_difference(difference: Difference) -> JsonObject:
             }
         case StatusNotWritten(status=status):
             return {"type": DifferenceCode.STATUS_NOT_WRITTEN.value, "status": status.text}
+        case StatusNotAlwaysShown(status=status):
+            return {"type": DifferenceCode.STATUS_NOT_ALWAYS_SHOWN.value, "status": status.text}
+        case FailureBlocks() | FailureAllows():
+            return {"type": _failure_code(difference).value}
+        case NotDocumented() | NarrowerScope() | WiderScope():
+            return _encoded_variable(difference)
+
+
+def _failure_code(difference: FailureDifference) -> DifferenceCode:
+    match difference:
+        case FailureBlocks():
+            return DifferenceCode.FAILURE_BLOCKS
+        case FailureAllows():
+            return DifferenceCode.FAILURE_ALLOWS
+
+
+def _encoded_variable(difference: VariableDifference) -> JsonObject:
+    match difference:
         case NotDocumented(variable=variable):
             return {"type": DifferenceCode.VARIABLE_NOT_DOCUMENTED.value, "variable": variable}
         case NarrowerScope(variable=variable, read=before, written=after):
@@ -618,7 +935,7 @@ def _encoded_reason(reason: Unmodeled | NotWritten) -> JsonObject:
             return _encoded_refusal(refused)
 
 
-def _encoded_refusal(refused: Refused) -> JsonObject:
+def _encoded_refusal(refused: Refused | FailureNotKnown) -> JsonObject:
     match refused:
         case MissingRows(rows=rows):
             return {
@@ -631,6 +948,8 @@ def _encoded_refusal(refused: Refused) -> JsonObject:
                 "event": event.value,
                 "payload": payload.value,
             }
+        case FailureNotKnown(side=side):
+            return {"type": ReasonCode.FAILURE_NOT_KNOWN.value, "side": side.value}
 
 
 def _encoded_row(row: Row) -> JsonObject:
@@ -647,10 +966,67 @@ def _encoded_row(row: Row) -> JsonObject:
 
 @dataclass(frozen=True, slots=True)
 class SourceFile:
-    """A hook file of a plugin, by its path."""
+    """A hook file of a plugin, by its path, with the host whose form it has."""
 
+    host: HookHost
     path: str
     data: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class SourceBindings:
+    """Hooks of a plugin that no file states, each of which its side can state.
+
+    A binding that the side cannot state rejects with `UNSUPPORTED_HOOK_ORIGIN`, because a target
+    would run a hook that the origin never loads. So no other code sees such a binding.
+    """
+
+    side: HookSide
+    """The origin: the host or the extension that the bindings are written for."""
+    path: str
+    """Where a host with one hook file for each component gets them."""
+    bindings: tuple[Binding, ...]
+    read: tuple[Exact, ...] = field(init=False, repr=False, compare=False)
+    """What the side reads back for each binding. This is the proof, and `_entries` takes it."""
+
+    def __post_init__(self) -> None:
+        read = tuple(
+            _own(self.side, binding, f"{self.path}:{_binding_spot(i)}")
+            for i, binding in enumerate(self.bindings)
+        )
+        object.__setattr__(self, "read", read)
+
+
+def _own(side: HookSide, binding: Binding, where: str) -> Exact:
+    """A binding as its own side has it, with the coverage of the matcher that the side writes."""
+    match _stated_by(side, binding):
+        case MissingRows() | SplitEvent() as refused:
+            raise Rejected(
+                "UNSUPPORTED_HOOK_ORIGIN",
+                f"{where}: {side.value} cannot load this hook: {_shown_refusal(refused)}",
+            )
+        case Rendered(notes=notes) | Held(notes=notes):
+            match binding:
+                case PreTool():
+                    return Exact(binding, _written(notes))
+                case SessionStart() | PromptSubmit() | Stop():
+                    return Exact(binding, NoTool.NO_TOOL)
+
+
+def _stated_by(side: HookSide, binding: Binding) -> Rendered | Held | Refused:
+    """What a side makes of one binding, with every part of it."""
+    match side:
+        case HookHost():
+            return render(side, [binding])
+        case Extension.PI:
+            return _extended(side, binding)
+
+
+def _binding_spot(index: int) -> str:
+    return f"bindings[{index}]"
+
+
+type SourceHooks = SourceFile | SourceBindings
 
 
 @dataclass(frozen=True, slots=True)
@@ -658,7 +1034,11 @@ class Accounted:
     """What becomes of one entry, and where a reader finds the entry."""
 
     subject: str
-    """The path of the file with the event and the index, or with a field that is no event."""
+    """The path of the source, with the place of the entry in it.
+
+    The place is the event and the index in a file, or a field that is no event, and `bindings`
+    with the index otherwise.
+    """
     outcome: Outcome
 
 
@@ -672,14 +1052,17 @@ class ExtraField:
 
 @dataclass(frozen=True, slots=True)
 class FileOutcomes:
-    """What becomes of each entry of one source file, in its order."""
+    """What becomes of each entry of one source, in its order."""
 
     path: str
     fields: tuple[ExtraField, ...]
     """What `parse` gives before the entries of the events."""
     entries: tuple[Accounted, ...]
     roots: tuple[str, ...]
-    """Each root variable that a kept command names and that the target file spells otherwise."""
+    """Each root variable that a kept command names and that the target file spells otherwise.
+
+    Bindings name the neutral variable, so they have none.
+    """
 
     def __post_init__(self) -> None:
         _check_positions([entry.outcome for entry in self.accounted])
@@ -707,27 +1090,80 @@ class NoFileKept:
     files: tuple[FileOutcomes, ...]
 
 
-def translate_files(
-    source: HookHost, target: HookHost, files: Sequence[SourceFile]
-) -> FilesTranslated | NoFileKept:
-    """The one file of the target host for several files of a source host.
+@dataclass(frozen=True, slots=True)
+class KeptBinding:
+    """A binding to write for a target without a hook file."""
 
-    One `Writer` gets the entries grouped by event. The events come in the order in which the files
-    first name them. The entries of one event come in the order of the files, and then in the
-    order of their file. The order of two files means nothing across events, so no hook is lost
-    because of another file. Files that state no hook give a file that states none.
+    subject: str
+    outcome: Kept
+    binding: Binding
+    """What the target can serve. The differences of the outcome name each part that is left out."""
+
+
+@dataclass(frozen=True, slots=True)
+class LostEntry:
+    """An entry that a target without a hook file cannot hold."""
+
+    subject: str
+    outcome: Dropped
+
+
+@dataclass(frozen=True, slots=True)
+class Served:
+    """What a target without a hook file gets for one source. A caller reports each outcome."""
+
+    path: str
+    fields: tuple[ExtraField, ...]
+    """Each top-level field of a file that belongs to no hook."""
+    entries: tuple[KeptBinding | LostEntry, ...]
+    """In the order of the source."""
+
+    def __post_init__(self) -> None:
+        fields = (extra.entry.outcome for extra in self.fields)
+        _check_positions([*fields, *(entry.outcome for entry in self.entries)])
+
+
+def serve(target: Extension, hooks: Sequence[SourceHooks]) -> tuple[Served, ...]:
+    """The bindings that a target without a hook file gets, apart for each source in their order.
+
+    Only a file that `parse` cannot read rejects.
+    """
+    return tuple(_served(target, source) for source in hooks)
+
+
+def _served(target: Extension, hooks: SourceHooks) -> Served:
+    side = _side(hooks)
+    decided = [
+        _decided(position, entry, side, target) for position, entry in enumerate(_entries(hooks))
+    ]
+    fields, accounted = _located(hooks, [found.outcome for found in decided])
+    entries: list[KeptBinding | LostEntry] = []
+    for entry, found in zip(accounted, decided[len(fields) :], strict=True):
+        match found:
+            case _Put(outcome=outcome, binding=binding):
+                entries.append(KeptBinding(entry.subject, outcome, binding))
+            case _Lost(outcome=outcome):
+                entries.append(LostEntry(entry.subject, outcome))
+    return Served(hooks.path, fields, tuple(entries))
+
+
+def translate_files(target: HookHost, files: Sequence[SourceHooks]) -> FilesTranslated | NoFileKept:
+    """The one file of the target host for several sources.
+
+    One `Writer` gets the entries grouped by event. The events come in the order in which the
+    sources first name them. The entries of one event come in the order of the sources, and then in
+    the order of their source. The order of two sources means nothing across events, so no hook is
+    lost because of another source. Sources that state no hook give a file that states none.
     """
     writer = Writer(target)
-    parsed = [_parsed(source, file) for file in files]
+    read = [_entries(source) for source in files]
     placed = {
-        (index, position): _outcome(position, entry, writer, source, target)
-        for index, position, entry in _by_event(parsed)
+        (index, position): _decided(position, entry, _side(files[index]), writer).outcome
+        for index, position, entry in _by_event(read)
     }
     accounted = tuple(
-        _accounted(
-            source, target, file, tuple(placed[index, position] for position in range(len(entries)))
-        )
-        for index, (file, entries) in enumerate(zip(files, parsed, strict=True))
+        _accounted(target, source, [placed[index, position] for position in range(len(entries))])
+        for index, (source, entries) in enumerate(zip(files, read, strict=True))
     )
     entries = [entry.outcome for file in accounted for entry in file.entries]
     if entries and all(isinstance(outcome, Dropped) for outcome in entries):
@@ -735,11 +1171,24 @@ def translate_files(
     return FilesTranslated(writer.data(), accounted)
 
 
-def _parsed(source: HookHost, file: SourceFile) -> tuple[Entry, ...]:
-    try:
-        return parse(source, file.data)
-    except Rejected as error:
-        raise Rejected(error.code, f"{file.path}: {error.message}") from error
+def _side(hooks: SourceHooks) -> HookSide:
+    match hooks:
+        case SourceFile(host=host):
+            return host
+        case SourceBindings(side=side):
+            return side
+
+
+def _entries(hooks: SourceHooks) -> tuple[Entry, ...]:
+    """What a source states."""
+    match hooks:
+        case SourceFile():
+            try:
+                return parse(hooks.host, hooks.data)
+            except Rejected as error:
+                raise Rejected(error.code, f"{hooks.path}: {error.message}") from error
+        case SourceBindings(read=read):
+            return read
 
 
 def _by_event(files: Sequence[tuple[Entry, ...]]) -> Iterator[tuple[int, int, Entry]]:
@@ -765,22 +1214,48 @@ def _by_event(files: Sequence[tuple[Entry, ...]]) -> Iterator[tuple[int, int, En
         yield from group
 
 
-def _accounted(
-    source: HookHost, target: HookHost, file: SourceFile, outcomes: tuple[Outcome, ...]
-) -> FileOutcomes:
-    items = _items(file)
-    first = len(outcomes) - len(items)
-    fields = [
-        ExtraField(name := _place(found, "field"), Accounted(f"{file.path}.{name}", found))
+def _accounted(target: HookHost, hooks: SourceHooks, outcomes: Sequence[Outcome]) -> FileOutcomes:
+    fields, entries = _located(hooks, outcomes)
+    return FileOutcomes(hooks.path, fields, entries, _roots(target, hooks, entries))
+
+
+def _located(
+    hooks: SourceHooks, outcomes: Sequence[Outcome]
+) -> tuple[tuple[ExtraField, ...], tuple[Accounted, ...]]:
+    """The place of each outcome of a source: first those of the fields, then those of the hooks."""
+    spots = _spots(hooks)
+    first = len(outcomes) - len(spots)
+    fields = tuple(
+        ExtraField(name := _place(found, "field"), Accounted(f"{hooks.path}.{name}", found))
         for found in outcomes[:first]
-    ]
-    entries: list[Accounted] = []
-    roots: set[str] = set()
-    for (spot, item), found in zip(items, outcomes[first:], strict=True):
-        entries.append(Accounted(f"{file.path}:{_place(found, spot)}", found))
-        if not isinstance(found, Dropped):
-            roots |= _respelled_roots(source, target, _command(names(source).form, item, spot))
-    return FileOutcomes(file.path, tuple(fields), tuple(entries), tuple(sorted(roots)))
+    )
+    entries = tuple(
+        Accounted(f"{hooks.path}:{_place(found, spot)}", found)
+        for spot, found in zip(spots, outcomes[first:], strict=True)
+    )
+    return fields, entries
+
+
+def _spots(hooks: SourceHooks) -> list[str]:
+    """The place of each hook in its source."""
+    match hooks:
+        case SourceFile():
+            return [spot for spot, _ in _items(hooks)]
+        case SourceBindings(bindings=bindings):
+            return [_binding_spot(i) for i in range(len(bindings))]
+
+
+def _roots(target: HookHost, hooks: SourceHooks, entries: Sequence[Accounted]) -> tuple[str, ...]:
+    """Each root variable of a kept command in a file that the target spells otherwise."""
+    match hooks:
+        case SourceBindings():
+            return ()
+        case SourceFile(host=source):
+            form, found = names(source).form, set[str]()
+            for (spot, item), entry in zip(_items(hooks), entries, strict=True):
+                if not isinstance(entry.outcome, Dropped):
+                    found |= _respelled_roots(source, target, _command(form, item, spot))
+            return tuple(sorted(found))
 
 
 def _items(file: SourceFile) -> list[tuple[str, Json]]:
@@ -818,7 +1293,7 @@ def _respelled_roots(source: HookHost, target: HookHost, command: str) -> set[st
     return read - {names(target).root.written.native}
 
 
-def findings(plugin: str, entry: Accounted) -> tuple[Finding, ...]:
+def findings(plugin: str, entry: Accounted | KeptBinding | LostEntry) -> tuple[Finding, ...]:
     """What a projection reports about one entry: nothing for `Same`, and else one finding.
 
     The detail has the codes and the values of `encode` in one line.
@@ -850,6 +1325,27 @@ def _shown_difference(difference: Difference) -> str:
                 f'{DifferenceCode.STATUS_NOT_WRITTEN} "{status.text}": '
                 "the target shows no status message for the hook"
             )
+        case StatusNotAlwaysShown(status=status):
+            return (
+                f'{DifferenceCode.STATUS_NOT_ALWAYS_SHOWN} "{status.text}": '
+                "the target shows no status message in its print and JSON modes"
+            )
+        case FailureBlocks() | FailureAllows():
+            return f"{_failure_code(difference)}: {_shown_failure(difference)}"
+        case NotDocumented() | NarrowerScope() | WiderScope():
+            return _shown_variable(difference)
+
+
+def _shown_failure(difference: FailureDifference) -> str:
+    match difference:
+        case FailureBlocks():
+            return "a hook that fails blocks the tool call on the target"
+        case FailureAllows():
+            return "a hook that fails blocks the tool call on the source and not on the target"
+
+
+def _shown_variable(difference: VariableDifference) -> str:
+    match difference:
         case NotDocumented(variable=variable):
             return (
                 f"{DifferenceCode.VARIABLE_NOT_DOCUMENTED} {variable}: "
@@ -878,15 +1374,20 @@ def _shown_reason(reason: Unmodeled | NotWritten) -> str:
             return f"{_shown_refusal(refused)}, so the target file has no such entry"
 
 
-def _shown_refusal(refused: Refused) -> str:
+def _shown_refusal(refused: Refused | FailureNotKnown) -> str:
     match refused:
         case MissingRows(host=host, rows=rows):
             shown = ", ".join(map(_shown_row, rows))
-            return f"{ReasonCode.MISSING_ROWS} {shown}: xchg knows no {host} form for this"
+            return f"{ReasonCode.MISSING_ROWS} {shown}: xchg knows no {host.value} form for this"
         case SplitEvent(event=event, payload=payload):
             return (
                 f"{ReasonCode.SPLIT_EVENT} {event} {payload}: the hooks before this one are "
                 "for the same event and then for another one"
+            )
+        case FailureNotKnown(side=side):
+            return (
+                f"{ReasonCode.FAILURE_NOT_KNOWN} {side.value}: xchg cannot say whether a hook that "
+                f"fails blocks the tool call on {side.value}"
             )
 
 

@@ -1,0 +1,52 @@
+{
+  "source": "claude",
+  "target": "copilot",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "SOURCES_WIDENED",
+          "read": {
+            "type": "ONLY",
+            "names": [
+              "STARTUP"
+            ]
+          },
+          "written": {
+            "type": "EVERY"
+          }
+        },
+        {
+          "type": "STATUS_NOT_WRITTEN",
+          "status": "Loading"
+        }
+      ]
+    },
+    {
+      "position": 1,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "NARROWER",
+          "written": "EXACT"
+        }
+      ]
+    },
+    {
+      "position": 2,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "VARIABLE_NARROWER_SCOPE",
+          "variable": "CLAUDE_PROJECT_DIR",
+          "read": "EVERY_HOOK",
+          "written": "PLUGIN_HOOKS"
+        }
+      ]
+    }
+  ]
+}

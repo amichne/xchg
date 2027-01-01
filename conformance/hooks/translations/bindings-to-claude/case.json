@@ -1,0 +1,37 @@
+{
+  "source": "codex",
+  "target": "claude",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "SAME"
+    },
+    {
+      "position": 1,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "NOT_STATED",
+          "written": "EXACT"
+        }
+      ]
+    },
+    {
+      "position": 2,
+      "outcome": "SAME"
+    },
+    {
+      "position": 3,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "NOT_STATED",
+          "written": "NARROWER"
+        }
+      ]
+    }
+  ]
+}
