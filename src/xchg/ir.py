@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from xchg.governs import GovernedAction
 
 TYPE = "XCHG_MARKETPLACE"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 MAX_IR_DEPTH = MAX_DEPTH + 5
 """The depth of the deepest IR that ingest prints.
 
@@ -198,6 +198,19 @@ class NativeModel:
 type Model = InheritedModel | NativeModel
 
 
+class Apps(StrEnum):
+    """Whether an agent can use the app connectors of its session, such as one for GitHub.
+
+    There is no `ON`: the documentation of Codex lets an agent file reduce what the session has,
+    and names no way to add to it.
+    """
+
+    HOST_DEFAULT = "HOST_DEFAULT"
+    """The author states nothing, so the host decides."""
+    OFF = "OFF"
+    """The agent uses none of them."""
+
+
 @dataclass(frozen=True, slots=True)
 class Agent(_Placed):
     kind: ClassVar[Kind] = Kind.AGENT
@@ -210,6 +223,7 @@ class Agent(_Placed):
 
     `Plugin` admits only names of its own skills, each once. It may be empty.
     """
+    apps: Apps = field(kw_only=True)
 
     def __post_init__(self) -> None:
         if not self.description:
@@ -496,6 +510,7 @@ def _component_json(component: Component) -> JsonObject:
             result["tools"] = tools_json(component.tools)
             result["model"] = model_json(component.model)
             result["skills"] = list[Json](component.skills)
+            result["apps"] = component.apps.value
         case Command() | Hooks() | Mcp() | Instruction():
             pass
     return result
@@ -615,13 +630,14 @@ def _component(value: Json, where: str) -> Component:
             governed = governs.decode(raw.get("governs"), where + ".governs")
             return Skill(*placed, invocation=invocation, governs=governed)
         case Kind.AGENT:
-            placed = _placed(raw, where, {"description", "tools", "model", "skills"})
+            placed = _placed(raw, where, {"description", "tools", "model", "skills", "apps"})
             return Agent(
                 *placed,
                 description=string(raw.get("description"), where + ".description"),
                 tools=tools(raw.get("tools"), where + ".tools"),
                 model=model(raw.get("model"), where + ".model"),
                 skills=texts(raw.get("skills"), where + ".skills"),
+                apps=member(Apps, raw.get("apps"), where + ".apps"),
             )
         case Kind.COMMAND:
             return Command(*_placed(raw, where))

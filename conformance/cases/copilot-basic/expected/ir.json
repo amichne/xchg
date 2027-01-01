@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "origin": "copilot",
   "name": "pairing",
   "owner": {
@@ -53,7 +53,8 @@
           "model": {
             "type": "INHERIT"
           },
-          "skills": []
+          "skills": [],
+          "apps": "HOST_DEFAULT"
         },
         {
           "kind": "HOOKS",

@@ -1,0 +1,6 @@
+name = "closed"
+description = "Read a change without an app."
+developer_instructions = "# Closed\n\nRead the change.\n"
+
+[features]
+apps = false

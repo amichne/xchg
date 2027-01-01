@@ -99,6 +99,7 @@ def composed(root: Path, stored: str) -> ir.Marketplace:
                 tools=ir.EveryTool(),
                 model=ir.InheritedModel(),
                 skills=(),
+                apps=ir.Apps.HOST_DEFAULT,
             ),
         ),
         files=(ir.FileRef(stored, "source/agent.md"),),

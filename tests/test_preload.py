@@ -16,6 +16,7 @@ from xchg.hosts import HOSTS
 from xchg.hosts.claude import Claude
 from xchg.ir import (
     Agent,
+    Apps,
     ComposedSource,
     EveryTool,
     FileRef,
@@ -366,6 +367,7 @@ def test_an_agent_directory_cannot_state_a_list(target: str, tmp_path: Path) -> 
         tools=EveryTool(),
         model=InheritedModel(),
         skills=("review",),
+        apps=Apps.HOST_DEFAULT,
     )
     source = Marketplace(
         "claude", "tools", (Plugin("kit", LocalSource("kit"), components=(review, team)),)

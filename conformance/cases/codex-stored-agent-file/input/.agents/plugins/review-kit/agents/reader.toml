@@ -1,0 +1,7 @@
+# Copy this file to ~/.codex/agents/.
+name = "reader"
+description = "Reads a change without an app."
+developer_instructions = "Read it.\n"
+
+[features]
+apps = false # no connector

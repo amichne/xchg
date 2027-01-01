@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "origin": "claude",
   "name": "tools",
   "plugins": [
@@ -24,7 +24,8 @@
             "host": "claude",
             "name": ""
           },
-          "skills": []
+          "skills": [],
+          "apps": "HOST_DEFAULT"
         }
       ]
     }

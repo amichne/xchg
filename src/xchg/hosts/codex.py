@@ -328,7 +328,7 @@ def _write_agents(build: Builder, plugin: Plugin, named: Named, files: dict[str,
             case Instructions() as instructions:
                 name = _agent_name(build, plugin, agent, file)
                 description = _agent_description(build, plugin, agent)
-                data = agenttoml.document(name, description, instructions)
+                data = agenttoml.document(name, description, instructions, agent.apps)
                 _check_free(files, path, data, plugin.name)
                 build.leave_header(plugin, agent, file)
                 others = [component.path for component in plugin.components if component != agent]

@@ -1,0 +1,74 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/closed.md",
+    "detail": "Agent 'closed' has app connectors off: xchg knows no pi field for that, so no file states it for pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/limited.md",
+    "detail": "Agent 'limited' has app connectors off: xchg knows no pi field for that, so no file states it for pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/limited.md",
+    "detail": "Agent 'limited' may use only READ, SEARCH: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/silent.md",
+    "detail": "Agent 'silent' has app connectors off: xchg knows no pi field for that, so no file states it for pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/toolless.md",
+    "detail": "Agent 'toolless' has app connectors off: xchg knows no pi field for that, so no file states it for pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/toolless.md",
+    "detail": "Agent 'toolless' may use no tool: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-closed.md",
+    "detail": "Converted agents/closed.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-limited.md",
+    "detail": "Converted agents/limited.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-open.md",
+    "detail": "Converted agents/open.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-silent.md",
+    "detail": "Converted agents/silent.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-toolless.md",
+    "detail": "Converted agents/toolless.md to a Pi prompt that keeps only its description"
+  }
+]

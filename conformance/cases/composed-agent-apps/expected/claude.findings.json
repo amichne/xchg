@@ -1,0 +1,50 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "claude.manifest.agents",
+    "detail": "Lists the agents for Claude, which would also register an agent without a tool"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/closed.md",
+    "detail": "Agent 'closed' has app connectors off: xchg knows no claude field for that, so no file states it for claude"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/limited.md",
+    "detail": "Agent 'limited' has app connectors off: xchg knows no claude field for that, so no file states it for claude"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/silent.md",
+    "detail": "Agent 'silent' has app connectors off: xchg knows no claude field for that, so no file states it for claude"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/toolless.md",
+    "detail": "Agent 'toolless' has app connectors off: claude gets no such agent"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/toolless.md",
+    "detail": "Agent 'toolless' has no tool on claude, and the documentation of claude has no form for that, so claude does not register it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/toolless.md",
+    "detail": "Claude does not discover a AGENT at this path"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/limited.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  }
+]

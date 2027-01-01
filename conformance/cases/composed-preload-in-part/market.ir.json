@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "origin": "claude",
   "name": "example-tools",
   "plugins": [
@@ -43,7 +43,8 @@
           "skills": [
             "review",
             "plan"
-          ]
+          ],
+          "apps": "HOST_DEFAULT"
         },
         {
           "kind": "AGENT",
@@ -59,7 +60,8 @@
           },
           "skills": [
             "plan"
-          ]
+          ],
+          "apps": "HOST_DEFAULT"
         }
       ]
     }

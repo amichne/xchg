@@ -14,6 +14,7 @@ from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.ir import (
     Agent,
+    Apps,
     Capability,
     ComposedSource,
     EveryTool,
@@ -244,6 +245,7 @@ def critic(
         tools=tools,
         model=model or InheritedModel(),
         skills=(),
+        apps=Apps.HOST_DEFAULT,
     )
 
 

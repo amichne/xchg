@@ -1,0 +1,29 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "amp",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".amp/plugins/review-kit",
+      "files": {
+        "agents/closed.md": "sha256:e877e74e72418e36dabb23ae46f0b0868bb870aeb48baaa2d3089d2730c55a6f",
+        "agents/limited.md": "sha256:9774d671d3bc3a83781d2394167385f9963764164f20f42778cfc982a95cd148",
+        "agents/open.md": "sha256:6f9e7f98d6980b0afa66d7b22078c4221732f3a9cefaad1caae3eddffbf78087",
+        "agents/silent.md": "sha256:101ba967497baa2ea9bfa54798f8667d164b44224024ced691c373b730c1727f",
+        "agents/toolless.md": "sha256:35ab68d8c7fdddba3853bfd93595df62ffec1c5b5282e2cdf7acc9f16dae9e64",
+        "index.js": "sha256:d515c58566dc6796be77390a694af0594c6caf17d896984d0cbbbffc82e4e806",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0"
+      },
+      "executables": [],
+      "sources": {
+        "agents/closed.md": "source/closed.md",
+        "agents/limited.md": "source/limited.md",
+        "agents/open.md": "source/open.md",
+        "agents/silent.md": "source/silent.md",
+        "agents/toolless.md": "source/toolless.md"
+      }
+    }
+  ]
+}

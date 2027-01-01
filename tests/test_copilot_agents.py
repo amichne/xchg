@@ -61,6 +61,7 @@ def agent(path: str) -> ir.Agent:
         tools=ir.EveryTool(),
         model=ir.InheritedModel(),
         skills=(),
+        apps=ir.Apps.HOST_DEFAULT,
     )
 
 
