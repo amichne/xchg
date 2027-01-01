@@ -122,6 +122,19 @@ def _copilot(kind: Kind, named: Named) -> Location:
             return Nowhere()
 
 
+def scans_for_agents(host: HostName, key: str) -> bool:
+    """Whether the host can find an agent in the file `key` by itself, at any depth.
+
+    Claude reads the subfolders of `agents/` too. `location` has only the files directly in it, so
+    an ingest does not list the others.
+    """
+    match location(host, Kind.AGENT, Named()):
+        case Nowhere() | OneFile() | SkillsIn():
+            return False
+        case MarkdownIn(directory) | MarkdownBelow(directory):
+            return key.endswith(".md") and key.startswith(directory + "/")
+
+
 def component_at(host: HostName, kind: Kind, key: str, named: Named) -> str | None:
     """The path of the component that the host registers for the file `key`, or None.
 

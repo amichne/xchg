@@ -483,8 +483,25 @@ skills:
   tool such as `Bash(git log *)`, or `Skill`. A `DROPPED` finding for each says that the agent does
   not get it. So the list can become shorter, and it never becomes `EVERY`.
 - When no name has an equivalent, the agent has no tool. Copilot gets `tools: []`. Claude has no
-  documented form for it, and a file without the key would give the agent every tool. So the agent
-  file is not written for Claude, and a `DROPPED` finding names the agent. The same holds for `NONE`.
+  documented form for it, and a file without the key would give the agent every tool. So Claude may
+  not register the agent, and a `DROPPED` finding names it. The same holds for `NONE`.
+
+  | Claude would register the file as an agent | Something else uses the file | Result |
+  | --- | --- | --- |
+  | no | either | The file is copied with its own header, and is `REFERENCE_ONLY` |
+  | only because `agents` names it | yes | The file is copied, and leaves `agents` |
+  | yes | no | The file is not written, and leaves `agents` |
+  | because it is below `agents/` | yes | The projection rejects with `SHARED_AGENT_FILE` |
+
+  Something else is another component at the path, such as a command, or another field of the
+  manifest or the catalog entry. Claude reads `agents/` at every depth.
+- The IR can hold an `agents` field for the manifest or the catalog entry of Claude. It is a path or
+  a list of paths, each from `./` to `.md`. A path of an agent that Claude may not register leaves it
+  with a `DROPPED` finding. A list that loses each path stays as `[]`: the field replaces the scan of
+  `agents/`, so without it Claude would read the directory again. When an agent of the plugin may not
+  be registered and the field has another form, such as a directory, the projection rejects with
+  `UNDECIDABLE_AGENT_LIST`. The forms come from `claude plugin validate` of Claude Code 2.1.358. It
+  refuses a directory and a path to no file, and it accepts `[]` and then lists no agent.
 - The model of another host has no slot. It is `DROPPED` with its name.
 - Codex, Amp, and Pi have no agent file that xchg knows. `tools` other than `EVERY` and `model`
   other than `INHERIT` are `DROPPED` there, one finding for each, and the finding for the tools says

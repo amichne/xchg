@@ -63,6 +63,7 @@ from xchg.jsonvalue import (
     without,
 )
 from xchg.paths import read_optional, read_required, read_tree, relative
+from xchg.withheld import Fate
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -225,7 +226,9 @@ class Claude:
         stored = tuple(files)
         hooks = self._hooks(build, plugin, payload, entry)
         registration = self._registration(plugin, hooks.paths)
-        _unregistered(build, plugin, skills)
+        _unregistered(build, plugin, skills, payload)
+        build.unlist_agents(plugin, payload, "manifest", hooks.manifest)
+        build.unlist_agents(plugin, payload, "entry", entry)
         for key, file in files.items():
             build.put(place, key, file)
 
@@ -272,10 +275,12 @@ def _named(manifest: JsonObject) -> Named:
     return Named(mcp=relative(mcp) if isinstance(mcp, str) else None)
 
 
-def _unregistered(build: Builder, plugin: Plugin, skills: SkillsScan) -> None:
+def _unregistered(build: Builder, plugin: Plugin, skills: SkillsScan, payload: Payload) -> None:
     """Report components outside Claude's default discovery locations."""
     for component in plugin.components:
         if skills.unread and isinstance(component, Skill):
+            continue
+        if payload.withheld.get(component.path) is Fate.REMOVED and isinstance(component, Agent):
             continue
         reason = _unregistered_reason(component)
         if reason is not None:
