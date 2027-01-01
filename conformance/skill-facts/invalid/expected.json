@@ -36,5 +36,7 @@
   "seven-unbounded-repeats.json": "INVALID_PATTERN",
   "seven-optional-parts.json": "INVALID_PATTERN",
   "five-alternations.json": "INVALID_PATTERN",
-  "thirteen-bars.json": "INVALID_PATTERN"
+  "thirteen-bars.json": "INVALID_PATTERN",
+  "default-field-in-document.json": "UNKNOWN_FIELD",
+  "default-field-in-governed-action.json": "UNKNOWN_FIELD"
 }

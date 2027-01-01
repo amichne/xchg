@@ -2,55 +2,53 @@
 @ModuleInfo { minPklVersion = "0.32.0" }
 module xchg.CheckHooks
 
-import "pkl:json"
-
-import "Check.pkl"
+import "Document.pkl"
 import "Hooks.pkl"
 
 local shared = List("event", "payload", "command", "timeout", "status")
 
 /// The fields of a binding. A nullable property gives an absent field and a null one the same
 /// value, so read the input to refuse null.
-function fields(raw: Dynamic, keys: List<String>): Dynamic =
+function fields(raw: Mapping, keys: List<String>): Map =
   let (nulls = raw.toMap().filter((_, value) -> value == null))
-    if (nulls.isEmpty) Check.checked(raw, keys)
+    if (nulls.isEmpty) Document.checked(raw, keys)
     else throw("Hook field must not be null: \(nulls.keys.first)")
 
-function only(raw: Dynamic): Hooks.OnlySources = (
+function only(raw: Mapping): Hooks.OnlySources = (
   fields(raw, List("type", "names")).toTyped(Hooks.OnlySources)
 ) {
-  names = Check.array(raw.names).toList()
+  names = Document.array(raw["names"]).toList()
 }
 
-function sources(raw: Dynamic): Hooks.EverySource | Hooks.OnlySources =
-  let (type = raw.getPropertyOrNull("type"))
+function sources(raw: Mapping): Hooks.EverySource | Hooks.OnlySources =
+  let (type = raw.getOrNull("type"))
     if (type == "EVERY") fields(raw, List("type")).toTyped(Hooks.EverySource)
     else if (type == "ONLY") only(raw)
     else throw("Unknown type of session sources: \(type)")
 
-function sessionStart(raw: Dynamic): Hooks.SessionStart = (
+function sessionStart(raw: Mapping): Hooks.SessionStart = (
   fields(raw, shared + List("sources")).toTyped(Hooks.SessionStart)
 ) {
-  sources = module.sources(raw.sources)
+  sources = module.sources(raw["sources"])
 }
 
-function binding(raw: Dynamic): Hooks.Binding =
-  let (event = raw.getPropertyOrNull("event"))
+function binding(raw: Mapping): Hooks.Binding =
+  let (event = raw.getOrNull("event"))
     if (event == "SESSION_START") sessionStart(raw)
     else if (event == "PROMPT_SUBMIT") fields(raw, shared).toTyped(Hooks.PromptSubmit)
     else if (event == "PRE_TOOL") fields(raw, shared + List("tool")).toTyped(Hooks.PreTool)
     else if (event == "STOP") fields(raw, shared).toTyped(Hooks.Stop)
     else throw("Unknown hook event: \(event)")
 
-function document(raw: Dynamic): Hooks.HookBindings = (
-  Check.checked(raw, List("type", "schemaVersion", "bindings")).toTyped(Hooks.HookBindings)
+function document(raw: Mapping): Hooks.HookBindings = (
+  Document.checked(raw, List("type", "schemaVersion", "bindings")).toTyped(Hooks.HookBindings)
 ) {
   // A string literal type defaults to its literal, so read the input to require it.
-  type = raw.type
-  bindings = Check.array(raw.bindings).toList().map((item) -> binding(item))
+  type = raw["type"]
+  bindings = Document.array(raw["bindings"]).toList().map((item) -> binding(item))
 }
 
 output {
-  value = document((new json.Parser {}).parse(read(read("prop:input"))) as Dynamic)
+  value = document(Document.input())
   renderer = new JsonRenderer { omitNullProperties = true }
 }

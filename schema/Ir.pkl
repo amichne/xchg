@@ -10,11 +10,13 @@ module xchg.Ir
 typealias Identity = String(matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*")))
 
 /// A normalized path below a root: no leading `./` or `/`, no trailing `/`, no `..`.
+/// `split` drops empty last segments, so the slash at the end has a rule of its own.
 typealias RelativePath =
   String(
     !isEmpty
       && !contains("\\")
       && !contains("\u{0}")
+      && !endsWith("/")
       && split("/").every((part) -> !List("", ".", "..").contains(part))
   )
 
@@ -163,7 +165,8 @@ class LocalSource {
 class RemoteSource {
   type: "REMOTE"
   host: Identity
-  spec: Dynamic
+  /// The keys belong to the host, so Pkl code writes each as an entry: `spec { ["source"] = … }`.
+  spec: Mapping<String, Any>
 }
 
 /// A plugin with no directory of its own. Each component and file names its source.
@@ -310,8 +313,9 @@ class Plugin {
     preloadsOwnSkills(toList())
   )
   files: Listing<FileRef>(isEmpty || source is ComposedSource)
-  /// Host-owned values keyed by host, then by section, kept for lossless return.
-  extensions: Dynamic
+  /// Host-owned values keyed by host, then by section, kept for lossless return. Pkl code writes
+  /// each key as an entry: `extensions { ["claude"] { … } }`.
+  extensions: Mapping<String, Any>
 }
 
 /// Producer-stated origin of the marketplace. xchg carries it and never invents it.
@@ -331,7 +335,8 @@ class Marketplace {
   owner: Person?
   description: NonEmpty?
   provenance: Provenance(sourceDigest != null || generatedAt != null)?
-  extensions: Dynamic
+  /// As in `Plugin`, each key is an entry: `extensions { ["claude"] { … } }`.
+  extensions: Mapping<String, Any>
   /// Each `LOCAL` plugin has a directory of its own, and none is inside another one. No
   /// file of the origin host is in a plugin directory or stands in its way.
   plugins: Listing<Plugin>(

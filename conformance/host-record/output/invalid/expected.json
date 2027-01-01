@@ -1,6 +1,8 @@
 {
   "basis-path.json": "INVALID_DIGEST",
   "case-path.json": "INVALID_NAME",
+  "default-field-in-document.json": "UNKNOWN_FIELD",
+  "default-field-in-hook-run.json": "UNKNOWN_FIELD",
   "empty-marker.json": "INVALID_SHAPE",
   "flat.json": "INVALID_SHAPE",
   "missing-observed.json": "INVALID_SHAPE",

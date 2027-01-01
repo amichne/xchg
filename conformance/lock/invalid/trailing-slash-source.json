@@ -1,0 +1,28 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "invalid",
+  "plugins": [
+    {
+      "name": "solo",
+      "path": ".agents/plugins/solo",
+      "files": {
+        "SKILL.md": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "a.sh": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "b.sh": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "executables": [
+        "SKILL.md",
+        "a.sh",
+        "b.sh"
+      ],
+      "sources": {
+        "SKILL.md": "source/SKILL.md/"
+      }
+    }
+  ],
+  "provenance": {
+    "sourceDigest": "e97fac59"
+  }
+}

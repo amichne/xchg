@@ -10,7 +10,7 @@ import pytest
 from support import ROOT, pkl_check, without_empty
 
 from xchg import lock
-from xchg.ir import LocalSource, Marketplace, Plugin
+from xchg.ir import LocalSource, Marketplace, Plugin, Provenance, provenance_json
 from xchg.jsonvalue import Rejected
 from xchg.paths import File, Memory
 
@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 GOLDEN_LOCKS = sorted((ROOT / "conformance/cases").glob("*/expected/*/**/xchg-lock.json"))
+VALID = sorted((ROOT / "conformance/lock/valid").glob("*.json"))
 INVALID_DIR = ROOT / "conformance/lock/invalid"
 EXPECTED: dict[str, str] = json.loads((INVALID_DIR / "expected.json").read_bytes())
 LOCK = ".agents/plugins/xchg-lock.json"
@@ -32,8 +33,30 @@ def test_every_case_projection_has_a_lock() -> None:
     assert len(GOLDEN_LOCKS) == len(list((ROOT / "conformance/cases").glob("*/expected/*/")))
 
 
-@pytest.mark.parametrize("document", GOLDEN_LOCKS, ids=_id)
-def test_pkl_schema_accepts_golden_locks_without_changing_them(document: Path) -> None:
+def verify(data: bytes) -> Provenance | None:
+    """Verify a lock against the tree of empty files, and the catalog, that the lock itself names."""
+    document = json.loads(data)
+    tree = {LOCK: File(data, 0o644)}
+    for plugin in document["plugins"]:
+        for file in plugin["files"]:
+            mode = 0o755 if file in plugin["executables"] else 0o644
+            tree[f"{plugin['path']}/{file}"] = File(b"", mode)
+    plugins = tuple(Plugin(p["name"], LocalSource(p["path"])) for p in document["plugins"])
+    market = Marketplace(document["host"], document["marketplace"], plugins)
+    return lock.verify(Memory(tree), LOCK, document["host"], market)
+
+
+@pytest.mark.parametrize("document", VALID, ids=_id)
+def test_python_accepts_a_valid_lock(document: Path) -> None:
+    data = document.read_bytes()
+    stated = verify(data)
+    assert (None if stated is None else provenance_json(stated)) == json.loads(data).get(
+        "provenance"
+    )
+
+
+@pytest.mark.parametrize("document", [*VALID, *GOLDEN_LOCKS], ids=_id)
+def test_pkl_schema_accepts_a_valid_lock_without_changing_it(document: Path) -> None:
     result = pkl_check(document, "CheckLock.pkl")
     assert result.returncode == 0, result.stderr
     assert without_empty(json.loads(result.stdout)) == without_empty(

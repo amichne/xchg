@@ -1,0 +1,18 @@
+{
+  "type": "SKILL_FACTS",
+  "schemaVersion": 1,
+  "invocation": "EXPLICIT_ONLY",
+  "governs": [
+    {
+      "action": "COMMAND",
+      "pattern": "\\bgit\\s+push\\b",
+      "example": "git push -u origin topic"
+    },
+    {
+      "action": "EDIT",
+      "pattern": "\\.kts?$",
+      "example": "src/main/kotlin/Order.kt"
+    }
+  ],
+  "default": true
+}

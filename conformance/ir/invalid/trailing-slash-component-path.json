@@ -1,0 +1,36 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 5,
+  "origin": "claude",
+  "name": "invalid",
+  "plugins": [
+    {
+      "name": "solo",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "deliver",
+          "path": "skills/deliver/",
+          "invocation": "IMPLICIT",
+          "governs": [
+            {
+              "action": "EDIT",
+              "pattern": "\\.py$",
+              "example": "a.py"
+            }
+          ],
+          "source": "source/deliver"
+        }
+      ],
+      "files": [
+        {
+          "path": "hooks/run.py",
+          "source": "source/run.py"
+        }
+      ]
+    }
+  ]
+}

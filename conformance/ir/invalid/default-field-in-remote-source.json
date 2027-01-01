@@ -1,0 +1,19 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 5,
+  "origin": "claude",
+  "name": "invalid",
+  "plugins": [
+    {
+      "name": "solo",
+      "source": {
+        "type": "REMOTE",
+        "host": "claude",
+        "spec": {
+          "source": "github"
+        },
+        "default": true
+      }
+    }
+  ]
+}

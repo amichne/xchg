@@ -2973,6 +2973,24 @@ refinements:
 2. Reimplement the checks in the native decoder. Shared fixtures keep the two
    honest. v0 does this.
 
+`schema/Document.pkl` is the only module that reads a document for a check. It gives each object as a
+`Mapping`, because a `Dynamic` has a hidden property `default` and so hides a field of that name:
+an unknown field passed, and a lock lost the digest of a file named `default`.
+
+`test_schema_checks.py` holds every other module below `schema/` to these rules:
+
+- It imports only modules of `schema/` and `pkl:semver`, without an alias. Its text has no `read(`, no
+  `Dynamic`, no `Parser`, and no local class.
+- A module that imports `Document.pkl` or another check is a check. Its one output is a function of
+  `Document.input()`. It needs valid documents and a Python reader in the test. Each kind of object
+  in those documents gets each name in `NAMES` as one more key, and Pkl and Python must both refuse it.
+- A property that can hold an object without a class, such as a `Mapping` or `Any`, needs a document
+  with the key `default` there, and the check must give that key back. The test finds these
+  properties with `pkl:reflect`.
+
+The test does not see a class that no valid document uses. Nor does it see an untyped `new { … }`, which
+Pkl makes a `Dynamic`.
+
 Pkl is less suited to the ingestion and projection logic itself. That logic walks
 files, rewrites bytes, merges hook documents, and works in both directions. It
 stays in code.

@@ -1,0 +1,25 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 5,
+  "origin": "claude",
+  "name": "invalid",
+  "owner": {
+    "name": "Ada"
+  },
+  "provenance": {
+    "sourceDigest": "e97fac59",
+    "default": true
+  },
+  "plugins": [
+    {
+      "name": "solo",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/solo"
+      },
+      "author": {
+        "name": "Ada"
+      }
+    }
+  ]
+}

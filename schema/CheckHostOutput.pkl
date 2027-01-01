@@ -2,14 +2,10 @@
 @ModuleInfo { minPklVersion = "0.32.0" }
 module xchg.CheckHostOutput
 
-import "pkl:json"
-
 import "CheckHostRecord.pkl"
+import "Document.pkl"
 
 output {
-  value =
-    CheckHostRecord.storedOutput(
-      (new json.Parser {}).parse(read(read("prop:input"))) as Dynamic,
-    )
+  value = CheckHostRecord.storedOutput(Document.input())
   renderer = new JsonRenderer { omitNullProperties = true }
 }
