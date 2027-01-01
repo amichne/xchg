@@ -3413,8 +3413,9 @@ the contract of its two documents, `src/xchg/hostrecord.py` has the types, and
 `src/xchg/hostrecordjson.py` the codec. The report uses the same types for versions, artifacts, features,
 and hook runs. They are in `xchg` because the CLI reads the record, and `xchg` imports nothing of
 `xchglive`, which starts hosts. `src/xchglive/recording.py` makes the rows from a report. No job writes
-the record yet. `conformance/live/record.json` is the empty record that every later one starts from, and
-[`--host-version`](#ask-for-a-host-version) reads it.
+the record yet. `bin/drift choose` reads it, see "The versions to try", and so does
+[`--host-version`](#ask-for-a-host-version). `conformance/live/record.json` is the empty record that
+every later one starts from.
 
 The record has a `schemaVersion`, a `sequence`, and `rows`. A row has:
 
@@ -3490,8 +3491,8 @@ other in both ways above, the order tells which code comes first.
 
 ### New versions of a host
 
-Two modules decide how a new release gets its rows. Both are pure: they take values and give values, and no
-job calls them yet.
+Two modules decide how a new release gets its rows. Both are pure: they take values and give values.
+`bin/drift choose` calls the first one, and no job calls either yet.
 
 **Which versions are tried.** `read_listing` in `src/xchglive/releases.py` parses the document of
 `https://registry.npmjs.org/<package>`. `candidates` selects from it at most five for a
@@ -3526,6 +3527,69 @@ one try more each time that this happens.
 `named` takes exact versions from a person. It applies none of these rules, and rejects with
 `VERSION_NOT_LISTED` what the registry does not list. A hand start runs the cases that are still open. It
 does not judge a settled case again, also not an `UNSTABLE` one: `start` then gives `NothingNew`.
+
+**The versions to try.** `bin/drift choose` prints them as one JSON document. It is the first command of the
+job that is to keep the record. It starts no host and writes no file.
+
+```sh
+bin/drift choose --record record.json                           # what the schedule tries of each host
+bin/drift choose --record record.json --version codex=0.181.0   # what a person asks for
+```
+
+- `--record FILE` is the record that says what ran. Without the file the command rejects with
+  `RECORD_MISSING`. It never takes `conformance/live/record.json` in its place.
+- `--now INSTANT` replays a choice: the age of a release is measured at that time, as
+  `2027-01-31T04:05:06Z`. Without it the command reads the clock. Nothing compares the two, so a time in the
+  future defeats the 24-hour rule. The scheduled job must pass the time of its own start.
+- `--version HOST=X.Y.Z` asks for an exact version, through `named`. Repeat it for another version, also of
+  the same host. Only the named hosts are in the output.
+- `--listing HOST=FILE` reads the registry document of a host from a file, and the command asks the registry
+  nothing about that host. A listing of a host that `--version` leaves out rejects with `LISTING_UNUSED`.
+
+The output has a `schemaVersion`, the `now` that it used, the `sequence` of the record, and `hosts`. Each
+host has:
+
+- `pin`: the package and the version of `versions.json`;
+- `mode`: `SCHEDULED`, or `NAMED` with `--version`;
+- `chosen`: each `version` to try with its `publishedAt`, in the order in which to try them;
+- `excluded`: each other `name` that the registry lists, with its `reason` from the table above. A `NAMED`
+  host has no such field, because the rules did not choose;
+- `contradicted`: the `version`, `case`, and `basis` of each contradiction that the record holds for a
+  current basis, in both modes.
+
+A name that is no version is foreign text from the registry. The output has it for a person to read, as
+ASCII without a line break, and cuts it after 64 characters: `... (12 more characters)` then says how many
+are gone. A later job must take only `host` and the `version` of each `chosen` entry, and nothing from
+`excluded`. A workflow must pass the document as a file or an artifact, and never inside `${{ }}` in a `run`
+line, where the shell would read the text as commands. The document has no
+Pkl contract, like the report of `bin/live`: the next command of the same commit of xchg reads it, and
+nothing publishes it. `src/xchglive/driftcli.py` has its types and its one encoder.
+
+`src/xchglive/registry.py` makes the one request for a host: `GET https://registry.npmjs.org/<package>`. It
+follows no redirect. It sends no credential and no contact detail: besides what HTTP needs, the request has
+`User-Agent: xchg-drift` and `Accept: application/json`. It reads no token, no `.npmrc`, and no proxy
+variable, because a proxy URL can hold a password. So behind a proxy the command needs `--listing`. A
+document has at most 64 MiB. One wait on the network has at most 30 seconds. Everything has at most 120
+seconds together: the lookup of the name, the connection, TLS, the headers, the document, and its trailers.
+Each failure rejects with `REGISTRY_UNAVAILABLE`, the host, and the cause: no connection, no trusted TLS
+connection, another HTTP status than 200, a document over the limit, a step that ran out of time, or an
+answer that broke off. One host that fails leaves the output empty.
+
+An answer that does not say plainly where it ends counts as broken off. The module reads the bytes itself, so
+the rules do not depend on the build of Python:
+
+- A line ends with CR LF and has at most 65536 bytes. A bare LF breaks the answer.
+- A head has a status line of HTTP/1, at most 100 header lines, and a blank line. Each header line is a name
+  from the characters of an RFC 9110 token, a colon, and a value without CR, LF, or NUL. A value that goes
+  on in the next line breaks the answer. At most 100 interim answers, such as `100 Continue`, can come first.
+- `Transfer-Encoding` is `chunked` or absent. An extension after the size of a chunk is ignored. Trailers
+  follow the rules of header lines, with the blank line, and are ignored too.
+- Without chunks, `Content-Length` is one number of at most 19 digits. Without either, the document ends with
+  the connection, so a cut one shows only as invalid JSON.
+- A length, or a chunk, that does not fit under 64 MiB is refused before its bytes are read.
+
+The tests use a server on `127.0.0.1`. No run has asked the real registry yet, so neither the limits nor these
+rules are measured against its answers.
 
 **One job.** `judge_all` in `src/xchglive/continuity.py` takes the chosen versions and judges one after the
 other, each on the record that the one before it left. A job must use it. With the record from the start of
