@@ -1,0 +1,44 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "interface.displayName",
+    "detail": "Title-cased marketplace name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Codex marketplaces have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "entry.category",
+    "detail": "Productivity"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "entry.policy",
+    "detail": "Codex default policy"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "manifest.interface",
+    "detail": "From shared metadata"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "claude.entry.hooks",
+    "detail": "Claude runs these inline hooks, for Stop, and they do not run on codex: no codex field holds this claude value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "hooks/hooks.json",
+    "detail": "The inline hooks of the catalog entry replace this file on Claude, which has no plugin.json for the plugin, so Claude does not load it, and xchg carries it as a file; the documentation of codex says that it loads this file by default when the manifest has no 'hooks', so codex can run what Claude does not"
+  }
+]

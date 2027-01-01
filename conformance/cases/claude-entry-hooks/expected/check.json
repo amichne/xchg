@@ -1,0 +1,14 @@
+{
+  "type": "CHECKED",
+  "host": "claude",
+  "marketplace": "example-tools",
+  "plugins": 1,
+  "findings": [
+    {
+      "plugin": "review-kit",
+      "code": "REFERENCE_ONLY",
+      "subject": "hooks/hooks.json",
+      "detail": "The inline hooks of the catalog entry replace this file on Claude, which has no plugin.json for the plugin, so Claude does not load it, and xchg carries it as a file"
+    }
+  ]
+}

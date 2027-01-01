@@ -1,0 +1,26 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": "./plugins/review-kit",
+      "version": "1.0.0",
+      "description": "Review helpers.",
+      "hooks": {
+        "Stop": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/stop.py"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

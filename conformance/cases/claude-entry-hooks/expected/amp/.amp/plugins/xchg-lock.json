@@ -1,0 +1,21 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "amp",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".amp/plugins/review-kit",
+      "files": {
+        "hooks/hooks.json": "sha256:7d6d86c04c12e3f3d986987910d073d831a68c106602ad215dcaeae4e7025b0a",
+        "hooks/start.py": "sha256:b36bd7b0ba5c31712d552a9dd8a936421e376decdda31e83aca30ea2f8b1f2fa",
+        "hooks/stop.py": "sha256:bb256e0a2ef178ed73ba68f74f5e3d83e16b5e87e4858f5ec2b0b0f9edce2eee",
+        "index.js": "sha256:92fb904c93ac7d3cbe89c950cd4e6e10b4b16d01023864638e2b951633b2d2d6",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0",
+        "skills/review/SKILL.md": "sha256:b7af41b8c53113af14ce6b9014fe3e7cab49ace2e7f726e7e29c847aaeb26527"
+      },
+      "executables": []
+    }
+  ]
+}

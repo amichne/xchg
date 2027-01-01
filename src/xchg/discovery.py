@@ -8,7 +8,7 @@ manifest or an entrypoint names by its own path is not found by location.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
 from xchg.ir import Kind
@@ -53,6 +53,41 @@ def _scanned(key: str) -> bool:
     return key.endswith(".md") and key.startswith(CLAUDE_AGENTS + "/")
 
 
+class HookFile(Enum):
+    """What Claude does with a hook file at the default path, or at one that a manifest names."""
+
+    LOADED = "LOADED"
+    REPLACED = "REPLACED"
+    """The inline hooks of the catalog entry stand in its place."""
+    REFUSED = "REFUSED"
+    """Only the catalog entry can name the path, and Claude refuses a path there."""
+
+
+class ClaudeHooks(Enum):
+    """The one rule for which hook files Claude loads. `claudehooks.read` says which state holds."""
+
+    MANIFEST = "MANIFEST"
+    """The plugin has a `plugin.json`. What that names is loaded beside the default file."""
+    ENTRY = "ENTRY"
+    """The catalog entry is the manifest and has no inline hook."""
+    ENTRY_HOOKS = "ENTRY_HOOKS"
+    """The catalog entry is the manifest and has inline hooks."""
+
+    def file(self, path: str) -> HookFile:
+        match self:
+            case ClaudeHooks.MANIFEST:
+                return HookFile.LOADED
+            case ClaudeHooks.ENTRY:
+                return HookFile.LOADED if path == CLAUDE_HOOKS else HookFile.REFUSED
+            case ClaudeHooks.ENTRY_HOOKS:
+                return HookFile.REPLACED
+
+    @property
+    def default(self) -> HookFile:
+        """What Claude does with `hooks/hooks.json`."""
+        return self.file(CLAUDE_HOOKS)
+
+
 @dataclass(frozen=True, slots=True)
 class Named:
     """The paths in a plugin manifest that decide where its host looks."""
@@ -62,6 +97,7 @@ class Named:
     agents: str | None = None
     """The agents directory. Claude has its own rule, so it does not use this value."""
     claude_agents: ClaudeAgents = ClaudeAgents()
+    claude_hooks: ClaudeHooks = ClaudeHooks.MANIFEST
     mcp: str | None = None
     """The MCP file, which Claude reads in place of the one at its default location."""
 
@@ -122,7 +158,8 @@ def _claude(kind: Kind, named: Named) -> Location:
         case Kind.COMMAND:
             return MarkdownBelow("commands")
         case Kind.HOOKS:
-            return OneFile(CLAUDE_HOOKS)
+            loaded = named.claude_hooks.default is HookFile.LOADED
+            return OneFile(CLAUDE_HOOKS) if loaded else Nowhere()
         case Kind.MCP:
             return OneFile(CLAUDE_MCP) if named.mcp is None else Nowhere()
         case Kind.INSTRUCTION:

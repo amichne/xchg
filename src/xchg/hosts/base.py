@@ -12,6 +12,7 @@ from xchg import (
     agentheader,
     agentlist,
     agenttools,
+    claudehooks,
     headerkey,
     hookformat,
     invocation,
@@ -21,7 +22,8 @@ from xchg import (
 )
 from xchg.agentlist import Fate, fate
 from xchg.agenttools import EmptyList, NoAgentFile, ToolTable
-from xchg.discovery import HostName, Named, found, registers_agent
+from xchg.claudehooks import InlineHooks, Manifest, NoInlineHooks, NoManifest
+from xchg.discovery import CLAUDE_HOOKS, HookFile, HostName, Named, found, registers_agent
 from xchg.findings import Code, Finding
 from xchg.frontmatter import Unframed
 from xchg.headerkey import Absent, Found, Opaque, Undecidable
@@ -612,6 +614,7 @@ class Builder:
             self._state_facts(plugin, skill, stating)
         agents = self._state_agents(plugin, origin, named, stating)
         self._note_unlisted(plugin, result)
+        self._note_hidden_hooks(plugin, result)
         return Payload(result, hooks, agents)
 
     def _note_unlisted(self, plugin: Plugin, files: Mapping[str, File]) -> None:
@@ -632,6 +635,25 @@ class Builder:
                     "does not register it, and xchg carries it as a file"
                 )
                 self.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
+
+    def _note_hidden_hooks(self, plugin: Plugin, files: Mapping[str, File]) -> None:
+        """Report a stored hook file that the inline hooks of the Claude entry replace.
+
+        An ingest gives no component for it and has no findings, so each projection tells.
+        """
+        if CLAUDE.name not in {self.market.origin, self.target.name}:
+            return
+        entry = section(plugin.extensions, CLAUDE.name, "entry") or {}
+        hooks = claudehooks.read(claude_manifest(plugin), entry)
+        known = {component.path for component in plugin.of(Hooks)}
+        stored = CLAUDE_HOOKS in files and CLAUDE_HOOKS not in known
+        if stored and hooks.default is HookFile.REPLACED:
+            detail = (
+                "The inline hooks of the catalog entry replace this file on Claude, which has no "
+                "plugin.json for the plugin, so Claude does not load it, and xchg carries it as a "
+                f"file{_stored_hooks(self.target.name)}"
+            )
+            self.note(plugin.name, Code.REFERENCE_ONLY, CLAUDE_HOOKS, detail)
 
     def _authored_hooks(
         self, plugin: Plugin, origin: Convention, files: Mapping[str, File]
@@ -1325,12 +1347,21 @@ class Builder:
                     continue
                 for key, value in sorted(values.items()):
                     if redundant.get(key, object()) != value:
-                        self.note(
-                            owner,
-                            Code.DROPPED,
-                            f"{host}.{section}.{key}",
-                            f"No {self.target.name} field holds this {host} value",
-                        )
+                        detail = f"No {self.target.name} field holds this {host} value"
+                        if (host, section, key) == (CLAUDE.name, "entry", claudehooks.HOOKS):
+                            detail = self._lost_inline_hooks(values, detail)
+                        self.note(owner, Code.DROPPED, f"{host}.{section}.{key}", detail)
+
+    def _lost_inline_hooks(self, entry: JsonObject, plain: str) -> str:
+        """What the loss of the `hooks` of a Claude entry means. Only an inline one runs there."""
+        match claudehooks.inline(entry):
+            case InlineHooks(events=events):
+                return (
+                    f"Claude runs these inline hooks, for {', '.join(events)}, and they do not run "
+                    f"on {self.target.name}: {plain[0].lower()}{plain[1:]}"
+                )
+            case NoInlineHooks():
+                return plain
 
 
 def _compose(plugin: Plugin, root: Path) -> dict[str, File]:
@@ -1391,6 +1422,31 @@ def section(extensions: JsonObject, host: str, name: str) -> JsonObject | None:
         return None
     value = sections.get(name)
     return value if isinstance(value, dict) else None
+
+
+def claude_manifest(plugin: Plugin) -> Manifest:
+    """The fields that the IR keeps for `plugin.json`, or that the plugin has no such file."""
+    sections = plugin.extensions.get(CLAUDE.name)
+    if isinstance(sections, dict) and sections.get("manifestless") is True:
+        return NoManifest.NO_MANIFEST
+    return section(plugin.extensions, CLAUDE.name, "manifest") or {}
+
+
+def _stored_hooks(target: HostName) -> str:
+    """What the vendor says that a target does with `hooks/hooks.json` that no manifest names."""
+    match target:
+        case HostName.CODEX:
+            return (
+                "; the documentation of codex says that it loads this file by default when the "
+                "manifest has no 'hooks', so codex can run what Claude does not"
+            )
+        case HostName.COPILOT:
+            return (
+                "; the documentation of copilot names this path as a place of hooks, so copilot "
+                "can run what Claude does not"
+            )
+        case HostName.CLAUDE | HostName.AMP | HostName.PI:
+            return ""
 
 
 @dataclass(frozen=True, slots=True)
