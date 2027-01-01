@@ -458,7 +458,7 @@ skills:
 - A written description that is only the name of the agent, because its file states none, is
   `DERIVED`.
 - A file whose header must change rejects with `UNDECIDABLE_AGENT_HEADER` when xchg cannot tell its
-  keys: a merge, an explicit key, a flow mapping, a second document, an unusual line break, or an
+  keys: a key that stands twice, a merge, an explicit key, a flow mapping, a second document, an unusual line break, or an
   anchor in a removed value that a kept key can use. When such a file already has the facts, it is
   copied. On another host a `DROPPED` finding then says that its other keys are unknown.
 - xchg reads the written file again. A value that would not come back rejects with the code that

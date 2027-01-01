@@ -269,6 +269,10 @@ def _keys(lines: list[str]) -> list[_Key]:
             continue
         key = blockyaml.key_of(line)
         if key is not None:
+            if any(other.name == key for other in found):
+                raise _unclear(
+                    f"it states {key!r} twice, and hosts can differ in the one they read"
+                )
             found.append(_Key(key, [raw]))
         elif line.strip(" \t") and not line.startswith("#"):
             raise _unclear(f"{line!r} is not a plain 'key: value' line")

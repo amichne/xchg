@@ -151,6 +151,7 @@ def test_another_host_gets_no_other_key_and_hears_of_each_one() -> None:
 
 UNCLEAR = {
     "no closing line": "---\nname: critic\n",
+    "a key twice": "---\nname: critic\ncolor: red\ncolor: blue\n---\n",
     "a merge": "---\nname: critic\n<<: *base\n---\n",
     "a flow mapping": "---\n{name: critic}\n---\n",
     "an explicit key": "---\n? a\n: b\n---\n",
