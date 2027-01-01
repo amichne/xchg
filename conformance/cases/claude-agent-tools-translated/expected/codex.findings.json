@@ -88,5 +88,17 @@
     "code": "REFERENCE_ONLY",
     "subject": "agents/reader.md",
     "detail": "Codex plugins do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/unnamed.md",
+    "detail": "Codex plugins do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/unread.md",
+    "detail": "Codex plugins do not register AGENT components"
   }
 ]

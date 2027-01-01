@@ -391,3 +391,39 @@ def test_keys_that_xchg_cannot_tell_are_a_finding(tmp_path: Path) -> None:
     )
     same, findings = projected(tmp_path, "claude", document, critic(EveryTool(), text="critic"))
     assert (same, findings) == (document, [])
+
+
+def test_a_description_that_xchg_cannot_read_is_not_called_absent(tmp_path: Path) -> None:
+    document = "---\nname: critic\ndescription: &d Look.\ncolor: red\n---\nFind it.\n"
+    text, findings = projected(tmp_path, "copilot", document, critic(EveryTool(), text="critic"))
+    assert 'description: "critic"\n' in text
+    ((_, detail),) = [finding for finding in findings if finding[0] is Code.DERIVED]
+    assert detail.startswith(
+        "The file states the agent's name as its description, because xchg cannot read the one in "
+        "agents/critic.md: "
+    )
+
+
+@pytest.mark.parametrize("document", ["---\nname: critic\n---\nFind it.\n", "Find it.\n"])
+def test_another_host_gets_a_description_where_the_file_has_none(
+    document: str, tmp_path: Path
+) -> None:
+    text, findings = projected(tmp_path, "copilot", document, critic(EveryTool(), text="critic"))
+    assert text == '---\nname: critic\ndescription: "critic"\n---\nFind it.\n'
+    assert findings == [
+        (Code.DERIVED, "The agent has no description, so the file states its name"),
+        (
+            Code.REWRITTEN,
+            "Wrote the header of the agent from the IR, because the file did not state the same "
+            "description",
+        ),
+    ]
+    same, findings = projected(tmp_path, "claude", document, critic(EveryTool(), text="critic"))
+    assert (same, findings) == (document, [])
+
+
+def test_a_description_that_only_the_target_reads_stays(tmp_path: Path) -> None:
+    """To write the name would lose the text that the host can read."""
+    document = "---\nname: critic\ndescription: &d Look.\n---\nFind it.\n"
+    same, _ = projected(tmp_path, "copilot", document, critic(EveryTool(), text="critic"))
+    assert same == document

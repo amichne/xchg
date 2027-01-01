@@ -16,7 +16,9 @@
       "./review-kit/prompts/example-tools-finder.md",
       "./review-kit/prompts/example-tools-keeper.md",
       "./review-kit/prompts/example-tools-planner.md",
-      "./review-kit/prompts/example-tools-reader.md"
+      "./review-kit/prompts/example-tools-reader.md",
+      "./review-kit/prompts/example-tools-unnamed.md",
+      "./review-kit/prompts/example-tools-unread.md"
     ],
     "extensions": []
   }

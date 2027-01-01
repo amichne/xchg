@@ -129,8 +129,11 @@ def write(
             kept, dropped = others, ()
         case Keys.OF_ANOTHER_HOST:
             kept, dropped = [], tuple(dict.fromkeys(key.name for key in others))
-            if _has_idle_model(parts.keys, wanted.model) and Fact.MODEL not in differs:
-                differs = (*differs, Fact.MODEL)
+            unstated = {
+                Fact.MODEL: _has_idle_model(parts.keys, wanted.model),
+                Fact.DESCRIPTION: agentfile.described(data) == Missing(),
+            }
+            differs = tuple(fact for fact in Fact if fact in differs or unstated.get(fact, False))
     if not differs and not dropped:
         return Unchanged()
     name = _name(wanted.name, parts.keys, where)

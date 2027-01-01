@@ -83,7 +83,7 @@ from xchg.paths import (
     utf8,
 )
 from xchg.skillfacts import SkillFacts
-from xchg.yamltext import Text
+from xchg.yamltext import Missing, Text, Unread
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -849,8 +849,17 @@ class Builder:
             if key == agenttools.DENIED:
                 detail += ", so the agent gets the tools that it denies"
             self.note(plugin.name, Code.DROPPED, agent.path, detail)
-        if not isinstance(agentfile.described(file.data), Text) and agent.description == agent.name:
-            detail = "The agent has no description, so the file states its name"
+        if agent.description == agent.name:
+            match agentfile.described(file.data):
+                case Text():
+                    return
+                case Missing():
+                    detail = "The agent has no description, so the file states its name"
+                case Unread(reason):
+                    detail = (
+                        "The file states the agent's name as its description, because xchg cannot "
+                        f"read the one in {agent.path}: {reason}"
+                    )
             self.note(plugin.name, Code.DERIVED, agent.path, detail)
 
     def _lose_tools(self, plugin: Plugin, agent: Agent) -> None:

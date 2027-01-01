@@ -120,6 +120,32 @@
             "type": "INHERIT"
           },
           "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "unnamed",
+          "path": "agents/unnamed.md",
+          "description": "unnamed",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "unread",
+          "path": "agents/unread.md",
+          "description": "unread",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
         }
       ],
       "extensions": {

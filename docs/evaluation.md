@@ -491,8 +491,10 @@ skills:
 - Pi takes the description of a prompt from the IR. It reads the agent file only for its body and to
   say in a `DERIVED` finding why the description is the name of the agent.
 - `model: inherit` does not reach another host. The pages of Copilot do not have the word.
-- A written description that is only the name of the agent, because its file states none, is
-  `DERIVED`.
+- A file without a description gets the name of the agent as one on another host, because both hosts
+  require the key. The finding is `DERIVED`. When the file has a description that xchg cannot read, a
+  header that must change for another reason gets the name too, and the finding gives the cause.
+  Otherwise the file keeps its text, which the host may read.
 - A file whose header must change rejects with `UNDECIDABLE_AGENT_HEADER` when xchg cannot tell its
   keys: a key that stands twice, a merge, an explicit key, a flow mapping, a second document, an unusual line break, or an
   anchor in a removed value that a kept key can use. When such a file already has the facts, it is
