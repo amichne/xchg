@@ -1954,7 +1954,7 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 | Case | Origin | Targets | What it proves |
 | --- | --- | --- | --- |
 | `claude-default-file` | Claude | Codex, Copilot | `hooks/hooks.json` beside a `plugin.json` runs on all three |
-| `codex-default-file` | Codex | Copilot | Codex runs `hooks/hooks.json` when the manifest names no hook file, and so does Copilot |
+| `codex-default-file` | Codex | Claude, Copilot | `hooks/hooks.json` runs on Codex when the manifest names no hook file, and on both targets |
 | `codex-own-file` | Codex | Claude, Copilot | the one file that the manifest names runs, and another stored file does not |
 | `codex-own-file-beside-default` | Codex | none, so no peer comparison | a file that the manifest names replaces `hooks/hooks.json` on Codex |
 | `copilot-basic` | Copilot | Claude, Codex | both hooks of the conformance case of this name are dropped, each with its finding, and an added `Stop` hook runs on all three |
@@ -1978,9 +1978,10 @@ puts the binary for the platform in place. npm runs that one script in a second 
 as the user, so it can read each file that the user can read. Then each binary must report its pinned
 version.
 
-`codex-default-file` leaves out Claude because the peers differ there. On the same day, Claude
-completed no hook of the converted tree: the commands still name `$PLUGIN_ROOT`, which Claude does
-not set. xchg reports `DERIVED` for the file, and says nothing about the variable.
+The first run of `codex-default-file` found a defect. Claude completed no hook of the converted tree:
+xchg took the file for a stored file, so the commands still named `$PLUGIN_ROOT`, which Claude does not
+set, and the only finding was `DERIVED`. xchg now takes the file at the default place of Codex as a
+component and translates it, and the case has Claude as a target.
 
 **The model is fake.** `src/xchglive/provider.py` answers on `127.0.0.1` in the protocol of each host:
 Anthropic Messages, OpenAI Responses, or chat completions. It gives one text, or one call of the

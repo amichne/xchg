@@ -1,6 +1,7 @@
 {
   "origin": "codex",
   "targets": [
+    "claude",
     "copilot"
   ],
   "session": {
@@ -9,6 +10,24 @@
   },
   "expected": {
     "codex": [
+      {
+        "event": "SESSION_START",
+        "marker": "default-start"
+      },
+      {
+        "event": "PROMPT_SUBMIT",
+        "marker": "default-prompt"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "default-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "default-stop"
+      }
+    ],
+    "claude": [
       {
         "event": "SESSION_START",
         "marker": "default-start"
