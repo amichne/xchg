@@ -338,9 +338,19 @@ def test_a_file_without_the_line_has_no_description_or_may_hide_one(
 
 UNCLEAR = {
     "no closing line": "---\ndescription: Find files.\n",
-    "a closing line with a space": "---\ndescription: Find files.\n--- \nWork.\n\n---\nEnd.\n",
+    "a closing line with text": "---\ndescription: Find files.\n--- x\nWork.\n\n---\nEnd.\n",
+    "a closing line with a fourth dash": "---\ndescription: Find files.\n----\nWork.\n",
     "an opening line with a comment": "--- # c\ndescription: Find files.\n---\nEnd.\n",
 }
+
+
+@pytest.mark.parametrize("ending", ["\n", "\r\n"], ids=["LF", "CRLF"])
+@pytest.mark.parametrize("body", ["Work.\n", "Work.\n\n---\nEnd.\n", "Work.\n\n--- \nEnd.\n"])
+def test_a_closing_line_can_end_in_spaces(body: str, ending: str, tmp_path: Path) -> None:
+    document = f"---\ndescription: Find files.\n--- \t\n{body}".replace("\n", ending)
+    written, findings = projected(tmp_path, document)
+    assert written == prompt("Find files.", body.replace("\n", ending).strip() + "\n")
+    assert findings == [WHOLE]
 
 
 @pytest.mark.parametrize("document", UNCLEAR.values(), ids=UNCLEAR)

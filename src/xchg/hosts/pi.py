@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
-from xchg import hookformat, yamltext
+from xchg import blockyaml, hookformat, yamltext
 from xchg.discovery import Named
 from xchg.findings import Code
 from xchg.frontmatter import DELIMITER, Framed, Unclear, Unframed, split
@@ -523,8 +523,24 @@ def _agent(document: str) -> tuple[Reading, str]:
     return description, body.strip() + "\n"
 
 
+def _with_plain_end(document: str) -> str:
+    """The document without the spaces after the `---` that closes its frontmatter.
+
+    YAML ends the first document at that line too.
+    """
+    lines = blockyaml.split(document)
+    if not lines or blockyaml.bare(lines[0]) != DELIMITER:
+        return document
+    for number, line in enumerate(lines[1:], start=1):
+        bare = blockyaml.bare(line)
+        if bare.rstrip(" \t") == DELIMITER:
+            lines[number] = DELIMITER + line[len(bare) :]
+            break
+    return "".join(lines)
+
+
 def _parts(document: str) -> tuple[Reading, str]:
-    match split(document):
+    match split(_with_plain_end(document)):
         case Unframed():
             return Missing(), document
         case Unclear(reason):

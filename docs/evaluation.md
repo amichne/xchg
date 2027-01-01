@@ -1566,7 +1566,9 @@ edited tree on purpose, delete its lock.
     - A file without a plain `description` line in which another line can hide the key: one of
       the lines above, a merge (`<<`), or a mapping in braces.
   - When xchg cannot tell where the frontmatter ends, the prompt has the whole agent file below
-    the name, and the same finding.
+    the name, and the same finding. This is so without a closing `---`, with text after the
+    dashes of the first or the closing line, and with a space after the first `---`. Spaces
+    after the closing one are no obstacle.
   - With `extensions.pi.entrypoint.runtime`, `native.ts` calls that module's
     `register` with Slopsentral's adapter JSON. Only `SessionStart`,
     `UserPromptSubmit`, and `Stop` command hooks at `hooks/<name>.hooks.json`
