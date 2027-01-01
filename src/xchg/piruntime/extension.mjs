@@ -874,9 +874,26 @@ function killLive() {
 }
 
 // Another session in the same process, as that of a subagent, keeps its commands.
-function endCommandsOf(owner) {
+function endCommandsOf(owner, reason) {
+  const ends = endsWith(reason);
   for (const command of [...live]) {
-    if (command.owner === owner) command.stop({ type: "SESSION_ENDED" });
+    if (command.owner === owner && ends(command)) command.stop({ type: "SESSION_ENDED" });
+  }
+}
+
+// Which commands end with a session. After a reload the session goes on and runs no hook of its
+// start again. So what an ended command left, such as a server, then stays until Pi exits.
+function endsWith(reason) {
+  switch (reason) {
+    case "quit":
+    case "new":
+    case "resume":
+    case "fork":
+      return () => true;
+    case "reload":
+      return (command) => command.runs();
+    default:
+      throw impossible(reason);
   }
 }
 
@@ -962,7 +979,7 @@ export function runHook(
     };
     const interrupt = () => stop({ type: "ABORTED" });
     const group = child.pid === undefined ? { type: "EMPTY" } : { type: "LED", pid: child.pid };
-    const command = { owner, stop, group };
+    const command = { owner, stop, group, runs: () => !ended };
     child.on("error", (cause) => stop({ type: "SYSTEM_ERROR", cause }));
     // At the limit of open files (EMFILE, ENFILE) Node makes no stream, and only reports the error.
     if (child.stdio === undefined) return;
@@ -1559,5 +1576,7 @@ function serveHooks(pi, { root, plugin, hooks }) {
   });
 
   // Pi waits for no command of a session that it ends or replaces.
-  if (stated.length > 0) handle("session_shutdown", () => endCommandsOf(own.owner), tell);
+  if (stated.length > 0) {
+    handle("session_shutdown", ({ reason }) => endCommandsOf(own.owner, reason), tell);
+  }
 }

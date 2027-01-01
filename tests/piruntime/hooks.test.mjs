@@ -303,15 +303,40 @@ test("the exit of Pi ends what a command left in its group", async (t) => {
   }
 });
 
+// After a reload the session goes on, and no hook of its start runs again.
+test("a reload ends a command that runs, and not what an ended one left", async (t) => {
+  const before = process.listenerCount("exit");
+  const { work, replay } = await plugin(t, "PRE_TOOL", [
+    script(`if [ -e pid ]; then touch second; exec sleep 30; fi\n${LEFT}`),
+  ]);
+  const reload = { ...event("session_shutdown"), reason: "reload" };
+  await replay(event("tool_call write"));
+  const pid = await startedIn(work);
+  try {
+    const blocked = replay(event("tool_call write"));
+    for (let i = 0; i < 200 && !existsSync(join(work, "second")); i++) await pause(10);
+    await replay(reload);
+    assert.equal((await blocked).reason, `${FAILED}the session ended while it ran`);
+    await pause(50);
+    assert.ok(runs(pid));
+    // The file of before the reload still ends it with Pi.
+    assert.equal(process.listenerCount("exit"), before + 1);
+  } finally {
+    await replay(event("session_shutdown"));
+    killLeft(pid);
+  }
+});
+
 test("a group that became empty later gets no kill at the end of a session", async (t) => {
   const before = process.listenerCount("exit");
-  const { replay } = await plugin(t, "PRE_TOOL", [
-    script("sleep 0.3 </dev/null >/dev/null 2>&1 &"),
+  const { work, replay } = await plugin(t, "PRE_TOOL", [
+    script("until [ -e go ]; do sleep 0.01; done </dev/null >/dev/null 2>&1 &"),
   ]);
   const { mock } = t.mock.method(process, "kill");
   await replay(event("tool_call write"));
   assert.equal(process.listenerCount("exit"), before + 1);
-  for (let i = 0; i < 300 && process.listenerCount("exit") > before; i++) await pause(10);
+  writeFileSync(join(work, "go"), "");
+  for (let i = 0; i < 1000 && process.listenerCount("exit") > before; i++) await pause(10);
   await replay(event("session_shutdown"));
   const signals = mock.calls.map((call) => call.arguments).filter(([to]) => to < 0);
   assert.ok(signals.length > 1 && signals.every(([, signal]) => signal === 0));

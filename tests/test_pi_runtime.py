@@ -61,7 +61,7 @@ JAVASCRIPT_TESTS = {
     # a case that somebody deletes fails here. The same holds for the payloads.
     "decisions.test.mjs": 181,
     "factory.test.mjs": 16,
-    "hooks.test.mjs": 75,
+    "hooks.test.mjs": 76,
     # One test for each case, and one for the files of the contract.
     "payloads.test.mjs": 86,
 }

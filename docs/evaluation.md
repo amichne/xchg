@@ -3103,8 +3103,12 @@ no refusal for `PROMPT_SUBMIT` and `STOP`, when the command printed nothing and 
   Pi.
 - When the shell of a command has ended and its group is empty, the extension sends that group no
   signal again, because the system can give its ID to another program. It looks at the end of the
-  shell, and then each half second until the group is empty. So a kill can reach another program only
-  when the system gives out the same ID within that half second.
+  shell, and then each half second until the group is empty. One case remains: a group becomes empty
+  and the system gives out its ID again between two looks. The extension then takes the new group for
+  the old one, and a later kill reaches it. While Pi is suspended, as by Ctrl+Z, that time is longer.
+- A reload of Pi ends the commands that run. What an ended command left in its group stays, because
+  the session goes on and no hook of its start runs again. It then ends when the process of Pi exits,
+  and not with the session.
 - A text of a hook has at most 10,000 characters. Claude Code saves a longer one to a file and gives
   the model the path. The extension saves nothing: it keeps the first 10,000 characters and adds a
   line with the whole number and the limit. The page states the limit for context, `systemMessage`,
