@@ -1,0 +1,11 @@
+{
+  "ir": "market.ir.json",
+  "targets": [
+    "claude",
+    "codex",
+    "copilot",
+    "amp",
+    "pi"
+  ],
+  "projectRejects": "OUTPUT_CONFLICT"
+}

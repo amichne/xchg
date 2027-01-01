@@ -189,6 +189,11 @@ register. Claude keeps the source files in the same way when a plugin has severa
 read as its host's format fails the projection, and `check` rejects it.
 [Projected hook files](docs/evaluation.md#projected-hook-files) has the rules and the limits.
 
+An IR can also state hooks itself, in a `HOOK_BINDINGS` component without a file. Claude, Codex, and
+Copilot each get their own hook file for them, and the subject of a finding is then the path and the
+binding, such as `hooks/guard.hooks.json:bindings[0]`. Amp and Pi get no file, and a `DROPPED` finding
+for each component. [Bindings in a projection](docs/evaluation.md#bindings-in-a-projection) has the rules.
+
 A same-host projection of a native tree in normal form changes nothing, so it produces no
 findings, with two exceptions.
 Codex cannot apply `MODEL_ONLY`, so each `convert` to Codex and each `check` of a Codex tree

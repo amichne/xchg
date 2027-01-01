@@ -1,0 +1,16 @@
+{
+  "name": "tools-pi-kit",
+  "version": "1.0.0",
+  "description": "A stored file at the path of the hooks.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [],
+    "extensions": [
+      "./native.ts"
+    ]
+  }
+}

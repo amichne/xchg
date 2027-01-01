@@ -1,0 +1,17 @@
+{
+  "name": "tools",
+  "owner": {
+    "name": "tools"
+  },
+  "metadata": {
+    "pluginRoot": ".github/plugin"
+  },
+  "plugins": [
+    {
+      "name": "kit",
+      "source": "kit",
+      "version": "1.0.0",
+      "description": "Hooks in a file and hooks that no file states."
+    }
+  ]
+}

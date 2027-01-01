@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/context.py\"",
+        "timeoutSec": 10
+      },
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/start.py\""
+      },
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/routes.py\""
+      }
+    ],
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/shell.py\"",
+        "matcher": "Bash"
+      },
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/guard.py\"",
+        "timeoutSec": 10,
+        "matcher": "Edit|Write"
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/stop.py\"",
+        "timeoutSec": 30
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/route.py\"",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}

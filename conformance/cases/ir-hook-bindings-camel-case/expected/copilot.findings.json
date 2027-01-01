@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Copilot catalogs name an owner; used the name"
+  },
+  {
+    "plugin": "kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "rules.md",
+    "detail": "Copilot plugins here do not register INSTRUCTION components"
+  }
+]

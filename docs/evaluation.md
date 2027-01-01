@@ -213,7 +213,7 @@ eight codes:
 | `DROPPED` | A value has no slot on the target, such as the skills that an agent preloads on Codex or the model of another host, or the target cannot hold a hook |
 | `REFERENCE_ONLY` | The files are in the output, but the target does not register them, such as the agent files that xchg writes for Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
-| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, its `skill.json`, or the header of an agent file; or a hook that the target file holds can do something else there |
+| `REWRITTEN` | Payload bytes changed or gave way to hooks of the IR, such as a root variable, merged hook files, a skill's invocation policy, its `skill.json`, or the header of an agent file; or a hook that the target file holds can do something else there |
 | `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex, or `Grep` without `Glob` for an agent on Copilot; the nearest one was written |
 | `DUPLICATE_NAME` | Two plugins register a skill under the same name, which only `check` reports; or an aggregate package of Pi has the agent or the skill of another plugin under the same name |
 | `UNREAD` | xchg does not model a value of a registered hook file; only `check` reports it |
@@ -242,26 +242,19 @@ A document that breaks one of these rules is rejected, and the Python types refu
 | --- | --- |
 | The component states at least one binding | `EMPTY_HOOKS` |
 | No other component of the plugin has its path | `DUPLICATE_HOOKS` |
+| No entry of `files` in a `COMPOSED` plugin has its path | `OUTPUT_CONFLICT` |
 | The nested document has the type `HOOK_BINDINGS` and version 3 | `UNSUPPORTED_HOOK_BINDINGS` |
 | The component has no `source`, in a `COMPOSED` plugin too, and no other unknown field | `UNKNOWN_FIELD` |
 
-No projection writes the kind yet. Each one, also to the origin host, rejects an IR that has it with
-`UNSUPPORTED_COMPONENT` before it makes a file, so no hook is lost in silence. No ingest gives the
-kind, so `check` does not meet it. It projects too, so it would reject with the same code.
+A projection writes the hooks for its target, as
+[Bindings in a projection](#bindings-in-a-projection) says. No ingest gives the kind, so nothing
+changes for `check` of a tree. An IR document with the kind projects to every host, also to its origin.
 
 The IR does not check that the origin host can state each binding. An IR from Claude can hold the
 payload `CAMEL_CASE`, which no Claude hook gets. `SourceBindings` has that rule
-([Hooks without a hook file](#hooks-without-a-hook-file)), and a projection must take the bindings
+([Hooks without a hook file](#hooks-without-a-hook-file)), and every projection takes the bindings
 through it. The rule reads the table of native names. A schema module reads no file, so a Pkl copy
 of the rule would be a second author, and the two contracts could then disagree on a document.
-
-The projection step has two more cases to decide, which the IR accepts:
-
-- The origin `amp`. `SourceBindings` has no side for Amp, so a projection must reject such an IR
-  with a named code.
-- A `COMPOSED` plugin whose `files` list names the path of a `HOOK_BINDINGS` component.
-  `DUPLICATE_HOOKS` compares components only, so the document decodes, and two writers would then
-  claim one path.
 
 **Invocation policy.** Ingest parses the policy once from the file that the host reads:
 SKILL.md frontmatter, or `agents/openai.yaml` for Codex. Later steps use only the typed
@@ -2321,8 +2314,8 @@ kept bindings. A `case.json` with `rejects` names the code with which the source
 Two functions in `src/xchg/hooktranslate.py` take several sources of hooks. `translate_files` writes
 the file of a host, and `serve` gives bindings for an `Extension`, a target that xchg is to serve
 without a hook file. Its only member is `PI`. Both decide each entry in the same way. A source is a
-`SourceFile`, which a projection uses today, or `SourceBindings`, which states the bindings and their
-origin. No projection calls `serve` or gives `SourceBindings` yet: a projection to Pi still writes
+`SourceFile`, for a `HOOKS` component, or `SourceBindings`, for a `HOOK_BINDINGS` component, which
+states the bindings and their origin. No projection calls `serve` yet: a projection to Pi still writes
 `native.ts`, and its hooks are outside this function.
 
 A `SourceBindings` exists only when its origin can state each of its bindings. For a host that is what
@@ -2551,9 +2544,10 @@ a path. The page about the plugin manifest of each vendor is the evidence:
   `extensions`, `mcpServers`, and `lspServers`.
 
 Claude and Codex want each path to start with `./`. A path without it still keeps its file, and the
-manifest gets the value as the IR spells it. In `hooks` of Codex such a path rejects, because Codex 0.180.0
-ignores it. No page that was read states these fields for Amp and
-Pi, and no projection to them asks for the fields.
+manifest gets the value as the IR spells it. For [bindings](#bindings-in-a-projection) from Claude such a
+path in `hooks` rejects, because no run shows that Claude loads it. In `hooks` of Codex such a path
+rejects, because Codex 0.180.0 ignores it. No page that was read states these fields for Amp and Pi, and
+no projection to them asks for the fields.
 
 The same rewrite applies to an MCP file, and to a source file that stays beside a merged document.
 It changes only the strings that name the variable, and every other byte of the file stays. When
@@ -2574,7 +2568,9 @@ this value on every host other than the origin. A path stays when the projection
 for the target there, or when it is another file of the plugin, because the author of the IR wrote
 that one for the target. Every other path is removed and reported as `DROPPED`. That includes a
 source hook file that only lies beside `hooks.json`, because it has the names of the origin. An
-inline value names no file and stays.
+inline value names no file. When the projection writes its own `hooks` value, that one replaces the
+value, and a `DROPPED` finding for `<host>.manifest.hooks` has the value that is gone. Without one, the
+inline value stays.
 
 Both hooks of `copilot-basic` are dropped for Claude and Codex: one has a PowerShell command, and
 the other reads a camelCase payload.
@@ -2598,11 +2594,101 @@ no hook. Every path that a manifest or a catalog entry names in a path field of 
 When the two hosts have different root variables, no projected hook file or MCP file names the one
 of the source.
 
+### Bindings in a projection
+
+A `HOOK_BINDINGS` component has no file in the source. Each projection, whatever its target, gives its
+bindings to `translate_files` as `SourceBindings`, in the order of the components and beside the files of
+`HOOKS` components. Nothing renders them to the form of the origin first. `Builder` in
+`src/xchg/hosts/base.py` makes this list for every target. The matcher that the origin would write for
+a tool is what a finding compares with the matcher of the target.
+
+| Target | File | Manifest |
+| --- | --- | --- |
+| Claude | one hook component: its path; several: `hooks/hooks.json` | `hooks` for another path than the default |
+| Codex | one file for each component, at its path | `hooks` lists them, or the plugin has the mark of the default place |
+| Copilot | `hooks.json`; from Copilot itself the path of the component | `hooks`, except in an Agent Plugins manifest |
+| Amp, Pi | none | none |
+
+Hook components are those of both kinds, so a plugin can mix them. Every written file has the mode
+0644 and the root variable of the target. A projection to the origin writes what `render` writes for
+that host, with the hooks grouped by event, and has no finding for them.
+
+A component with bindings has a file only on a host that registers it. So nothing stays at its path
+beside `hooks/hooks.json` or `hooks.json`, or on Amp or Pi. A target that can hold none of the
+bindings gets no file either, and its manifest names none.
+
+| Case | Finding or rejection |
+| --- | --- |
+| A hook is kept and can do something else on the target | `REWRITTEN`, `<path>:bindings[<index>]`, each difference |
+| The target cannot hold a hook | `DROPPED`, `<path>:bindings[<index>]`, the reason |
+| The target is Amp or Pi | one `DROPPED` for each component, `<path>`, with the number of its hooks |
+| A `LOCAL` plugin stores a file at the path | The file is not copied. `REWRITTEN`, `<path>`, when it has other bytes than the origin would get for the bindings. For Pi that is every file |
+| A kept `hooks` value names a path at which the projection writes no file | `DROPPED`, also on the origin host |
+| The origin is Amp, or it cannot state a binding | rejects with `UNSUPPORTED_HOOK_ORIGIN`, for every target |
+| A directory in `files` of a `COMPOSED` plugin holds a file at the path | rejects with `OUTPUT_CONFLICT`. The IR sees only the entry of `files`, so a projection decides |
+| The path is a directory of the plugin, or is below one of its files | rejects with `OUTPUT_CONFLICT` |
+| The path is inside `.git` | rejects with `UNSAFE_PATH` |
+| The origin would not load the hooks from there | rejects for every target, see below |
+| The origin or the target finds a component of another kind at the path, such as a skill | rejects with `MISPLACED_HOOKS` |
+| Any host reads a manifest, a generated entrypoint, a marketplace file, `.mcp.json`, `.lsp.json` or `mcp.json` at the path | rejects with `MISPLACED_HOOKS`, for every target |
+
+A target must not run a hook that the origin does not load. So `admit_bindings` in
+`src/xchg/hosts/base.py` asks the rule of the origin, with the manifest that the IR keeps for it, before a
+projection to any host. The code is the one of a projection to the origin:
+
+| Origin | Rejects | Code |
+| --- | --- | --- |
+| Claude | The catalog entry is the manifest, and its inline hooks replace every hook file, or the path of a hook component is not `hooks/hooks.json` | `INVALID_EXTENSION` |
+| Claude, Copilot | The plugin stores a hook file at a place that the origin loads by itself, and no component stands for it | `STORED_HOOKS` |
+| Claude, Codex, Copilot | The kept `hooks` value of the manifest loads other files than the hook components say | `INVALID_EXTENSION` |
+| Codex | The mark of the default place contradicts the path, or xchg does not model the kept `hooks` value | `INVALID_EXTENSION` |
+| Copilot | The Agent Plugins manifest cannot name the path, its version is not supported, or Copilot reads another manifest first | `UNSUPPORTED_MANIFEST` |
+| Copilot | The mark of the default place contradicts the path | `INVALID_EXTENSION` |
+| Copilot | The plugin has a second hook component | `INVALID_SHAPE` |
+| Copilot | The catalog entry has `hooks` beside a file at the default place | `UNDECIDABLE_HOOKS` |
+| Copilot | Copilot also loads a root `hooks.json` in the portable form | `UNSUPPORTED_HOOKS` |
+
+When the extension of the origin keeps a `hooks` value for the manifest, `kept_hooks` in
+`src/xchg/discovery.py` says which files the origin loads because of it. They must be exactly the paths
+of the hook components, of both kinds. An inline value, a path that no component has, and a component
+that the value does not name all reject. So does a spelling that xchg cannot say the origin loads: for
+Claude and Codex a path without `./`. Copilot takes both spellings. Claude also loads `hooks/hooks.json`
+whatever the value is, so the value need not name that one. An Agent Plugins manifest of Copilot has no
+`hooks` field, so a value there says nothing.
+
+Claude's ingest accepts a manifest hook path without `./`, and the admission of bindings rejects it, until
+a run of the real Claude shows which spelling it loads.
+
+The rule asks about the path of each component. So a Claude plugin without a `plugin.json` cannot have
+two of them, although a projection to Claude merges several into the one file that it loads.
+
+A hook file must not become a manifest or a list of servers either. `readers` in the same module has the
+places of all five hosts, also those that only Copilot reads, such as `.plugin/plugin.json`. The rule of
+the origin comes first: from Copilot, bindings at `.plugin/plugin.json` reject with
+`UNSUPPORTED_MANIFEST`, because Copilot would read them in place of its manifest. From another origin
+they are `MISPLACED_HOOKS`.
+
+Pi has no hook file and no manifest value about hooks, so its only rule is the one of `SourceBindings`.
+For the target Claude the rule about the catalog entry holds too. The step does not cover a `HOOKS`
+component: an ingest gives one only for a file that the origin loads, but an IR by hand can state another
+one, and only a projection to the origin then reports or rejects it.
+
+The Claude rule follows [Hooks of a Claude entry](#hooks-of-a-claude-entry). Beside a `plugin.json`
+inline hooks replace single events, which gives the same finding as for a file.
+
+The findings about a changed payload file do not speak of bindings, because there is no such file:
+`Merged`, `Translated`, and the one about a root variable appear for `HOOKS` files only. In a mix their
+number counts the files. A stored hook file that the target would load beside the written one rejects
+with `STORED_HOOKS`, as in every projection.
+
+No host ran the files of the cases `ir-hook-bindings*`. They come from the same writer as the hook
+files that the runs cover.
+
 ### Hook files in the cases
 
 Amp is outside this model because it registers no hook file, so its hooks stay
 `REFERENCE_ONLY`. Pi is outside it because a generated `native.ts` registers its hooks in
-code. Amp's 12 hook files and Pi's 10 hook files in the cases are therefore not in the table.
+code. Amp's 13 hook files and Pi's 11 hook files in the cases are therefore not in the table.
 
 This is what every other hook file under `conformance/cases` reads as, with the host whose
 tree holds it. A Copilot tree also carries its origin's hook files in the origin's shape.
@@ -2615,9 +2701,9 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 36 | 29 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
-| Codex | 39 | 29 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
-| Copilot | 19 | 17 | `POWERSHELL` 2 |
+| Claude | 51 | 44 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
+| Codex | 53 | 43 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
+| Copilot | 33 | 31 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -2695,6 +2781,27 @@ The files that reject are not in these totals.
 | `ir-entry-hooks/input/source/kept.json` | 1 | 1 | none |
 | `ir-entry-hooks/input/source/stored.json` | 1 | 1 | none |
 | `ir-hidden-hooks/input/source/hooks.json` | 1 | 1 | none |
+| `ir-hook-bindings/expected/claude/plugins/kit/hooks/hooks.json` | 7 | 7 | none |
+| `ir-hook-bindings/expected/codex/kit/hooks/conduct.hooks.json` | 3 | 3 | none |
+| `ir-hook-bindings/expected/codex/kit/hooks/guard.hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings/expected/codex/kit/hooks/route.hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings/expected/copilot/.github/plugin/kit/hooks.json` | 7 | 7 | none |
+| `ir-hook-bindings-beside-file/expected/claude/kit/hooks/hooks.json` | 3 | 3 | none |
+| `ir-hook-bindings-beside-file/expected/claude/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-beside-file/expected/codex/.agents/plugins/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-beside-file/expected/codex/.agents/plugins/kit/hooks/review.hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings-beside-file/expected/copilot/.github/plugin/kit/hooks/native.json` | none | none | rejects with `INVALID_SHAPE` |
+| `ir-hook-bindings-beside-file/expected/copilot/.github/plugin/kit/hooks.json` | 3 | 3 | none |
+| `ir-hook-bindings-beside-file/input/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-camel-case/expected/claude/plugins/kit/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-camel-case/expected/codex/.agents/plugins/kit/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-camel-case/expected/copilot/kit/hooks/turns.json` | 3 | 3 | none |
+| `ir-hook-bindings-in-directory/input/source/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-default/input/kit/hooks/hooks.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-file/expected/claude/plugins/kit/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-file/expected/codex/kit/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-file/expected/copilot/.github/plugin/kit/hooks.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-file/input/kit/hooks/turns.json` | 1 | 1 | none |
 | `ir-shared-hook-file/expected/claude/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file/input/.agents/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file-bare-path/expected/claude/plugins/review-kit/kit.json` | 0 | 0 | none |

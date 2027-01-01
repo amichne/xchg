@@ -1,0 +1,6 @@
+{
+  "name": "kit",
+  "version": "1.0.0",
+  "description": "Hooks of Copilot for both payloads.",
+  "hooks": "./hooks/turns.json"
+}

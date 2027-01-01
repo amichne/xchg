@@ -18,6 +18,8 @@ from xchg.claudehooks import Manifest, NoManifest
 from xchg.discovery import (
     CLAUDE_AGENTS,
     CLAUDE_HOOKS,
+    CLAUDE_LSP,
+    CLAUDE_MANIFEST,
     CLAUDE_MCP,
     CLAUDE_SKILLS,
     ClaudeHooks,
@@ -41,10 +43,10 @@ from xchg.hosts.base import (
     agent_at,
     claude_manifest,
     common,
+    hook_paths,
     kept_keys,
     locked,
     manifest_fields,
-    not_projected,
     plugin_from,
     redundant_fields,
     section,
@@ -89,7 +91,7 @@ if TYPE_CHECKING:
     from xchg.paths import Root
 
 CATALOG = CLAUDE.layout.catalog
-MANIFEST = ".claude-plugin/plugin.json"
+MANIFEST = CLAUDE_MANIFEST
 JOINED = frozenset({"agents", "commands", "hooks", "outputStyles", "skills", "themes"})
 """The fields of an entry that Claude joins to a `plugin.json`. Its `strict` is about these only."""
 
@@ -101,7 +103,7 @@ class DefaultServers(Enum):
     """
 
     MCP = CLAUDE_MCP
-    LSP = ".lsp.json"
+    LSP = CLAUDE_LSP
 
 
 class Servers(Enum):
@@ -331,13 +333,15 @@ class Claude:
     def _hooks(
         self, build: Builder, plugin: Plugin, payload: Payload, entry: JsonObject
     ) -> RegisteredHooks:
-        """The hook file that Claude registers, if any. Several files become one document."""
-        hooks = {component.path for component in plugin.of(Hooks)}
+        """The hook file that Claude registers, if any. Several components become one document."""
+        hooks = hook_paths(plugin)
         if len(hooks) <= 1:
             return build.register_hooks(plugin, payload, InPlace.IN_PLACE, entry)
         if CLAUDE_HOOKS in payload.files and CLAUDE_HOOKS not in hooks:
             raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {CLAUDE_HOOKS} is not a hook")
-        detail = f"Merged {len(hooks)} hook files into Claude's single hooks document"
+        merged = len({component.path for component in plugin.of(Hooks)})
+        named = "1 hook file" if merged == 1 else f"{merged} hook files"
+        detail = f"Merged {named} into Claude's single hooks document"
         return build.register_hooks(plugin, payload, OneDocument(CLAUDE_HOOKS, detail), entry)
 
 
@@ -363,6 +367,7 @@ def _manifest(
     match before:
         case dict():
             manifest = {**manifest_fields(plugin), **registration}
+            build.note_replaced_hooks(plugin, hooks, registration)
             manifest.update(without(hooks.manifest, set(manifest)))
         case NoManifest() if not withheld:
             entry.update(servers)
@@ -531,10 +536,8 @@ def _unregistered_reason(component: Component, payload: Payload, hooks: str | No
             registered = payload.agents[path] is Fate.REGISTERED
         case Command():
             registered = component_at(CLAUDE.name, component.kind, path, Named()) == path
-        case Hooks():
+        case Hooks() | HookBindings():
             return hooks
-        case HookBindings():
-            raise not_projected(component)
         case Mcp():
             registered = True
         case Instruction():

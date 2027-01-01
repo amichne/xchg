@@ -14,12 +14,12 @@ from xchg import agentfile, agenttoml
 from xchg.agentfile import Instructions, NoInstructions
 from xchg.discovery import (
     CODEX_HOOKS,
+    CODEX_MANIFEST,
     CodexDefault,
     CodexEmpty,
     CodexPaths,
     CodexUnmodeled,
     Named,
-    codex_hooks,
     found,
     with_manifest,
 )
@@ -33,6 +33,9 @@ from xchg.hosts.base import (
     Projection,
     Redundant,
     SkillsScan,
+    codex_check_kept_hooks,
+    codex_modeled_hooks,
+    codex_unmodeled,
     common,
     component_file,
     default_hooks,
@@ -42,7 +45,6 @@ from xchg.hosts.base import (
     manifest_fields,
     mark_default,
     modeled,
-    not_projected,
     plugin_from,
     redundant_fields,
     section,
@@ -88,7 +90,7 @@ if TYPE_CHECKING:
     from xchg.paths import Root
 
 CATALOG = CODEX.layout.catalog
-MANIFEST = ".codex-plugin/plugin.json"
+MANIFEST = CODEX_MANIFEST
 SHORT_DESCRIPTION = 72
 DEFAULT_CATEGORY = "Productivity"
 
@@ -197,7 +199,7 @@ class Codex:
                 return None
             return {"name": plugin.name, "source": plugin.source.spec, **(entry_extras or {})}
 
-        _check_kept_hooks(plugin)
+        codex_check_kept_hooks(plugin)
         place = build.places[plugin.name]
         source: JsonObject = {"source": "local", "path": "./" + place.path}
         source.update(build.held_source(plugin))
@@ -219,7 +221,9 @@ class Codex:
         for key, file in files.items():
             build.put(place, key, file)
         manifest = manifest_fields(plugin)
-        manifest.update(self._registration(build, plugin, skills, hooks.paths))
+        registration = self._registration(build, plugin, skills, hooks.paths)
+        build.note_replaced_hooks(plugin, hooks, registration)
+        manifest.update(registration)
         manifest.update(without(hooks.manifest, set(manifest)))
         if "interface" not in manifest:
             manifest["interface"] = _interface(market, plugin, manifest, entry)
@@ -263,48 +267,15 @@ def _registered_hooks(
 ) -> tuple[str, ...]:
     """The hook files that Codex loads for a plugin, by a path in the manifest or by default."""
     where = f"{plugin}: the 'hooks' value of {MANIFEST}"
-    match _modeled_hooks(manifest, "UNSUPPORTED_HOOKS", where):
+    match codex_modeled_hooks(manifest, "UNSUPPORTED_HOOKS", where):
         case CodexDefault():
             return tuple(default_hooks(files, CODEX, manifest, plugin))
         case CodexPaths(paths):
             return paths
         case CodexEmpty():
             if CODEX_HOOKS in files:
-                raise _unmodeled("UNSUPPORTED_HOOKS", where, CodexUnmodeled.IGNORES_VALUE)
+                raise codex_unmodeled("UNSUPPORTED_HOOKS", where, CodexUnmodeled.IGNORES_VALUE)
             return ()
-
-
-def _modeled_hooks(
-    manifest: JsonObject, code: str, where: str
-) -> CodexDefault | CodexPaths | CodexEmpty:
-    """The hooks of a manifest, or a rejection when Codex gives the value another meaning."""
-    match codex_hooks(manifest):
-        case CodexDefault() | CodexPaths() | CodexEmpty() as modeled_hooks:
-            return modeled_hooks
-        case CodexUnmodeled() as unmodeled:
-            raise _unmodeled(code, where, unmodeled)
-
-
-def _unmodeled(code: str, where: str, does: CodexUnmodeled) -> Rejected:
-    return Rejected(
-        code,
-        f"{where} must be a path that starts with './' or a list of such paths; "
-        f"Codex 0.180.0 {does.value}",
-    )
-
-
-def _check_kept_hooks(plugin: Plugin) -> None:
-    """Reject a `hooks` value that the IR keeps for the manifest, unless xchg models its meaning."""
-    where = f"{plugin.name}: extensions.codex.manifest.hooks"
-    kept = section(plugin.extensions, CODEX.name, "manifest") or {}
-    try:
-        _ = _modeled_hooks(kept, "INVALID_EXTENSION", where)
-    except Rejected as error:
-        if error.code == "INVALID_EXTENSION":
-            raise
-        raise Rejected(
-            "INVALID_EXTENSION", f"{where} names no path in the plugin: {error.message}"
-        ) from error
 
 
 def _stem(path: str) -> str:
@@ -385,12 +356,10 @@ def _agent_name(build: Builder, plugin: Plugin, agent: Agent, file: File) -> str
 def _unregistered_reason(component: Component) -> str | None:
     """Why Codex never registers this kind, or None for one that is registered or reported."""
     match component:
-        case Skill() | Hooks() | Mcp():
+        case Skill() | Hooks() | HookBindings() | Mcp():
             return None
         case Agent():
             return None  # `_write_agents` reports each one
-        case HookBindings():
-            raise not_projected(component)
         case Command() | Instruction():
             return f"Codex plugins do not register {component.kind.value} components"
     assert_never(component)
