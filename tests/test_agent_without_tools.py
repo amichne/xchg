@@ -264,6 +264,37 @@ def test_an_agent_with_tools_gets_its_own_path_in_the_list(tmp_path: Path) -> No
     assert outcome.value.code == "UNDECIDABLE_AGENT_LIST"
 
 
+OWN = "Lists the agents for Claude again, "
+AGAIN: dict[str, tuple[Json, str]] = {
+    "another spelling": (["./agents/./b.md"], "with each path as xchg spells it"),
+    "an agent without a tool": (
+        ["./agents/b.md", f"./{CRITIC}"],
+        "without an agent that has no tool",
+    ),
+    "both": (
+        ["./agents/./b.md", f"./{CRITIC}"],
+        "without an agent that has no tool, and with each path as xchg spells it",
+    ),
+}
+
+
+@pytest.mark.parametrize(("value", "why"), AGAIN.values(), ids=AGAIN)
+def test_the_finding_about_a_list_says_what_changed(value: Json, why: str, tmp_path: Path) -> None:
+    source = market(tmp_path, beside=OTHERS[1:2], manifest={"agents": value})
+    files, findings = claude(source, tmp_path)
+    assert manifest_of(files)["agents"] == ["./agents/b.md"]
+    details = [f.detail for f in findings if f.subject == "claude.manifest.agents"]
+    assert details == [OWN + why]
+
+
+def test_the_finding_about_a_list_names_the_agents_of_the_entry(tmp_path: Path) -> None:
+    fields: tuple[JsonObject, JsonObject] = ({"agents": []}, {"agents": ["./more/aide.md"]})
+    files, findings = claude(market(tmp_path, manifest=fields[0], entry=fields[1]), tmp_path)
+    assert manifest_of(files)["agents"] == ["./more/aide.md"]
+    details = [f.detail for f in findings if f.subject == "claude.manifest.agents"]
+    assert details == [OWN + "with the agents of the entry"]
+
+
 def test_no_list_has_two_files_that_a_disk_can_take_for_one(tmp_path: Path) -> None:
     """The list has the agent with tools, and there it would name the agent without a tool."""
     with pytest.raises(Rejected) as outcome:

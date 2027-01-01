@@ -388,8 +388,8 @@ def _list_agents(
         detail = "Lists the agents for Claude, which would also register an agent without a tool"
         build.note(plugin.name, Code.DERIVED, "claude.manifest.agents", detail)
         manifest[AGENTS] = value
-    elif set(stated) != set(value):
-        detail = "Lists the agents for Claude again, without an agent that has no tool"
+    elif changes := agents.changes(stated):
+        detail = f"Lists the agents for Claude again, {', and '.join(change.value for change in changes)}"
         build.note(plugin.name, Code.REWRITTEN, "claude.manifest.agents", detail)
         manifest[AGENTS] = value
     if entry.pop(AGENTS, None) is not None:
