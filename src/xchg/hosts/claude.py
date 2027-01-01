@@ -84,20 +84,37 @@ CATALOG = CLAUDE.layout.catalog
 MANIFEST = ".claude-plugin/plugin.json"
 JOINED = frozenset({"agents", "commands", "hooks", "outputStyles", "skills", "themes"})
 """The fields of an entry that Claude joins to a `plugin.json`. Its `strict` is about these only."""
-NOT_JOINED = frozenset(
-    {
-        "channels",
-        "experimental",
-        "lspServers",
-        "mcpServers",
-        "monitors",
-        "network",
-        "types",
-        "userConfig",
-        "workflows",
-    }
-)
-"""The fields of an entry that describe a plugin only when it has no `plugin.json`."""
+
+
+class InlineServers(Enum):
+    """A field whose inline servers Claude Code 2.1.358 lists from an entry beside a `plugin.json`.
+
+    It does so only if the plugin does not have this file. The vendor says that it never does.
+    """
+
+    MCP = CLAUDE_MCP
+    LSP = ".lsp.json"
+
+
+class Unapplied(Enum):
+    """What the vendor says about a field of an entry beside a `plugin.json`. It was not measured."""
+
+    DOCUMENTED = "says that it does not apply in an entry beside a plugin.json"
+    UNNAMED = "does not name it among the fields of an entry that join a plugin.json"
+
+
+NOT_JOINED: Mapping[str, InlineServers | Unapplied] = {
+    "channels": Unapplied.DOCUMENTED,
+    "experimental": Unapplied.UNNAMED,
+    "lspServers": InlineServers.LSP,
+    "mcpServers": InlineServers.MCP,
+    "monitors": Unapplied.UNNAMED,
+    "network": Unapplied.UNNAMED,
+    "types": Unapplied.UNNAMED,
+    "userConfig": Unapplied.DOCUMENTED,
+    "workflows": Unapplied.UNNAMED,
+}
+"""The fields of an entry that a new `plugin.json` gets, each with the evidence that it must."""
 
 
 class DefaultHooks(Enum):
@@ -392,13 +409,24 @@ def _new_manifest(
     build: Builder, plugin: Plugin, registration: JsonObject, entry: JsonObject
 ) -> JsonObject:
     """A `plugin.json` for a plugin whose entry was its manifest, with what an entry cannot add."""
-    moved = {key: entry.pop(key) for key in sorted(entry.keys() & NOT_JOINED)}
-    names = (
-        f", with {', '.join(moved)} of the entry, which Claude reads only there" if moved else ""
-    )
-    detail = f"Written because only this file can keep Claude from an agent without a tool{names}"
+    moved = {key: entry.pop(key) for key in sorted(entry.keys() & NOT_JOINED.keys())}
+    detail = "Written because only this file can keep Claude from an agent without a tool"
+    if moved:
+        reasons = "; ".join(_why_moved(key, NOT_JOINED[key]) for key in moved)
+        detail += f". It gets these fields of the entry: {reasons}"
     build.note(plugin.name, Code.DERIVED, MANIFEST, detail)
     return {**manifest_fields(plugin), **moved, **registration}
+
+
+def _why_moved(key: str, evidence: InlineServers | Unapplied) -> str:
+    match evidence:
+        case InlineServers(value=file):
+            return (
+                f"{key!r}, because beside a plugin.json Claude Code 2.1.358 lists an inline server "
+                f"of the entry only if the plugin has no {file}"
+            )
+        case Unapplied(value=says):
+            return f"{key!r}, because the documentation of Claude {says}"
 
 
 def _note_names(build: Builder, plugin: Plugin, agents: AgentList) -> None:

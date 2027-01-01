@@ -297,6 +297,45 @@ def test_a_new_manifest_gets_each_field_that_an_entry_cannot_give(tmp_path: Path
         assert findings_about(findings, "claude.entry.strict") == dropped
 
 
+LISTED = (
+    "{0!r}, because beside a plugin.json Claude Code 2.1.358 lists an inline server of the entry "
+    "only if the plugin has no {1}"
+)
+DOCUMENTED = (
+    "{0!r}, because the documentation of Claude says that it does not apply in an entry beside a "
+    "plugin.json"
+)
+UNNAMED = (
+    "{0!r}, because the documentation of Claude does not name it among the fields of an entry that "
+    "join a plugin.json"
+)
+MOVED = {
+    "mcpServers": LISTED.format("mcpServers", ".mcp.json"),
+    "lspServers": LISTED.format("lspServers", ".lsp.json"),
+    **{key: DOCUMENTED.format(key) for key in ("channels", "userConfig")},
+    **{
+        key: UNNAMED.format(key)
+        for key in ("experimental", "monitors", "network", "types", "workflows")
+    },
+}
+
+
+def test_the_finding_says_for_each_field_why_it_moved(tmp_path: Path) -> None:
+    """A measurement and a page of the vendor are different evidence, and they disagree on a server."""
+    entry: JsonObject = {key: {} for key in MOVED}
+    source = market(tmp_path)
+    (plugin,) = source.plugins
+    sections: JsonObject = {"claude": {"entry": entry, "manifestless": True}}
+    source = replace(source, plugins=(replace(plugin, extensions=sections),))
+    files, findings = claude(source, tmp_path)
+    assert manifest_of(files).keys() >= MOVED.keys()
+    (note,) = [f for f in findings if f.subject == ".claude-plugin/plugin.json"]
+    assert note.detail == (
+        "Written because only this file can keep Claude from an agent without a tool. It gets "
+        "these fields of the entry: " + "; ".join(MOVED[key] for key in sorted(MOVED))
+    )
+
+
 @pytest.mark.parametrize("target", HOSTS)
 def test_a_file_that_the_list_of_its_author_lacks_is_reported(target: str, tmp_path: Path) -> None:
     """It is no agent of Claude, so an ingest gives a file, and each projection says so."""

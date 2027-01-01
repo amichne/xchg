@@ -534,11 +534,26 @@ skills:
 - An entry cannot stop the scan. So the list of an entry goes to `plugin.json` when an agent has no
   tool, with a `REWRITTEN` finding.
 - A plugin without `plugin.json` gets one for the list, with a `DERIVED` finding. Before, its entry was
-  its manifest. Beside a `plugin.json`, Claude joins only `agents`, `commands`, `hooks`,
-  `outputStyles`, `skills`, and `themes` of an entry. So the other fields of a manifest, such as
-  `mcpServers` and `userConfig`, move to the new file, and the finding names them. The joined ones
-  stay, because `commands` in `plugin.json` would replace the scan of `commands/`, and in the entry it
-  adds to it. This was measured with `claude plugin details` of Claude Code 2.1.358.
+  its manifest. Six fields stay in the entry, and the others move to the new file. The finding names
+  each one that moves, with its reason. The vendor text is the page on marketplaces, in "How an entry
+  combines with plugin.json". Measured means that `claude plugin details` of Claude Code 2.1.358 listed
+  it after an installation. That command does not show whether a server or a hook then starts.
+
+  | Field of the entry | Place | Beside a `plugin.json`, measured | Vendor text |
+  | --- | --- | --- | --- |
+  | `agents` | the new list | Its files are registered too | Joins |
+  | `hooks` | entry | Its events are listed | Joins, and replaces the matchers of `plugin.json` for the same event |
+  | `skills` | entry | Its skills are listed beside those of `skills/` | Joins |
+  | `commands` | entry | The commands of `commands/` stay listed. They go when the key is in `plugin.json` | Joins |
+  | `outputStyles`, `themes` | entry | Not measured | Joins |
+  | `mcpServers` | moves | An inline server is listed when the plugin has no `.mcp.json`, and is not listed beside one. A path to another file lists nothing | Does not apply |
+  | `lspServers` | moves | An inline server is listed when the plugin has no `.lsp.json`, and is not listed beside one. A path to another file lists nothing, and it lists nothing without a `plugin.json` either | Does not apply |
+  | `userConfig`, `channels` | moves | Not measured | Does not apply |
+  | `experimental`, `monitors`, `network`, `types`, `workflows` | moves | Not measured | Not among the fields that join |
+
+  So Claude does read some servers of an entry beside a `plugin.json`, against the vendor text. In the
+  new file the inline servers of both fields were listed beside those of the default files, as they
+  were without a `plugin.json`, and so was an MCP file that the field names.
 - The new `plugin.json` can start hooks that did not run. `claude plugin details` of Claude Code
   2.1.358 listed these events for a plugin with `SessionStart` in `hooks/hooks.json`:
 
