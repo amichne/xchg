@@ -125,6 +125,17 @@ it instead. A component inside a path that its origin host owns, such as a Claud
 file under `.claude-plugin/`, also rejects with `INVALID_SHAPE`, on every target.
 Projection regenerates that directory and does not copy it, so the file would be lost.
 
+**One file of two components.** The IR accepts two components that read one file, such as a skill at
+`skills/review` and an agent at `skills/review/SKILL.md`. A projection that only copies the file keeps
+both. One that must change it for the facts of a skill or an agent rejects with `OUTPUT_CONFLICT`,
+because the writer does not know the other component. The header of an agent has no
+`disable-model-invocation`, so a skill that only a person may start would let the model start it. A
+translated hook file has no header at all, so an agent in it would get every tool. To keep the keys of
+the skill would end only the first case. The rule has no exception for a kind: a skill is in its
+`SKILL.md`, `agents/openai.yaml`, and `skill.json`, also when only the target registers it, an agent is
+in its one file, and each other component is in its file or in every file of its directory.
+`StatedFiles` in `hosts/base.py` is the only way to write such facts, and it holds the rule.
+
 **What a host finds by location.** A host registers a component in one of two ways: its
 manifest or entrypoint names the path, or the file is at a place where the host looks.
 `location` in `discovery.py` is the only table of those places. Every ingest finds its
