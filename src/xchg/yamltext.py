@@ -1,8 +1,8 @@
 """The text of one top-level key in YAML frontmatter, exactly as a YAML reader gives it.
 
-`read` decides a plain, quoted, or block scalar, on one line or on more. It finds the key with
-`blockyaml`, which wants every line to stand alone. So a quoted value that wraps is first
-replaced by an empty one on its own line, and everything else stays under the strict rules there.
+`read` decides a plain, quoted, or block scalar, on one line or on more. The lines above the key
+matter only when a quote or a bracket is still open below them, which `yamlspan` decides. The
+lines below it matter only when one could state the key again.
 Where two readers can give different texts, or the end of the value is unclear, the result is
 `Unread`.
 
@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass
 from itertools import takewhile
 
-from xchg import blockyaml
+from xchg import blockyaml, yamlspan
 from xchg.jsonvalue import Rejected
 
 _WHERE = "frontmatter"
@@ -53,6 +53,8 @@ _ESCAPES = {
     "L": "\u2028",
     "P": "\u2029",
 }
+_OTHER_BREAK = re.compile("[\r\x85\u2028\u2029]")
+_END = re.compile(r"\.\.\.(?:[ \t]|$)")
 _SURROGATES = range(0xD800, 0xE000)
 _LAST_CODE = 0x10FFFF
 _BLOCK = re.compile(
@@ -114,28 +116,56 @@ def read(inner: list[str], key: str) -> Reading:
 
 
 def _read(lines: list[str], key: str) -> Text | Missing:
-    try:
-        return _decided(lines, key)
-    except Rejected:
-        above = _up_to(lines, key)
-        if above is None:
-            raise
-        return _decided(above, key)
-
-
-def _up_to(lines: list[str], key: str) -> list[str] | None:
-    """The lines up to the end of the key's value, when no line below can state the key again.
-
-    YAML reads from the top, so what stands below the value cannot change it.
-    """
+    lines = _at_the_edge(lines)
     states = re.compile(rf"(?:{key}|\"{key}\"|'{key}')[ \t]*:(?:[ \t].*)?")
-    start = next((i for i, line in enumerate(lines) if states.fullmatch(line)), len(lines))
+    stated = [number for number, line in enumerate(lines) if states.fullmatch(line)]
+    if not stated:
+        hides = re.compile(rf"{_any_key(key)}|\{{|[\"']?<<")
+        hidden = next((line for line in lines if hides.match(line)), None)
+        if hidden is not None:
+            raise _undecided(f"{hidden!r} can hold another key")
+        _closed(lines)
+        return Missing()
+    start = stated[-1]  # a reader that accepts a key twice takes the last one
+    _closed(lines[:start])
     inside = takewhile(
         lambda line: _IGNORED.fullmatch(line) or line[0] in " \t-", lines[start + 1 :]
     )
     end = start + 1 + len(list(inside))
-    again = re.compile(rf"{key}|[?&!*{{\"']")
-    return None if any(again.match(line) for line in lines[end:]) else lines[:end]
+    restates = re.compile(_any_key(key))
+    again = next((line for line in lines[end:] if restates.match(line)), None)
+    if again is not None:
+        raise _undecided(f"{again!r} can state {key!r} again")
+    return _decided(lines[start:end], key)
+
+
+def _any_key(key: str) -> str:
+    """The pattern of a top-level line whose key can be `key` in another spelling.
+
+    An explicit key, an alias, and a string with an escape can be any word. So can a key below
+    its tag or anchor.
+    """
+    mark = r"[&!][^ \t]*(?:[ \t]+|$)"
+    return rf"(?:{mark})*(?:[?*]|\"[^\"]*\\)|(?:{mark})+(?:{key}|[\"']|$)"
+
+
+def _at_the_edge(lines: list[str]) -> list[str]:
+    """The lines without the indent that a whole mapping can have."""
+    content = [line for line in lines if not _IGNORED.fullmatch(line)]
+    depth = len(blockyaml.indent(content[0])) if content else 0
+    if any(len(blockyaml.indent(line)) < depth for line in content):
+        return lines
+    return [line[min(depth, len(blockyaml.indent(line))) :] for line in lines]
+
+
+def _closed(lines: list[str]) -> None:
+    """Require that a key at the left edge below these lines is a key of the same document."""
+    strange = next((line for line in lines if _OTHER_BREAK.search(line) or _END.match(line)), None)
+    if strange is not None:
+        raise _undecided(f"{strange!r} can end a line or the document above the key")
+    still_open = yamlspan.opened(lines)
+    if still_open is not None:
+        raise _undecided(f"{still_open!r} opens a quote or a bracket that is open below it")
 
 
 def _decided(lines: list[str], key: str) -> Text | Missing:

@@ -1544,9 +1544,12 @@ edited tree on purpose, delete its lock.
     of the agent in its place. This covers a tag, an anchor, or an alias, a value that YAML can
     read as another type, such as `true`, a quote or a bracket that does not end on its line
     and is no indented string, text after a double-quoted string, and a value on more lines that
-    YAML refuses. Lines above the description count too, because a list that wraps there could
-    hold it: each must be one that `blockyaml.py` accepts, or a string that wraps. The lines
-    below count only when one could state the key again. An agent without a description also gets
+    YAML refuses. The lines
+    above the description count only when a quote or a bracket is still open below them, when
+    one is `...`, or when one holds a character that ends a line in YAML 1.1 only. `yamlspan.py`
+    follows each value over its lines. The lines below count only when one could state the key
+    again: an explicit key (`?`), an alias, a string with an escape, or a tag or an anchor before
+    the key. Of two `description` lines, the last one counts. An agent without a description also gets
     its name, with a `DERIVED` finding.
   - When xchg cannot tell where the frontmatter ends, the prompt has the whole agent file below
     the name, and the same finding.

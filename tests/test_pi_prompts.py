@@ -135,9 +135,11 @@ UNREAD = {
     "a depth of zero": "|0\n  Find",
     "a line break of YAML 1.1": "'Find\u2028  files.'",
     "a control character": '"Find\x07"',
-    "the key twice": "Find\ndescription: files",
-    "the key twice above a list that wraps": "Find\ndescription: files\ntools: [Read,\n  Grep]",
-    "an explicit key above a list that wraps": "Find\n? description\n: x\ntools: [Read,\n  Grep]",
+    "an explicit key below it": "Find\n? description\n: x",
+    "a key with an escape below it": 'Find\n"descr\\x69ption": x',
+    "an alias as a key below it": "Find\n*a : x",
+    "a tagged key below it": "Find\n!!str description: x",
+    "a list below it that holds the key": "Find\ntools: [Read,\ndescription: x]",
     "dashes at the left edge": "Find files.\n--- x",
 }
 
@@ -190,7 +192,7 @@ outer quotes, which are not in the text.
 NEIGHBORS = {
     "alone": "",
     "above a list that wraps": "tools: [Read,\n  Grep]\n",
-    "above an anchor and a tab": "base: &a\n\tx: y\n",
+    "above an anchor and a tab": "base: &a\n\tx: y\n&b name: x\n",
 }
 
 
@@ -205,11 +207,96 @@ def test_a_plain_value_on_one_line_keeps_its_text(
     assert findings == [WHOLE]
 
 
-def test_a_list_that_wraps_above_the_description_can_hold_it(tmp_path: Path) -> None:
-    _, findings = projected(
-        tmp_path, f"---\ntools: [Read,\n  Grep]\ndescription: Find files.\n---\n{BODY}"
+ABOVE = {
+    "a list that wraps": "tools: [Read,\n  Grep]",
+    "a list that ends at the left edge": "tools: [\n  Read\n]",
+    "a mapping that wraps": "meta: {a: b,\n  c: d}",
+    "nested brackets that wrap": "meta: {a: [b,\n  {c: d}],\n  e: []}",
+    "a nested key with a list that wraps": "meta:\n  a: [b,\n    c]",
+    "an item with a list that wraps": "meta:\n  - [b,\n    c]\n  - d",
+    "quoted items with brackets": 'tools: ["Bash(a]", \'it\'\'s [\',\n  "\\"{"]',
+    "a quoted item that wraps": "tools: ['a [\n  b', c]",
+    "a bracket in a comment": "tools: [Read, # ] and [\n  Grep]",
+    "quotes inside plain items": "tools: [don't, a \"b,\n  c]",
+    "a mapping with quoted keys": 'meta: {"a":"}",\n  \'b\': "{"}',
+    "a tag and an anchor in a list": "tools: [!!str \"[\",\n  &a ']']",
+    "an anchor": "tools: &a [Read,\n  Grep]",
+    "a plain value that wraps": "when_to_use: Use it's\n  \"early [and\n  'often {",
+    "a double-quoted value that wraps": 'when_to_use: "Use\n  it [early\n  description: no"',
+    "a single-quoted value that wraps": "when_to_use: 'Use\n  it''s {early'",
+    "a nested string that wraps": "meta:\n  a: 'b\n    description: no'",
+    "a string that ends at the left edge": 'when_to_use: "Use\nit"',
+    "a block scalar with quotes": 'when_to_use: |\n  Use "it\n\n  [early',
+    "a nested block scalar with quotes": 'meta:\n  - a: >-\n      "b\n    c: d',
+    "a tab as indentation": "tools:\n\t- Read",
+    "a colon in plain text": 'when_to_use: Use: "it',
+    "an explicit key": "? a\n: [b,\n  c]",
+    "the same key": "description: 'No.'",
+    "a comment with a quote": "# Don't [",
+}
+"""Lines above the description that close each quote and each bracket that they open."""
+
+
+@pytest.mark.parametrize("above", ABOVE.values(), ids=ABOVE)
+def test_a_value_above_that_is_closed_does_not_hide_the_description(
+    above: str, tmp_path: Path
+) -> None:
+    for number, value in enumerate(("Find files.", '"Find\n  files."')):
+        written, findings = projected(
+            tmp_path / str(number), f"---\nname: scout\n{above}\ndescription: {value}\n---\n{BODY}"
+        )
+        assert written == prompt("Find files.")
+        assert findings == [WHOLE]
+
+
+OPEN = {
+    "a bracket": "tools: [Read,\n  Grep",
+    "a bracket that another one does not close": "tools: [[Read],\n  Grep",
+    "a bracket that only a quoted one could close": 'tools: [Read, "]"',
+    "a brace": "meta: {a: b,",
+    "a quote": "when_to_use: 'Use it",
+    "a nested quote": 'meta:\n  - "Use it',
+    "a quote in a bracket": 'tools: [Read, "Grep]',
+    "a document end": "...",
+    "a line break of YAML 1.1": "when_to_use: a\u2028b",
+}
+
+
+@pytest.mark.parametrize("above", OPEN.values(), ids=OPEN)
+def test_a_line_above_that_can_hold_the_description_gets_a_finding(
+    above: str, tmp_path: Path
+) -> None:
+    written, findings = projected(
+        tmp_path, f"---\nname: scout\n{above}\ndescription: Find files.\n---\n{BODY}"
     )
+    assert written == prompt("scout")
     assert {code for code, _ in findings} == {Code.DERIVED, Code.REWRITTEN}
+
+
+def test_an_indented_mapping_has_a_description(tmp_path: Path) -> None:
+    written, _ = projected(
+        tmp_path, f"---\n  name: scout\n# c\n  description: Find files.\n---\n{BODY}"
+    )
+    assert written == prompt("Find files.")
+
+
+NO_KEY = {
+    "a list that wraps": ("tools: [Read,\n  Grep]", True),
+    "a nested key": ("meta:\n  description: no", True),
+    "a merge": ("<<: *base", False),
+    "an explicit key": ("? description\n: x", False),
+    "a flow mapping": ("{description: x}", False),
+    "an open bracket": ("tools: [Read", False),
+}
+
+
+@pytest.mark.parametrize(("text", "missing"), NO_KEY.values(), ids=NO_KEY)
+def test_a_file_without_the_line_has_no_description_or_may_hide_one(
+    text: str, *, missing: bool, tmp_path: Path
+) -> None:
+    written, findings = projected(tmp_path, f"---\n{text}\n---\n{BODY}")
+    assert written == prompt("scout")
+    assert ((Code.DERIVED, "The agent has no description") in findings) is missing
 
 
 UNCLEAR = {
