@@ -1,0 +1,92 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 4,
+  "origin": "claude",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "components": [
+        {
+          "kind": "AGENT",
+          "name": "a0",
+          "path": "agents/a0.md",
+          "description": "Find what a change misses.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ",
+              "SEARCH"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "a1",
+          "path": "agents/a1.md",
+          "description": "Find what a change misses.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ",
+              "SEARCH",
+              "FILE_EDIT",
+              "SHELL"
+            ]
+          },
+          "model": {
+            "type": "NATIVE",
+            "host": "claude",
+            "name": "sonnet"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "a2",
+          "path": "agents/a2.md",
+          "description": "Find what a change misses.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "SHELL"
+            ]
+          },
+          "model": {
+            "type": "NATIVE",
+            "host": "copilot",
+            "name": "GPT-5.4 (copilot)"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "a3",
+          "path": "agents/a3.md",
+          "description": "Find what a change misses.\n\nName the line.\n",
+          "tools": {
+            "type": "NATIVE",
+            "host": "claude",
+            "names": [
+              "WebFetch",
+              "Bash(git push *)",
+              "WebFetch"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        }
+      ]
+    }
+  ]
+}
