@@ -264,10 +264,12 @@ may be empty. Each name is the name of a `SKILL` component of the same plugin, s
  "description": "Find what a change misses.",
  "tools": {"type": "ONLY", "names": ["READ", "SEARCH"]},
  "model": {"type": "INHERIT"},
- "skills": ["review", "plan"]}
+ "skills": ["review", "plan"],
+ "apps": "HOST_DEFAULT"}
 ```
 
-`description`, `tools`, and `model` are required too. [Facts of an agent](docs/evaluation.md#facts-of-an-agent)
+`description`, `tools`, `model`, and `apps` are required too. `apps` is `OFF` for an agent that uses no
+app connector of its session. [Facts of an agent](docs/evaluation.md#facts-of-an-agent)
 has their values, the tool names of each host, and each rejection and finding.
 
 | Host | Where the list is | Projection |

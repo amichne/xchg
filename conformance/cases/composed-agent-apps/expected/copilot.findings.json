@@ -1,0 +1,38 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/closed.md",
+    "detail": "Agent 'closed' has app connectors off: xchg knows no copilot field for that, so no file states it for copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/limited.md",
+    "detail": "Agent 'limited' has app connectors off: xchg knows no copilot field for that, so no file states it for copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/silent.md",
+    "detail": "Agent 'silent' has app connectors off: xchg knows no copilot field for that, so no file states it for copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/toolless.md",
+    "detail": "Agent 'toolless' has app connectors off: xchg knows no copilot field for that, so no file states it for copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/limited.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/toolless.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  }
+]

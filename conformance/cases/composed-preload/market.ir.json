@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "origin": "claude",
   "name": "example-tools",
   "plugins": [
@@ -43,7 +43,8 @@
           "skills": [
             "plan",
             "review"
-          ]
+          ],
+          "apps": "HOST_DEFAULT"
         },
         {
           "kind": "AGENT",
@@ -60,7 +61,8 @@
           "skills": [
             "plan",
             "review"
-          ]
+          ],
+          "apps": "HOST_DEFAULT"
         },
         {
           "kind": "AGENT",
@@ -77,7 +79,8 @@
           "skills": [
             "plan",
             "review"
-          ]
+          ],
+          "apps": "HOST_DEFAULT"
         },
         {
           "kind": "AGENT",
@@ -91,7 +94,8 @@
           "model": {
             "type": "INHERIT"
           },
-          "skills": []
+          "skills": [],
+          "apps": "HOST_DEFAULT"
         }
       ]
     }

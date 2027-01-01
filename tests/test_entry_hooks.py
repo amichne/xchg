@@ -16,6 +16,7 @@ from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.ir import (
     Agent,
+    Apps,
     ComposedSource,
     EveryTool,
     FileRef,
@@ -176,6 +177,7 @@ def composed(
         tools=EveryTool(),
         model=InheritedModel(),
         skills=(),
+        apps=Apps.HOST_DEFAULT,
     )
     sources = {FILE: "source/start.json", MANIFEST: "source/plugin.json"}
     plugin = Plugin(

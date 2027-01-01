@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "origin": "copilot",
   "name": "example-tools",
   "owner": {
@@ -50,7 +50,8 @@
           "model": {
             "type": "INHERIT"
           },
-          "skills": []
+          "skills": [],
+          "apps": "HOST_DEFAULT"
         },
         {
           "kind": "AGENT",
@@ -69,7 +70,8 @@
           "model": {
             "type": "INHERIT"
           },
-          "skills": []
+          "skills": [],
+          "apps": "HOST_DEFAULT"
         },
         {
           "kind": "AGENT",
@@ -88,7 +90,8 @@
           },
           "skills": [
             "review"
-          ]
+          ],
+          "apps": "HOST_DEFAULT"
         },
         {
           "kind": "AGENT",
@@ -109,7 +112,8 @@
             "host": "copilot",
             "name": "claude-sonnet-5"
           },
-          "skills": []
+          "skills": [],
+          "apps": "HOST_DEFAULT"
         },
         {
           "kind": "AGENT",
@@ -122,7 +126,8 @@
           "model": {
             "type": "INHERIT"
           },
-          "skills": []
+          "skills": [],
+          "apps": "HOST_DEFAULT"
         }
       ],
       "extensions": {

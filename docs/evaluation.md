@@ -220,9 +220,10 @@ eight codes:
 **One type per component kind.** Every component has a name, a path, and, in a
 composed plugin, a source. Anything else is a fact of one kind and a required field on
 that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two: `invocation` and `governs`.
-`AGENT` has four: `description`, `tools`, `model`, and `skills`. A document that omits one, or that
+`AGENT` has five: `description`, `tools`, `model`, `skills`, and `apps`. A document that omits one, or that
 gives one to another kind, does not decode. Schema version 2 introduced the facts of a skill,
-version 3 the skills of an agent, and version 4 its other three facts. Documents of an earlier version are rejected, because a reader cannot know what they
+version 3 the skills of an agent, version 4 its description, tools, and model, and version 5 its
+`apps`. Documents of an earlier version are rejected, because a reader cannot know what they
 left out.
 
 **Invocation policy.** Ingest parses the policy once from the file that the host reads:
@@ -380,13 +381,14 @@ different guarantee:
 ### Facts of an agent
 
 An `AGENT` component states what its host reads in the agent file: `description`, `tools`, `model`,
-and [`skills`](#preloaded-skills). Each one is required, so no fact is absent without a word.
+[`skills`](#preloaded-skills), and [`apps`](#app-connectors-of-an-agent). Each one is required, so no fact is absent without a word.
 
 | Field | Values |
 | --- | --- |
 | `description` | Text that is not empty. It can have line breaks and any other character that JSON holds, because a block scalar gives such a text. A host file always has it on one line, as a string with escapes |
 | `tools` | `EVERY`: the agent has every tool of the host. `NONE`: it has no tool. `ONLY` with `names`: some of `READ`, `SEARCH`, `FILE_EDIT`, and `SHELL`, in this order and each once, so one set has one spelling. `NATIVE` with `host` and `names`: the tool names of one host as they stand |
 | `model` | `INHERIT`: the host chooses. `NATIVE` with `host` and `name`: a name that is good on that host only |
+| `apps` | `HOST_DEFAULT`: the author states nothing, and the host decides. `OFF`: the agent uses no app connector of its session |
 
 A document with an illegal value rejects: `EMPTY_DESCRIPTION`, `EMPTY_TOOLS` for a list without a
 name, `DUPLICATE_TOOL`, `UNORDERED_TOOLS`, and `UNKNOWN_CAPABILITY`. `Ir.pkl` has the same rules.
@@ -621,6 +623,33 @@ skills:
 - A directory that is an agent cannot state `tools`, `model`, or `skills`. It rejects with
   `INVALID_SHAPE` when it must.
 
+### App connectors of an agent
+
+A session can have app connectors, such as one for GitHub, and a connector can write. `apps` with
+`OFF` says that an agent uses none of them. Only the agent file of Codex has a documented key for
+it. The pages of Codex were read on 2027-01-01:
+
+| Key | What the documentation says | Page |
+| --- | --- | --- |
+| `features.apps` in a custom agent file | "To reduce a custom agent's capabilities, set supported feature keys to `false`: `features.shell_tool`, `features.apps`, `features.plugins`, `features.memories`, or `features.request_permissions_tool`." | <https://developers.openai.com/codex/subagents.md> |
+| `features.apps` | "Enable app (connector) integrations (stable; on by default)." | <https://developers.openai.com/codex/config-reference.md> |
+
+- The IR has no `ON`. The page lets an agent file reduce what the session has, and does not say
+  what `true` does there. A document with `ON`, a boolean, or a table of a host rejects with
+  `INVALID_SHAPE`. The message names the value, or says that it must be a string. The other four
+  keys have no field in the IR.
+- Codex gets the table `[features]` with `apps = false` for `OFF`, and no table for `HOST_DEFAULT`.
+- Every other target gets a `DROPPED` finding for each agent with `OFF`, also when it is the origin
+  host. So does Codex for an agent without instructions, which gets no TOML file. The finding says
+  that the host has no field, or that it does not register the agent.
+- Ingest gives `HOST_DEFAULT` for each agent of Claude and Copilot, because their agent files have no
+  such key. Ingest of Codex, Amp, and Pi gives no agent. So only a producer that writes the IR itself
+  states `OFF`. A stored TOML file with the key keeps its bytes, as the next section says.
+
+That Codex 0.180.0 registers an agent file with the table was measured, as the next section says. The
+effect of the key was not: no run had an app connector, so that the agent then gets no tool of a
+connector is a claim of the documentation only.
+
 ### Agent files of Codex
 
 Codex reads an agent from a TOML file, and not from a plugin. So a projection writes each agent in
@@ -650,6 +679,7 @@ The same version on the same day read files with these contents in `$CODEX_HOME/
 | A `name` with a hyphen | Yes |
 | `developer_instructions` is `""`, `"\n"`, or `" "`, or the key is absent | No |
 | `description` is `""`, or the key is absent | No |
+| The three keys, and a table `[features]` with `apps = false` | Yes, and a request of the agent had its instructions |
 | The three keys and an unknown one | No |
 | No `name` | Not measured |
 
@@ -670,18 +700,21 @@ The same version on the same day read files with these contents in `$CODEX_HOME/
   whole file.
 - An agent with only white space below the header gets no TOML file, because Codex registers none
   without instructions. Its Markdown file stays as it is, and the `REFERENCE_ONLY` finding gives this
-  reason. The `DROPPED` findings for its tools, model, and skills say that Codex has no such agent.
+  reason. The `DROPPED` findings for its tools, model, skills, and `apps` say that Codex has no such
+  agent.
 - Each value is a basic string on one line. It is the JSON string of the value, except that U+007F is
   written as `\u007f`, because TOML does not allow it as it is. A test reads every Unicode character
   back with `tomllib`.
-- The file has only these three keys. So it has no tool limit, `model`, or `[features]` table. Each
-  agent with a file has one `REFERENCE_ONLY` finding with the places where Codex registers the file.
+- An agent with `OFF` in `apps` gets the table `[features]` with `apps = false` after the three keys,
+  and nothing else of that table. The file has no other key. So it has no tool limit and no `model`.
+  Each agent with a file has one `REFERENCE_ONLY` finding with the places where Codex registers the file.
   `DROPPED` findings name the
   tools, the model, the preloaded skills, and each other key of the header, because no copy of the
   header is left.
 - Ingest gives no `AGENT` component for a TOML file below `agents/` of a Codex plugin, because Codex
-  does not load it from there. Every projection copies it with its bytes. The
-  `codex-stored-agent-file` case has one.
+  does not load it from there. So no fact of the IR comes from it, also not `apps`, and no finding
+  names it. Every projection copies it with its bytes. The `codex-stored-agent-file` case has two,
+  and one of them has `apps = false`.
 
 No run covers which other characters Codex takes as white space, a blank `description` or `name`
 other than `""`, or two agents with one name.

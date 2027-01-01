@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "origin": "codex",
   "name": "workshop",
   "owner": {
@@ -46,7 +46,8 @@
             "host": "claude",
             "name": "opus"
           },
-          "skills": []
+          "skills": [],
+          "apps": "HOST_DEFAULT"
         },
         {
           "kind": "HOOKS",

@@ -1,0 +1,100 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 5,
+  "origin": "claude",
+  "name": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "description": "Review a change.",
+      "components": [
+        {
+          "kind": "AGENT",
+          "name": "closed",
+          "path": "agents/closed.md",
+          "source": "source/closed.md",
+          "description": "Read a change without an app.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "OFF"
+        },
+        {
+          "kind": "AGENT",
+          "name": "limited",
+          "path": "agents/limited.md",
+          "source": "source/limited.md",
+          "description": "Find what a change misses.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ",
+              "SEARCH"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "OFF"
+        },
+        {
+          "kind": "AGENT",
+          "name": "open",
+          "path": "agents/open.md",
+          "source": "source/open.md",
+          "description": "Publish a change.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "silent",
+          "path": "agents/silent.md",
+          "source": "source/silent.md",
+          "description": "Say nothing.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "OFF"
+        },
+        {
+          "kind": "AGENT",
+          "name": "toolless",
+          "path": "agents/toolless.md",
+          "source": "source/toolless.md",
+          "description": "Think about a change.",
+          "tools": {
+            "type": "NONE"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "OFF"
+        }
+      ]
+    }
+  ],
+  "owner": {
+    "name": "Example Tools"
+  }
+}

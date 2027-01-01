@@ -16,6 +16,7 @@ from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.ir import (
     Agent,
+    Apps,
     Capability,
     Command,
     ComposedSource,
@@ -50,6 +51,7 @@ AGENT = Agent(
     tools=NoTool(),
     model=InheritedModel(),
     skills=(),
+    apps=Apps.HOST_DEFAULT,
 )
 
 

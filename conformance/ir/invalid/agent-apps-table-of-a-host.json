@@ -1,0 +1,35 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 5,
+  "origin": "claude",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "components": [
+        {
+          "kind": "AGENT",
+          "name": "critic",
+          "path": "agents/critic.md",
+          "description": "Find what a change misses.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": {
+            "features": {
+              "apps": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "origin": "claude",
   "name": "example-tools",
   "owner": {
@@ -57,7 +57,8 @@
             "host": "claude",
             "name": "sonnet"
           },
-          "skills": []
+          "skills": [],
+          "apps": "HOST_DEFAULT"
         },
         {
           "kind": "COMMAND",

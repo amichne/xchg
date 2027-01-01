@@ -10,6 +10,7 @@ from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.ir import (
     Agent,
+    Apps,
     Capability,
     ComposedSource,
     EveryTool,
@@ -51,6 +52,7 @@ def losses(  # noqa: PLR0913
         tools=tools,
         model=model,
         skills=(),
+        apps=Apps.HOST_DEFAULT,
     )
     plugin = Plugin("kit", ComposedSource(), version="1.0.0", components=(agent,))
     projection = HOSTS[target].project(Marketplace("claude", "tools", (plugin,)), root)
@@ -137,6 +139,7 @@ def test_the_source_host_of_a_local_agent_makes_no_difference(tmp_path: Path) ->
         tools=SOME,
         model=InheritedModel(),
         skills=(),
+        apps=Apps.HOST_DEFAULT,
     )
     plugin = Plugin("kit", LocalSource("kit"), version="1.0.0", components=(agent,))
     for target in HOSTS_WITHOUT_A_FILE:

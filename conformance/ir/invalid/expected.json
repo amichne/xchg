@@ -86,5 +86,12 @@
   "agent-model-inherit-with-name.json": "UNKNOWN_FIELD",
   "agent-model-native-without-name.json": "INVALID_SHAPE",
   "agent-model-native-empty-name.json": "INVALID_SHAPE",
-  "skill-with-tools.json": "UNKNOWN_FIELD"
+  "skill-with-tools.json": "UNKNOWN_FIELD",
+  "agent-without-apps.json": "INVALID_SHAPE",
+  "null-agent-apps.json": "INVALID_SHAPE",
+  "agent-apps-boolean.json": "INVALID_SHAPE",
+  "agent-apps-on.json": "INVALID_SHAPE",
+  "agent-apps-table-of-a-host.json": "INVALID_SHAPE",
+  "skill-with-apps.json": "UNKNOWN_FIELD",
+  "version-4.json": "UNSUPPORTED_IR"
 }

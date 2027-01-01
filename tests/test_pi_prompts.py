@@ -10,7 +10,7 @@ import pytest
 from xchg import agentfile, yamltext
 from xchg.findings import Code
 from xchg.hosts import HOSTS
-from xchg.ir import Agent, EveryTool, InheritedModel, LocalSource, Marketplace, Plugin
+from xchg.ir import Agent, Apps, EveryTool, InheritedModel, LocalSource, Marketplace, Plugin
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,6 +32,7 @@ def projected(root: Path, document: str) -> tuple[str, list[tuple[Code, str]]]:
         tools=EveryTool(),
         model=InheritedModel(),
         skills=(),
+        apps=Apps.HOST_DEFAULT,
     )
     plugin = Plugin("kit", LocalSource("kit"), version="1.0.0", components=(agent,))
     projection = HOSTS["pi"].project(Marketplace("claude", "tools", (plugin,)), root)

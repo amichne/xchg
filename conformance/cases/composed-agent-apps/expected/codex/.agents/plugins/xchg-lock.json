@@ -1,0 +1,28 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".agents/plugins/review-kit",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:9f4bc99c0975479f533d740a865ab118d9ca946f008a3aa43ad28701c05283df",
+        "agents/closed.toml": "sha256:e800139a40c152ffcaf6e9e4d70c6e2c7c21e01c16214ab5e087a365c58a5825",
+        "agents/limited.toml": "sha256:ca671ccb4d46b6f3d37e599fca5ed54325fab1782ba45dddd14f82d089086a87",
+        "agents/open.toml": "sha256:ed4d5ef5f851a7b4e523d79f21cb303197b19a6a2e8581e53fe7c96aaad7e79c",
+        "agents/silent.md": "sha256:101ba967497baa2ea9bfa54798f8667d164b44224024ced691c373b730c1727f",
+        "agents/toolless.toml": "sha256:a16020518b44dfe8f3b36a1f7506fd2c49556f0cb72c4fcbd3216ef309266cf3"
+      },
+      "executables": [],
+      "sources": {
+        "agents/closed.md": "source/closed.md",
+        "agents/limited.md": "source/limited.md",
+        "agents/open.md": "source/open.md",
+        "agents/silent.md": "source/silent.md",
+        "agents/toolless.md": "source/toolless.md"
+      }
+    }
+  ]
+}

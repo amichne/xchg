@@ -10,6 +10,7 @@ import pytest
 from xchg.hosts import HOSTS
 from xchg.ir import (
     Agent,
+    Apps,
     Capability,
     Command,
     Component,
@@ -32,7 +33,13 @@ if TYPE_CHECKING:
     from xchg.jsonvalue import JsonObject
 
 AGENT = Agent(
-    "x", "parts/x", description="Works.", tools=EveryTool(), model=InheritedModel(), skills=()
+    "x",
+    "parts/x",
+    description="Works.",
+    tools=EveryTool(),
+    model=InheritedModel(),
+    skills=(),
+    apps=Apps.HOST_DEFAULT,
 )
 READER = replace(AGENT, tools=OnlyTools((Capability.READ,)))
 NO_HOOKS = '{"hooks": {}}'

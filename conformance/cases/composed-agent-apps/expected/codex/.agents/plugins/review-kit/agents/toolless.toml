@@ -1,0 +1,6 @@
+name = "toolless"
+description = "Think about a change."
+developer_instructions = "# Toolless\n\nThink.\n"
+
+[features]
+apps = false
