@@ -132,7 +132,7 @@ def stored(root: Path, plugin: ir.Plugin) -> dict[str, File]:
         case ir.ComposedSource():
             return {
                 f"{placed.path}/{key}" if key else placed.path: file
-                for placed in (*plugin.components, *plugin.files)
+                for placed in (*plugin.placed, *plugin.files)
                 if placed.source is not None
                 for key, file in read_entry(root, placed.source).items()
             }

@@ -1,0 +1,39 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 6,
+  "origin": "claude",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "components": [
+        {
+          "kind": "HOOKS",
+          "name": "native",
+          "path": "hooks/native.json"
+        },
+        {
+          "kind": "HOOK_BINDINGS",
+          "name": "guard",
+          "path": "hooks/guard.hooks.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "PRE_TOOL",
+                "payload": "SNAKE_CASE",
+                "tool": "FILE_EDIT",
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/guard.py\""
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

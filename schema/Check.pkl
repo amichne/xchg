@@ -5,6 +5,7 @@
 @ModuleInfo { minPklVersion = "0.32.0" }
 module xchg.Check
 
+import "CheckHooks.pkl"
 import "Document.pkl"
 import "Ir.pkl"
 
@@ -75,12 +76,19 @@ function agent(raw: Mapping): Ir.Agent = (
   skills = Document.array(raw["skills"]).toList()
 }
 
+function hookBindings(raw: Mapping): Ir.HookBindings = (
+  Document.checked(raw, List("kind", "name", "path", "bindings")).toTyped(Ir.HookBindings)
+) {
+  bindings = CheckHooks.document(raw["bindings"])
+}
+
 function component(raw: Mapping): Ir.Component =
   let (kind = raw.getOrNull("kind"))
     if (kind == "SKILL") skill(raw)
     else if (kind == "AGENT") agent(raw)
     else if (kind == "COMMAND") Document.checked(raw, placed).toTyped(Ir.Command)
-    else if (kind == "HOOKS") Document.checked(raw, placed).toTyped(Ir.Hooks)
+    else if (kind == "HOOKS") Document.checked(raw, placed).toTyped(Ir.HookFile)
+    else if (kind == "HOOK_BINDINGS") hookBindings(raw)
     else if (kind == "MCP") Document.checked(raw, placed).toTyped(Ir.Mcp)
     else if (kind == "INSTRUCTION") Document.checked(raw, placed).toTyped(Ir.Instruction)
     else throw("Unknown IR component kind: \(kind)")

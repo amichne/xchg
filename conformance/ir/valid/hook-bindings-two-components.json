@@ -1,0 +1,63 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 6,
+  "origin": "pi",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "components": [
+        {
+          "kind": "HOOK_BINDINGS",
+          "name": "context",
+          "path": "hooks/context.hooks.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "SESSION_START",
+                "payload": "SNAKE_CASE",
+                "sources": {
+                  "type": "EVERY"
+                },
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/context.py\""
+              },
+              {
+                "event": "STOP",
+                "payload": "SNAKE_CASE",
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/stop.py\""
+              }
+            ]
+          }
+        },
+        {
+          "kind": "HOOK_BINDINGS",
+          "name": "guard",
+          "path": "hooks/guard.hooks.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "PRE_TOOL",
+                "payload": "SNAKE_CASE",
+                "tool": "FILE_EDIT",
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/guard.py\""
+              },
+              {
+                "event": "STOP",
+                "payload": "SNAKE_CASE",
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/stop.py\""
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

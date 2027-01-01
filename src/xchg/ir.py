@@ -1,8 +1,9 @@
 """The host-neutral marketplace representation and its strict JSON codec.
 
 The IR is referential: components name paths inside a plugin directory, and the
-bytes stay in the source tree. `origin` names the host whose conventions those
-bytes follow, so a projection knows which files it must translate.
+bytes stay in the source tree. Only `HookBindings` states its content itself.
+`origin` names the host whose conventions those bytes follow, so a projection
+knows which files it must translate.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, ClassVar
 
-from xchg import governs
+from xchg import governs, hookbinding
 from xchg.jsonvalue import (
     MAX_DEPTH,
     Json,
@@ -35,9 +36,10 @@ if TYPE_CHECKING:
     from collections.abc import Set as AbstractSet
 
     from xchg.governs import GovernedAction
+    from xchg.hookbinding import Binding
 
 TYPE = "XCHG_MARKETPLACE"
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 MAX_IR_DEPTH = MAX_DEPTH + 5
 """The depth of the deepest IR that ingest prints.
 
@@ -51,6 +53,9 @@ class Kind(StrEnum):
     AGENT = "AGENT"
     COMMAND = "COMMAND"
     HOOKS = "HOOKS"
+    """A hook file in the form of the origin host."""
+    HOOK_BINDINGS = "HOOK_BINDINGS"
+    """Hooks without a host, which the component itself states."""
     MCP = "MCP"
     INSTRUCTION = "INSTRUCTION"
     """Plain guidance text that a host may load as context; no shared registration exists."""
@@ -109,12 +114,18 @@ class FileRef:
 
 
 @dataclass(frozen=True, slots=True)
-class _Placed:
+class _Unit:
     """What every component has. A fact of one kind is a required field on that kind's type."""
 
     kind: ClassVar[Kind]
     name: str
     path: str
+
+
+@dataclass(frozen=True, slots=True)
+class _Placed(_Unit):
+    """A component whose bytes are at its path in the source tree."""
+
     source: str | None = None
     """For a composed plugin, the marketplace-relative file or directory copied to `path`."""
 
@@ -240,6 +251,32 @@ class Hooks(_Placed):
     kind: ClassVar[Kind] = Kind.HOOKS
 
 
+type SomeBindings = tuple[Binding, *tuple[Binding, ...]]
+
+
+@dataclass(frozen=True, slots=True)
+class HookBindings(_Unit):
+    """Hooks that no file of the source states, so the component has no `source`.
+
+    `path` is the file that a host with one hook file for each component gets. No other component
+    of the plugin has it.
+    """
+
+    kind: ClassVar[Kind] = Kind.HOOK_BINDINGS
+    bindings: SomeBindings
+
+    def __post_init__(self) -> None:
+        _ = some_bindings(self.bindings, f"{self.kind.value} {self.path!r}")
+
+
+def some_bindings(bindings: tuple[Binding, ...], where: str) -> SomeBindings:
+    """At least one binding. A component without one would state nothing that a host can run."""
+    if not bindings:
+        raise Rejected("EMPTY_HOOKS", f"{where} must state at least one binding")
+    first, *others = bindings
+    return (first, *others)
+
+
 @dataclass(frozen=True, slots=True)
 class Mcp(_Placed):
     kind: ClassVar[Kind] = Kind.MCP
@@ -250,7 +287,9 @@ class Instruction(_Placed):
     kind: ClassVar[Kind] = Kind.INSTRUCTION
 
 
-type Component = Skill | Agent | Command | Hooks | Mcp | Instruction
+type PlacedComponent = Skill | Agent | Command | Hooks | Mcp | Instruction
+"""Each kind whose bytes the source tree holds."""
+type Component = PlacedComponent | HookBindings
 
 
 @dataclass(frozen=True, slots=True)
@@ -270,9 +309,15 @@ class Plugin:
 
     def __post_init__(self) -> None:
         admit_preloads(self.name, self.of(Agent), {skill.name for skill in self.of(Skill)})
+        _admit_hook_paths(self)
 
     def of[C: Component](self, kind: type[C]) -> tuple[C, ...]:
         return tuple(c for c in self.components if isinstance(c, kind))
+
+    @property
+    def placed(self) -> tuple[PlacedComponent, ...]:
+        """The components that the source tree holds, and so those that can name a source."""
+        return tuple(c for c in self.components if not isinstance(c, HookBindings))
 
 
 def admit_preloads(plugin: str, agents: Iterable[Agent], skills: AbstractSet[str]) -> None:
@@ -294,6 +339,22 @@ def admit_preloads(plugin: str, agents: Iterable[Agent], skills: AbstractSet[str
                     "DUPLICATE_PRELOAD", f"{plugin}: agent {agent.path!r} preloads {name!r} twice"
                 )
             seen.add(name)
+
+
+def _admit_hook_paths(plugin: Plugin) -> None:
+    """Reject a component at the path of a `HookBindings`, whose file a projection would write.
+
+    Ingest and `decode` both build a `Plugin`, so neither can go around this check.
+    """
+    for hooks in plugin.of(HookBindings):
+        sharing = [component for component in plugin.components if component.path == hooks.path]
+        if len(sharing) > 1:
+            kinds = " and ".join(component.kind.value for component in sharing)
+            raise Rejected(
+                "DUPLICATE_HOOKS",
+                f"{plugin.name}: {kinds} components share the path {hooks.path!r}, which is for "
+                "the hooks of one HOOK_BINDINGS component",
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -500,6 +561,9 @@ def _component_json(component: Component) -> JsonObject:
         "name": component.name,
         "path": component.path,
     }
+    if isinstance(component, HookBindings):
+        result["bindings"] = hookbinding.encode(component.bindings)
+        return result
     _optional(result, "source", component.source)
     match component:
         case Skill():
@@ -601,9 +665,12 @@ def _plugin(value: Json, where: str) -> Plugin:
             "INVALID_SHAPE", f"{where}: xchg fetches no REMOTE plugin, so it has no components"
         )
     if isinstance(plugin.source, ComposedSource):
-        if any(c.source is None for c in plugin.components):
-            raise Rejected("INVALID_SHAPE", f"{where}: every COMPOSED component names a source")
-    elif plugin.files or any(c.source is not None for c in plugin.components):
+        if any(c.source is None for c in plugin.placed):
+            raise Rejected(
+                "INVALID_SHAPE",
+                f"{where}: every COMPOSED component but {Kind.HOOK_BINDINGS.value} names a source",
+            )
+    elif plugin.files or any(c.source is not None for c in plugin.placed):
         raise Rejected("INVALID_SHAPE", f"{where}: only a COMPOSED plugin names sources or files")
     return plugin
 
@@ -621,7 +688,7 @@ def _source(value: Json, where: str) -> Source:
     raise Rejected("INVALID_SHAPE", f"{where}.type must be LOCAL, REMOTE, or COMPOSED")
 
 
-def _component(value: Json, where: str) -> Component:
+def _component(value: Json, where: str) -> Component:  # noqa: PLR0911 - one return for each kind.
     raw = obj(value, where)
     match member(Kind, raw.get("kind"), where + ".kind"):
         case Kind.SKILL:
@@ -643,6 +710,11 @@ def _component(value: Json, where: str) -> Component:
             return Command(*_placed(raw, where))
         case Kind.HOOKS:
             return Hooks(*_placed(raw, where))
+        case Kind.HOOK_BINDINGS:
+            _ = exact(raw, {"kind", "name", "path", "bindings"}, where)
+            at = where + ".bindings"
+            stated = hookbinding.decode(raw.get("bindings"), at)
+            return HookBindings(*_unit(raw, where), some_bindings(stated, at))
         case Kind.MCP:
             return Mcp(*_placed(raw, where))
         case Kind.INSTRUCTION:
@@ -655,10 +727,13 @@ def _placed(
     """Decode the shared fields; `facts` names the fields only this kind may also hold."""
     _ = exact(raw, {"kind", "name", "path", "source", *facts}, where)
     source = optional_text(raw, "source", where)
+    return (*_unit(raw, where), None if source is None else canonical(source))
+
+
+def _unit(raw: JsonObject, where: str) -> tuple[str, str]:
     return (
         text(raw.get("name"), where + ".name"),
         canonical(text(raw.get("path"), where + ".path")),
-        None if source is None else canonical(source),
     )
 
 
@@ -680,8 +755,8 @@ def distinct_paths(components: tuple[Component, ...], where: str) -> tuple[Compo
                 seen, code = skills, "DUPLICATE_SKILL"
             case Agent():
                 seen, code = agents, "DUPLICATE_AGENT"
-            case Command() | Hooks() | Mcp() | Instruction():
-                continue
+            case Command() | Hooks() | HookBindings() | Mcp() | Instruction():
+                continue  # `Plugin` admits the path of a `HookBindings`
         if component.path in seen:
             raise Rejected(
                 code,

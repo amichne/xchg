@@ -550,7 +550,7 @@ type Location = Nowhere | Files | MarkdownBelow | SkillsIn | ClaudeAgents
 
 
 def location(host: HostName, kind: Kind, named: Named) -> Location:
-    """Where the host finds components of this kind."""
+    """Where the host finds components of this kind. It finds files, and so never `HOOK_BINDINGS`."""
     match host:
         case HostName.CLAUDE:
             return _claude(kind, named)
@@ -575,7 +575,7 @@ def _claude(kind: Kind, named: Named) -> Location:
             return Files((CLAUDE_HOOKS,)) if loaded else Nowhere()
         case Kind.MCP:
             return Files((CLAUDE_MCP,)) if named.mcp is None else Nowhere()
-        case Kind.INSTRUCTION:
+        case Kind.HOOK_BINDINGS | Kind.INSTRUCTION:
             return Nowhere()
 
 
@@ -585,7 +585,7 @@ def _codex(kind: Kind, named: Named) -> Location:
             return Nowhere() if named.skills is None else SkillsIn(named.skills)
         case Kind.HOOKS:
             return _default_hooks(named.hooks, (CODEX_HOOKS,))
-        case Kind.AGENT | Kind.COMMAND | Kind.MCP | Kind.INSTRUCTION:
+        case Kind.AGENT | Kind.COMMAND | Kind.HOOK_BINDINGS | Kind.MCP | Kind.INSTRUCTION:
             return Nowhere()
 
 
@@ -597,7 +597,7 @@ def _copilot(kind: Kind, named: Named) -> Location:
             return Files(named.copilot_agents)
         case Kind.HOOKS:
             return _default_hooks(named.hooks, COPILOT_LEGACY_HOOKS)
-        case Kind.COMMAND | Kind.MCP | Kind.INSTRUCTION:
+        case Kind.COMMAND | Kind.HOOK_BINDINGS | Kind.MCP | Kind.INSTRUCTION:
             return Nowhere()
 
 

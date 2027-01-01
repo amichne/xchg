@@ -82,7 +82,8 @@ a projection knows what to translate. For example, it rewrites
 
 **Composed plugins.** A producer such as Slopsentral may have no plugin directory at
 all. Its plugins reference shared primitives under `source/`. A plugin with source
-`COMPOSED` gives each component a `source` path relative to the marketplace root.
+`COMPOSED` gives each component a `source` path relative to the marketplace root, except a
+`HOOK_BINDINGS` component, which has no file.
 Its `files` list support files that are copied but not registered. Projection
 copies each source to its `path`. Two sources may place the same path only with
 identical bytes; otherwise projection rejects with `OUTPUT_CONFLICT`. The lock
@@ -217,14 +218,50 @@ eight codes:
 | `DUPLICATE_NAME` | Two plugins register a skill under the same name, which only `check` reports; or an aggregate package of Pi has the agent or the skill of another plugin under the same name |
 | `UNREAD` | xchg does not model a value of a registered hook file; only `check` reports it |
 
-**One type per component kind.** Every component has a name, a path, and, in a
-composed plugin, a source. Anything else is a fact of one kind and a required field on
+**One type per component kind.** Every component has a name and a path, and every kind but
+`HOOK_BINDINGS` has a source in a composed plugin. Anything else is a fact of one kind and a required field on
 that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two: `invocation` and `governs`.
 `AGENT` has five: `description`, `tools`, `model`, `skills`, and `apps`. A document that omits one, or that
 gives one to another kind, does not decode. Schema version 2 introduced the facts of a skill,
-version 3 the skills of an agent, version 4 its description, tools, and model, and version 5 its
-`apps`. Documents of an earlier version are rejected, because a reader cannot know what they
+version 3 the skills of an agent, version 4 its description, tools, and model, version 5 its
+`apps`, and version 6 the kind `HOOK_BINDINGS`. Documents of an earlier version are rejected, because a reader cannot know what they
 left out.
+
+**Hooks as a file or as bindings.** Two kinds hold hooks. `HOOKS` is a file in the form of the
+origin host. `HOOK_BINDINGS` states the hooks in the IR itself, and no file of the source has them:
+
+| Field | Meaning |
+| --- | --- |
+| `name` | as for every kind |
+| `path` | the file that a host gets when it has one hook file for each component |
+| `bindings` | a whole `HOOK_BINDINGS` document of `schema/Hooks.pkl`, version 3; see [Hook bindings](#hook-bindings) |
+
+A document that breaks one of these rules is rejected, and the Python types refuse the same values:
+
+| Rule | Code |
+| --- | --- |
+| The component states at least one binding | `EMPTY_HOOKS` |
+| No other component of the plugin has its path | `DUPLICATE_HOOKS` |
+| The nested document has the type `HOOK_BINDINGS` and version 3 | `UNSUPPORTED_HOOK_BINDINGS` |
+| The component has no `source`, in a `COMPOSED` plugin too, and no other unknown field | `UNKNOWN_FIELD` |
+
+No projection writes the kind yet. Each one, also to the origin host, rejects an IR that has it with
+`UNSUPPORTED_COMPONENT` before it makes a file, so no hook is lost in silence. No ingest gives the
+kind, so `check` does not meet it. It projects too, so it would reject with the same code.
+
+The IR does not check that the origin host can state each binding. An IR from Claude can hold the
+payload `CAMEL_CASE`, which no Claude hook gets. `SourceBindings` has that rule
+([Hooks without a hook file](#hooks-without-a-hook-file)), and a projection must take the bindings
+through it. The rule reads the table of native names. A schema module reads no file, so a Pkl copy
+of the rule would be a second author, and the two contracts could then disagree on a document.
+
+The projection step has two more cases to decide, which the IR accepts:
+
+- The origin `amp`. `SourceBindings` has no side for Amp, so a projection must reject such an IR
+  with a named code.
+- A `COMPOSED` plugin whose `files` list names the path of a `HOOK_BINDINGS` component.
+  `DUPLICATE_HOOKS` compares components only, so the document decodes, and two writers would then
+  claim one path.
 
 **Invocation policy.** Ingest parses the policy once from the file that the host reads:
 SKILL.md frontmatter, or `agents/openai.yaml` for Codex. Later steps use only the typed
@@ -2950,6 +2987,9 @@ match what the case expects, that comparison depends only on the case and on xch
 makes it. A named host without a side in any case rejects with `NO_CASES`. Without the option, a
 pinned host without one does not run.
 
+**Other cases.** `--cases DIR` runs the cases of another directory. One kind is enough: a directory with
+a `case.json` or one with a `tool-hook.json`. Without either kind, the run rejects with `NO_CASES`.
+
 The pinned versions share the hosts directory. Another version has its own directory below it, such as
 `codex/0.181.0`, so no install replaces another one.
 
@@ -2978,7 +3018,8 @@ the JavaScript of `detect-libc`. Node itself is not in the report either.
 The report does not hold the peer comparison or a message of a host. Both are in the output. So a run
 can fail while every entry of its report is `MATCHED`.
 
-The tool-hook cases below are not in the report either, and no row of the host record comes from them. So
+The tool-hook cases below are not in the report either. With no other case to run, `--report` rejects
+with `REPORT_WITHOUT_RUN` before a host starts. Also, no row of the host record comes from them. So
 a run with such a failure can also fail while every entry of its report is `MATCHED`.
 
 The first run of `codex-default-file` found a defect. Claude completed no hook of the converted tree:

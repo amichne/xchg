@@ -44,6 +44,7 @@ from xchg.hosts.base import (
     kept_keys,
     locked,
     manifest_fields,
+    not_projected,
     plugin_from,
     redundant_fields,
     section,
@@ -53,6 +54,7 @@ from xchg.ir import (
     Agent,
     Command,
     Component,
+    HookBindings,
     Hooks,
     Instruction,
     Kind,
@@ -531,6 +533,8 @@ def _unregistered_reason(component: Component, payload: Payload, hooks: str | No
             registered = component_at(CLAUDE.name, component.kind, path, Named()) == path
         case Hooks():
             return hooks
+        case HookBindings():
+            raise not_projected(component)
         case Mcp():
             registered = True
         case Instruction():
