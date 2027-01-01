@@ -76,7 +76,7 @@ skills, agents, and MCP servers remain separate evidence.
 ## Design
 
 **Referential IR.** The IR names components by path inside each plugin directory. It
-does not embed file bytes. `origin` records whose conventions those bytes follow, so
+does not embed file bytes, and only a `HOOK_BINDINGS` component states its content. `origin` records whose conventions those bytes follow, so
 a projection knows what to translate. For example, it rewrites
 `${CLAUDE_PLUGIN_ROOT}` to `${PLUGIN_ROOT}` in hook and MCP files.
 
@@ -228,7 +228,8 @@ version 3 the skills of an agent, version 4 its description, tools, and model, v
 left out.
 
 **Hooks as a file or as bindings.** Two kinds hold hooks. `HOOKS` is a file in the form of the
-origin host. `HOOK_BINDINGS` states the hooks in the IR itself, and no file of the source has them:
+origin host. `HOOK_BINDINGS` states the hooks in the IR itself. An ingest gives it for a hook file that
+xchg can write back with the same bytes, as [Bindings from an ingest](#bindings-from-an-ingest) says:
 
 | Field | Meaning |
 | --- | --- |
@@ -247,8 +248,8 @@ A document that breaks one of these rules is rejected, and the Python types refu
 | The component has no `source`, in a `COMPOSED` plugin too, and no other unknown field | `UNKNOWN_FIELD` |
 
 A projection writes the hooks for its target, as
-[Bindings in a projection](#bindings-in-a-projection) says. No ingest gives the kind, so nothing
-changes for `check` of a tree. An IR document with the kind projects to every host, also to its origin.
+[Bindings in a projection](#bindings-in-a-projection) says. An IR document with the kind projects to
+every host, also to its origin.
 
 The IR does not check that the origin host can state each binding. An IR from Claude can hold the
 payload `CAMEL_CASE`, which no Claude hook gets. `SourceBindings` has that rule
@@ -2348,7 +2349,8 @@ print mode and JSON mode, and `setStatus` needs it.
 
 `normal_form` in `src/xchg/nativehooks.py` tells whether a hook file can become bindings without a
 loss. It gives the bindings only when every entry is `Exact` and `render` writes the same bytes, and
-else a `NotNormal`: `UNREADABLE`, `NO_ENTRY`, `NOT_EXACT`, or `OTHER_BYTES`. No ingest calls it yet.
+else a `NotNormal`: `UNREADABLE`, `NO_ENTRY`, `NOT_EXACT`, or `OTHER_BYTES`. An ingest asks it for each
+registered hook file.
 
 #### What a failed hook does
 
@@ -2482,7 +2484,8 @@ run a hook with any of these lists.
 ### Projected hook files
 
 A projection from one of Claude, Codex, and Copilot to another one translates every hook file that
-the source registers. `hook_route` in `src/xchg/hosts/base.py` decides which pairs of hosts do this.
+the source registers and that the IR has as a `HOOKS` component.
+[Bindings in a projection](#bindings-in-a-projection) is about the other hooks. `hook_route` in `src/xchg/hosts/base.py` decides which pairs of hosts do this.
 `translate_files` reads the bytes of the author, and keeps the outcomes of each file apart. A
 projection takes these bytes before it changes any file, and it takes each path once, also when
 several components name it. When several files become one, it groups their hooks by event. The
@@ -2594,11 +2597,43 @@ no hook. Every path that a manifest or a catalog entry names in a path field of 
 When the two hosts have different root variables, no projected hook file or MCP file names the one
 of the source.
 
+### Bindings from an ingest
+
+The ingests of Claude, Codex, and Copilot give a registered hook file to the IR as `HOOK_BINDINGS` when
+no byte is lost by it. `bind_hooks` in `src/xchg/hosts/base.py` decides it. Every other hook file stays a
+`HOOKS` component, and its projections do what they did before. A file becomes bindings when all of these
+hold:
+
+| Rule | Else, for example |
+| --- | --- |
+| `normal_form` gives its bindings | an entry that no binding can hold, other white space, or a file that `parse` rejects. An ingest does not reject that file, and `check` does |
+| Its mode is 0644, as every written hook file has | an executable file |
+| No other component names the file or a directory that holds it | an MCP component at the same path, a file below a skill, or a path that a Codex manifest lists twice |
+
+These rules are about the whole plugin, and when one does not hold, every hook file of it stays:
+
+- `admit_bindings` accepts the bindings for the origin, and no host finds a component of another kind at
+  the path. So no tree that projects with its files starts to reject.
+- `kept_hooks` knows what the `hooks` value of the manifest loads. Inline hooks are not known in this
+  way. Claude's ingest also accepts a manifest hook path without `./`, and no run shows that Claude loads
+  it, so such a file stays a `HOOKS` component.
+- A kept `hooks` value of the origin names no absent file, because a projection of bindings removes such
+  a path, also for the origin.
+
+Claude's default file and a second one that the manifest names both become bindings, and
+[each comes back at its path](#hook-files-of-the-origin). Claude's ingest does not model a `hooks` list:
+the files of a list are no components. So beside a list that names another file, the default file stays a
+`HOOKS` component, and the value and all files of the list come back as they were.
+
+Inline hooks of a catalog entry or of a manifest, and PowerShell commands, have no bindings. Pi and Amp
+give none. `test_ingest_hook_bindings.py` compares the projection of the bindings to the origin with the
+one of the files, for each place and each form of a manifest and an entry in its tables.
+
 ### Bindings in a projection
 
-A `HOOK_BINDINGS` component has no file in the source. Each projection, whatever its target, gives its
-bindings to `translate_files` as `SourceBindings`, in the order of the components and beside the files of
-`HOOKS` components. Nothing renders them to the form of the origin first. `Builder` in
+No projection copies a file of the source for a `HOOK_BINDINGS` component. Each projection, whatever
+its target, gives the bindings to `translate_files` as `SourceBindings`, in the order of the components
+and beside the files of `HOOKS` components. Nothing renders them to the form of the origin first. `Builder` in
 `src/xchg/hosts/base.py` makes this list for every target. The matcher that the origin would write for
 a tool is what a finding compares with the matcher of the target.
 
@@ -2656,8 +2691,8 @@ Claude and Codex a path without `./`. Copilot takes both spellings. Claude also 
 whatever the value is, so the value need not name that one. An Agent Plugins manifest of Copilot has no
 `hooks` field, so a value there says nothing.
 
-Claude's ingest accepts a manifest hook path without `./`, and the admission of bindings rejects it, until
-a run of the real Claude shows which spelling it loads.
+Claude's ingest accepts a manifest hook path without `./`, and the admission of bindings rejects it in the
+IR, until a run of the real Claude shows which spelling it loads.
 
 The rule asks about the path of each component. So a Claude plugin without a `plugin.json` cannot have
 two of them, although a projection to Claude merges several into the one file that it loads.
@@ -2701,12 +2736,13 @@ files that the runs cover.
 
 ### Hook files in the cases
 
-Amp is outside this model because it registers no hook file, so its hooks stay
-`REFERENCE_ONLY`. Pi is outside it because a generated `native.ts` registers its hooks in
-code. Amp's 14 hook files and Pi's 12 hook files in the cases are therefore not in the table.
+Amp is outside this model because it registers no hook file, so a hook file in its tree is
+`REFERENCE_ONLY` or belongs to no component. Pi is outside it because a generated `native.ts`
+registers its hooks in code. Amp's 11 hook files and Pi's 9 hook files in the cases are therefore not
+in the table.
 
 This is what every other hook file under `conformance/cases` reads as, with the host whose
-tree holds it. A Copilot tree also carries its origin's hook files in the origin's shape.
+tree holds it. A Copilot tree also carries the `HOOKS` files of its origin in the origin's shape.
 Copilot does not register those, and they reject. `ROOT_VARIABLE` marks a Claude tree that
 carries a hook file which its Amp or Codex source does not register, with `PLUGIN_ROOT` as the
 variable.
@@ -2732,7 +2768,6 @@ The files that reject are not in these totals.
 | `amp-loader/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `claude-basic/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-basic/expected/codex/.agents/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
-| `claude-basic/expected/copilot/.github/plugin/review-kit/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `claude-basic/expected/copilot/.github/plugin/review-kit/hooks.json` | 1 | 1 | none |
 | `claude-basic/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-edit-guard/expected/claude/plugins/guard-kit/hooks/hooks.json` | 3 | 3 | none |
@@ -2745,12 +2780,10 @@ The files that reject are not in these totals.
 | `claude-stored-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/claude/plugins/compass/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/codex/agent-tools/hooks/hooks.json` | 1 | 1 | none |
-| `codex-authored-directory/expected/copilot/.github/plugin/compass/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `codex-authored-directory/expected/copilot/.github/plugin/compass/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/input/agent-tools/hooks/hooks.json` | 1 | 1 | none |
 | `codex-basic/expected/claude/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-basic/expected/codex/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
-| `codex-basic/expected/copilot/.github/plugin/notes/hooks/session.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `codex-basic/expected/copilot/.github/plugin/notes/hooks.json` | 1 | 1 | none |
 | `codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-edit-guard/expected/claude/plugins/guard-kit/hooks/edits.hooks.json` | 1 | 1 | none |
@@ -2764,7 +2797,6 @@ The files that reject are not in these totals.
 | `codex-malformed-hooks/input/.agents/plugins/notes/hooks/session.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `codex-stored-components/expected/claude/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/expected/codex/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
-| `codex-stored-components/expected/copilot/.github/plugin/release-kit/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `codex-stored-components/expected/copilot/.github/plugin/release-kit/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/input/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-unread-hooks/expected/claude/plugins/notes/hooks/hooks.json` | 2 | 2 | none |
@@ -3606,7 +3638,7 @@ closed set `Unproven`, because no live case can prove it today:
 | --- | --- |
 | `SKILL`, `AGENT`, `COMMAND`, `MCP`, `INSTRUCTION` | a component of this kind, a manifest or entry field that names one, or a file with the name or in a directory of one, whether this host looks there or not |
 | `HOOKS` | the hooks of a host without a driver, which is Pi; an Amp bundle registers none |
-| `HOOK_BINDINGS` | hooks that the IR states as bindings. No ingest gives the kind yet, and the change that makes one give it must replace this name by the hook features |
+| `HOOK_BINDINGS` | the same as `HOOKS`, where the ingest of such a host gives bindings. None does that yet. On a host with a driver the hook features stand for both kinds |
 | `HOOK_PART` | a part of a hook file that xchg does not model, such as another event, another matcher, or a prompt hook. Also an event that stands only in a file that the host does not load |
 | `HOOKS_VALUE` | hooks that stand in a manifest or a catalog entry, and a value of `hooks` in a manifest that no case has |
 | `HOOKS_FIXED_PLACE` | the hook file that Copilot loads with an Agent Plugins manifest |
@@ -3724,10 +3756,9 @@ skill. A test holds this table to the cases:
 | codex | `["./hooks/hooks.json"]` | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 | codex | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
+| copilot | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, preToolUse | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | preToolUse, Stop | `$PLUGIN_ROOT` |
-| copilot | `"./hooks.json"` | `hooks.json`, `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
-| copilot | `"./hooks.json"` | `hooks.json`, `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 
 The cases behind these rows also have parts that no run observes, such as a skill. A tree that lacks such a
 part can be `VALIDATED`, see the limits below.
@@ -4089,7 +4120,7 @@ edited tree on purpose, delete its lock.
     `UserPromptSubmit`, and `Stop` command hooks at `hooks/<name>.hooks.json`
     register. Matchers are reported as `DROPPED`, and timeouts default to 30.
   - Without a runtime, `native.ts` appends instruction files to the system prompt,
-    and hooks are `REFERENCE_ONLY`.
+    and `HOOKS` files are `REFERENCE_ONLY`. Hooks that the IR states as bindings are `DROPPED`.
   - The API import, `@earendil-works/pi-coding-agent`, is copied from Slopsentral.
   - Slopsentral-only details stay in Slopsentral and arrive through
     `extensions.pi.package` or a Pi-specific IR: `engines`, the empty root

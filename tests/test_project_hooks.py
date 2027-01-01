@@ -18,7 +18,7 @@ from support import (
 from xchg import ir
 from xchg.findings import Code
 from xchg.hosts import HOSTS
-from xchg.hosts.base import CONVENTIONS
+from xchg.hosts.base import CONVENTIONS, hook_components
 from xchg.jsonvalue import Rejected
 from xchg.nativehooks import Feature, HookHost, Unmodeled, parse
 from xchg.paths import Memory, PluginPath, plugin_path
@@ -131,7 +131,7 @@ def test_a_filter_by_source_becomes_every_source_on_copilot_and_a_finding() -> N
     }
     assert (
         "REWRITTEN",
-        "hooks/hooks.json:SessionStart[0]",
+        "hooks/hooks.json:bindings[0]",
         "SOURCES_WIDENED STARTUP to EVERY: the hook runs on every session source",
     ) in of_hooks(projection, "hooks/hooks.json")
 
@@ -178,7 +178,7 @@ def test_a_plugin_without_a_kept_hook_has_no_hook_file_and_no_reference_to_one(
     # Copilot registers one document, and the source file stays beside it as a file.
     assert (unkept.path in written) is (target is HookHost.COPILOT)
     (plugin,) = HOSTS[target].ingest(Memory(projection.files)).plugins
-    assert plugin.of(ir.Hooks) == ()
+    assert hook_components(plugin) == ()
     dropped = [f for f in projection.findings if f.code is Code.DROPPED]
     assert len([f for f in dropped if f.subject.startswith(unkept.path + ":")]) == 1
 
@@ -205,7 +205,7 @@ def projected(case: Path, target: HookHost) -> Projected:
     stored: set[str] = set()
     for plugin in HOSTS[target].ingest(Memory(projection.files)).plugins:
         located = {f.subject for f in projection.findings if f.plugin == plugin.name}
-        for hooks in plugin.of(ir.Hooks):
+        for hooks in hook_components(plugin):
             name = f"{plugin.name}/{hooks.path}"
             if f"HOOKS {hooks.path}" in located:
                 stored.add(name)
@@ -250,7 +250,7 @@ def test_the_cases_have_a_hook_file_for_every_ordered_pair_of_hosts() -> None:
     reached = {
         (case_spec(case)[0], target.value)
         for case, target in PAIRS
-        if rejection(case) is None and any(p.of(ir.Hooks) for p in market(case).plugins)
+        if rejection(case) is None and any(hook_components(p) for p in market(case).plugins)
     }
     assert reached == {(a.value, b.value) for a in HookHost for b in HookHost if a is not b}
 
@@ -261,13 +261,13 @@ def test_no_projection_turns_on_a_stored_hook_file() -> None:
     assert {pair: names for pair, names in stored.items() if names} == {}
 
 
-def test_a_codex_command_gets_the_root_variable_of_claude_and_one_finding() -> None:
+def test_a_codex_command_gets_the_root_variable_of_claude() -> None:
     projection = project("codex-basic", HookHost.CLAUDE)
     path = "hooks/session.hooks.json"
     written = files(projection, HookHost.CLAUDE, "notes")[path]
     assert b'"$CLAUDE_PLUGIN_ROOT/hooks/start.sh' in written.replace(b"\\", b"")
     assert b"$PLUGIN_ROOT" not in written
-    assert of_hooks(projection, path) == [("REWRITTEN", path, REBASED)]
+    assert of_hooks(projection, path) == []
 
 
 REBASED = "${PLUGIN_ROOT} -> ${CLAUDE_PLUGIN_ROOT}; target expansion is unverified"
@@ -386,7 +386,7 @@ def test_two_files_without_a_kept_hook_become_no_document(
     hooks = {"hooks/a.json": UNKNOWN, second: UNKNOWN}
     projection = HOSTS[target].project(kit(tmp_path, HookHost.CODEX, hooks, *hooks), tmp_path)
     (plugin,) = HOSTS[target].ingest(Memory(projection.files)).plugins
-    assert plugin.of(ir.Hooks) == ()
+    assert hook_components(plugin) == ()
     assert "hooks" not in json.loads(files(projection, target, "kit")[MANIFEST[target]])
     subjects = [f.subject for f in projection.findings if f.code is Code.DROPPED]
     assert [s for s in subjects if s.startswith("hooks/")] == [
@@ -530,7 +530,7 @@ def registered(projection: Projection, target: HookHost) -> list[JsonObject]:
     """The content of each hook file that the target registers for the plugin."""
     (plugin,) = HOSTS[target].ingest(Memory(projection.files)).plugins
     held = files(projection, target, "kit")
-    return [json.loads(held[hooks.path]) for hooks in plugin.of(ir.Hooks)]
+    return [json.loads(held[hooks.path]) for hooks in hook_components(plugin)]
 
 
 @pytest.mark.parametrize("path", ["hooks/hooks.json", "hooks/h.json"])
@@ -776,7 +776,7 @@ def foreign_roots(case: Path, target: HookHost) -> set[str]:
         f"{plugin.name}/{component.path}"
         for read in (market_, HOSTS[target].ingest(Memory(projection.files)))
         for plugin in read.plugins
-        for component in (*plugin.of(ir.Hooks), *plugin.of(ir.Mcp))
+        for component in (*hook_components(plugin), *plugin.of(ir.Mcp))
         for data in [files(projection, target, plugin.name).get(component.path, b"")]
         if source.root_variable.search(data.decode())
     }

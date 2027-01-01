@@ -66,9 +66,27 @@
           "path": "commands/review.md"
         },
         {
-          "kind": "HOOKS",
+          "kind": "HOOK_BINDINGS",
           "name": "hooks",
-          "path": "hooks/hooks.json"
+          "path": "hooks/hooks.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "SESSION_START",
+                "payload": "SNAKE_CASE",
+                "sources": {
+                  "type": "ONLY",
+                  "names": [
+                    "STARTUP"
+                  ]
+                },
+                "command": "${XCHG_PLUGIN_ROOT}/hooks/session.sh",
+                "timeout": 10
+              }
+            ]
+          }
         },
         {
           "kind": "MCP",

@@ -3,20 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import fields, replace
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING
 
 import pytest
 from support import ROOT
 
 from xchg.hookbinding import Command, Payload, Stop
-from xchg.hosts.codex import Codex
-from xchg.ir import HookBindings, Hooks, Instruction, LocalSource, Marketplace, Plugin
+from xchg.hosts import HOSTS
+from xchg.ir import HookBindings, Hooks, Instruction, LocalSource, Plugin
 from xchg.jsonvalue import Rejected
 from xchg.normal import check
 
 if TYPE_CHECKING:
     from xchg import ir
-    from xchg.paths import Root
 
 CASE = ROOT / "conformance/cases/ir-hook-bindings"
 PATH = "hooks/guard.hooks.json"
@@ -59,20 +58,9 @@ def test_components_at_two_paths_are_legal_and_only_bindings_have_no_source() ->
     assert [field.name for field in fields(HookBindings)] == ["name", "path", "bindings"]
 
 
-class Binding(Codex):
-    """A host whose ingest states the hooks of a plugin as bindings, as no host does yet."""
-
-    @override
-    def ingest(self, root: Root) -> Marketplace:
-        market = super().ingest(root)
-        plugins = tuple(
-            replace(p, components=(*(c for c in p.components if not isinstance(c, Hooks)), GUARD))
-            for p in market.plugins
-        )
-        return replace(market, plugins=plugins)
-
-
 def test_check_passes_for_a_host_that_gives_the_kind() -> None:
     """Its projection writes the hooks, and the ingest of the result states them again."""
-    checked = check(Binding(), ROOT / "conformance/cases/codex-basic/input")
-    assert [plugin.of(HookBindings) for plugin in checked.market.plugins] == [(GUARD,)]
+    checked = check(HOSTS["codex"], ROOT / "conformance/cases/codex-basic/input")
+    assert [[hooks.path for hooks in p.of(HookBindings)] for p in checked.market.plugins] == [
+        ["hooks/session.hooks.json"]
+    ]

@@ -46,6 +46,7 @@ from xchg.hosts.base import (
     RegisteredHooks,
     SkillsScan,
     agent_at,
+    bind_hooks,
     common,
     component_file,
     copilot_nameable,
@@ -122,9 +123,10 @@ class Copilot:
         description = raw.get("description", metadata.get("description"))
         plugin_root = metadata.get("pluginRoot")
         extras = without(raw, {"name", "owner", "plugins"})
+        name = identity(raw.get("name"), CATALOG + ".name")
         market = Marketplace(
             origin=COPILOT.name,
-            name=identity(raw.get("name"), CATALOG + ".name"),
+            name=name,
             owner=None if raw.get("owner") is None else person(raw.get("owner"), "owner"),
             description=description if isinstance(description, str) and description else None,
             extensions={"copilot": {"marketplace": extras}} if extras else {},
@@ -132,6 +134,7 @@ class Copilot:
                 tuple(
                     self._plugin(
                         root,
+                        name,
                         obj(entry, f"{CATALOG}.plugins[{i}]"),
                         plugin_root if isinstance(plugin_root, str) else None,
                     )
@@ -141,7 +144,9 @@ class Copilot:
         )
         return locked(root, COPILOT, market)
 
-    def _plugin(self, root: Root, entry: JsonObject, plugin_root: str | None) -> Plugin:
+    def _plugin(
+        self, root: Root, market: str, entry: JsonObject, plugin_root: str | None
+    ) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
         extension = kept_keys(COPILOT, entry)
         source = entry.get("source")
@@ -177,13 +182,14 @@ class Copilot:
         manifest_extras = without(manifest, consumed)
         if manifest_extras:
             extension["manifest"] = manifest_extras
-        return plugin_from(
+        plugin = plugin_from(
             name,
             LocalSource(path),
             shared,
             tuple(components),
             {"copilot": extension} if extension else {},
         )
+        return bind_hooks(market, COPILOT, plugin, manifest, files)
 
     def project(self, market: Marketplace, root: Path) -> Projection:
         build = Builder(COPILOT, market)

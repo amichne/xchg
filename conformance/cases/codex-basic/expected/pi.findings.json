@@ -25,8 +25,8 @@
   },
   {
     "plugin": "notes",
-    "code": "REFERENCE_ONLY",
+    "code": "DROPPED",
     "subject": "hooks/session.hooks.json",
-    "detail": "Pi registers hooks only through a runtime named in extensions.pi.entrypoint"
+    "detail": "the Pi extension of xchg does not serve hooks yet, so no file there has this hook"
   }
 ]

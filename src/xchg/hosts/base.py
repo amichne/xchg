@@ -121,7 +121,7 @@ from xchg.jsonvalue import (
     without,
 )
 from xchg.layout import LAYOUTS
-from xchg.nativehooks import HookHost
+from xchg.nativehooks import HookHost, NotNormal, normal_form
 from xchg.paths import (
     SKIPPED,
     File,
@@ -854,7 +854,7 @@ class Builder:
         entry = section(plugin.extensions, CLAUDE.name, "entry") or {}
         files = dict(tree)
         for hooks in bound:
-            files[hooks.path] = File(_of_target(HookHost.CLAUDE, hooks).data, 0o644)
+            files[hooks.path] = File(_of_target(HookHost.CLAUDE, hooks).data, WRITTEN_MODE)
         paths = [component.path for component in hook_components(plugin)]
         self.note_replaced_events(plugin, files, paths, claude_manifest(plugin), entry)
 
@@ -1436,7 +1436,7 @@ class Builder:
         listed = value if isinstance(value, list) else [value]
         kept: list[Json] = []
         for item in listed:
-            if isinstance(item, str) and not _names_one(item, own):
+            if _names_none(item, own):
                 self.note(
                     plugin.name,
                     Code.DROPPED,
@@ -2050,6 +2050,74 @@ def default_hooks(
     return paths
 
 
+WRITTEN_MODE = 0o644
+"""The mode of every hook file that a projection writes for bindings."""
+
+
+def bind_hooks(
+    marketplace: str,
+    origin: Convention,
+    plugin: Plugin,
+    manifest: JsonObject,
+    files: Mapping[str, File],
+) -> Plugin:
+    """The ingested plugin, with each hook file as its bindings where nothing is lost by it.
+
+    `_bound` has the rule for one file. The whole plugin keeps its files when a projection of the
+    bindings to some host would reject because of the path or the manifest, or when xchg cannot say
+    what the `hooks` value of the manifest does. So a tree that projects as files still does.
+
+    A projection to the origin gives the whole tree back. So each file beside a kept `hooks` path
+    without a file stays, because such a projection removes that path from a plugin with bindings.
+
+    `manifest` is the one that the host reads, because the IR does not keep each spelling of a path.
+    """
+    match kept_hooks(origin.name, manifest):
+        case KeptOther():
+            return plugin
+        case NoKeptHooks() | KeptFiles():
+            pass
+    if _keeps_absent(plugin, origin, files):
+        return plugin
+    components = tuple(_bound(origin, c, plugin.components, files) for c in plugin.components)
+    bound = replace(plugin, components=components)
+    paths = {hooks.path for hooks in bound.of(HookBindings)}
+    rest = {path: file for path, file in files.items() if path not in paths}
+    try:
+        _ = source_bindings(bound, origin)
+        admit_bindings(marketplace, bound, origin, origin, rest, _places(bound, origin))
+        for host in CONVENTIONS.values():
+            _admit_places(bound, host, _places(bound, host))
+    except Rejected:
+        return plugin
+    return bound
+
+
+def _bound(
+    origin: Convention,
+    component: Component,
+    components: Iterable[Component],
+    files: Mapping[str, File],
+) -> Component:
+    """The bindings of a hook file that a projection to its origin gives back whole, or the component.
+
+    A file that another component names, or that is in the directory of one, is also something else
+    than hooks.
+    """
+    host, file = origin.hook_host, files.get(component.path)
+    if not isinstance(component, Hooks) or isinstance(host, NoHookFile) or file is None:
+        return component
+    path = PluginPath.of_key(component.path)
+    others = (other for other in components if other is not component)
+    if file.mode != WRITTEN_MODE or any(path.within(PluginPath.of_key(o.path)) for o in others):
+        return component
+    match normal_form(host, file.data):
+        case NotNormal():
+            return component
+        case tuple() as bindings:
+            return HookBindings(component.name, component.path, bindings)
+
+
 class HooksNamed(Enum):
     """How the manifest of a plugin comes to its hook files."""
 
@@ -2478,6 +2546,24 @@ def _named_path(spelling: str) -> PluginPath | None:
         return None
 
 
+def _names_none(item: Json, paths: set[str]) -> bool:
+    """Whether an item of a `hooks` value is a path, and no path of these. Inline hooks are none."""
+    return isinstance(item, str) and not _names_one(item, paths)
+
+
+def _keeps_absent(plugin: Plugin, origin: Convention, files: Iterable[str]) -> bool:
+    """Whether a kept `hooks` value of the origin names no file of the plugin.
+
+    `register_hooks` removes such a path when the plugin has bindings, also for the origin.
+    """
+    held = {path for path in files if not origin.owns(PluginPath.of_key(path))}
+    for part in ("manifest", "entry"):
+        value = (section(plugin.extensions, origin.name, part) or {}).get("hooks")
+        if any(_names_none(item, held) for item in (value if isinstance(value, list) else [value])):
+            return True
+    return False
+
+
 def _names_one(spelling: str, paths: set[str]) -> bool:
     """Whether a manifest value is one of these paths in the plugin, in any spelling."""
     named = _named_path(spelling)
@@ -2542,7 +2628,7 @@ def _put_new(plugin: Plugin, files: dict[str, File], document: HookDocument) -> 
     """Add a hook file at a path where the source has none. Another step may have put one there."""
     if document.path in files:
         raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: two outputs claim {document.path!r}")
-    files[document.path] = File(document.data, 0o644)
+    files[document.path] = File(document.data, WRITTEN_MODE)
 
 
 def component_file(files: Mapping[str, File], component: Component, plugin: str) -> File:
