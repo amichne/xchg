@@ -2977,6 +2977,17 @@ refinements:
 `Mapping`, because a `Dynamic` has a hidden property `default` and so hides a field of that name:
 an unknown field passed, and a lock lost the digest of a file named `default`.
 
+It also refuses two things that Pkl passes over in silence, as the Python readers do:
+
+- Bytes that are not UTF-8. Pkl puts U+FFFD in their place, so the text must give the same bytes back.
+  This covers truncated and overlong sequences, surrogates, and values past U+10FFFF.
+- A repeated field. The parser keeps the last one, so the value must have as many fields as the text
+  states. Two spellings of one name, such as `"a"` and `"\u0061"`, count as a repeat.
+
+Two refusals of Python have no check in Pkl: an escape for half of a surrogate pair
+(`LONE_SURROGATE`), and more than 100 levels of objects and arrays, or 105 in an IR file
+(`NESTING_TOO_DEEP`). Pkl's own parser stops at a deeper level.
+
 `test_schema_checks.py` holds every other module below `schema/` to these rules:
 
 - It imports only modules of `schema/` and `pkl:semver`, without an alias. Its text has no `read(`, no

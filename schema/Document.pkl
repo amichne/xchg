@@ -9,10 +9,34 @@ module xchg.Document
 import "pkl:json"
 
 /// The document: a `Mapping` for an object, a `Listing` for an array, or a plain value.
-function input(): Any = parse(read(read("prop:input")))
+function input(): Any = parse(utf8(read(read("prop:input"))))
 
-function parse(source: Resource | String): Any =
-  (new json.Parser { useMapping = true }).parse(source)
+/// The text of a file. Pkl puts U+FFFD in the place of bytes that are not UTF-8 and reports
+/// nothing, so only a text that gives the same bytes back is the one that the file holds.
+local function utf8(file: Resource): String =
+  if (file.text.encodeToBytes("UTF-8") == file.bytes) file.text
+  else throw("The document is not UTF-8")
+
+/// The value of a JSON text. The parser keeps the last of two fields with one name and reports
+/// nothing, so the value must have as many fields as the text states.
+function parse(source: String): Any =
+  let (value = (new json.Parser { useMapping = true }).parse(source))
+    if (fieldsOf(value) == fieldsIn(source)) value
+    else throw("An object has one field twice")
+
+local function fieldsOf(value: Any): Int =
+  if (value is Mapping) value.toMap().fold(0, (sum, _, item) -> sum + 1 + fieldsOf(item))
+  else if (value is Listing) value.toList().fold(0, (sum, item) -> sum + fieldsOf(item))
+  else 0
+
+/// How many fields a text states that the parser accepts. A backslash is legal only in a string, so
+/// without the escapes each quote starts or ends one, and a colon follows only the name of a field.
+local function fieldsIn(text: String): Int =
+  text
+    .replaceAll(Regex(#"\\."#), "")
+    .replaceAll(Regex(#""[^"]*+""#), "")
+    .chars
+    .count((c) -> c == ":")
 
 /// The fields of an object, of which each has a name in `keys`. No key is invisible here, and a
 /// `Map` has no default, so reading a field that the document omits fails.

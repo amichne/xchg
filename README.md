@@ -94,7 +94,8 @@ number too large for a double reject with `NON_FINITE_NUMBER` and name the file.
 string with half of a surrogate pair, such as `"\ud800"` (`LONE_SURROGATE`), an object that
 holds one name twice (`DUPLICATE_FIELD`), and more than 100 levels of nested objects and
 arrays (`NESTING_TOO_DEEP`). An IR file may hold 105, because the IR wraps a manifest's
-values in five more levels. The Pkl schema does not check these last three. A file that
+values in five more levels. A Pkl check also refuses an object that holds one name twice
+and a file that is not UTF-8. It does not check the surrogate pair or the depth. A file that
 xchg must rewrite and that is not UTF-8 rejects with `NOT_UTF_8`.
 
 ## Locks
