@@ -786,6 +786,9 @@ projection, and the `HIDDEN_HOOKS` rule ask them. This was measured with Claude 
   finding says so. No native host has confirmed it here, and xchg does not prevent it.
 - The IR has no component for the inline hooks. Another host loses them, and the `DROPPED` finding
   names their events and says that they do not run there.
+- Without a `plugin.json`, a projection to Claude never writes the path of a hook file into the entry.
+  The inline hooks of the entry stay, and a component that Claude then does not load is
+  `REFERENCE_ONLY`. The `ir-entry-hooks` case has one.
 
 One exception of the last row is a known limit. With a `plugin.json`, an event that the entry also has
 runs only the hooks of the entry. xchg still takes the whole file as a component, so another host
@@ -1687,7 +1690,7 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 30 | 22 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
+| Claude | 34 | 26 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
 | Codex | 37 | 27 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
 | Copilot | 12 | 10 | `POWERSHELL` 2 |
 
@@ -1751,6 +1754,10 @@ The files that reject are not in these totals.
 | `composed-basic/input/source/hooks/scope.hooks.json` | 1 | 1 | none |
 | `copilot-basic/expected/copilot/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
 | `copilot-basic/input/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
+| `ir-entry-hooks/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
+| `ir-entry-hooks/expected/claude/plugins/review-kit/kept/hooks.json` | 1 | 1 | none |
+| `ir-entry-hooks/input/source/kept.json` | 1 | 1 | none |
+| `ir-entry-hooks/input/source/stored.json` | 1 | 1 | none |
 | `ir-hidden-hooks/input/source/hooks.json` | 1 | 1 | none |
 | `ir-shared-hook-file/expected/claude/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file/input/.agents/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |

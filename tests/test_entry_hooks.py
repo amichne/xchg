@@ -7,6 +7,7 @@ file. docs/evaluation.md has the measurement with Claude Code 2.1.358.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -21,6 +22,7 @@ from xchg.ir import (
     Hooks,
     InheritedModel,
     Marketplace,
+    Mcp,
     Plugin,
 )
 from xchg.jsonvalue import dumps
@@ -31,6 +33,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from xchg.findings import Finding
+    from xchg.hosts.base import Projection
     from xchg.jsonvalue import Json, JsonObject
 
 FILE = "hooks/hooks.json"
@@ -201,6 +204,78 @@ def composed(
         extensions={"claude": {"manifestless": True, "entry": entry}},
     )
     return Marketplace(origin, "tools", (plugin,))
+
+
+def claude(source: Marketplace, root: Path) -> Projection:
+    return HOSTS["claude"].project(source, root)
+
+
+def entry_of(projection: Projection) -> JsonObject:
+    return json.loads(projection.files[".claude-plugin/marketplace.json"].data)["plugins"][0]
+
+
+REFUSED = (
+    f"Claude does not load {KEPT}: the entry of this plugin is its manifest, and Claude Code 2.1.358 "
+    "refuses the path of a hook file there"
+)
+REPLACED = (
+    "Claude does not load {0}: the entry of this plugin is its manifest, and its inline hooks "
+    "replace every hook file"
+)
+
+
+@pytest.mark.parametrize("stored", [(), (FILE,)])
+def test_the_inline_hooks_of_an_entry_stay_and_the_component_is_reported(
+    stored: tuple[str, ...], tmp_path: Path
+) -> None:
+    """A path in the entry would lose `Stop`, and Claude would then load the stored file."""
+    projection = claude(composed(tmp_path, {"hooks": event("Stop")}, KEPT, stored=stored), tmp_path)
+    assert entry_of(projection)["hooks"] == event("Stop")
+    assert about(projection.findings, KEPT) == [(Code.REFERENCE_ONLY, REPLACED.format(KEPT))]
+    assert about(projection.findings, f"HOOKS {FILE}") == []
+    assert about(projection.findings, FILE) == [(Code.REFERENCE_ONLY, HIDDEN) for _ in stored]
+    assert hook_paths(HOSTS["claude"].ingest(Memory(projection.files))) == []
+
+
+def test_an_entry_without_hooks_does_not_get_a_path(tmp_path: Path) -> None:
+    projection = claude(composed(tmp_path, {}, KEPT, stored=(FILE,)), tmp_path)
+    assert "hooks" not in entry_of(projection)
+    assert about(projection.findings, KEPT) == [(Code.REFERENCE_ONLY, REFUSED)]
+    assert [code for code, _ in about(projection.findings, f"HOOKS {FILE}")] == [Code.DERIVED]
+
+
+def test_a_component_at_the_default_path_is_reported_when_the_entry_hides_it(
+    tmp_path: Path,
+) -> None:
+    projection = claude(composed(tmp_path, {"hooks": event("Stop")}, FILE), tmp_path)
+    assert about(projection.findings, FILE) == [(Code.REFERENCE_ONLY, REPLACED.format(FILE))]
+
+
+def test_each_file_of_a_hidden_merged_document_is_reported(tmp_path: Path) -> None:
+    source = composed(tmp_path, {"hooks": event("Stop")}, KEPT, "more/hooks.json")
+    projection = claude(source, tmp_path)
+    for path in (KEPT, "more/hooks.json"):
+        assert about(projection.findings, path) == [(Code.REFERENCE_ONLY, REPLACED.format(FILE))]
+
+
+def test_the_path_of_a_server_file_still_goes_to_the_entry(tmp_path: Path) -> None:
+    """Claude takes that path without a `plugin.json`, unlike the one of a hook file."""
+    source = composed(tmp_path, {"hooks": event("Stop")})
+    (plugin,) = source.plugins
+    _ = (tmp_path / "source/mcp.json").write_bytes(dumps({"mcpServers": {}}))
+    servers = Mcp("mcp", "kept/mcp.json", "source/mcp.json")
+    source = replace(source, plugins=(replace(plugin, components=(*plugin.components, servers)),))
+    entry = entry_of(claude(source, tmp_path))
+    assert (entry["hooks"], entry["mcpServers"]) == (event("Stop"), "./kept/mcp.json")
+
+
+@pytest.mark.parametrize("hooks", [(FILE,), (KEPT, "more/hooks.json")])
+def test_a_document_that_claude_loads_is_not_reported(
+    hooks: tuple[str, ...], tmp_path: Path
+) -> None:
+    projection = claude(composed(tmp_path, {}, *hooks), tmp_path)
+    assert not any(f.code is Code.REFERENCE_ONLY for f in projection.findings)
+    assert hook_paths(HOSTS["claude"].ingest(Memory(projection.files))) == [FILE]
 
 
 def test_an_entry_says_nothing_between_two_other_hosts(tmp_path: Path) -> None:

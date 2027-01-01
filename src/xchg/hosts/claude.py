@@ -20,6 +20,7 @@ from xchg.discovery import (
     CLAUDE_HOOKS,
     CLAUDE_MCP,
     CLAUDE_SKILLS,
+    ClaudeHooks,
     HookFile,
     Named,
     component_at,
@@ -313,7 +314,7 @@ class Claude:
             case NoManifest():
                 pass
         named = _named(manifest, entry)
-        _unregistered(build, plugin, skills, payload)
+        _unregistered(build, plugin, skills, payload, _unloaded(named.claude_hooks, hooks.paths))
         build.report_found(plugin, stored, named)
         return entry
 
@@ -354,7 +355,7 @@ def _manifest(
             manifest = {**manifest_fields(plugin), **registration}
             manifest.update(without(hooks.manifest, set(manifest)))
         case NoManifest() if not withheld:
-            entry.update(registration)
+            entry.update(servers)
             return before
         case NoManifest():
             default = claudehooks.read(before, entry).default
@@ -372,9 +373,26 @@ def _manifest(
 
 
 def _hook_file(hooks: tuple[str, ...]) -> JsonObject:
-    """The field of `plugin.json` for a hook file, of which there is at most one."""
+    """The field of `plugin.json` for a hook file, of which there is at most one.
+
+    An entry gets no such field, because Claude refuses a path there.
+    """
     named: list[Json] = ["./" + path for path in hooks if path != CLAUDE_HOOKS]
     return {claudehooks.HOOKS: named[0]} if named else {}
+
+
+def _unloaded(loaded: ClaudeHooks, hooks: tuple[str, ...]) -> str | None:
+    """Why Claude does not load the hook file of the projection, or None if it does."""
+    for path in hooks:
+        where = f"Claude does not load {path}: the entry of this plugin is its manifest, and "
+        match loaded.file(path):
+            case HookFile.LOADED:
+                pass
+            case HookFile.REPLACED:
+                return where + "its inline hooks replace every hook file"
+            case HookFile.REFUSED:
+                return where + "Claude Code 2.1.358 refuses the path of a hook file there"
+    return None
 
 
 def _server_file(plugin: Plugin) -> JsonObject:
@@ -476,17 +494,23 @@ def _note_names(build: Builder, plugin: Plugin, agents: AgentList) -> None:
             build.note(plugin.name, Code.REWRITTEN, path, detail)
 
 
-def _unregistered(build: Builder, plugin: Plugin, skills: SkillsScan, payload: Payload) -> None:
-    """Report components that Claude does not register."""
+def _unregistered(
+    build: Builder,
+    plugin: Plugin,
+    skills: SkillsScan,
+    payload: Payload,
+    hooks: str | None,
+) -> None:
+    """Report components that Claude does not register. `hooks` says why it loads no hook file."""
     for component in plugin.components:
         if skills.unread and isinstance(component, Skill):
             continue
-        reason = _unregistered_reason(component, payload)
+        reason = _unregistered_reason(component, payload, hooks)
         if reason is not None:
             build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
 
 
-def _unregistered_reason(component: Component, payload: Payload) -> str | None:
+def _unregistered_reason(component: Component, payload: Payload, hooks: str | None) -> str | None:
     """Why Claude does not register this component, or None if it does."""
     path = component.path
     match component:
@@ -497,7 +521,9 @@ def _unregistered_reason(component: Component, payload: Payload) -> str | None:
             registered = payload.agents[path] is Fate.REGISTERED
         case Command():
             registered = component_at(CLAUDE.name, component.kind, path, Named()) == path
-        case Hooks() | Mcp():
+        case Hooks():
+            return hooks
+        case Mcp():
             registered = True
         case Instruction():
             return "Claude plugins do not register INSTRUCTION components"
