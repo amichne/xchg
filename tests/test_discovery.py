@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -15,6 +16,8 @@ from xchg.discovery import (
     HostName,
     Named,
     component_at,
+    copilot_agents,
+    copilot_registers,
 )
 from xchg.hosts import HOSTS, amp
 from xchg.ir import Kind
@@ -69,8 +72,7 @@ COPILOT_LOADS = {Kind.HOOKS: {"hooks.json", "hooks/hooks.json"}}
 AGENT_PLUGIN: JsonObject = {"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"}
 NAMED = {"hooks": "./hooks/x.hooks.json"}
 REPLACED = Named(hooks=HooksKey.REPLACES)
-IN_HELPERS = CopilotAgents(directories=("helpers",))
-ELSEWHERE = Named(skills="abilities", copilot_agents=IN_HELPERS, mcp="mcp.json")
+ELSEWHERE = Named(skills="abilities", mcp="mcp.json")
 
 FINDS: list[tuple[HostName, JsonObject, Named, dict[Kind, set[str]]]] = [
     (HostName.CLAUDE, {}, Named(), CLAUDE_FINDS),
@@ -93,16 +95,13 @@ FINDS: list[tuple[HostName, JsonObject, Named, dict[Kind, set[str]]]] = [
     (
         HostName.COPILOT,
         {"agents": ["./helpers/x/y.md", "./agents/x.md"]},
-        Named(copilot_agents=CopilotAgents(files=("helpers/x/y.md", "agents/x.md"))),
+        Named(),
         {Kind.AGENT: {"helpers/x/y.md", "agents/x.md"}, **COPILOT_LOADS},
     ),
     (
         HostName.COPILOT,
         AGENT_PLUGIN,
-        Named(
-            copilot_agents=CopilotAgents(directories=("com.github.copilot/agents",)),
-            hooks=FixedHooks((COPILOT_AGENT_PLUGINS_HOOKS,)),
-        ),
+        Named(hooks=FixedHooks((COPILOT_AGENT_PLUGINS_HOOKS,))),
         {
             Kind.HOOKS: {"com.github.copilot/hooks/hooks.json"},
             Kind.AGENT: {"com.github.copilot/agents/x.md"},
@@ -162,12 +161,17 @@ def _ids(value: object) -> str | None:
     return value.value if isinstance(value, HostName) else None
 
 
-@pytest.mark.parametrize(
-    ("host", "named", "finds"), [(host, named, finds) for host, _, named, finds in FINDS], ids=_ids
-)
+@pytest.mark.parametrize(("host", "manifest", "named", "finds"), FINDS, ids=_ids)
 def test_the_function_names_exactly_these_places(
-    host: HostName, named: Named, finds: dict[Kind, set[str]]
+    host: HostName, manifest: JsonObject, named: Named, finds: dict[Kind, set[str]]
 ) -> None:
+    if host is HostName.COPILOT:  # the files of the plugin decide what Copilot registers
+        files = {key: File(SKILL, 0o644) for key in CANDIDATES}
+        agents = copilot_agents(manifest)
+        assert isinstance(agents, CopilotAgents)
+        registered = copilot_registers(agents, files)
+        assert isinstance(registered, tuple)
+        named = replace(named, copilot_agents=registered)
     answers = {
         kind: {path for key in CANDIDATES if (path := component_at(host, kind, key, named))}
         for kind in Kind

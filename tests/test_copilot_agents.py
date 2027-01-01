@@ -25,7 +25,8 @@ AGENT_PLUGINS = "https://agent-plugins.org/schemas/{}/plugin.schema.json"
 X, Y, Z = "agents/x.agent.md", "agents/y.md", "custom/z.md"
 SUB, CUSTOM_SUB = "agents/sub/a.md", "custom/sub/b.md"
 C, D, E = (f"com.github.copilot/agents/{name}" for name in ("c.agent.md", "d.md", "sub/e.md"))
-EVERY = (X, Y, Z, SUB, CUSTOM_SUB)
+W, XM, PACK, TXT = "custom/w.md", "agents/x.md", "pack.md/p.md", "agents/n.txt"
+EVERY = (X, Y, Z, W, SUB, CUSTOM_SUB, PACK, TXT, "agents/u.MD", "agents/bare.md")
 
 
 def write(root: Path, name: str, value: Json) -> None:
@@ -36,6 +37,8 @@ def write(root: Path, name: str, value: Json) -> None:
 
 def document(path: str) -> str:
     name = path.rpartition("/")[2].split(".")[0]
+    if name == "bare":
+        return "Notes, and no frontmatter.\n"
     return f"---\nname: {name}\ndescription: Works.\n---\n"
 
 
@@ -108,12 +111,20 @@ MEASURED: dict[str, tuple[JsonObject, set[str]]] = {
     "a plain file": ({"agents": [f"./{Y}"]}, {Y}),
     "one file as a string": ({"agents": f"./{X}"}, {X}),
     "files in two places": ({"agents": [f"./{X}", f"./{Z}"]}, {X, Z}),
-    "a directory": ({"agents": "./custom"}, {Z}),
-    "a directory and a file": ({"agents": ["./custom", f"./{Y}"]}, {Z, Y}),
+    "a directory": ({"agents": "./custom"}, {Z, W}),
+    "a directory and a file": ({"agents": ["./custom", f"./{Y}"]}, {Z, W, Y}),
     "an absent directory": ({"agents": "./absent"}, set()),
     "a list without a dot": ({"agents": [X]}, {X}),
     "a string without a dot": ({"agents": X}, {X}),
-    "a directory without a dot": ({"agents": "custom"}, {Z}),
+    "a directory without a dot": ({"agents": "custom"}, {Z, W}),
+    "j1 two directories": ({"agents": ["./custom", "./agents"]}, {Z, W, Y, X}),
+    "j2 a file twice": ({"agents": [f"./{Y}", f"./{Y}"]}, {Y}),
+    "j3 a file and its directory": ({"agents": ["./custom", f"./{W}"]}, {Z, W}),
+    "j5 no Markdown file": ({"agents": [f"./{TXT}"]}, set()),
+    "j7 a named file without frontmatter": ({"agents": ["./agents/bare.md", f"./{Y}"]}, {Y}),
+    "j8 a directory with the suffix": ({"agents": "./pack.md"}, {PACK}),
+    "k1 paths with a directory": ({"agents": {"paths": ["./custom"]}}, {Y, X, Z, W}),
+    "k2 paths with a file": ({"agents": {"paths": [f"./{Y}"]}}, {Y, X}),
 }
 """The runs of Copilot CLI 1.0.129 with a legacy manifest, and the files that it registered."""
 
@@ -143,6 +154,8 @@ LOST = {
     "an empty list": False,
     "null": False,
     "an absent directory": True,
+    "j5 no Markdown file": True,
+    "k1 paths with a directory": False,
 }
 
 
@@ -167,23 +180,27 @@ def test_a_plugin_without_an_agent_file_keeps_its_manifest(
 
 
 UNMODELED: dict[str, Json] = {
-    "a number": 1,
-    "an object": {"path": "./agents"},
+    "a number": 3,
+    "a boolean": True,
+    "another object": {"x": f"./{X}"},
+    "paths and more": {"paths": ["./custom"], "x": 1},
+    "paths that are no list": {"paths": "./custom"},
+    "paths without a path": {"paths": []},
+    "paths with a number": {"paths": [1]},
     "a nested list": [[f"./{X}"]],
     "a list with a number": [f"./{X}", 1],
     "a list with null": [None],
     "a directory above": "../agents",
     "a file above": ["../x.md"],
+    "a path above in paths": {"paths": ["../agents"]},
     "an absolute path": "/agents",
     "the plugin itself": "./",
-    "two directories": ["./agents", "./custom"],
-    "a file twice": [f"./{X}", X],
-    "a file and its directory": ["./agents", f"./{X}"],
 }
+"""Values that Copilot refuses, and values that no run covers."""
 
 
 @pytest.mark.parametrize("value", UNMODELED.values(), ids=UNMODELED)
-def test_a_value_that_no_run_covers_rejects_and_no_projection_writes_it(
+def test_a_refused_or_untested_value_rejects_and_no_projection_writes_it(
     value: Json, tmp_path: Path
 ) -> None:
     with pytest.raises(Rejected) as outcome:
@@ -343,3 +360,98 @@ def test_an_agent_plugins_manifest_leaves_stored_files_alone(tmp_path: Path) -> 
     projection = HOSTS["copilot"].project(source, tmp_path)
     assert stated(projection) == "absent"
     assert agent_paths(HOSTS["copilot"].ingest(Memory(projection.files))) == {C}
+
+
+def rewrite(root: Path, path: str, text: str) -> None:
+    write(root, TREE + path, text)
+
+
+def ids(market: ir.Marketplace) -> dict[str, str]:
+    return {a.name: a.path for plugin in market.plugins for a in plugin.of(ir.Agent)}
+
+
+@pytest.mark.parametrize(
+    ("value", "winner"),
+    [
+        (None, X),
+        ("./agents", X),
+        (["./agents", "./agents"], X),
+        ([f"./{XM}", f"./{X}"], XM),
+        ([f"./{X}", f"./{XM}"], X),
+    ],
+)
+def test_one_file_of_an_id_registers(value: Json, winner: str, tmp_path: Path) -> None:
+    """Runs j6 and k3."""
+    source = copilot(tmp_path, {"agents": value}, X, XM)
+    market = check(HOSTS["copilot"], source).market
+    assert ids(market) == {"x": winner}
+    findings = HOSTS["claude"].project(market, source).findings
+    loser = ({X, XM} - {winner}).pop()
+    assert f"AGENT {loser}" in [f.subject for f in findings if f.code.value == "DERIVED"]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        ["./agents", "./custom"],
+        [f"./{X}", "./custom/x.md"],
+        {"paths": ["./custom"]},
+        [f"./{XM}", "./agents"],
+        {"paths": [f"./{XM}"]},
+    ],
+)
+def test_one_id_in_an_order_that_no_run_covers_rejects(value: Json, tmp_path: Path) -> None:
+    source = copilot(tmp_path, {"agents": value}, X, XM, "custom/x.md")
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].ingest(source)
+    assert outcome.value.code == "UNDECIDABLE_AGENTS"
+
+
+def test_the_name_line_does_not_name_the_agent(tmp_path: Path) -> None:
+    """Run k4."""
+    source = copilot(tmp_path, {}, "agents/file-a.md")
+    rewrite(source, "agents/file-a.md", "---\nname: named-b\ndescription: Works.\n---\n")
+    assert ids(HOSTS["copilot"].ingest(source)) == {"file-a": "agents/file-a.md"}
+
+
+@pytest.mark.parametrize("text", ["---\nname: a\n", " ---\nname: a\n---\n"])
+def test_frontmatter_that_no_run_covers_rejects(text: str, tmp_path: Path) -> None:
+    source = copilot(tmp_path, {}, Y)
+    rewrite(source, Y, text)
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].ingest(source)
+    assert outcome.value.code == "UNDECIDABLE_AGENTS"
+
+
+@pytest.mark.parametrize("second", [XM, "helpers/x.md"])
+def test_a_projection_registers_one_agent_of_an_id_and_reports_the_other(
+    second: str, tmp_path: Path
+) -> None:
+    source = kit(tmp_path, (X, second, Y))
+    projection = HOSTS["copilot"].project(source, tmp_path)
+    assert stated(projection) == [f"./{X}", f"./{Y}"]
+    (finding,) = [f for f in projection.findings if f.plugin]
+    assert (finding.code.value, finding.subject) == ("REFERENCE_ONLY", second)
+    assert agent_paths(HOSTS["copilot"].ingest(Memory(projection.files))) == {X, Y}
+
+
+def test_a_stored_file_without_frontmatter_needs_no_list(tmp_path: Path) -> None:
+    projection = HOSTS["copilot"].project(kit(tmp_path, (), "agents/bare.md"), tmp_path)
+    assert stated(projection) == "absent"
+
+
+def test_a_stored_file_that_xchg_cannot_judge_gets_the_empty_list(tmp_path: Path) -> None:
+    source = kit(tmp_path, (), Y)
+    write(tmp_path, f"kit/{Y}", "---\nname: a\n")
+    assert stated(HOSTS["copilot"].project(source, tmp_path)) == []
+
+
+@pytest.mark.parametrize("origin", ["claude", "copilot"])
+def test_a_projected_agent_has_frontmatter_or_a_finding(origin: str, tmp_path: Path) -> None:
+    """Copilot registers no agent from a file without frontmatter."""
+    source = kit(tmp_path, ("agents/bare.md", Y), origin=origin)
+    projection = HOSTS["copilot"].project(source, tmp_path)
+    after = agent_paths(HOSTS["copilot"].ingest(Memory(projection.files)))
+    assert stated(projection) == [f"./{path}" for path in sorted(after)]
+    silent = {"agents/bare.md"} - after - {f.subject for f in projection.findings}
+    assert silent == set()

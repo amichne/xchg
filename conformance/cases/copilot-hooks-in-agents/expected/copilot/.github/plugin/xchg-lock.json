@@ -9,7 +9,7 @@
       "path": ".github/plugin/review-kit",
       "files": {
         "agents/h.md": "sha256:720f921ac12c8175ad81f710337c34b152c32d8538f783f55c7eaf6f60e787f6",
-        "plugin.json": "sha256:f049c755fcb27a921c88e38941ad7f2c24eb3fadf33cf0cf9cdad268de0b3592"
+        "plugin.json": "sha256:99b89b70051d44dd9d050f1c47559b0e06332bf9bcd44dcc1200d791d26b2842"
       },
       "executables": []
     }

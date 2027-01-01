@@ -18,16 +18,19 @@ from xchg.discovery import (
     COPILOT_AGENTS,
     COPILOT_DEFAULT_AGENTS,
     COPILOT_HOOKS,
+    AgentsUndecided,
     CopilotAgents,
-    CopilotAgentsUnmodeled,
+    CopilotAgentsRefused,
     CopilotManifest,
     FixedHooks,
     Named,
     component_at,
+    copilot_agent_id,
     copilot_agents,
     copilot_manifest,
     copilot_portable,
     copilot_preferred,
+    copilot_registers,
     found,
     with_manifest,
 )
@@ -155,7 +158,7 @@ class Copilot:
         consumed = {"name", *shared.consumed}
         agents = _agents(name, files, manifest)
         components = _components(name, files, manifest, agents, consumed)
-        _keep_value(extension, manifest, files, components, consumed)
+        _keep_value(extension, manifest, files, agents, consumed)
         _supported(name, manifest)
         _read_first(name, files, manifest)
         _no_portable(name, files, manifest)
@@ -252,7 +255,7 @@ class Copilot:
         _read_first(plugin.name, files, manifest)
         _no_portable(plugin.name, files, manifest)
         _names_a_file(plugin.name, files, manifest)
-        agents = _modeled(plugin.name, manifest)
+        agents = _read(plugin.name, _modeled(plugin.name, manifest), files)
         build.put_json(place, MANIFEST, manifest)
         named = Named(skills=skills.directory, copilot_agents=agents)
         named = with_manifest(named, COPILOT.name, manifest)
@@ -399,28 +402,51 @@ def _unregistered_reason(component: Component) -> str | None:
 
 
 def _modeled(plugin: str, manifest: JsonObject) -> CopilotAgents:
-    """What a manifest registers as agents, or a rejection when no run says it."""
+    """Where a manifest names agents, or a rejection of a value that Copilot or xchg refuses."""
     match copilot_agents(manifest):
         case CopilotAgents() as agents:
             return agents
-        case CopilotAgentsUnmodeled() as unmodeled:
+        case CopilotAgentsRefused() as refused:
             raise Rejected(
                 "UNSUPPORTED_AGENTS",
-                f"{plugin}: {COPILOT_AGENTS!r} in a legacy manifest of copilot is {unmodeled.value}, "
-                "and no run of Copilot says what it registers then",
+                f"{plugin}: {COPILOT_AGENTS!r} in a legacy manifest of copilot is {refused.value}",
             )
 
 
-def _agents(plugin: str, files: Container[str], manifest: JsonObject) -> CopilotAgents:
-    """The agents of an author. An absent file rejects like an absent hook file.
+def _read(plugin: str, agents: CopilotAgents, files: Mapping[str, File]) -> tuple[str, ...]:
+    """The files that Copilot registers, or a rejection when no run says it."""
+    match copilot_registers(agents, files):
+        case AgentsUndecided(path, doubt):
+            # A fact that xchg cannot read in the file rejects with its own code.
+            _ = agent_at(files, copilot_agent_id(path), path, agenttools.COPILOT, plugin)
+            raise Rejected(
+                "UNDECIDABLE_AGENTS",
+                f"{plugin}: no run of Copilot CLI says whether copilot registers {path}: {doubt.value}",
+            )
+        case tuple() as registered:
+            return registered
 
-    Copilot registers nothing for it. An absent directory names no file, so it is accepted.
+
+def _agents(plugin: str, files: Mapping[str, File], manifest: JsonObject) -> tuple[str, ...]:
+    """The agents of an author. An absent `.md` file rejects like an absent hook file.
+
+    Copilot registers nothing for it. Another absent path can be a directory, and is accepted.
     """
     agents = _modeled(plugin, manifest)
-    for path in agents.files:
-        if path not in files:
-            raise Rejected("MISSING_COMPONENT", f"{plugin}: AGENT {path!r} has no file")
-    return agents
+    absent = _absent_file(agents, files)
+    if absent is not None:
+        raise Rejected("MISSING_COMPONENT", f"{plugin}: AGENT {absent!r} has no file")
+    return _read(plugin, agents, files)
+
+
+def _absent_file(agents: CopilotAgents, files: Iterable[str]) -> str | None:
+    """A place with the name of an agent file, where the plugin has no file and no directory."""
+    held = tuple(files)
+    for place in agents.places:
+        exists = any(key == place or key.startswith(place + "/") for key in held)
+        if place.endswith(".md") and not exists:
+            return place
+    return None
 
 
 DEFAULT = "DEFAULT"
@@ -430,15 +456,14 @@ DEFAULT = "DEFAULT"
 def _keep_value(
     extension: JsonObject,
     manifest: JsonObject,
-    files: Iterable[str],
-    components: list[Component],
+    files: Mapping[str, File],
+    agents: tuple[str, ...],
     consumed: set[str],
 ) -> None:
     """Keep in the IR how the author named the agents, unless a projection writes the same."""
     if copilot_manifest(manifest) is not CopilotManifest.LEGACY:
         return
-    agents = tuple(sorted(c.path for c in components if isinstance(c, Agent)))
-    written = _own_field(agents, files)
+    written = _own_field(tuple(sorted(agents)), files)
     if COPILOT_AGENTS not in manifest:
         if written:
             extension[COPILOT_AGENTS] = DEFAULT
@@ -446,40 +471,40 @@ def _keep_value(
         consumed.add(COPILOT_AGENTS)
 
 
-def _own_field(agents: tuple[str, ...], files: Iterable[str]) -> JsonObject:
+def _own_field(agents: tuple[str, ...], files: Mapping[str, File]) -> JsonObject:
     """The `agents` field with which a legacy manifest registers exactly these agents.
 
-    An empty list keeps Copilot from the default. Without a file there, no field is needed.
+    An empty list keeps Copilot from the default, also from a file that no run covers. When the
+    default registers nothing, no field is needed.
     """
     if agents:
         return {COPILOT_AGENTS: [f"./{path}" for path in agents]}
-    return {COPILOT_AGENTS: []} if any(map(COPILOT_DEFAULT_AGENTS.registers, files)) else {}
+    return {} if copilot_registers(COPILOT_DEFAULT_AGENTS, files) == () else {COPILOT_AGENTS: []}
 
 
-def _wanted(plugin: Plugin) -> CopilotAgents:
-    """The agents that the manifest of the projection can register."""
+def _wanted(plugin: Plugin) -> tuple[str, ...]:
+    """The agents of the IR that the manifest of the projection can register, by their paths.
+
+    Copilot has one agent for each id, so the first path of an id wins, as in a scan.
+    """
     manifest = section(plugin.extensions, COPILOT.name, "manifest") or {}
-    if copilot_manifest(manifest) is CopilotManifest.LEGACY:
-        paths = (agent.path for agent in plugin.of(Agent))
-        return CopilotAgents(files=tuple(path for path in paths if path.endswith(".md")))
-    return _modeled(plugin.name, manifest)
+    legacy = copilot_manifest(manifest) is CopilotManifest.LEGACY
+    first: dict[str, str] = {}
+    for path in sorted(agent.path for agent in plugin.of(Agent)):
+        if path.endswith(".md") and (legacy or _modeled(plugin.name, manifest).reaches(path)):
+            _ = first.setdefault(copilot_agent_id(path), path)
+    return tuple(first.values())
 
 
 def _agents_field(build: Builder, plugin: Plugin, payload: Payload) -> JsonObject:
     """The `agents` field for a manifest that registers each agent of the IR and no other file."""
     kept = section(plugin.extensions, COPILOT.name, "manifest") or {}
     value = {COPILOT_AGENTS: kept[COPILOT_AGENTS]} if COPILOT_AGENTS in kept else {}
-    agents = tuple(path for path, fate in payload.agents.items() if fate is Fate.REGISTERED)
     marked = _marked(plugin, kept)
     if copilot_manifest(kept) is not CopilotManifest.LEGACY:
         _fixed(plugin, payload)
         return value  # Copilot ignores the field
-    for agent in plugin.of(Agent):
-        if agent.path in agents:
-            _ = component_file(payload.files, agent, plugin.name)
-        else:
-            detail = "Copilot registers an agent only from a file whose name ends with '.md'"
-            build.note(plugin.name, Code.REFERENCE_ONLY, agent.path, detail)
+    agents = _registrable(build, plugin, payload)
     if marked:
         if not _registers(COPILOT_DEFAULT_AGENTS, agents, payload.files):
             raise _contradicted(plugin, "other files than the agents of the plugin are there")
@@ -488,7 +513,7 @@ def _agents_field(build: Builder, plugin: Plugin, payload: Payload) -> JsonObjec
         match copilot_agents(kept):
             case CopilotAgents() as named if _registers(named, agents, payload.files):
                 return value
-            case CopilotAgents() | CopilotAgentsUnmodeled():
+            case CopilotAgents() | CopilotAgentsRefused():
                 detail = (
                     "xchg cannot say that this value registers exactly the agents of the plugin, so "
                     "the projection writes its own"
@@ -498,10 +523,30 @@ def _agents_field(build: Builder, plugin: Plugin, payload: Payload) -> JsonObjec
     return _own_field(agents, payload.files)
 
 
+def _registrable(build: Builder, plugin: Plugin, payload: Payload) -> tuple[str, ...]:
+    """The agents that a list can register, with a finding for each other one."""
+    wanted = [a for a in plugin.of(Agent) if payload.agents[a.path] is Fate.REGISTERED]
+    for agent in wanted:
+        _ = component_file(payload.files, agent, plugin.name)
+    named = CopilotAgents(tuple(sorted(agent.path for agent in wanted)))
+    registered = _read(plugin.name, named, payload.files)
+    for agent in plugin.of(Agent):
+        if agent.path not in registered:
+            detail = (
+                "Copilot registers an agent only from a '.md' file with frontmatter, and only one "
+                f"agent with the name {copilot_agent_id(agent.path)!r}"
+            )
+            build.note(plugin.name, Code.REFERENCE_ONLY, agent.path, detail)
+    return registered
+
+
 def _registers(named: CopilotAgents, agents: tuple[str, ...], files: Mapping[str, File]) -> bool:
     """Whether Copilot registers exactly these agents from a plugin with these files."""
-    present = all(path in files for path in named.files)
-    return present and {key for key in files if named.registers(key)} == set(agents)
+    match copilot_registers(named, files):
+        case AgentsUndecided():
+            return False
+        case tuple() as registered:
+            return set(registered) == set(agents) and _absent_file(named, files) is None
 
 
 def _marked(plugin: Plugin, manifest: JsonObject) -> bool:
@@ -527,7 +572,7 @@ def _contradicted(plugin: Plugin, why: str) -> Rejected:
 def _fixed(plugin: Plugin, payload: Payload) -> None:
     """Reject an Agent Plugins manifest with which Copilot would register another set of agents."""
     place = _modeled(plugin.name, section(plugin.extensions, COPILOT.name, "manifest") or {})
-    found = {key for key in payload.files if place.registers(key)}
+    found = set(_read(plugin.name, place, payload.files))
     wrong = sorted(found ^ {agent.path for agent in plugin.of(Agent)})
     if wrong:
         raise Rejected(
@@ -548,18 +593,20 @@ def _components(
     plugin: str,
     files: dict[str, File],
     manifest: JsonObject,
-    agents_named: CopilotAgents,
+    agents: tuple[str, ...],
     consumed: set[str],
 ) -> list[Component]:
     """Discover registered components; record each manifest field that names one."""
-    named = Named(skills=_directory(manifest, "skills"), copilot_agents=agents_named)
+    named = Named(skills=_directory(manifest, "skills"), copilot_agents=agents)
     skills = skills_in(files, named, COPILOT, plugin)
     if named.skills is not None and modeled(skills, named.skills, COPILOT):
         consumed.add("skills")
-    agents = found(files, COPILOT.name, Kind.AGENT, named)
     components: list[Component] = [
         *skills,
-        *(agent_at(files, _agent_name(key), key, agenttools.COPILOT, plugin) for key in agents),
+        *(
+            agent_at(files, copilot_agent_id(key), key, agenttools.COPILOT, plugin)
+            for key in agents
+        ),
     ]
     hooks = manifest.get("hooks")
     if isinstance(hooks, str) and copilot_manifest(manifest) is CopilotManifest.LEGACY:
@@ -571,10 +618,3 @@ def _components(
 
 def _stem(path: str) -> str:
     return path.rsplit("/", 1)[-1].removesuffix(".json")
-
-
-def _agent_name(path: str) -> str:
-    base = path.rsplit("/", 1)[-1]
-    return (
-        base.removesuffix(".agent.md") if base.endswith(".agent.md") else base.removesuffix(".md")
-    )

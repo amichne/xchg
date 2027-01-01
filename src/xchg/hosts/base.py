@@ -28,7 +28,7 @@ from xchg.discovery import (
     COPILOT_AGENTS,
     COPILOT_HOOKS,
     CopilotAgents,
-    CopilotAgentsUnmodeled,
+    CopilotAgentsRefused,
     CopilotManifest,
     FixedHooks,
     HookFile,
@@ -1495,12 +1495,12 @@ def _states_agents(plugin: Plugin, manifest: JsonObject) -> bool:
     if COPILOT_AGENTS not in manifest or copilot_manifest(manifest) is not CopilotManifest.LEGACY:
         return False
     match copilot_agents(manifest):
-        case CopilotAgentsUnmodeled():
+        case CopilotAgentsRefused():
             return False
         case CopilotAgents() as named:
             agents = plugin.of(Agent)
             nothing = named == CopilotAgents()
-            return all(named.registers(agent.path) for agent in agents) and bool(agents or nothing)
+            return all(named.reaches(agent.path) for agent in agents) and bool(agents or nothing)
 
 
 def kept_keys(host: Convention, entry: JsonObject, source: JsonObject | None = None) -> JsonObject:

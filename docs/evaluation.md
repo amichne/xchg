@@ -152,7 +152,7 @@ that holds a file at, beside, and below every place.
 | Claude | `HOOKS` | `hooks/hooks.json`, also when the manifest names another hook file. Without a `plugin.json`, inline hooks in the entry replace it |
 | Claude | `MCP` | `.mcp.json`, unless the manifest names another MCP file |
 | Codex, Copilot | `SKILL` | `<name>/SKILL.md` in the directory that the manifest names in `skills` |
-| Copilot, legacy manifest | `AGENT` | `agents/*.md`, or what `agents` in the manifest names in place of them: files, or `*.md` in a directory |
+| Copilot, legacy manifest | `AGENT` | `agents/*.md`, or what `agents` in the manifest names in place of them: files, or `*.md` in a directory. Only files with frontmatter, and one for each agent name |
 | Copilot, Agent Plugins manifest | `AGENT` | `com.github.copilot/agents/*.md` |
 | Codex | `HOOKS` | `hooks/hooks.json`, unless the manifest has `hooks` |
 | Copilot, legacy manifest | `HOOKS` | `hooks.json` or `hooks/hooks.json`, unless the manifest has `hooks` |
@@ -635,25 +635,45 @@ session event `session.custom_agents_updated` listed the agents. The plugins had
 | Legacy | `"./agents/x.agent.md"`, or a list of files, also in two directories | Exactly these files, plain `.md` files too |
 | Legacy | `"./custom"` | Each `.md` file directly in `custom/`, and none in `agents/` |
 | Legacy | `["./custom", "./agents/y.md"]` | The files directly in `custom/`, and `y.md` |
+| Legacy | `["./custom", "./agents"]` | The files directly in both directories |
+| Legacy | `["./agents/y.md", "./agents/y.md"]`, or `["./custom", "./custom/w.md"]` | Each file once |
+| Legacy | `"./pack.md"`, which is a directory with `p.md` | `p.md`. The name of the directory has no effect |
+| Legacy | `{"paths": ["./custom"]}`, or `{"paths": ["./agents/y.md"]}` | The files directly in `agents/`, and those that the paths name, each once |
 | Legacy | One of these paths without `./` | The same |
 | Legacy | An absent directory or an absent file | None, also not the files in `agents/` |
+| Legacy | `["./agents/n.txt"]` | None, also not the files in `agents/`: "is not a markdown file" |
+| Legacy | `["../other/o.md"]` | None, also not the files in `agents/`: "agents path escapes plugin directory" |
+| Legacy | `3`, or `{"x": "./agents/x.agent.md"}` | None, also not the files in `agents/`: "Invalid agents object form: expected { paths: string[] }" |
+| Legacy | No value, with `n.txt`, `u.MD`, and a `.md` file without frontmatter in `agents/` | None of these three, but the other files there |
+| Legacy | No value, with `x.md` and `x.agent.md` in `agents/` | One agent `x`, from `x.agent.md` |
+| Legacy | `["./agents/x.md", "./agents/x.agent.md"]` | One agent `x`, from the first file |
+| Legacy | No value, with `com.github.copilot/agents/c.agent.md` | Only the files in `agents/` |
 | Legacy, or no manifest and `strict: false` | No value, and `agents` in the catalog entry | Each `.md` file directly in `agents/`. Copilot ignores the entry |
 | Agent Plugins 1.0.0 and 1.1.0 | No value | Each `.md` file directly in `com.github.copilot/agents/`, and none in `agents/` |
 | Agent Plugins 1.0.0 | A list of a file | None of it: `unknown field "agents" (ignored)` |
 
-No file in a subfolder of any of these directories registered.
+No file in a subfolder of any of these directories registered. The name of an agent is that of its file
+without `.md` or `.agent.md`. A `name` line gives only the name for display: `file-a.md` with
+`name: named-b` registered as `file-a`.
 
 The `tools` line of an agent file limited the tools. With `tools: [read, search]` the model was
 offered `view`, `grep`, and `glob` in a delegated task. In a session that ran as the agent it was also
 offered `skill` and `sql`, and `bash` was refused.
 
-`CopilotAgents` in `src/xchg/discovery.py` is this rule: directories and files. `copilot_agents` there is
-the one parser of a manifest. An ingest, `check`, and each projection ask it.
+`copilot_agents` in `src/xchg/discovery.py` is the one parser of a manifest. It gives `CopilotAgents`, the
+places that the manifest names, in their order. `copilot_registers` there compares them with the files of a
+plugin, and only it says which files register. An ingest, `check`, and each projection ask both.
 
-**Ingest.** It takes the files that Copilot registers.
+**Ingest.** It takes the files that Copilot registers. The name of the component is that of the file, so the
+`name` line stays only in the file. Every other file is a stored one.
 
-- A file that the manifest names and the plugin lacks rejects with `MISSING_COMPONENT`, like an absent
-  hook file, although Copilot only registers nothing. An absent directory names no file and is accepted.
+- A value that Copilot refuses rejects with `UNSUPPORTED_AGENTS`: a number, an object without `paths`, and a
+  path that leaves the plugin. Copilot registers nothing for it, so the source is broken.
+- An absent path that ends with `.md` rejects with `MISSING_COMPONENT`, like an absent hook file, although
+  Copilot only registers nothing. Another absent path can be a directory and is accepted.
+- A file that exists and that Copilot passes over, because it is no `.md` file or has no frontmatter, is
+  accepted and gives no agent. Like every stored file, Claude can register it because of its place in
+  `agents/`, and the projection reports that as `DERIVED`.
 - The IR keeps the value of the author in `extensions.copilot.manifest`, unless a projection would write
   the same value. Without a value, it keeps `"agents": "DEFAULT"` in `extensions.copilot` when a
   projection would write one. So Copilot gets its manifest back.
@@ -661,8 +681,9 @@ the one parser of a manifest. An ingest, `check`, and each projection ask it.
   for an absent directory. It always reports the value of a catalog entry, and of an Agent Plugins
   manifest, which Copilot ignores.
 
-**Projection to a legacy manifest.** Copilot registers each agent of the IR whose file ends with `.md`, in
-any directory, and no other file. Another agent is `REFERENCE_ONLY`.
+**Projection to a legacy manifest.** Copilot registers each agent of the IR whose file ends with `.md` and has
+frontmatter, in any directory, and no other file. Another agent is `REFERENCE_ONLY`. So is each agent after
+the first one, in the order of the paths, whose files give one name on Copilot.
 
 - With agents, the manifest lists their files. A file that is only stored stays a file.
 - Without agents, the manifest gets `"agents": []` when a stored file would register by default, as in
@@ -676,18 +697,24 @@ field names the agents there, so xchg writes none. The projection rejects with `
 an agent of the IR is not directly in `com.github.copilot/agents/`, or when another `.md` file is. A run
 that finds a field of this format which turns such a file off could remove the second rejection.
 
+**Limit.** When the name of an agent in the IR is not the one that its file gives it on Copilot, such as
+`x.agent` from `agents/x.agent.md` of Claude, no finding says so.
+
 **No run covers** these forms:
 
-- A list with two directories or more, a number, an object, a path that leaves the plugin, and a
-  file that is named twice or also through its directory. An ingest rejects each one with
-  `UNSUPPORTED_AGENTS`. A projection replaces such a value of the IR.
-- Two registered files that give one agent name, such as `x.md` and `x.agent.md`. xchg registers both.
-- A named path that is a file without `.md`, or a directory whose name ends with `.md`. xchg takes the
-  first as a directory without agents, and rejects the second with `MISSING_COMPONENT`.
-- A file with another spelling of `.md`, such as `.MD`, and a `.md` file without frontmatter. xchg takes
-  the second as an agent, and not the first.
+- Another object with `paths`: one with a second key, an empty list, or something else than a list of paths.
+  Neither does a run cover a boolean, or a list with something that is no path. An ingest rejects each one
+  with `UNSUPPORTED_AGENTS`.
+- One agent name from files in two directories, or from a file that a list names and another one that a
+  scan finds. An ingest rejects it with `UNDECIDABLE_AGENTS`. A projection lists only one of the files.
+- Frontmatter that does not end or does not start on a plain first line, and a file that is not UTF-8. An
+  ingest rejects it with `UNDECIDABLE_AGENTS`, or with the code of a fact that xchg cannot read there.
+- Frontmatter with a delimiter at each end that is no valid YAML, or that lacks a key. xchg takes the file as
+  an agent.
+- A file `.MD` that a list names. xchg registers none.
 - A symbolic link. xchg rejects each one in a plugin.
-- `com.github.copilot/agents/` beside a legacy manifest. xchg registers no agent there.
+- For an Agent Plugins manifest, two files of one name and a file without frontmatter. xchg applies the rule of
+  the legacy manifest.
 
 ### Preloaded skills
 
