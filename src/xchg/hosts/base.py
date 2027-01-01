@@ -799,6 +799,13 @@ class Builder:
                         f"{self.target.name}"
                     )
                     self.note(plugin.name, Code.DROPPED, agent.path, detail)
+                for larger in written.added:
+                    detail = (
+                        f"Agent {agent.name!r} may use {', '.join(larger.names)} of {host}: the "
+                        f"nearest tool of {self.target.name} is {larger.written!r}, which also "
+                        f"does the work of {', '.join(larger.more)}"
+                    )
+                    self.note(plugin.name, Code.UNSUPPORTED, agent.path, detail)
                 return written.tools
 
     def _withhold(self, plugin: Plugin, agent: Agent, result: dict[str, File]) -> Fate:

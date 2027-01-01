@@ -52,5 +52,17 @@
     "code": "REWRITTEN",
     "subject": "agents/searcher.md",
     "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "UNSUPPORTED",
+    "subject": "agents/researcher.md",
+    "detail": "Agent 'researcher' may use WebFetch of claude: the nearest tool of copilot is 'web', which also does the work of WebSearch"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "UNSUPPORTED",
+    "subject": "agents/searcher.md",
+    "detail": "Agent 'searcher' may use Grep of claude: the nearest tool of copilot is 'search', which also does the work of Glob"
   }
 ]

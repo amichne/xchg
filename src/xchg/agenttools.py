@@ -181,6 +181,14 @@ class Equivalent:
             case Names.COPILOT:
                 return (self.copilot,)
 
+    def parts(self, names: Names) -> tuple[str, ...]:
+        """The separate tools of the host that are this one. Each alias of Copilot is all of it."""
+        match names:
+            case Names.CLAUDE:
+                return self.claude
+            case Names.COPILOT:
+                return ()
+
 
 EQUIVALENTS = (
     Equivalent("execute", ("shell", "Bash", "powershell"), ("Bash",), ("PowerShell",)),
@@ -200,12 +208,24 @@ EQUIVALENTS = (
 
 
 @dataclass(frozen=True, slots=True)
+class Added:
+    """A tool of the target that does more than the names of the list that it stands for."""
+
+    names: tuple[str, ...]
+    written: str
+    more: tuple[str, ...]
+    """The tools of the origin that the list does not name, and that the target gives with it."""
+
+
+@dataclass(frozen=True, slots=True)
 class Translated:
     """A list of names for another host. It is never `EveryTool`, so no limit is lost."""
 
     tools: NoTool | OnlyTools | NativeTools
     left_out: tuple[str, ...]
     """The names without an equivalent, which the agent does not get."""
+    added: tuple[Added, ...]
+    """Each name whose nearest equivalent is a larger tool."""
 
 
 def equivalent(names: Names, name: str) -> Equivalent | None:
@@ -218,16 +238,28 @@ def translated(tools: NativeTools, target: ToolTable) -> Translated:
     The IR can name a host without a table. None of its names has an equivalent.
     """
     source = next((table for table in (CLAUDE, COPILOT) if table.host == tools.host), None)
-    names: list[str] = []
-    left_out: list[str] = []
-    for name in tools.names:
-        row = None if source is None else equivalent(source.names, name)
-        if row is None:
-            left_out.append(name)
-        else:
-            names.extend(row.written(target.names))
-    limited = target.limited(tuple(dict.fromkeys(names))) if names else NoTool()
-    return Translated(limited, tuple(dict.fromkeys(left_out)))
+    listed = tuple(dict.fromkeys(tools.names))
+    rows = {name: None if source is None else equivalent(source.names, name) for name in listed}
+    used = tuple(dict.fromkeys(row for row in rows.values() if row is not None))
+    names = tuple(name for row in used for name in row.written(target.names))
+    return Translated(
+        target.limited(names) if names else NoTool(),
+        tuple(name for name, row in rows.items() if row is None),
+        ()
+        if source is None
+        else tuple(
+            Added(named, ", ".join(row.written(target.names)), more)
+            for row in used
+            for named in (tuple(name for name in listed if rows[name] == row),)
+            for more in (_unnamed(row.parts(source.names), named),)
+            if more
+        ),
+    )
+
+
+def _unnamed(parts: tuple[str, ...], named: tuple[str, ...]) -> tuple[str, ...]:
+    tools = {RENAMED.get(name, name) for name in named}
+    return tuple(part for part in parts if part not in tools)
 
 
 def read(data: bytes, table: ToolTable, where: str) -> Tools:

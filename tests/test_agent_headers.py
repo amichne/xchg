@@ -291,6 +291,24 @@ def test_the_tools_of_claude_never_become_more_on_copilot(
     ]
 
 
+def test_a_larger_tool_on_the_target_is_a_finding(tmp_path: Path) -> None:
+    """It goes there and back too: `Grep` returns as `Grep, Glob`, and the first step said so."""
+    names = ("Grep", "Edit", "WebFetch", "Write")
+    document = CLAUDE_FILE.replace("Read, Grep, Glob", ", ".join(names))
+    text, findings = projected(tmp_path, "copilot", document, critic(NativeTools("claude", names)))
+    assert "tools: [search, edit, web]\n" in text
+    assert [finding for finding in findings if finding[0] is Code.UNSUPPORTED] == [
+        (
+            Code.UNSUPPORTED,
+            f"Agent 'critic' may use {name} of claude: the nearest tool of copilot is {tool!r}, "
+            f"which also does the work of {more}",
+        )
+        for name, tool, more in (("Grep", "search", "Glob"), ("WebFetch", "web", "WebSearch"))
+    ]
+    _, findings = projected(tmp_path, "claude", document, critic(NativeTools("claude", names)))
+    assert findings == []
+
+
 def test_a_model_of_another_host_is_dropped(tmp_path: Path) -> None:
     agent = critic(EveryTool(), NativeModel("claude", "sonnet"))
     _, findings = projected(tmp_path, "copilot", CLAUDE_FILE, agent)

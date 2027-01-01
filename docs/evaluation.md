@@ -192,7 +192,7 @@ eight codes:
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
 | `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, its `skill.json`, or the header of an agent file; or a hook that the target file holds can do something else there |
-| `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex; the nearest one was written |
+| `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex, or `Grep` without `Glob` for an agent on Copilot; the nearest one was written |
 | `DUPLICATE_NAME` | Two plugins register a skill under the same name; only `check` reports it |
 | `UNREAD` | xchg does not model a value of a registered hook file; only `check` reports it |
 
@@ -417,7 +417,11 @@ and that `PowerShell` is a tool, which Copilot reads as `powershell`.
 | `todo` | `TodoWrite` | `TodoWrite` | none |
 
 An equivalent can be a larger tool: `Grep` of Claude becomes `search`, which also finds files by
-name. Copilot reads the name `Grep` itself in this way, so the list allows there what it always did.
+name, and comes back as `Grep, Glob`. Copilot has no smaller tool, and it reads the name `Grep`
+itself in this way. When a list names only some of the tools in the third column, an `UNSUPPORTED`
+finding gives the names, the tool of Copilot, and the rest of the column. `ONLY` has no such finding,
+because a capability is the whole column. No finding says that `edit` and `execute` also cover
+`NotebookEdit` and `PowerShell`.
 
 **Ingest.** Only the ingests of Claude and Copilot give an agent.
 

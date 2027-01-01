@@ -9,7 +9,7 @@ import pytest
 from hiddenkeys import framed, hidden
 
 from xchg import agentfile, agenttools
-from xchg.agenttools import CLAUDE, COPILOT, EQUIVALENTS, Translated
+from xchg.agenttools import CLAUDE, COPILOT, EQUIVALENTS, Added
 from xchg.ir import (
     Capability,
     EveryTool,
@@ -192,71 +192,100 @@ def test_copilot_has_no_key_that_denies() -> None:
     assert agenttools.read(data, COPILOT, WHERE) == OnlyTools((READ, SHELL))
 
 
-TRANSLATIONS: dict[str, tuple[NativeTools, agenttools.ToolTable, Translated]] = {
-    "a half of a search": (claude("Grep"), COPILOT, Translated(OnlyTools((SEARCH,)), ())),
+TRANSLATIONS: dict[str, tuple[NativeTools, agenttools.ToolTable, tuple[Tools, tuple[str, ...]]]] = {
+    "a half of a search": (claude("Grep"), COPILOT, (OnlyTools((SEARCH,)), ())),
     "the web": (
         claude("Read", "WebFetch", "WebSearch"),
         COPILOT,
-        Translated(copilot("read", "web"), ()),
+        (copilot("read", "web"), ()),
     ),
     "a name without an equivalent": (
         claude("Read", "Skill", "mcp__docs__*", "Skill"),
         COPILOT,
-        Translated(OnlyTools((READ,)), ("Skill", "mcp__docs__*")),
+        (OnlyTools((READ,)), ("Skill", "mcp__docs__*")),
     ),
     "a part of a tool": (
         claude("Bash(git log *)", "Edit"),
         COPILOT,
-        Translated(OnlyTools((EDIT,)), ("Bash(git log *)",)),
+        (OnlyTools((EDIT,)), ("Bash(git log *)",)),
     ),
     "a name in the case of another host": (
         claude("read"),
         COPILOT,
-        Translated(NoTool(), ("read",)),
+        (NoTool(), ("read",)),
     ),
-    "no equivalent": (claude("Skill"), COPILOT, Translated(NoTool(), ("Skill",))),
+    "no equivalent": (claude("Skill"), COPILOT, (NoTool(), ("Skill",))),
     "the web and a server": (
         copilot("read", "WEB", "github/*"),
         CLAUDE,
-        Translated(claude("Read", "WebSearch", "WebFetch"), ("github/*",)),
+        (claude("Read", "WebSearch", "WebFetch"), ("github/*",)),
     ),
     "a compatible alias": (
         copilot("grep", "powershell"),
         CLAUDE,
-        Translated(OnlyTools((SEARCH, SHELL)), ()),
+        (OnlyTools((SEARCH, SHELL)), ()),
     ),
-    "no equivalent in Claude": (copilot("github/*"), CLAUDE, Translated(NoTool(), ("github/*",))),
+    "no equivalent in Claude": (copilot("github/*"), CLAUDE, (NoTool(), ("github/*",))),
     "every tool among others": (
         copilot("*", "read"),
         CLAUDE,
-        Translated(OnlyTools((READ,)), ("*",)),
+        (OnlyTools((READ,)), ("*",)),
     ),
     "a host without names": (
         NativeTools("codex", ("shell",)),
         CLAUDE,
-        Translated(NoTool(), ("shell",)),
+        (NoTool(), ("shell",)),
     ),
 }
 
 
 @pytest.mark.parametrize(("tools", "target", "value"), TRANSLATIONS.values(), ids=TRANSLATIONS)
 def test_each_name_of_another_host_is_translated_or_left_out(
-    tools: NativeTools, target: agenttools.ToolTable, value: Translated
+    tools: NativeTools, target: agenttools.ToolTable, value: tuple[Tools, tuple[str, ...]]
 ) -> None:
-    assert agenttools.translated(tools, target) == value
+    result = agenttools.translated(tools, target)
+    assert (result.tools, result.left_out) == value
+
+
+ADDED: dict[str, tuple[tuple[str, ...], tuple[Added, ...]]] = {
+    "a half of a search": (("Grep",), (Added(("Grep",), "search", ("Glob",)),)),
+    "a half of an edit": (("Read", "Edit"), (Added(("Edit",), "edit", ("Write",)),)),
+    "a half of the web": (("WebFetch",), (Added(("WebFetch",), "web", ("WebSearch",)),)),
+    "another shell": (("PowerShell",), (Added(("PowerShell",), "execute", ("Bash",)),)),
+    "two names of an edit": (
+        ("NotebookEdit", "Write"),
+        (Added(("NotebookEdit", "Write"), "edit", ("Edit",)),),
+    ),
+    "two halves": (
+        ("Grep", "Edit"),
+        (Added(("Grep",), "search", ("Glob",)), Added(("Edit",), "edit", ("Write",))),
+    ),
+    "each tool of the web": (("WebFetch", "WebSearch", "WebFetch"), ()),
+    "one tool with one name": (("Bash", "TodoWrite"), ()),
+    "the former name of a tool": (("Task",), ()),
+    "no equivalent": (("Skill",), ()),
+}
+
+
+@pytest.mark.parametrize(("names", "added"), ADDED.values(), ids=ADDED)
+def test_a_larger_equivalent_is_named(names: tuple[str, ...], added: tuple[Added, ...]) -> None:
+    assert agenttools.translated(claude(*names), COPILOT).added == added
+
+
+@pytest.mark.parametrize("name", ["Grep", "web", "powershell", "edit"])
+def test_a_name_of_copilot_is_always_the_whole_tool(name: str) -> None:
+    assert agenttools.translated(copilot(name), CLAUDE).added == ()
 
 
 def test_each_equivalent_goes_both_ways() -> None:
     for row in EQUIVALENTS:
         for name in (*row.claude, *row.claude_also):
-            assert agenttools.translated(claude(name), COPILOT) == Translated(
-                COPILOT.limited((row.copilot,)), ()
-            )
+            there = agenttools.translated(claude(name), COPILOT)
+            assert (there.tools, there.left_out) == (COPILOT.limited((row.copilot,)), ())
         for name in (row.copilot, *row.aliases):
             for spelling in (name, name.upper()):
-                assert agenttools.translated(copilot(spelling), CLAUDE) == Translated(
-                    CLAUDE.limited(row.claude), ()
-                )
+                back = agenttools.translated(copilot(spelling), CLAUDE)
+                assert (back.tools, back.left_out) == (CLAUDE.limited(row.claude), ())
 
 
 def test_a_capability_is_the_same_by_its_table_and_by_its_names() -> None:

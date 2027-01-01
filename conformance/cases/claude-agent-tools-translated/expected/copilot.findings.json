@@ -106,5 +106,29 @@
     "code": "REWRITTEN",
     "subject": "agents/unread.md",
     "detail": "Wrote the header of the agent from the IR, without the other keys of the file"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "UNSUPPORTED",
+    "subject": "agents/finder.md",
+    "detail": "Agent 'finder' may use Grep of claude: the nearest tool of copilot is 'search', which also does the work of Glob"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "UNSUPPORTED",
+    "subject": "agents/planner.md",
+    "detail": "Agent 'planner' may use NotebookEdit of claude: the nearest tool of copilot is 'edit', which also does the work of Edit, Write"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "UNSUPPORTED",
+    "subject": "agents/planner.md",
+    "detail": "Agent 'planner' may use PowerShell of claude: the nearest tool of copilot is 'execute', which also does the work of Bash"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "UNSUPPORTED",
+    "subject": "agents/reader.md",
+    "detail": "Agent 'reader' may use WebFetch of claude: the nearest tool of copilot is 'web', which also does the work of WebSearch"
   }
 ]
