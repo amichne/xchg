@@ -1,0 +1,312 @@
+/// The record of what ran on each exact version of a host, schema version 1: the record itself, and
+/// the stored output that a row refers to.
+///
+/// A scheduled job appends rows. A reader looks up the version of its host. A version without a
+/// row did not run, and no row says anything about a range.
+@ModuleInfo { minPklVersion = "0.32.0" }
+module xchg.HostRecord
+
+import "pkl:semver"
+
+import "Ir.pkl"
+import "Lock.pkl"
+
+typealias Host = "claude" | "codex" | "copilot"
+
+typealias Event = "SESSION_START" | "PROMPT_SUBMIT" | "PRE_TOOL" | "STOP"
+
+/// What a live case proves of a host: the way to the hooks, or one event.
+typealias Feature =
+  "HOOKS_DEFAULT_PLACE"
+  | "HOOKS_DEFAULT_PLACE_NAMED"
+  | "HOOKS_DEFAULT_PLACE_REPLACED"
+  | "HOOKS_MANIFEST_FILE"
+  | "HOOKS_SNAKE_CASE_EVENTS"
+  | "HOOKS_CAMEL_CASE_EVENTS"
+  | "HOOK_EVENT_SESSION_START"
+  | "HOOK_EVENT_PROMPT_SUBMIT"
+  | "HOOK_EVENT_PRE_TOOL"
+  | "HOOK_EVENT_STOP"
+
+/// The protocol in which the fake model provider answered.
+typealias Provider = "RESPONSES" | "CHAT_COMPLETIONS" | "MESSAGES"
+
+/// Why a run gave no observation.
+typealias StopCode =
+  "BINARY_MISSING"
+  | "WRONG_VERSION"
+  | "REFUSED"
+  | "ACCOUNT_NEEDED"
+  | "FOREIGN_KEY"
+  | "TIMED_OUT"
+  | "FAILED"
+  | "UNFINISHED"
+  | "UNREADABLE_LOG"
+  | "CONVERSION_REJECTED"
+
+/// Why nothing identifies the files of a host.
+typealias Gap = "LOCK_UNREADABLE" | "PACKAGE_MISSING" | "EXECUTABLE_MISSING"
+
+local const number = "(?:0|[1-9][0-9]{0,14})"
+local const part = "(?:\(number)|[0-9]*[A-Za-z][0-9A-Za-z]*)"
+const hidden exact: Regex = Regex(#"\#(number)\.\#(number)\.\#(number)(?:-\#(part)(?:\.\#(part))*)?"#)
+
+/// One released version, such as `0.181.0`, `0.181.0-alpha.9`, or `1.0.130-23`.
+typealias Version = String(length <= 64 && matches(exact))
+
+const function below(lower: String, higher: String): Boolean =
+  semver.Version(lower).isLessThan(semver.Version(higher))
+
+/// A second in UTC, as `2027-01-31T04:05:06Z`.
+typealias Instant =
+  String(
+    matches(Regex("[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z"))
+      && isDay(substring(0, 4).toInt(), substring(5, 7).toInt(), substring(8, 10).toInt())
+  )
+
+const function isDay(year: Int, month: Int, day: Int): Boolean =
+  let (leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0))
+    let (days = List(31, if (leap) 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31))
+      month.isBetween(1, 12) && day.isBetween(1, days[month - 1])
+
+typealias Commit = String(matches(Regex("[0-9a-f]{40}")))
+
+/// The page of the GitHub Actions run that started the host.
+typealias ActionsRun =
+  String(
+    matches(
+      Regex(
+        #"https://github\.com/[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+/actions/runs/[1-9][0-9]*"#,
+      ),
+    )
+  )
+
+/// The digest of a package's archive, in the one spelling that npm gives it.
+typealias IntegrityValue =
+  String(
+    matches(
+      Regex(
+        "sha256-[0-9A-Za-z+/]{42}[AEIMQUYcgkosw048]=|sha384-[0-9A-Za-z+/]{64}|sha512-[0-9A-Za-z+/]{85}[AQgw]==",
+      ),
+    )
+  )
+
+abstract class Integrity {
+  type: "RECORDED" | "MISSING"
+}
+
+class RecordedIntegrity extends Integrity {
+  type: "RECORDED"
+  value: IntegrityValue
+}
+
+/// npm recorded no value for the package.
+class MissingIntegrity extends Integrity {
+  type: "MISSING"
+}
+
+class Package {
+  /// The place of the package below `node_modules`.
+  name: Ir.RelativePath
+  integrity: Integrity
+}
+
+class Executable {
+  /// Below `node_modules`.
+  path: Ir.RelativePath
+  digest: Lock.Digest
+}
+
+abstract class Artifact {
+  type: "IDENTIFIED" | "UNIDENTIFIED"
+}
+
+class Identified extends Artifact {
+  type: "IDENTIFIED"
+  packages: Listing<Package>(!isEmpty)
+  /// The files that the driver starts. The set of their digests is the key that says "the same
+  /// binary". A host can run other files of its packages, and no digest covers those.
+  executables: Listing<Executable>(!isEmpty)
+}
+
+/// Nothing tells which binary ran, so it is the same as no other one.
+class Unidentified extends Artifact {
+  type: "UNIDENTIFIED"
+  gap: Gap
+}
+
+/// The version that the run was compared with, or that no lower one is confirmed.
+abstract class Prior {
+  type: "VERSION" | "NONE"
+}
+
+class PriorVersion extends Prior {
+  type: "VERSION"
+  version: Version
+}
+
+class NoPrior extends Prior {
+  type: "NONE"
+}
+
+/// One start of one hook command. `marker` is the text that the hook entry passes.
+class HookRun {
+  event: Event
+  marker: Ir.NonEmpty
+}
+
+abstract class Outcome {
+  type: "CONFIRMED" | "REGRESSED" | "INCONCLUSIVE"
+}
+
+/// The host ran the hooks that the case expects, and no other one.
+class Confirmed extends Outcome {
+  type: "CONFIRMED"
+}
+
+class Regressed extends Outcome {
+  type: "REGRESSED"
+  missing: Listing<HookRun>
+  unexpected: Listing<HookRun>(
+    missing.length + length > 0
+      && every((run) -> !missing.toList().contains(run))
+  )
+  /// The features that the difference puts in doubt, also the event of each run above.
+  scope: Listing<Feature>(
+    isDistinct
+      && (missing.toList() + unexpected.toList()).every((run) ->
+        toList().contains("HOOK_EVENT_\(run.event)")
+      )
+  )
+}
+
+/// The run says nothing about the hooks of the host.
+class Inconclusive extends Outcome {
+  type: "INCONCLUSIVE"
+  stop: StopCode
+}
+
+abstract class Evidence {
+  type: "RAN" | "SAME_ARTIFACT" | "NO_OUTPUT"
+}
+
+/// This version ran.
+class Ran extends Evidence {
+  type: "RAN"
+  /// Where the observed hooks are, from the directory that holds `v1`.
+  output: String
+}
+
+/// This version did not run. Another one with the same executable files did, and its output counts.
+class SameArtifact extends Evidence {
+  type: "SAME_ARTIFACT"
+  version: Version
+}
+
+/// The attempt gave no observation, so nothing is stored.
+class NoOutput extends Evidence {
+  type: "NO_OUTPUT"
+}
+
+const function outputPath(host: String, version: String, name: String, basis: String): String =
+  "v1/runs/\(host)/\(version)/\(name)/\(basis.replaceFirst("sha256:", "")).json"
+
+class Row {
+  host: Host
+  version: Version
+  /// The directory of the case in `conformance/live`.
+  `case`: Ir.Identity
+  /// The digest of the session, the expected runs, and the installed tree.
+  basis: Lock.Digest
+  artifact: Artifact
+  /// The xchg that ran the case.
+  xchgCommit: Commit
+  provider: Provider
+  ranAt: Instant
+  run: ActionsRun
+  prior: Prior(!(this is PriorVersion) || below((this as PriorVersion).version, version))
+  outcome: Outcome
+  /// There is no output exactly when the outcome is inconclusive.
+  evidence: Evidence(
+    (this is NoOutput) == (outcome is Inconclusive),
+    !(this is Ran) || (this as Ran).output == outputPath(host, version, `case`, basis),
+    !(this is SameArtifact) || (this as SameArtifact).version != version,
+  )
+}
+
+/// What a record holds once for each conclusive row.
+const function subject(row: Row): List =
+  List(row.host, row.version, row.`case`, row.basis, row.evidence.type)
+
+/// The digests of the files that the driver starts, or nothing for a host that no digest names.
+const function key(artifact: Artifact): Set<String> =
+  if (artifact is Identified) artifact.executables.toList().map((e) -> e.digest).toSet() else Set()
+
+const function runs(hooks: Listing<HookRun>): List<String> =
+  hooks.toList().map((run) -> "\(run.event) \(run.marker)").sort()
+
+/// Whether two outcomes say the same. The order in a list has no meaning.
+const function sameOutcome(one: Outcome, other: Outcome): Boolean =
+  if (one is Regressed && other is Regressed)
+    runs(one.missing) == runs(other.missing)
+      && runs(one.unexpected) == runs(other.unexpected)
+      && one.scope.toSet() == other.scope.toSet()
+  else
+    one == other
+
+const function isConclusive(row: Row): Boolean = !(row.outcome is Inconclusive)
+
+const function sameBinary(one: Row, other: Row): Boolean =
+  !key(one.artifact).isEmpty && key(one.artifact) == key(other.artifact)
+
+/// Whether two conclusive rows of one case and basis can both be true. One version is one binary, and
+/// one version or one binary has one outcome.
+const function agree(one: Row, other: Row): Boolean =
+  let (sameVersion = one.host == other.host && one.version == other.version)
+    (!sameVersion
+      || key(one.artifact).isEmpty
+      || key(other.artifact).isEmpty
+      || sameBinary(one, other))
+      && (!(sameVersion || sameBinary(one, other)) || sameOutcome(one.outcome, other.outcome))
+
+/// Whether the earlier row is the run that the evidence of `row` refers to.
+const function ranFor(earlier: Row, row: Row): Boolean =
+  let (version = (row.evidence as SameArtifact).version)
+    subject(earlier) == List(row.host, version, row.`case`, row.basis, "RAN")
+      && sameBinary(earlier, row)
+
+/// Whether a conclusive row fits the conclusive ones before it.
+const function follows(row: Row, conclusive: List<Row>): Boolean =
+  let (
+    earlier =
+      conclusive
+        .takeWhile((other) -> other != row)
+        .filter((other) -> other.`case` == row.`case` && other.basis == row.basis)
+  )
+    earlier.every((other) -> agree(other, row))
+      && (!(row.evidence is SameArtifact) || earlier.any((other) -> ranFor(other, row)))
+
+class HostRecord {
+  schemaVersion: Int(this == 1)
+  /// Each published record has a higher one than the record before it.
+  sequence: Int(isBetween(if (rows.isEmpty) 0 else 1, 9007199254740991))
+  /// In the order in which they came. No row changes or goes away. The current row of a version, or
+  /// of a binary, is the first conclusive one, else the last inconclusive one.
+  rows: Listing<Row>(
+    isDistinct,
+    let (conclusive = toList().filter((row) -> isConclusive(row)))
+      conclusive.map((row) -> subject(row)).isDistinct
+        && conclusive.every((row) -> follows(row, conclusive)),
+  )
+}
+
+/// What one version of a host did in one case, at `outputPath`.
+class StoredOutput {
+  schemaVersion: Int(this == 1)
+  host: Host
+  version: Version
+  `case`: Ir.Identity
+  basis: Lock.Digest
+  /// Every hook that ran. A hook that ran twice is here twice.
+  observed: Listing<HookRun>
+}

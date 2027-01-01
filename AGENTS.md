@@ -36,6 +36,7 @@ Python.
 | Add or read a conformance case | `conformance/cases/<name>/`: `case.json`, `input/`, `market.ir.json` if the case starts from IR, `expected/` unless it only rejects |
 | Change what one host reads or writes | `src/xchg/hosts/<host>.py` |
 | Change the IR shape | `src/xchg/ir.py` with `SCHEMA_VERSION`, and `schema/Ir.pkl` with `schemaVersion` |
+| Change the record of what ran on a host | `src/xchg/hostrecord.py` and `hostrecordjson.py` with `SCHEMA_VERSION`, `schema/HostRecord.pkl` with `schemaVersion`, and `conformance/host-record/` |
 | Run the conversions on the real host binaries | `bin/live`, see "Live runs" in `docs/evaluation.md` |
 
 ## Before handoff

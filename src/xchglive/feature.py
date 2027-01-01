@@ -1,41 +1,17 @@
-"""The host features that a live case proves: a closed set, so a typo matches nothing silently."""
+"""What a live case proves on a host, and which difference puts each of it in doubt."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum, StrEnum
+from enum import Enum
 from typing import TYPE_CHECKING
 
-from xchg.hookbinding import Event
+from xchg.hostrecord import PlaceFeature
 from xchg.jsonvalue import Rejected, texts
 
 if TYPE_CHECKING:
+    from xchg.hostrecord import LiveHost, Observation
     from xchg.jsonvalue import Json
-    from xchglive.observation import LiveHost, Observation
-
-
-class PlaceFeature(StrEnum):
-    """How a host gets from a plugin to its hooks. `proves` in a `case.json` names these.
-
-    A test fails for a feature that no case proves.
-    """
-
-    HOOKS_DEFAULT_PLACE = "HOOKS_DEFAULT_PLACE"
-    """The host runs the file at its default place when the manifest names none."""
-    HOOKS_DEFAULT_PLACE_NAMED = "HOOKS_DEFAULT_PLACE_NAMED"
-    """The manifest names the file at a default place, and the host runs it once.
-
-    It proves neither of the plain rules: a host that ignores the manifest, and one that has no
-    default place, would both pass.
-    """
-    HOOKS_DEFAULT_PLACE_REPLACED = "HOOKS_DEFAULT_PLACE_REPLACED"
-    """A file that the manifest names keeps the host from the one at the default place."""
-    HOOKS_MANIFEST_FILE = "HOOKS_MANIFEST_FILE"
-    """The host runs a file that only the manifest leads to."""
-    HOOKS_SNAKE_CASE_EVENTS = "HOOKS_SNAKE_CASE_EVENTS"
-    """Copilot runs an entry with the event name of its snake_case payloads, as `PreToolUse`."""
-    HOOKS_CAMEL_CASE_EVENTS = "HOOKS_CAMEL_CASE_EVENTS"
-    """Copilot runs an entry with the event name of its camelCase payloads, as `preToolUse`."""
 
 
 class PlaceKind(Enum):
@@ -58,30 +34,6 @@ def kind_of(place: PlaceFeature) -> PlaceKind:
             return PlaceKind.FILE
         case PlaceFeature.HOOKS_SNAKE_CASE_EVENTS | PlaceFeature.HOOKS_CAMEL_CASE_EVENTS:
             return PlaceKind.EVENT_NAME
-
-
-class EventFeature(StrEnum):
-    """The host runs hooks for one event. The expected runs of a case tell these."""
-
-    HOOK_EVENT_SESSION_START = "HOOK_EVENT_SESSION_START"
-    HOOK_EVENT_PROMPT_SUBMIT = "HOOK_EVENT_PROMPT_SUBMIT"
-    HOOK_EVENT_PRE_TOOL = "HOOK_EVENT_PRE_TOOL"
-    HOOK_EVENT_STOP = "HOOK_EVENT_STOP"
-
-
-type Feature = PlaceFeature | EventFeature
-
-
-def event_feature(event: Event) -> EventFeature:
-    match event:
-        case Event.SESSION_START:
-            return EventFeature.HOOK_EVENT_SESSION_START
-        case Event.PROMPT_SUBMIT:
-            return EventFeature.HOOK_EVENT_PROMPT_SUBMIT
-        case Event.PRE_TOOL:
-            return EventFeature.HOOK_EVENT_PRE_TOOL
-        case Event.STOP:
-            return EventFeature.HOOK_EVENT_STOP
 
 
 def read_places(value: Json, where: str) -> frozenset[PlaceFeature]:

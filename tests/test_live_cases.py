@@ -8,13 +8,13 @@ import pytest
 from support import ROOT
 
 from xchg.hookbinding import Event
+from xchg.hostrecord import LiveHost, Observation, PlaceFeature, Run
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import JsonObject, Rejected, dumps, load, obj, texts
 from xchglive.compare import against_origin
 from xchglive.directory import Directory
-from xchglive.feature import PlaceFeature, Proof
+from xchglive.feature import Proof
 from xchglive.livecase import Case, ShellCall, load_cases, read_case
-from xchglive.observation import LiveHost, Observation, Run
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

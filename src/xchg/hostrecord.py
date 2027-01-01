@@ -1,0 +1,696 @@
+"""The record of what ran: which exact version of a host did what a live case expects.
+
+Everything here is a value, and this module is the one author of each shape that a run of a host and
+the record share. `xchglive` starts the hosts and uses these types. This module imports nothing of
+`xchglive`, because the CLI reads the record too and must not reach the code that starts a host.
+`hostrecordjson.py` holds the codec, and `HostRecord.pkl` the contract.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from dataclasses import dataclass, replace
+from datetime import date
+from enum import StrEnum
+from pathlib import PurePosixPath
+from typing import TYPE_CHECKING, override
+
+from xchg.hookbinding import Event
+from xchg.jsonvalue import Rejected, identity
+from xchg.paths import canonical
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+MAX_SEQUENCE = 2**53 - 1
+"""The largest integer that every JSON reader keeps exactly."""
+
+_NUMBER = "(?:0|[1-9][0-9]{0,14})"
+_WORD = "[0-9]*[A-Za-z][0-9A-Za-z]*"
+_PART = f"(?:{_NUMBER}|{_WORD})"
+_VERSION = re.compile(rf"{_NUMBER}\.{_NUMBER}\.{_NUMBER}(?:-{_PART}(?:\.{_PART})*)?")
+_LONGEST_VERSION = 64
+_SHA256 = re.compile(r"sha256:[0-9a-f]{64}")
+_INTEGRITY = re.compile(
+    r"sha256-[0-9A-Za-z+/]{42}[AEIMQUYcgkosw048]="
+    r"|sha384-[0-9A-Za-z+/]{64}"
+    r"|sha512-[0-9A-Za-z+/]{85}[AQgw]=="
+)
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+_INSTANT = re.compile(
+    r"[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z"
+)
+_ACTIONS_RUN = re.compile(
+    r"https://github\.com/[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+/actions/runs/[1-9][0-9]*"
+)
+
+
+class LiveHost(StrEnum):
+    """A host with a driver, so one that can have a row. Amp and Pi have none yet."""
+
+    CLAUDE = "claude"
+    CODEX = "codex"
+    COPILOT = "copilot"
+
+
+class PlaceFeature(StrEnum):
+    """How a host gets from a plugin to its hooks. `proves` in a `case.json` names these.
+
+    A test fails for a feature that no case proves.
+    """
+
+    HOOKS_DEFAULT_PLACE = "HOOKS_DEFAULT_PLACE"
+    """The host runs the file at its default place when the manifest names none."""
+    HOOKS_DEFAULT_PLACE_NAMED = "HOOKS_DEFAULT_PLACE_NAMED"
+    """The manifest names the file at a default place, and the host runs it once.
+
+    It proves neither of the plain rules: a host that ignores the manifest, and one that has no
+    default place, would both pass.
+    """
+    HOOKS_DEFAULT_PLACE_REPLACED = "HOOKS_DEFAULT_PLACE_REPLACED"
+    """A file that the manifest names keeps the host from the one at the default place."""
+    HOOKS_MANIFEST_FILE = "HOOKS_MANIFEST_FILE"
+    """The host runs a file that only the manifest leads to."""
+    HOOKS_SNAKE_CASE_EVENTS = "HOOKS_SNAKE_CASE_EVENTS"
+    """Copilot runs an entry with the event name of its snake_case payloads, as `PreToolUse`."""
+    HOOKS_CAMEL_CASE_EVENTS = "HOOKS_CAMEL_CASE_EVENTS"
+    """Copilot runs an entry with the event name of its camelCase payloads, as `preToolUse`."""
+
+
+class EventFeature(StrEnum):
+    """The host runs hooks for one event. The expected runs of a case tell these."""
+
+    HOOK_EVENT_SESSION_START = "HOOK_EVENT_SESSION_START"
+    HOOK_EVENT_PROMPT_SUBMIT = "HOOK_EVENT_PROMPT_SUBMIT"
+    HOOK_EVENT_PRE_TOOL = "HOOK_EVENT_PRE_TOOL"
+    HOOK_EVENT_STOP = "HOOK_EVENT_STOP"
+
+
+type Feature = PlaceFeature | EventFeature
+
+
+class Provider(StrEnum):
+    """The API that a host speaks to its model provider. The one of a live run is fake."""
+
+    RESPONSES = "RESPONSES"
+    """OpenAI Responses, for Codex."""
+    CHAT_COMPLETIONS = "CHAT_COMPLETIONS"
+    """OpenAI chat completions, for a custom provider of Copilot."""
+    MESSAGES = "MESSAGES"
+    """Anthropic Messages, for Claude."""
+
+
+class StopCode(StrEnum):
+    """The name of each way in which a side of a case gives no observation."""
+
+    BINARY_MISSING = "BINARY_MISSING"
+    WRONG_VERSION = "WRONG_VERSION"
+    REFUSED = "REFUSED"
+    ACCOUNT_NEEDED = "ACCOUNT_NEEDED"
+    FOREIGN_KEY = "FOREIGN_KEY"
+    TIMED_OUT = "TIMED_OUT"
+    FAILED = "FAILED"
+    UNFINISHED = "UNFINISHED"
+    UNREADABLE_LOG = "UNREADABLE_LOG"
+    CONVERSION_REJECTED = "CONVERSION_REJECTED"
+    """xchg wrote no tree for the host, so the driver never started it."""
+
+
+class Gap(StrEnum):
+    """Why nothing identifies what is installed."""
+
+    LOCK_UNREADABLE = "LOCK_UNREADABLE"
+    """npm's own list of the installed packages is absent, or has another shape."""
+    PACKAGE_MISSING = "PACKAGE_MISSING"
+    """That list does not hold a package that the host needs."""
+    EXECUTABLE_MISSING = "EXECUTABLE_MISSING"
+    """A file that the driver or the host's launcher starts is not in the install."""
+
+
+@dataclass(frozen=True, slots=True)
+class Version:
+    """One released version, as `0.180.0`, `0.181.0-alpha.9`, or `1.0.130-23`.
+
+    It is never a range or a tag, and it cannot lead out of a directory. No part holds a hyphen, so
+    `0.180.0-linux-x64` is refused: Codex publishes the binary of one platform under it, without the
+    command `codex`. npm publishes no version with a `+`.
+    """
+
+    text: str
+
+    def __post_init__(self) -> None:
+        if len(self.text) > _LONGEST_VERSION or not _VERSION.fullmatch(self.text):
+            raise Rejected(
+                "VERSION_NOT_EXACT", f"{self.text!r} is not one exact version, such as 0.181.0"
+            )
+
+    def __lt__(self, other: Version) -> bool:
+        """The order of semantic versions, which the stable versions of the three hosts follow."""
+        return self._order < other._order
+
+    @property
+    def _order(self) -> tuple[tuple[int, ...], bool, tuple[tuple[bool, int, str], ...]]:
+        """A pre-release is below its release, a number below a word, and a prefix below the rest."""
+        release, _, pre = self.text.partition("-")
+        parts = pre.split(".") if pre else []
+        return (
+            tuple(map(int, release.split("."))),
+            not parts,
+            tuple((False, int(p), "") if p.isdecimal() else (True, 0, p) for p in parts),
+        )
+
+    @override
+    def __str__(self) -> str:
+        return self.text
+
+
+@dataclass(frozen=True, slots=True)
+class _Sha256:
+    text: str
+
+    def __post_init__(self) -> None:
+        if not _SHA256.fullmatch(self.text):
+            raise Rejected(
+                "INVALID_DIGEST", f"{self.text!r} is not sha256: and 64 lowercase hex digits"
+            )
+
+    @override
+    def __str__(self) -> str:
+        return self.text
+
+
+class FileDigest(_Sha256):
+    """The digest of the content of one file."""
+
+    __slots__ = ()
+
+
+class Basis(_Sha256):
+    """What a run stood on besides the host. `xchglive.recording.basis_of` says what it covers."""
+
+    __slots__ = ()
+
+    @property
+    def digits(self) -> str:
+        return self.text.removeprefix("sha256:")
+
+
+@dataclass(frozen=True, slots=True)
+class Integrity:
+    """The digest of a package's archive, which npm checked when it unpacked the archive.
+
+    Each digest has one spelling. SHA-1 proves no package.
+    """
+
+    text: str
+
+    def __post_init__(self) -> None:
+        if not _INTEGRITY.fullmatch(self.text):
+            raise Rejected("INVALID_DIGEST", f"{self.text!r} is not an npm integrity value")
+
+    @override
+    def __str__(self) -> str:
+        return self.text
+
+
+@dataclass(frozen=True, slots=True)
+class NoIntegrity:
+    """npm recorded no integrity value for the package."""
+
+
+@dataclass(frozen=True, slots=True)
+class Package:
+    name: str
+    """Its place below `node_modules`."""
+    integrity: Integrity | NoIntegrity
+
+    def __post_init__(self) -> None:
+        _ = canonical(self.name)
+
+
+@dataclass(frozen=True, slots=True)
+class Executable:
+    path: str
+    """Below `node_modules`."""
+    digest: FileDigest
+
+    def __post_init__(self) -> None:
+        _ = canonical(self.path)
+
+
+@dataclass(frozen=True, slots=True)
+class Identified:
+    packages: tuple[Package, ...]
+    executables: tuple[Executable, ...]
+
+    def __post_init__(self) -> None:
+        if not self.packages or not self.executables:
+            raise Rejected("INVALID_ARTIFACT", "A host has a package and an executable file")
+
+
+@dataclass(frozen=True, slots=True)
+class Unidentified:
+    gap: Gap
+
+
+type Artifact = Identified | Unidentified
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactKey:
+    """Two hosts with one key are the same binary, whatever their versions say.
+
+    It holds the files that the driver starts and no package, because the integrity value of a
+    package differs for every version. A host can run other files of its packages, and no digest
+    covers those.
+    """
+
+    digests: frozenset[FileDigest]
+
+    def __post_init__(self) -> None:
+        if not self.digests:
+            raise Rejected("INVALID_ARTIFACT", "A key has the digest of a file")
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class NoKey:
+    """Nothing tells which binary ran, so it is equal to no other one, also not to another gap."""
+
+    gap: Gap
+
+
+def key_of(artifact: Artifact) -> ArtifactKey | NoKey:
+    match artifact:
+        case Identified(executables=files):
+            return ArtifactKey(frozenset(file.digest for file in files))
+        case Unidentified(gap):
+            return NoKey(gap)
+
+
+@dataclass(frozen=True, slots=True)
+class Commit:
+    """A commit of xchg."""
+
+    text: str
+
+    def __post_init__(self) -> None:
+        if not _COMMIT.fullmatch(self.text):
+            raise Rejected("INVALID_COMMIT", f"{self.text!r} is not 40 lowercase hex digits")
+
+
+@dataclass(frozen=True, slots=True)
+class Instant:
+    """A second in UTC, as `2027-01-31T04:05:06Z`."""
+
+    text: str
+
+    def __post_init__(self) -> None:
+        if not _INSTANT.fullmatch(self.text) or not _is_day(self.text[:10]):
+            raise Rejected("INVALID_TIME", f"{self.text!r} is not a second in UTC")
+
+
+def _is_day(value: str) -> bool:
+    try:
+        _ = date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+@dataclass(frozen=True, slots=True)
+class ActionsRun:
+    """The page of the GitHub Actions run that started the host."""
+
+    url: str
+
+    def __post_init__(self) -> None:
+        if not _ACTIONS_RUN.fullmatch(self.url):
+            raise Rejected("INVALID_RUN", f"{self.url!r} is not the URL of an Actions run")
+
+
+@dataclass(frozen=True, slots=True)
+class PriorVersion:
+    """The version that the run was compared with."""
+
+    version: Version
+
+
+@dataclass(frozen=True, slots=True)
+class NoPrior:
+    """No lower version of the host is confirmed."""
+
+
+type Prior = PriorVersion | NoPrior
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class Run:
+    """One start of one hook command."""
+
+    event: Event
+    marker: str
+    """The text that the command of the hook entry passes, so it tells which entry ran."""
+
+    def __post_init__(self) -> None:
+        if not self.marker:
+            raise Rejected("INVALID_SHAPE", "A hook run has a marker")
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.event} {self.marker}"
+
+
+@dataclass(frozen=True, slots=True)
+class Observation:
+    """Every hook run of one session, without an order.
+
+    A hook that runs twice counts twice, because a host that reads one file in two ways does
+    something else than one that reads it once.
+    """
+
+    runs: tuple[Run, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "runs", tuple(sorted(self.runs)))
+
+    def without(self, other: Observation) -> tuple[Run, ...]:
+        """The runs that the other observation does not have."""
+        return tuple(sorted((Counter(self.runs) - Counter(other.runs)).elements()))
+
+    @override
+    def __str__(self) -> str:
+        return ", ".join(map(str, self.runs)) or "no hook"
+
+
+@dataclass(frozen=True, slots=True)
+class Confirmed:
+    """The host ran the hooks that the case expects, and no other one."""
+
+
+@dataclass(frozen=True, slots=True)
+class Regressed:
+    missing: tuple[Run, ...]
+    unexpected: tuple[Run, ...]
+    scope: frozenset[Feature]
+    """The features that the difference puts in doubt, also the event of each run above."""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "missing", tuple(sorted(self.missing)))
+        object.__setattr__(self, "unexpected", tuple(sorted(self.unexpected)))
+        if not self.missing and not self.unexpected:
+            raise Rejected("INVALID_OUTCOME", "A regression names a hook run")
+        if set(self.missing) & set(self.unexpected):
+            raise Rejected("INVALID_OUTCOME", "A hook run is either missing or unexpected")
+        events = {event_feature(run.event) for run in (*self.missing, *self.unexpected)}
+        if not events <= self.scope:
+            raise Rejected("INVALID_OUTCOME", "The scope has the event of each run that differs")
+
+
+@dataclass(frozen=True, slots=True)
+class Inconclusive:
+    """The run says nothing about the hooks of the host."""
+
+    stop: StopCode
+
+
+type Conclusive = Confirmed | Regressed
+
+
+def event_feature(event: Event) -> EventFeature:
+    match event:
+        case Event.SESSION_START:
+            return EventFeature.HOOK_EVENT_SESSION_START
+        case Event.PROMPT_SUBMIT:
+            return EventFeature.HOOK_EVENT_PROMPT_SUBMIT
+        case Event.PRE_TOOL:
+            return EventFeature.HOOK_EVENT_PRE_TOOL
+        case Event.STOP:
+            return EventFeature.HOOK_EVENT_STOP
+
+
+@dataclass(frozen=True, slots=True)
+class Ran:
+    """This version ran. Its observed hooks are at `output_path` of the subject."""
+
+
+@dataclass(frozen=True, slots=True)
+class SameArtifact:
+    """This version did not run. Another one with the same key did, and its output counts."""
+
+    version: Version
+
+
+type Evidence = Ran | SameArtifact
+
+
+@dataclass(frozen=True, slots=True)
+class Concluded:
+    """An observation says what the host does."""
+
+    outcome: Conclusive
+    evidence: Evidence
+
+
+type Result = Concluded | Inconclusive
+"""An inconclusive attempt observed nothing, so it has no evidence and no stored output."""
+
+
+@dataclass(frozen=True, slots=True)
+class Subject:
+    """What a row is about."""
+
+    host: LiveHost
+    version: Version
+    case: str
+    basis: Basis
+
+    def __post_init__(self) -> None:
+        _ = identity(self.case, "case")
+
+
+@dataclass(frozen=True, slots=True)
+class Row:
+    subject: Subject
+    artifact: Artifact
+    commit: Commit
+    provider: Provider
+    ran_at: Instant
+    run: ActionsRun
+    prior: Prior
+    result: Result
+
+    def __post_init__(self) -> None:
+        version = self.subject.version
+        if isinstance(self.prior, PriorVersion) and not self.prior.version < version:
+            raise Rejected("INVALID_ROW", f"The prior version of {version} is a lower one")
+        if isinstance(self.result, Concluded) and self.result.evidence == SameArtifact(version):
+            raise Rejected("INVALID_ROW", f"{version} refers to the output of itself")
+
+
+@dataclass(frozen=True, slots=True)
+class Binary:
+    """A case on one binary, at any version that has it. A binary without a key cannot ask."""
+
+    key: ArtifactKey
+    basis: Basis
+    case: str
+
+
+@dataclass(frozen=True, slots=True)
+class NoRow:
+    """Nobody tried it."""
+
+
+@dataclass(frozen=True, slots=True)
+class Record:
+    """Every row so far, in the order in which they came. `append` is the way to grow it.
+
+    Conclusive rows of one subject, or of one binary, basis, and case, agree on the outcome. An
+    inconclusive row contradicts no other one, so each attempt stays. `current_row` says which row a
+    reader takes.
+    """
+
+    sequence: int
+    """Each published record has a higher one than the record before it."""
+    rows: tuple[Row, ...]
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.sequence <= MAX_SEQUENCE or (self.rows and not self.sequence):
+            raise Rejected("INVALID_SEQUENCE", f"{self.sequence} does not count this record")
+        history = _History()
+        for row in self.rows:
+            if not history.add(row):
+                raise Rejected("REPEATED_ROW", f"The record has {_shown(row)} twice")
+
+
+class _History:
+    """The rows before the next one, by what every comparison needs to be equal."""
+
+    def __init__(self) -> None:
+        self._rows: dict[tuple[str, Basis], list[Row]] = {}
+
+    def add(self, row: Row) -> bool:
+        """Add a row that says something new, and tell whether it did."""
+        earlier = self._rows.setdefault((row.subject.case, row.subject.basis), [])
+        match row.result:
+            case Inconclusive():
+                new = row not in earlier
+            case Concluded() as result:
+                new = _adds(row, result, earlier)
+        if new:
+            earlier.append(row)
+        return new
+
+
+def _adds(row: Row, result: Concluded, earlier: Iterable[Row]) -> bool:
+    concluded = [(old, old.result) for old in earlier if isinstance(old.result, Concluded)]
+    for old, other in concluded:
+        same_version = old.subject == row.subject
+        if same_version and _other_files(old.artifact, row.artifact):
+            raise Rejected("ARTIFACT_CONFLICT", f"{_shown(row)} was another file before")
+        if (same_version or _same_binary(old, row)) and other.outcome != result.outcome:
+            raise Rejected(
+                "OUTCOME_CONFLICT", f"{_shown(row)} contradicts the row of {old.subject.version}"
+            )
+    if isinstance(result.evidence, SameArtifact):
+        origin = replace(row.subject, version=result.evidence.version)
+        ran = [old for old, other in concluded if old.subject == origin and other.evidence == Ran()]
+        if not ran:
+            raise Rejected(
+                "NO_STORED_OUTPUT", f"{_shown(row)}: no earlier row ran {origin.version}"
+            )
+        if not _same_binary(ran[0], row):
+            raise Rejected("ARTIFACT_CONFLICT", f"{_shown(row)}: {origin.version} is another file")
+    return not any(
+        old.subject == row.subject and type(other.evidence) is type(result.evidence)
+        for old, other in concluded
+    )
+
+
+def _shown(row: Row) -> str:
+    return f"{row.subject.host} {row.subject.version} {row.subject.case}"
+
+
+def _same_binary(left: Row, right: Row) -> bool:
+    """`NoKey` is equal to nothing, so an unidentified artifact proves no sameness."""
+    return key_of(left.artifact) == key_of(right.artifact)
+
+
+def _other_files(left: Artifact, right: Artifact) -> bool:
+    """Whether the digests prove a difference. An artifact without a key proves nothing."""
+    match key_of(left), key_of(right):
+        case ArtifactKey() as one, ArtifactKey() as other:
+            return one != other
+        case (NoKey(), _) | (_, NoKey()):
+            return False
+
+
+@dataclass(frozen=True, slots=True)
+class Grown:
+    record: Record
+    repeated: tuple[Row, ...]
+    """The rows that the record had already. It keeps the first one of each."""
+
+
+@dataclass(frozen=True, slots=True)
+class Unchanged:
+    """The record had every row already, so there is no next record to publish."""
+
+    repeated: tuple[Row, ...]
+
+
+def append(record: Record, rows: Iterable[Row]) -> Grown | Unchanged:
+    """Add what is new. No row of the record changes or goes away.
+
+    A run of a host covers every case, so it repeats rows whenever one case is new. A conclusive
+    repeat with the same outcome says nothing new and is left out. One with another outcome rejects,
+    because either the record or the run is wrong, and a person must decide which. Each inconclusive
+    attempt is new, unless it is the same row.
+    """
+    history = _History()
+    for row in record.rows:
+        _ = history.add(row)
+    added: list[Row] = []
+    repeated: list[Row] = []
+    for row in rows:
+        (added if history.add(row) else repeated).append(row)
+    if not added:
+        return Unchanged(tuple(repeated))
+    return Grown(Record(record.sequence + 1, (*record.rows, *added)), tuple(repeated))
+
+
+def advance(held: Record, incoming: Record) -> Record:
+    """Take a newer document in place of the one that the caller has."""
+    if incoming.sequence <= held.sequence:
+        raise Rejected(
+            "STALE_SEQUENCE", f"Sequence {incoming.sequence} is not above {held.sequence}"
+        )
+    if incoming.rows[: len(held.rows)] != held.rows:
+        raise Rejected("HISTORY_REWRITTEN", "The newer record changed or lost a row")
+    return incoming
+
+
+def rows_of(record: Record, about: Subject | Binary) -> tuple[Row, ...]:
+    """Every row about one version, or about one binary at any version, in the order of the record."""
+    match about:
+        case Subject():
+            return tuple(row for row in record.rows if row.subject == about)
+        case Binary(key, basis, case):
+            return tuple(
+                row
+                for row in record.rows
+                if (row.subject.basis, row.subject.case) == (basis, case)
+                and key_of(row.artifact) == key
+            )
+
+
+def current_row(record: Record, about: Subject | Binary) -> Row | NoRow:
+    """The row that a reader takes: the first conclusive one, else the newest inconclusive one.
+
+    The conclusive rows agree on the outcome, and a later attempt without a result does not undo it.
+    """
+    rows = rows_of(record, about)
+    concluded = [row for row in rows if isinstance(row.result, Concluded)]
+    return (concluded[:1] or list(rows[-1:]) or [NoRow()])[0]
+
+
+def prior_of(record: Record, host: LiveHost, case: str, below: Version) -> Prior:
+    """The highest confirmed version below this one. The order of publication does not count."""
+    confirmed = [
+        row.subject.version
+        for row in record.rows
+        if row.subject.host is host
+        and row.subject.case == case
+        and row.subject.version < below
+        and isinstance(row.result, Concluded)
+        and isinstance(row.result.outcome, Confirmed)
+    ]
+    return PriorVersion(max(confirmed)) if confirmed else NoPrior()
+
+
+@dataclass(frozen=True, slots=True)
+class StoredOutput:
+    """Every hook that one version of a host ran in one case: the input of a later comparison."""
+
+    subject: Subject
+    observed: Observation
+
+    @property
+    def path(self) -> PurePosixPath:
+        return output_path(self.subject)
+
+
+def output_path(subject: Subject) -> PurePosixPath:
+    """Where a stored output is, from the directory that holds `v1`.
+
+    Each part of the subject is one segment, so no two subjects share a file, and a new case changes
+    no file. The name is the digits of the basis, because Windows allows no colon in a file name.
+    """
+    return PurePosixPath(
+        "v1/runs",
+        subject.host.value,
+        subject.version.text,
+        subject.case,
+        f"{subject.basis.digits}.json",
+    )

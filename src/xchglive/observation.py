@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from collections import Counter
-from dataclasses import dataclass
-from enum import StrEnum
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING
 
 from xchg.hookbinding import Event
+from xchg.hostrecord import LiveHost, Observation, Run
 from xchg.jsonvalue import Rejected, load, obj, text
 from xchg.nativehooks import HookHost, names
 
@@ -16,49 +14,6 @@ if TYPE_CHECKING:
 
 LOG_VARIABLE = "XCHG_LIVE_LOG"
 """Each hook of a live case appends one line to the file that this variable names."""
-
-
-class LiveHost(StrEnum):
-    """A host with a driver. Amp and Pi have none yet."""
-
-    CLAUDE = "claude"
-    CODEX = "codex"
-    COPILOT = "copilot"
-
-
-@dataclass(frozen=True, slots=True, order=True)
-class Run:
-    """One start of one hook command."""
-
-    event: Event
-    marker: str
-    """The text that the command of the hook entry passes, so it tells which entry ran."""
-
-    @override
-    def __str__(self) -> str:
-        return f"{self.event} {self.marker}"
-
-
-@dataclass(frozen=True, slots=True)
-class Observation:
-    """Every hook run of one session, without an order.
-
-    A hook that runs twice counts twice, because a host that reads one file in two ways does
-    something else than one that reads it once.
-    """
-
-    runs: tuple[Run, ...]
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "runs", tuple(sorted(self.runs)))
-
-    def without(self, other: Observation) -> tuple[Run, ...]:
-        """The runs that the other observation does not have."""
-        return tuple(sorted((Counter(self.runs) - Counter(other.runs)).elements()))
-
-    @override
-    def __str__(self) -> str:
-        return ", ".join(map(str, self.runs)) or "no hook"
 
 
 def parse_log(host: LiveHost, data: bytes) -> Observation:

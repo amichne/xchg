@@ -1,44 +1,15 @@
-"""The exact version of a host, and the command-line text that names one."""
+"""The command-line text that names the exact version of a host."""
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING
 
+from xchg.hostrecord import LiveHost, Version
 from xchg.jsonvalue import Rejected
-from xchglive.observation import LiveHost
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
-
-_NUMBER = "(?:0|[1-9][0-9]*)"
-_WORD = "[0-9]*[A-Za-z][0-9A-Za-z]*"
-_PART = f"(?:{_NUMBER}|{_WORD})"
-_EXACT = re.compile(rf"{_NUMBER}\.{_NUMBER}\.{_NUMBER}(?:-{_PART}(?:\.{_PART})*)?")
-"""The forms of the three packages: `0.180.0`, `0.181.0-alpha.9`, `1.0.130-23`.
-
-No part holds a hyphen, so `0.180.0-linux-x64` is refused: Codex publishes the binary of one platform
-under it, without the command `codex`. npm publishes no version with a `+`.
-"""
-
-
-@dataclass(frozen=True, slots=True)
-class Version:
-    """One released version. It is never a range or a tag, and it is safe as a directory name."""
-
-    text: str
-
-    def __post_init__(self) -> None:
-        if not _EXACT.fullmatch(self.text):
-            raise Rejected(
-                "VERSION_NOT_EXACT",
-                f"{self.text!r} is not one exact version, such as 0.181.0 or 0.181.0-alpha.9",
-            )
-
-    @override
-    def __str__(self) -> str:
-        return self.text
 
 
 @dataclass(frozen=True, slots=True)

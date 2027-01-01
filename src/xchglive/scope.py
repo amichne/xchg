@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from xchg.hostrecord import event_feature
 from xchglive.compare import Missing, Unexpected, against_expected
-from xchglive.feature import PlaceKind, event_feature
+from xchglive.feature import PlaceKind
 
 if TYPE_CHECKING:
-    from xchglive.feature import Feature, Proof
-    from xchglive.observation import Observation
+    from xchg.hostrecord import Feature, Observation
+    from xchglive.feature import Proof
 
 
 def scope_of(proof: Proof, observed: Observation) -> frozenset[Feature]:

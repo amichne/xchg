@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from enum import Enum, StrEnum
+from enum import Enum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Lock, Thread
 from typing import TYPE_CHECKING, Self, override
 
+from xchg.hostrecord import Provider
 from xchg.jsonvalue import Rejected, array, load, obj, text
 from xchglive.livecase import ShellCall, TextAnswer
 
@@ -29,45 +30,35 @@ MODEL_TEXT = "done"
 _CALL = "call_0"
 
 
-class Dialect(StrEnum):
-    """The API that a host speaks to its model provider."""
+def path_of(provider: Provider) -> str:
+    match provider:
+        case Provider.RESPONSES:
+            return "/v1/responses"
+        case Provider.CHAT_COMPLETIONS:
+            return "/v1/chat/completions"
+        case Provider.MESSAGES:
+            return "/v1/messages"
 
-    RESPONSES = "RESPONSES"
-    """OpenAI Responses, for Codex."""
-    CHAT_COMPLETIONS = "CHAT_COMPLETIONS"
-    """OpenAI chat completions, for a custom provider of Copilot."""
-    MESSAGES = "MESSAGES"
-    """Anthropic Messages, for Claude."""
 
-    @property
-    def path(self) -> str:
-        match self:
-            case Dialect.RESPONSES:
-                return "/v1/responses"
-            case Dialect.CHAT_COMPLETIONS:
-                return "/v1/chat/completions"
-            case Dialect.MESSAGES:
-                return "/v1/messages"
+def shell_of(provider: Provider) -> str:
+    """The name of the shell tool of the host that speaks to this provider."""
+    match provider:
+        case Provider.RESPONSES:
+            return "exec_command"
+        case Provider.CHAT_COMPLETIONS:
+            return "bash"
+        case Provider.MESSAGES:
+            return "Bash"
 
-    @property
-    def shell(self) -> str:
-        """The name of the shell tool of the host that speaks this dialect."""
-        match self:
-            case Dialect.RESPONSES:
-                return "exec_command"
-            case Dialect.CHAT_COMPLETIONS:
-                return "bash"
-            case Dialect.MESSAGES:
-                return "Bash"
 
-    def shell_arguments(self, command: str) -> JsonObject:
-        match self:
-            case Dialect.RESPONSES:
-                return {"cmd": command}
-            case Dialect.CHAT_COMPLETIONS:
-                return {"command": command, "description": "Run the scripted command"}
-            case Dialect.MESSAGES:
-                return {"command": command}
+def _shell_arguments(provider: Provider, command: str) -> JsonObject:
+    match provider:
+        case Provider.RESPONSES:
+            return {"cmd": command}
+        case Provider.CHAT_COMPLETIONS:
+            return {"command": command, "description": "Run the scripted command"}
+        case Provider.MESSAGES:
+            return {"command": command}
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,25 +82,25 @@ class CallShell:
 type Turn = Say | CallShell
 
 
-def parse_request(dialect: Dialect, data: bytes) -> Request:
+def parse_request(dialect: Provider, data: bytes) -> Request:
     raw = obj(load(data, "model request"), "model request")
     tools = [obj(tool, "tools[]") for tool in array(raw.get("tools", []), "tools")]
     match dialect:
-        case Dialect.RESPONSES:
+        case Provider.RESPONSES:
             offered = [tool.get("name") for tool in tools]
             items = [obj(item, "input[]") for item in array(raw.get("input"), "input")]
             answered = any(item.get("type") == "function_call_output" for item in items)
-        case Dialect.CHAT_COMPLETIONS:
+        case Provider.CHAT_COMPLETIONS:
             offered = [obj(tool.get("function", {}), "function").get("name") for tool in tools]
             answered = any(message.get("role") == "tool" for message in _messages(raw))
-        case Dialect.MESSAGES:
+        case Provider.MESSAGES:
             offered = [tool.get("name") for tool in tools]
             answered = any(
                 isinstance(block, dict) and block.get("type") == "tool_result"
                 for message in _messages(raw)
                 for block in _blocks(message.get("content"))
             )
-    return Request(text(raw.get("model"), "model"), dialect.shell in offered, answered)
+    return Request(text(raw.get("model"), "model"), shell_of(dialect) in offered, answered)
 
 
 def _messages(raw: JsonObject) -> list[JsonObject]:
@@ -130,17 +121,17 @@ def turn(session: Session, request: Request) -> Turn:
             return Say(MODEL_TEXT)
 
 
-def frame(dialect: Dialect, model: str, answer: Turn) -> bytes:
+def frame(dialect: Provider, model: str, answer: Turn) -> bytes:
     """One complete answer as a stream of server-sent events."""
     match dialect:
-        case Dialect.RESPONSES:
+        case Provider.RESPONSES:
             return _typed(_responses(answer))
-        case Dialect.CHAT_COMPLETIONS:
+        case Provider.CHAT_COMPLETIONS:
             chunks = _chat(model, answer)
             return b"".join(f"data: {json.dumps(c)}\n\n".encode() for c in chunks) + (
                 b"data: [DONE]\n\n"
             )
-        case Dialect.MESSAGES:
+        case Provider.MESSAGES:
             return _typed(_anthropic(model, answer))
 
 
@@ -148,8 +139,8 @@ def _typed(events: list[JsonObject]) -> bytes:
     return b"".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n".encode() for e in events)
 
 
-def _arguments(dialect: Dialect, command: str) -> str:
-    return json.dumps(dialect.shell_arguments(command))
+def _arguments(dialect: Provider, command: str) -> str:
+    return json.dumps(_shell_arguments(dialect, command))
 
 
 def _responses(answer: Turn) -> list[JsonObject]:
@@ -169,8 +160,8 @@ def _responses(answer: Turn) -> list[JsonObject]:
                 "type": "function_call",
                 "id": "fc_0",
                 "call_id": _CALL,
-                "name": Dialect.RESPONSES.shell,
-                "arguments": _arguments(Dialect.RESPONSES, command),
+                "name": shell_of(Provider.RESPONSES),
+                "arguments": _arguments(Provider.RESPONSES, command),
                 "status": "completed",
             }
     opened: JsonObject = {
@@ -202,9 +193,9 @@ def _chat(model: str, answer: Turn) -> list[JsonObject]:
             delta = {"role": "assistant", "content": said}
             reason = "stop"
         case CallShell(command):
-            dialect = Dialect.CHAT_COMPLETIONS
+            dialect = Provider.CHAT_COMPLETIONS
             function: JsonObject = {
-                "name": dialect.shell,
+                "name": shell_of(dialect),
                 "arguments": _arguments(dialect, command),
             }
             call: JsonObject = {"index": 0, "id": _CALL, "type": "function", "function": function}
@@ -232,8 +223,8 @@ def _anthropic(model: str, answer: Turn) -> list[JsonObject]:
             delta = {"type": "text_delta", "text": said}
             reason = "end_turn"
         case CallShell(command):
-            dialect = Dialect.MESSAGES
-            block = {"type": "tool_use", "id": "toolu_0", "name": dialect.shell, "input": {}}
+            dialect = Provider.MESSAGES
+            block = {"type": "tool_use", "id": "toolu_0", "name": shell_of(dialect), "input": {}}
             delta = {
                 "type": "input_json_delta",
                 "partial_json": _arguments(dialect, command),
@@ -302,7 +293,7 @@ def _only_the_key(headers: Message) -> bool:
 class FakeProvider:
     """The server of one session, as a context manager."""
 
-    def __init__(self, dialect: Dialect, session: Session) -> None:
+    def __init__(self, dialect: Provider, session: Session) -> None:
         self.dialect = dialect
         self.session = session
         self._lock = Lock()
@@ -328,7 +319,7 @@ class FakeProvider:
 
     def reply(self, path: str, data: bytes) -> Reply:
         """Answer a POST that carries the made-up key. `_handler` lets no other one through."""
-        if path.partition("?")[0] != self.dialect.path:
+        if path.partition("?")[0] != path_of(self.dialect):
             return NO_PAGE
         try:
             request = parse_request(self.dialect, data)
