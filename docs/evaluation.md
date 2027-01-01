@@ -3379,13 +3379,15 @@ An answer that does not say plainly where it ends counts as broken off. The modu
 the rules do not depend on the build of Python:
 
 - A line ends with CR LF and has at most 65536 bytes. A bare LF breaks the answer.
-- A head has a status line of HTTP/1, at most 100 header lines, and a blank line. Each header line is a name
+- A head has a status line of HTTP/1.1, at most 100 header lines, and a blank line. Each header line is a name
   from the characters of an RFC 9110 token, a colon, and a value without CR, LF, or NUL. A value that goes
-  on in the next line breaks the answer. At most 100 interim answers, such as `100 Continue`, can come first.
+  on in the next line breaks the answer. At most 100 interim answers, such as `100 Continue`, can come first. `101` is no interim
+  answer but a status other than 200.
 - `Transfer-Encoding` is `chunked` or absent. An extension after the size of a chunk is ignored. Trailers
   follow the rules of header lines, with the blank line, and are ignored too.
-- Without chunks, `Content-Length` is one number of at most 19 digits. Without either, the document ends with
-  the connection, so a cut one shows only as invalid JSON.
+- Without chunks, `Content-Length` is one number of at most 19 digits. Equal repeats of it count as one.
+- An answer without chunks and without a length counts as broken off. The end of the connection does not
+  show whether the document is whole, also over TLS.
 - A length, or a chunk, that does not fit under 64 MiB is refused before its bytes are read.
 
 The tests use a server on `127.0.0.1`. No run has asked the real registry yet, so neither the limits nor these
