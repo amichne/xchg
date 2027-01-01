@@ -146,8 +146,9 @@ To keep such a file off, move or remove it in the source. xchg copies it either 
 
 A hook file is the exception, because a hook runs a command. Claude and Codex load `hooks/hooks.json`
 when no manifest value replaces it, and so does Copilot with a legacy manifest, which may also have
-the file at `hooks.json`. With an Agent Plugins manifest, Copilot loads only
-`com.github.copilot/hooks/hooks.json`. A projection that would leave a stored hook file at such a
+the file at `hooks.json`. With an Agent Plugins manifest, Copilot loads
+`com.github.copilot/hooks/hooks.json`. With version 1.1.0 of that manifest it also loads a root
+`hooks.json`, which xchg does not model and rejects with `UNSUPPORTED_HOOKS`. A projection that would leave a stored hook file at such a
 place, where the target loads it and the IR has no hook component, rejects with `STORED_HOOKS`.
 `docs/evaluation.md` has the places of each host and the values that replace them.
 

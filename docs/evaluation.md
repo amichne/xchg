@@ -820,7 +820,7 @@ manifest replaces them:
 | Claude | `hooks/hooks.json` | No manifest. Without one, the inline hooks of the entry | Measured, see the section above |
 | Codex | `hooks/hooks.json` | In `hooks` of the manifest, a path that starts with `./` or a list of such paths | Run with Codex 0.180.0 and a scripted model provider, 2027-01-01 |
 | Copilot, legacy manifest | `hooks.json` or `hooks/hooks.json` | In `hooks` of the manifest, a path to a file that exists, or inline hooks | Run with Copilot CLI 1.0.129 and a scripted model provider, 2027-01-01 |
-| Copilot, Agent Plugins manifest | `com.github.copilot/hooks/hooks.json` | Nothing | Run with Copilot CLI 1.0.129 and a scripted model provider, 2027-01-01, with versions 1.0.0 and 1.1.0 |
+| Copilot, Agent Plugins manifest | `com.github.copilot/hooks/hooks.json`. With version 1.1.0 also a root `hooks.json`, which xchg rejects | Nothing | Run with Copilot CLI 1.0.129 and a scripted model provider, 2027-01-01, with versions 1.0.0 and 1.1.0 |
 
 Codex gives other `hooks` values a meaning that xchg does not model. Codex 0.180.0 did this, and an
 Agent Plugins `$schema` in the manifest changed nothing:
@@ -1810,8 +1810,8 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
 | Claude | 36 | 29 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
-| Codex | 38 | 28 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
-| Copilot | 17 | 15 | `POWERSHELL` 2 |
+| Codex | 39 | 29 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
+| Copilot | 19 | 17 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -1849,6 +1849,7 @@ The files that reject are not in these totals.
 | `codex-edit-guard/expected/claude/plugins/guard-kit/hooks/edits.hooks.json` | 1 | 1 | none |
 | `codex-edit-guard/expected/codex/.agents/plugins/guard-kit/hooks/edits.hooks.json` | 1 | 1 | none |
 | `codex-edit-guard/input/.agents/plugins/guard-kit/hooks/edits.hooks.json` | 1 | 1 | none |
+| `codex-hooks-path-without-dot/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-lock-drift/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-locked/expected/claude/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-locked/expected/codex/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
@@ -1879,6 +1880,8 @@ The files that reject are not in these totals.
 | `copilot-agent-plugin/expected/copilot/.github/plugin/review-kit/hooks.json` | 1 | 1 | none |
 | `copilot-agent-plugin/input/.github/plugin/review-kit/com.github.copilot/hooks/hooks.json` | 1 | 1 | none |
 | `copilot-agent-plugin/input/.github/plugin/review-kit/hooks.json` | 1 | 1 | none |
+| `copilot-agent-plugin-root-hooks/input/.github/plugin/review-kit/com.github.copilot/hooks/hooks.json` | 1 | 1 | none |
+| `copilot-agent-plugin-root-hooks/input/.github/plugin/review-kit/hooks.json` | 1 | 1 | none |
 | `copilot-basic/expected/copilot/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
 | `copilot-basic/input/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
 | `ir-entry-hooks/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
