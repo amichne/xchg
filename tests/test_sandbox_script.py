@@ -81,19 +81,52 @@ def test_a_cache_hit_skips_both_install_steps() -> None:
 
 def test_hosts_from_another_sandbox_are_not_restored() -> None:
     (key,) = _calls("key: live-hosts-")
-    assert "'src/sandbox.sh'" in key
+    assert "'src/sandbox.sh', 'src/sandboxkeys.py'" in key
 
 
-def test_a_mount_that_stays_writable_stops_the_script() -> None:
-    script = SCRIPT.read_text()
-    (loop,) = re.findall(r"case \"\$target\" in\n(.*?)esac", script, flags=re.DOTALL)
-    assert [line.strip() for line in loop.splitlines() if line.strip()] == [
-        "/proc | /proc/sys/fs/binfmt_misc) ;;",
-        '*) mount -o remount,bind,ro "$target" || stop "NOT_READ_ONLY $target" ;;',
-    ]
+def _read_only(folder: Path, mount: str, findmnt: str) -> tuple[int, str, str]:
+    """Run the function of the script that makes every mount read-only, with stubs as its tools."""
+    (function,) = re.findall(
+        r"^every_mount_read_only\(\) \{\n.*?^\}\n",
+        SCRIPT.read_text(),
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    (stop,) = re.findall(
+        r"^stop\(\) \{\n.*?^\}\n", SCRIPT.read_text(), flags=re.MULTILINE | re.DOTALL
+    )
+    for name, body in (("mount", mount), ("findmnt", findmnt)):
+        _ = (folder / name).write_text(f"#!/bin/sh\n{body}\n")
+        (folder / name).chmod(0o755)
+    ended = subprocess.run(
+        ["/bin/sh", "-euc", f"{stop}{function}every_mount_read_only\necho went-on"],
+        env={"PATH": str(folder)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return ended.returncode, ended.stdout, ended.stderr
 
 
-def test_every_new_mount_for_the_command_has_both_flags() -> None:
+TARGETS = "printf '%s\\n' / /proc /proc/sys/fs/binfmt_misc /opt /usr"
+
+
+def test_a_mount_that_stays_writable_stops_the_script(tmp_path: Path) -> None:
+    ended = _read_only(tmp_path, '[ "$3" != /opt ]', TARGETS)
+    assert ended == (2, "", "sandbox: outcome=NOT_READ_ONLY /opt\n")
+
+
+def test_every_mount_but_the_old_proc_becomes_read_only(tmp_path: Path) -> None:
+    code, out, _ = _read_only(tmp_path, 'echo "$*"', TARGETS)
+    options = "-o remount,bind,ro"
+    assert (code, out) == (0, f"{options} /\n{options} /opt\n{options} /usr\nwent-on\n")
+
+
+def test_a_list_of_mounts_that_fails_stops_the_script(tmp_path: Path) -> None:
+    code, out, _ = _read_only(tmp_path, "true", "exit 1")
+    assert (code, out) == (1, "")
+
+
+def test_the_hosts_and_each_new_tmpfs_have_both_flags() -> None:
     mounts = re.findall(
         r"^.*mount (?:-t tmpfs|-o remount\S* \"\$PLACE/hosts|-o remount\S* /run).*$",
         SCRIPT.read_text(),

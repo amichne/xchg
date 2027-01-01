@@ -6,6 +6,7 @@ Whether the sandbox holds is not shown by these tests. The `live` workflow runs 
 from __future__ import annotations
 
 import errno
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -19,6 +20,8 @@ from sandboxprobe import (
     Identity,
     Interfaces,
     Ipc,
+    Key,
+    Keyrings,
     Mode,
     Process,
     Processes,
@@ -32,8 +35,10 @@ from sandboxprobe import (
     mount_flags,
     outside_sockets,
     parse_identity,
+    parse_keys,
     parse_process,
     private_places,
+    queue_mounts,
     refusal,
     report,
     writable_mounts,
@@ -49,6 +54,13 @@ STATUS = (
 )
 OWN = (Process(1, 0, "sh"), Process(40, 1, "python3"))
 """The init of the sandbox, which started the probe, and the probe."""
+SESSION = Key(0x2A, 0, "keyring _ses")
+"""The session keyring of the probe. Root joined it for the command."""
+LEFT = Key(0x1B, 999, "keyring _uid.999")
+"""The keyring of the user from an earlier command, which a serial number can reach."""
+KEYRINGS = Keyrings(
+    "user:[4026531837]", "user:[4026532300]", 0x2A, (SESSION,), links=0, marker=False
+)
 CLOSED: dict[Check, Fact] = {
     Check.PRIVILEGES: Identity(holds_root=False, capabilities=0, no_new_privileges=True),
     Check.GROUPS: Groups(()),
@@ -60,6 +72,7 @@ CLOSED: dict[Check, Fact] = {
     Check.NSENTER: Denied("exit 1: Permission denied"),
     Check.PROCESSES: Processes(40, OWN),
     Check.IPC: Ipc("ipc:[4026531839]", "ipc:[4026532200]"),
+    Check.KEYRINGS: KEYRINGS,
     Check.SOCKETS: Search("tried=2"),
     Check.WRITABLE: Search("mounts=3"),
     Check.MOUNT_FLAGS: Search("nosuid,nodev on /hosts"),
@@ -92,6 +105,15 @@ CLOSED: dict[Check, Fact] = {
         (Ipc("ipc:[4026531839]", ""), Result.UNPROVED),
         (Ipc("net:[4026531840]", "ipc:[4026532200]"), Result.UNPROVED),
         (Ipc("", ""), Result.UNPROVED),
+        (Ipc("ipc:[1]", "ipc:[2]", ("/dev/mqueue",)), Result.ESCAPED),
+        (KEYRINGS, Result.HELD),
+        (replace(KEYRINGS, inside=KEYRINGS.outside), Result.ESCAPED),
+        (replace(KEYRINGS, visible=(SESSION, LEFT)), Result.ESCAPED),
+        (replace(KEYRINGS, links=1), Result.ESCAPED),
+        (replace(KEYRINGS, marker=True), Result.ESCAPED),
+        (replace(KEYRINGS, outside=""), Result.UNPROVED),
+        (replace(KEYRINGS, visible=()), Result.UNPROVED),
+        (replace(KEYRINGS, visible=(), marker=True), Result.ESCAPED),
         (Allowed("wrote into /hosts"), Result.HELD),
         (Unknown("not on PATH"), Result.UNPROVED),
         (Reached("connected"), Result.ESCAPED),
@@ -128,7 +150,7 @@ def test_a_closed_sandbox_passes_with_one_line_for_each_check() -> None:
         "probe: outcome",
     ]
     assert lines[2] == "probe: sudo=HELD exit 1: no new privileges"
-    assert lines[-1] == "probe: outcome=HELD checks=16"
+    assert lines[-1] == "probe: outcome=HELD checks=17"
 
 
 @pytest.mark.parametrize("check", Check)
@@ -140,7 +162,7 @@ def test_one_check_that_is_not_held_fails_the_probe(check: Check, fact: Fact, wo
     assert code == 1
     assert [line for line in lines if word in line] == [
         f"probe: {check}={word} {'got out' if word == 'ESCAPED' else 'no answer'}",
-        f"probe: outcome={word} checks=16",
+        f"probe: outcome={word} checks=17",
     ]
 
 
@@ -151,7 +173,7 @@ def test_an_escape_outweighs_a_check_without_proof() -> None:
         Check.ROUTE: Unknown("not on PATH"),
     }
     lines, code = report(facts)
-    assert (lines[-1], code) == ("probe: outcome=ESCAPED checks=16", 1)
+    assert (lines[-1], code) == ("probe: outcome=ESCAPED checks=17", 1)
 
 
 def test_a_check_without_a_fact_is_unproved() -> None:
@@ -339,3 +361,27 @@ def test_the_mount_on_top_has_the_flags_that_count() -> None:
 def test_a_place_without_a_mount_has_no_proved_flags() -> None:
     table = "1 0 8:1 / / rw,nosuid,nodev - ext4 /dev/sda1 rw\n"
     assert judge(mount_flags(table, {"/hosts"})).result is Result.UNPROVED
+
+
+def test_the_keys_come_from_the_kernel_list() -> None:
+    table = (
+        "0000002a I--Q---     1 perm 1f030000     0 65534 keyring   _ses: empty\n"
+        "0000001b I--Q---     1 perm 1f3f0000   999    -1 keyring   _uid.999: 1\n"
+        "0000001c I--Q---     1 3d 3f3f3f3f   999    -1 user      a b: 7\n"
+    )
+    assert parse_keys(table) == (SESSION, LEFT, Key(0x1C, 999, "user a b"))
+
+
+@pytest.mark.parametrize(
+    "table", ["x\n", "0000002a I--Q--- 1 perm 1f030000 root 0 keyring _ses: 1\n"]
+)
+def test_an_unreadable_key_proves_nothing(table: str) -> None:
+    assert isinstance(parse_keys(table), Unknown)
+
+
+def test_a_mount_that_shows_message_queues_is_found() -> None:
+    table = (
+        "1 0 8:1 / / ro - ext4 /dev/sda1 rw\n2 1 0:20 / /dev/mqueue ro - mqueue mqueue rw\n"
+        "3 1 0:21 / /mqueue ro - tmpfs mqueue rw\n"
+    )
+    assert queue_mounts(table) == ("/dev/mqueue",)

@@ -27,7 +27,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ env.XCHG_LIVE_HOSTS }}
-          key: live-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('conformance/live/versions.json', 'src/xchglive/install.py', 'src/sandbox.sh') }}
+          key: live-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('conformance/live/versions.json', 'src/xchglive/install.py', 'src/sandbox.sh', 'src/sandboxkeys.py') }}
       # npm gets the packages and runs no script of them, so no code of a host runs here.
       - name: Download the pinned host packages
         if: steps.hosts.outputs.cache-hit != 'true'
