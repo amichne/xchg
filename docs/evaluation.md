@@ -539,6 +539,20 @@ skills:
   `mcpServers` and `userConfig`, move to the new file, and the finding names them. The joined ones
   stay, because `commands` in `plugin.json` would replace the scan of `commands/`, and in the entry it
   adds to it. This was measured with `claude plugin details` of Claude Code 2.1.358.
+- The new `plugin.json` can start hooks that did not run. `claude plugin details` of Claude Code
+  2.1.358 listed these events for a plugin with `SessionStart` in `hooks/hooks.json`:
+
+  | `hooks` of the entry | Without `plugin.json` | With one |
+  | --- | --- | --- |
+  | an object with `Stop` | `Stop` | `SessionStart`, `Stop` |
+  | none, or `{}` | `SessionStart` | `SessionStart` |
+  | a path or a list, which Claude reports as an error | `SessionStart` | `SessionStart` for a path; a list was not measured |
+
+  No form of `plugin.json` keeps the first row as it was. Its `hooks` key adds to the default file: both
+  events were listed for `{}`, `[]`, an object, and the path of another file. So a plugin in the first
+  row that needs the new file rejects with `HIDDEN_HOOKS`, also when the IR has the hook file as a
+  component. Only an IR document gets there. An ingested agent of Claude has no tool only when its own
+  file says so, and then no list is needed.
 - `strict: false` stays in an entry. Only when the entry still has one of the joined fields does Claude
   refuse the plugin, so then the key goes, with a `DROPPED` finding, and Claude joins the two.
 - Claude names a scanned agent with its subfolders, as in `kit:review:critic`, and a listed one without
@@ -1623,7 +1637,7 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 27 | 19 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
+| Claude | 28 | 20 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
 | Codex | 36 | 26 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
 | Copilot | 12 | 10 | `POWERSHELL` 2 |
 
@@ -1683,6 +1697,7 @@ The files that reject are not in these totals.
 | `composed-basic/input/source/hooks/scope.hooks.json` | 1 | 1 | none |
 | `copilot-basic/expected/copilot/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
 | `copilot-basic/input/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
+| `ir-hidden-hooks/input/source/hooks.json` | 1 | 1 | none |
 | `ir-shared-hook-file/expected/claude/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file/input/.agents/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file-bare-path/expected/claude/plugins/review-kit/kit.json` | 0 | 0 | none |

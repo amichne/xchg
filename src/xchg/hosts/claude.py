@@ -8,6 +8,7 @@ extension: a Claude-to-Claude projection keeps them, others report them dropped.
 
 from __future__ import annotations
 
+from enum import Enum
 from typing import TYPE_CHECKING
 
 from xchg import agentlist, agenttools
@@ -74,9 +75,10 @@ from xchg.jsonvalue import (
 from xchg.paths import read_optional, read_required, read_tree, relative
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
-    from xchg.paths import Root
+    from xchg.paths import File, Root
 
 CATALOG = CLAUDE.layout.catalog
 MANIFEST = ".claude-plugin/plugin.json"
@@ -96,6 +98,23 @@ NOT_JOINED = frozenset(
     }
 )
 """The fields of an entry that describe a plugin only when it has no `plugin.json`."""
+
+
+class DefaultHooks(Enum):
+    """What Claude does with `hooks/hooks.json` of a plugin whose catalog entry is its manifest."""
+
+    ABSENT = "ABSENT"
+    LOADED = "LOADED"
+    HIDDEN = "HIDDEN"
+    """The hooks of the entry replace the file. Beside a `plugin.json` they do not."""
+
+
+def default_hooks(files: Mapping[str, File], entry: JsonObject) -> DefaultHooks:
+    """Measured with Claude Code 2.1.358: only an object that names an event hides the file."""
+    if CLAUDE_HOOKS not in files:
+        return DefaultHooks.ABSENT
+    hooks = entry.get("hooks")
+    return DefaultHooks.HIDDEN if isinstance(hooks, dict) and hooks else DefaultHooks.LOADED
 
 
 class Claude:
@@ -291,7 +310,7 @@ def _manifest(
 ) -> JsonObject:
     """The fields of `plugin.json`, or none for a plugin whose entry, changed here, is its manifest."""
     manifestless = CLAUDE.name in plugin.extensions and _manifestless(plugin)
-    withheld = Fate.WITHHELD in payload.agents.values()
+    withheld = sorted(path for path, fate in payload.agents.items() if fate is Fate.WITHHELD)
     registration = _registration(plugin, hooks.paths)
     manifest: JsonObject = {}
     if not manifestless:
@@ -299,7 +318,16 @@ def _manifest(
         manifest.update(registration)
         manifest.update(without(hooks.manifest, set(manifest)))
     elif withheld:
-        manifest.update(_new_manifest(build, plugin, registration, entry))
+        match default_hooks(payload.files, entry):
+            case DefaultHooks.ABSENT | DefaultHooks.LOADED:
+                manifest.update(_new_manifest(build, plugin, registration, entry))
+            case DefaultHooks.HIDDEN:
+                raise Rejected(
+                    "HIDDEN_HOOKS",
+                    f"{plugin.name}: agent {withheld[0]!r} has no tool, so Claude needs a "
+                    f"plugin.json, and with one Claude would also start {CLAUDE_HOOKS}, which the "
+                    "hooks of the entry hide",
+                )
     else:
         entry.update(registration)
     if withheld:
