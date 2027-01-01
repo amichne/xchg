@@ -512,12 +512,19 @@ skills:
   Something else is another component at the path, such as a command, or a string at any depth of
   the manifest extension or the catalog entry, outside `agents`. So the object form
   `"commands": {"check": {"source": "./agents/critic.md"}}` counts, and so does the command of an
-  inline hook. Claude reads `agents/` at every depth.
-- A string names the file with or without `./`, after the root variable, after any other variable or
-  `..`, and as a part of a longer text. Quotes, `\`, `//`, `/./`, and letter case make no difference.
+  inline hook. Only values count: a key of an object is the name of a field or of a command, and xchg
+  does not read it as a path. Claude reads `agents/` at every depth.
+- A string names the file with or without `./`, after the root variable, after any other variable, and
+  as a part of a longer text. Quotes, `\`, `//`, `/./`, and letter case make no difference.
   A name that ends a longer literal path, such as `other/agents/critic.md`, is another file.
+- A string with a `..` segment counts for every withheld file, wherever it leads. So
+  `./agents/x+y/../critic.md` counts, and so does `./scripts/../check.sh`. `claude plugin validate` of
+  Claude Code 2.1.358 refuses a manifest path with `..`, also when the file is there.
 - A directory that has the file counts too, such as `./agents`, `${CLAUDE_PLUGIN_ROOT}/agents/`, or a
-  pattern such as `agents/*.md`: a host that reads the directory would miss the file. The root of the
+  pattern such as `agents/*.md`: a host that reads the directory would miss the file. A path that starts
+  with a pattern, such as `**/*.md` or `*/critic.md`, counts when its last name can match the file or a
+  directory that has it. `**/*.ts` does not, and neither does a pattern without `/`, such as the `*`
+  of a hook matcher. The root of the
   plugin counts when it is the whole string, as in `"./"`. A command that only starts in the root, such
   as `cd ${CLAUDE_PLUGIN_ROOT} && ./check.sh`, names no file. One word, such as `agents`, is no path,
   except in a field that Claude reads as one.

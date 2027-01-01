@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from enum import Enum
+from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 from unicodedata import normalize
 
@@ -15,7 +16,7 @@ from xchg.jsonvalue import Json, JsonObject, Rejected
 from xchg.paths import plugin_path
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Container, Iterator, Mapping
 
 AGENTS = "agents"
 """The field of Claude that registers agent files."""
@@ -90,13 +91,21 @@ def strings(value: Json) -> Iterator[str]:
             return
 
 
-def referenced(path: str, fields: Mapping[str, Json], root_name: str) -> bool:
+def referenced(
+    path: str, fields: Mapping[str, Json], path_fields: Container[str], root_name: str
+) -> bool:
     """Whether a string in the fields of a manifest or an entry names the file.
 
     `agents` is apart, because `agent_paths` reads it, and the projection takes the file out of it.
-    The root of the plugin counts as a string of its own, for a host that reads all of it.
+    The root of the plugin counts as a string of its own, for a host that reads all of it. A value
+    of one of the `path_fields`, or an item of its list, is a path also when it is one word.
     """
-    values = (text for key, value in fields.items() if key != AGENTS for text in strings(value))
+    read = {key: value for key, value in fields.items() if key != AGENTS}
+    values = [text for value in read.values() for text in strings(value)]
+    for key, value in read.items():
+        if key in path_fields:
+            items = value if isinstance(value, list) else [value]
+            values += ["./" + item for item in items if isinstance(item, str)]
     return any(_names(text, path, root_name) or _is_root(text, root_name) for text in values)
 
 
@@ -124,12 +133,13 @@ _ROOT = "\0"
 """Stands for the root variable, so that no letter of a text can be taken for it."""
 _ALONE = r"(?<![\w./\0-])"
 """No longer literal path comes before."""
-_FROM_ROOT = rf"(?:{_ALONE}\./|[\0}})`%]/|\$\w+/|\.\./(?:[^\s/]+/)*)"
-"""What says that a path follows. After a variable or `..` nobody can tell which one."""
+_FROM_ROOT = rf"(?:{_ALONE}\./|[\0}})`%]/|\$\w+/)"
+"""What says that a path follows. After a variable nobody can tell which one."""
 _START = rf"(?:{_FROM_ROOT}|{_ALONE}/?)"
 _END = r"(?![\w-]|[./]\w)"
 _ANY_ENTRY = r"[^\s/]*[*?\[{$]"
 """A pattern or a variable at the place of one name."""
+_STEP_BACK = r"(?<![\w.-])\.\.(?![\w.-])"
 
 
 def _names(text: str, path: str, root_name: str) -> bool:
@@ -137,15 +147,31 @@ def _names(text: str, path: str, root_name: str) -> bool:
 
     A name that ends a longer literal path, such as `other/agents/critic.md`, is another file. One
     word, such as `agents`, is no path, so a directory needs a `/` in its name or beside it.
+
+    A `..` can lead to each file. Where it leads depends on where the path starts, and a longer text
+    does not tell. Claude refuses a manifest path with `..`, also when the file is there.
     """
     plain, parts = _plain(text, root_name), _plain(path, root_name).split("/")
     if re.search(_START + re.escape("/".join(parts)) + _END, plain):
+        return True
+    if re.search(_STEP_BACK, plain) or _is_pattern_for(plain, parts):
         return True
     for depth in range(1, len(parts)):
         directory = re.escape("/".join(parts[:depth]))
         bare = _START if depth > 1 else _FROM_ROOT
         below = rf"{_START}{directory}/(?:(?![\w.-])|{_ANY_ENTRY})"
         if re.search(rf"{bare}{directory}(?![\w/-]|\.\w)|{below}", plain):
+            return True
+    return False
+
+
+def _is_pattern_for(plain: str, parts: list[str]) -> bool:
+    """Whether a word is a path that starts with a pattern, such as `**/*.md`, and can match."""
+    for word in re.split(r"[\s;|&()<>=:]+", plain):
+        first, slash, rest = word.removeprefix("./").partition("/")
+        last = rest.rsplit("/", 1)[-1]
+        matches = not last or "{" in last or any(fnmatchcase(part, last) for part in parts)
+        if slash and matches and re.search(r"[*?\[{}]", first):
             return True
     return False
 
@@ -158,7 +184,7 @@ def _is_root(text: str, root_name: str) -> bool:
 
 
 def _plain(text: str, root_name: str) -> str:
-    """One spelling for each path in a text: no quotes, one separator, and no step back.
+    """One spelling for each path in a text: no quotes, one separator, and no empty step.
 
     Letter case goes too, because the file system of a user may not tell it apart.
     """
@@ -168,7 +194,4 @@ def _plain(text: str, root_name: str) -> str:
     plain = re.sub(r"\\(?=[\s\"'])|[\"']", "", plain).replace("\\", "/")
     plain = re.sub(r"/(?:\.?/)+", "/", plain)
     plain = re.sub(r"(?<![\w./-])\./(?:\./)*", "./", plain)
-    step_back = re.compile(r"(?<![^\s/=:,;(])(?!\.\.?/)[\w.-]+/\.\./")
-    while (shorter := step_back.sub("", plain)) != plain:
-        plain = shorter
     return plain.casefold()

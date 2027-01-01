@@ -235,7 +235,13 @@ SPELLINGS = (
     "read(process.env.CLAUDE_PLUGIN_ROOT + '/agents/critic.md')",
     "type %CLAUDE_PLUGIN_ROOT%\\agents\\critic.md",
     "cat ${CLAUDE_PLUGIN_ROOT:-.}/agents/critic.md",
+    "./agents/x+y/../critic.md",
+    "./agents/a b/../critic.md",
+    "cat ${CLAUDE_PLUGIN_ROOT}/agents/critic.md x+y/../z",
     "./Agents/critic.md",
+    "**/*.md",
+    "*/critic.md",
+    "cat {agents,commands}/critic.md",
     "./agents",
     "./agents/",
     "./",
@@ -271,7 +277,7 @@ def test_a_string_at_any_depth_that_names_the_file_rejects(
             assert outcome.value.code == "SHARED_AGENT_FILE", value
 
 
-@pytest.mark.parametrize("text", [s.replace("agents", "aides") for s in SPELLINGS[:15]])
+@pytest.mark.parametrize("text", [s.replace("agents", "aides") for s in SPELLINGS[:18]])
 def test_a_named_file_outside_the_scan_stays_and_leaves_the_list(text: str, tmp_path: Path) -> None:
     path = "aides/critic.md"
     for value in shapes(text):
@@ -300,6 +306,11 @@ OTHERS: dict[str, Json] = {
     "another tree": "./other/agents/critic.md",
     "a page": "https://example.com/agents/critic.md",
     "a command in the root": "cd ${CLAUDE_PLUGIN_ROOT} && ./check.sh",
+    "a pattern for other files": "**/*.ts",
+    "a matcher of a hook": "*",
+    "a schedule": "*/5 * * * *",
+    "bold text": "Runs **fast** checks.",
+    "an ellipsis": "main..topic",
     "no string": [1, 1.5, True, None, {}],
 }
 

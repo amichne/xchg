@@ -821,8 +821,11 @@ class Builder:
         decided = fate(
             scanned=scans_for_agents(target, agent.path),
             listed=agent.path in listed,
-            shared=self._shared(plugin, agent.path, Agent, AGENTS)
-            or any(referenced(agent.path, fields, root_name) for fields in kept.values()),
+            shared=_has_component(plugin, agent.path, Agent)
+            or any(
+                referenced(agent.path, fields, self.target.path_fields, root_name)
+                for fields in kept.values()
+            ),
         )
         match decided:
             case Fate.COPIED | Fate.UNLISTED:
@@ -1152,7 +1155,7 @@ class Builder:
         if source is None:
             return NoFile.NO_FILE
         mode = files[path].mode
-        if not self._shared(plugin, path, Hooks, "hooks"):
+        if not self._shared(plugin, path):
             return OwnFile(mode)
         origin, where = CONVENTIONS[self.market.origin], f"{plugin.name}: {path}"
         before = without(obj(load(source.data, where), where), _own_fields(origin.hooks))
@@ -1162,31 +1165,28 @@ class Builder:
             self._note_root(plugin, path, origin.root_name)
         return SharedFile(after, mode)
 
-    def _shared(self, plugin: Plugin, path: str, kind: type[Hooks | Agent], own_field: str) -> bool:
-        """Whether something else than a component of this kind names a file, or its directory.
+    def _shared(self, plugin: Plugin, path: str) -> bool:
+        """Whether something else than a hook component names a hook file, or its directory.
 
         That is another component, or a path that the IR keeps for the manifest or the entry of
-        the target, outside the one field that registers this kind. A value is a path in a field
-        that the target reads as one, in any spelling. In another field only a string that starts
-        with `./` is one, so a category is none.
+        the target, outside `hooks`. A value is a path in a field that the target reads as one, in
+        any spelling. In another field only a string that starts with `./` is one, so a category
+        is none.
         """
-        components = [
-            PluginPath.of_key(component.path)
-            for component in plugin.components
-            if not isinstance(component, kind)
-        ]
         kept = (
             section(plugin.extensions, self.target.name, part) for part in ("manifest", "entry")
         )
         values = [
             _named_path(item)
             for fields in kept
-            for key, value in without(fields or {}, {own_field}).items()
+            for key, value in without(fields or {}, {"hooks"}).items()
             for item in (value if isinstance(value, list) else [value])
             if isinstance(item, str) and (key in self.target.path_fields or item.startswith("./"))
         ]
         file = PluginPath.of_key(path)
-        return any(named is not None and file.within(named) for named in (*components, *values))
+        return _has_component(plugin, path, Hooks) or any(
+            named is not None and file.within(named) for named in values
+        )
 
     def _merged(self, plugin: Plugin, origin: Convention, files: dict[str, File]) -> File:
         """One document for all hook files of a pair of hosts that has no `HookRoute`."""
@@ -1208,9 +1208,7 @@ class Builder:
         """
         translated = translate_files(route.source, route.target, sources)
         for file in translated.files:
-            for entry in (
-                file.entries if self._shared(plugin, file.path, Hooks, "hooks") else file.accounted
-            ):
+            for entry in file.entries if self._shared(plugin, file.path) else file.accounted:
                 self.findings += findings(plugin.name, entry)
             for variable in file.roots:
                 self._note_root(plugin, file.path, variable)
@@ -1614,6 +1612,16 @@ def _named_path(spelling: str) -> PluginPath | None:
         return plugin_path(spelling)
     except Rejected:
         return None
+
+
+def _has_component(plugin: Plugin, path: str, kind: type[Hooks | Agent]) -> bool:
+    """Whether a component of another kind is the file, or a directory that has it."""
+    file = PluginPath.of_key(path)
+    return any(
+        file.within(PluginPath.of_key(component.path))
+        for component in plugin.components
+        if not isinstance(component, kind)
+    )
 
 
 def _names_one(spelling: str, paths: set[str]) -> bool:
