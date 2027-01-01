@@ -124,6 +124,18 @@ WITHOUT_KEY = {
     ),
     "a block scalar on the opening line": b"--- |\n  skills are text\n---\n",
     "a flow mapping and the word in a comment": b"---\n{name: critic}\n# Ask, skills: x\n---\n",
+    "the word in a comment line in front of a quote": (
+        b"---\n{name: critic}\n# Ask, skills: don't\n---\n"
+    ),
+    "the word in a comment line after a quote": (
+        b"---\n{name: critic}\n# Don't ask, skills: x\n---\n"
+    ),
+    "the word in a comment line after a quote of another kind": (
+        b'---\n{name: "critic"}\n# Don\'t ask, skills: x\n---\n'
+    ),
+    "the word in a comment line below a comment with a quote": (
+        b"---\n{name: critic}\n# Don't\n# Don't ask, skills: x\n---\n"
+    ),
     "no frontmatter": b"skills: [review]\n",
     "no closing delimiter": b"---\nname: critic\n",
     "a byte order mark": b"\xef\xbb\xbf---\nname: critic\n---\nskills: [review]\n",
@@ -213,6 +225,9 @@ HIDDEN_KEY = {
     "after a string that wraps at a number sign": (
         b'---\n{name: "a\n  # b", skills: [review]}\n---\n'
     ),
+    "after a second string that opens on a wrapped line with a number sign": (
+        b"---\n{name: \"a\n  # b\", note: 'c\n  # d', skills: [review]}\n---\n"
+    ),
     "above a document end": b"--- {skills: [review]}\n...\nmore\n---\n",
     "after dashes in a wrapped description": framed(
         'description: "a\n  ---\n  b"\nskills: [review]\n'
@@ -229,6 +244,40 @@ def test_a_key_that_a_host_could_find_is_never_dropped(data: bytes) -> None:
         with pytest.raises(Rejected) as outcome:
             _ = refuse()
         assert outcome.value.code == "UNDECIDABLE_PRELOAD"
+
+
+WORD_IN_ANOTHER_PLACE = {
+    "text of a string that wraps to the left edge": framed(
+        'description: "Use\nskills: all of them"\n'
+    ),
+    "text of a string that wraps, above a merge": framed(
+        'description: "Use\n  skills: all of them"\nbase: &b {model: x}\n<<: *b\n'
+    ),
+    "text of a block scalar on the opening line": b"--- |\nskills: all of them\n---\n",
+    "text that a colon joins to the word": b"---\nskills:review\n---\n",
+    "a comment at the end of a line": b"---\n{name: critic} # Ask, skills: x\n---\n",
+    "a comment line after a quote that a line above has too": (
+        b"---\n{name: 'critic'}\n# Don't ask, skills: x\n---\n"
+    ),
+    "a key of an inner mapping": b"---\n{name: critic, metadata: {skills: 3}}\n---\n",
+    "an item of a list": b"---\n{name: critic, tags: [skills]}\n---\n",
+    "a value with an anchor": b"---\n{name: critic, topic: &t skills}\n---\n",
+    "a whole document": b"--- !!str skills\n---\n",
+    "text that is not YAML": b"---\n{name: critic, skills\n---\n",
+    "the body below a closing line with a space": (
+        b"---\nname: critic\n--- \n\nskills: how to use them\n"
+    ),
+    "a document that the host does not read": b"---\nname: critic\n--- # b\nskills: [a]\n---\n",
+    "a mapping with a tag that a reader refuses": b"---\n!!str {skills: [review]}\n---\n",
+}
+"""Each reason why a file rejects although no host finds the key. The documentation has the list."""
+
+
+@pytest.mark.parametrize("data", WORD_IN_ANOTHER_PLACE.values(), ids=WORD_IN_ANOTHER_PLACE)
+def test_the_word_in_another_place_rejects_too(data: bytes) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = preload.names(data, WHERE)
+    assert outcome.value.code == "UNDECIDABLE_PRELOAD"
 
 
 @pytest.mark.parametrize("wanted", [(), ("plan",), ("review", "plan"), ("release notes", "3d")])

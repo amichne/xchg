@@ -38,8 +38,6 @@ _NO_STRING = re.compile(
 """
 _COMMENT = r"(?:[ \t]+#.*)?"
 _BLANK = re.compile(r"[ \t]*(?:#.*)?")
-_NO_TEXT_IN_IT = re.compile(r"[ \t]*(?:#[^\"']*)?")
-"""A line without content, wherever it is. A `#` line with a quote can end a string above it."""
 _ITEM = re.compile(rf"(?P<indent> *)- +(?P<name>[^#]*?)[ \t]*{_COMMENT}")
 _FLOW = re.compile(rf"\[(?P<names>[^\[\]#]*)\]{_COMMENT}")
 _BEFORE = re.compile(r"[\ufeff\s]*")
@@ -49,6 +47,7 @@ _MARK = re.compile(r"(?:---|\.\.\.)(?:[ \t](?P<content>.*))?")
 """A line that starts or ends a YAML document. What follows the mark is content."""
 _BREAKS = (re.compile(r"\r\n|[\n\r]"), re.compile(r"\r\n|[\n\r\x85\u2028\u2029]"))
 """What ends a line in YAML 1.2, and in YAML 1.1. Where one reader sees `---`, the other may not."""
+_QUOTES = ('"', "'")
 _ESCAPED = re.compile(r"\\(?:x([0-9A-Fa-f]{2})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8}))")
 _FOLD = re.compile(r"\\\n[ \t]*")
 """A line break that a double-quoted string leaves out."""
@@ -203,13 +202,15 @@ def _shows_key(document: list[str]) -> bool:
     """
     top: list[str] = []
     lines: list[str] = []
+    quotes: set[str] = set()
     depth, starts = 0, True
     for raw in document:
         line = _INDENT.sub(_unmarked, raw, count=1)
         mark = _MARK.fullmatch(line)
         content = line if mark is None else mark["content"] or ""
-        if not _NO_TEXT_IN_IT.fullmatch(content):
-            lines.append(content)
+        kept = _after_string(content, quotes) if _BLANK.fullmatch(content) else content
+        quotes.update(quote for quote in _QUOTES if quote in kept)
+        lines.append(kept)
         starts = starts or mark is not None
         if _BLANK.fullmatch(content):
             continue
@@ -223,6 +224,12 @@ def _shows_key(document: list[str]) -> bool:
         return False
     whole = "\n".join(lines)
     return any(_SCALAR.search(form) for form in (whole, _FOLD.sub("", whole)))
+
+
+def _after_string(comment: str, quotes: set[str]) -> str:
+    """What a `#` line holds when it is text of a string that wraps: a quote above it ends there."""
+    ends = [comment.index(quote) for quote in quotes if quote in comment]
+    return comment[min(ends) :] if ends else ""
 
 
 def _unmarked(space: re.Match[str]) -> str:

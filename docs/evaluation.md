@@ -390,8 +390,8 @@ with one plain name on each line, and a list in brackets on one line.
 - The frontmatter around the key goes through `blockyaml.py`, like that of a skill. So a key below
   a quoted description that wraps rejects.
 - A file without the key preloads nothing. When xchg cannot read its frontmatter as
-  above, it does not guess, so it rejects each file in which a YAML reader could find the key. There are two
-  reasons, and a file without the key can have either one:
+  above, it does not guess, so it rejects each file in which a YAML reader could find the key. It
+  looks for either of two forms:
   - A top-level line starts with `skills:`, quoted or not. Top-level means no deeper than the first
     line. So a line of a string that wraps to the left edge counts.
   - A top-level line starts with `{`, `<<`, `&`, `*`, `!`, or a `?` that stands alone, and the word
@@ -407,9 +407,25 @@ with one plain name on each line, and a list in brackets on one line.
   closes the frontmatter, ends the search. A `---` with text or a space after it, or a `...`, does
   not, so the word in a second YAML document counts, also when that document is indented. Without
   a closing line the search goes to the end of the file. A byte order mark in the space before a
-  line has no width, because a reader can skip it there. In a comment line, only a word after a
-  quote counts, because a string that wraps can hold the `#`. YAML 1.1 ends a line at more
+  line has no width, because a reader can skip it there. YAML 1.1 ends a line at more
   characters than YAML 1.2, and the search looks at the lines of both.
+
+  A line that starts with `#` can be text of a string that wraps. Such a string opens on a line
+  above and ends at a quote of the same kind, so the search reads the line only from a quote on
+  that a line above has too. Otherwise the line is a comment, which cannot hold the key:
+  `# Ask, skills: don't` below `{name: critic}` does not reject.
+
+  The search does not parse YAML. So a file in which no host finds the key rejects too, when the
+  word has one of the two forms but is:
+  - text of a longer scalar: a string that wraps in front of the word, a block scalar, or
+    `skills:review` without a space;
+  - in a comment at the end of a line, or in a `#` line after a quote that a line above has too;
+  - a key of an inner mapping, as in `{metadata: {skills: 3}}`;
+  - a whole value or list item, as in `{tags: [skills]}`, or a whole document;
+  - in text that is not YAML, such as a bracket that does not close;
+  - in the body, when no `---` stands alone on a line to close the frontmatter;
+  - a top-level key that the host does not get: in a document that it does not read, or in a
+    mapping that its reader refuses, as in `!!str {skills: [review]}`.
 - A name that is no skill of the plugin rejects. This is how `invocation` treats an input that the
   IR cannot hold, and ingest has no findings. Claude would skip such a name.
 
