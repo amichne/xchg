@@ -60,6 +60,18 @@ existing directory.
     "detail": "A claude remote source has no Codex equivalent"}]}
 ```
 
+With `--host-version`, both also say what the record of live runs proves for the projected tree on one
+version of the target host. A known regression rejects with `HOST_REGRESSED` and writes nothing:
+
+```sh
+bin/xchg convert --from claude --to codex --source ./market --out /tmp/codex \
+  --host-version codex=0.180.0
+```
+
+The verdict is in the field `hosts`. `--require-validated` also rejects a tree that the record does not
+verify, with `HOST_UNVERIFIED`. The shipped record has no rows yet, so each version is `UNVERIFIED`.
+[Ask for a host version](docs/evaluation.md#ask-for-a-host-version) has the outcomes and the limits.
+
 `check` proves that a tree is in normal form and writes nothing. It ingests the tree,
 projects it to the same host in memory, ingests that projection, and requires an
 identical IR. A difference rejects with `NOT_NORMAL` and names the first changed value.

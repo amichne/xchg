@@ -3169,10 +3169,10 @@ observations of the pinned one.
 The record says which exact version of a host ran which live case, and what came out. `HostRecord.pkl` is
 the contract of its two documents, `src/xchg/hostrecord.py` has the types, and
 `src/xchg/hostrecordjson.py` the codec. The report uses the same types for versions, artifacts, features,
-and hook runs. They are in `xchg` because the CLI is to read the record, and `xchg` imports nothing of
+and hook runs. They are in `xchg` because the CLI reads the record, and `xchg` imports nothing of
 `xchglive`, which starts hosts. `src/xchglive/recording.py` makes the rows from a report. No job writes
-the record yet, and no command reads it. `conformance/live/record.json` is the empty record that every
-later one starts from.
+the record yet. `conformance/live/record.json` is the empty record that every later one starts from, and
+[`--host-version`](#ask-for-a-host-version) reads it.
 
 The record has a `schemaVersion`, a `sequence`, and `rows`. A row has:
 
@@ -3357,8 +3357,8 @@ Its reason is one of these:
 ### The verdict for a host version
 
 `src/xchg/hostverdict.py` says what the record means for one projected tree and one exact version of its
-host. It is a pure function, and no command calls it yet. The caller passes the record and the table of
-the bases as documents: xchg runs from its checkout, and nothing bundles a data file for the runtime.
+host. It is a pure function. The caller passes the record and the table of the bases as documents, and
+`src/xchg/hostcheck.py` is the one that reads the two files for the CLI.
 
 **What a tree uses.** `used_features` reads the projected tree through the ingest of its host and
 `discovery.py`. It gives the place, spelling, and event features of the hooks, in the terms of `proves`.
@@ -3653,6 +3653,66 @@ each plugin that uses that feature is `REGRESSED`. On Copilot, a lost event puts
 case proves in doubt, so each plugin with an event name of that spelling is `REGRESSED`. A plugin at the
 default place of Claude or Codex is `UNVERIFIED` with `REGRESSED_ELSEWHERE`, because each case for that
 place has a `Stop` hook. `tests/test_live_bases.py` holds these results.
+
+### Ask for a host version
+
+`project` and `convert` take `--host-version HOST=X.Y.Z`. `HOST` is the host of `--to`, and the version is
+one exact version: no range, no tag, and no `installed`. xchg computes the projection, judges its files
+against the record, and only then writes `--out`. The outcome gets a field `hosts` with one verdict, and
+the findings stay as they are. `--require-validated` also rejects what the record does not verify.
+
+| Verdict | `--host-version` | With `--require-validated` |
+| --- | --- | --- |
+| `VALIDATED` | exit 0, the tree is written | exit 0, the tree is written |
+| `UNVERIFIED` | exit 0, the tree is written | exit 1, `HOST_UNVERIFIED`, nothing is written |
+| `REGRESSED` | exit 1, `HOST_REGRESSED`, nothing is written | exit 1, `HOST_REGRESSED`, nothing is written |
+
+Both rejections have `hosts` too, with each case and feature that regressed, or each reason and unproven
+part. This is the field of a run on 2027-01-01, for the tree of `claude-default-file` without its skill:
+
+```sh
+bin/xchg convert --from claude --to codex --source ./market --out /tmp/codex --host-version codex=0.180.0
+```
+
+```json
+{
+  "hosts": [
+    {
+      "host": "codex",
+      "version": "0.180.0",
+      "type": "UNVERIFIED",
+      "reasons": [
+        "NOT_RUN"
+      ],
+      "unproven": [],
+      "doubts": []
+    }
+  ]
+}
+```
+
+A regression that the record holds only for an older basis of the case, as after a change of what xchg
+writes for it, does not reject: a tree that only this case accounts for is `UNVERIFIED` with `STALE_BASIS`
+and is written, and `--require-validated` rejects it.
+
+Each version gives `NOT_RUN` today, because the shipped record has no rows until the scheduled job publishes
+one. Amp and Pi give `NO_DRIVER`.
+
+**Which record.** xchg reads its record from its own checkout: `conformance/live/record.json`, and
+`bases.json` beside it. It uses no network and no cache, so the answer is as old as the checkout. Each row
+has the time of its run in `ranAt`, and the newest `ranAt` tells how old the record is. An empty record has no
+time. Without `--host-version`, xchg opens neither file.
+
+**What it proves.** Only hooks. A skill, an agent, a command, or any other part is unproven, so a tree with
+one is never `VALIDATED`. "The verdict for a host version" has the whole list.
+
+| Code | Meaning |
+| --- | --- |
+| `INVALID_HOST_VERSION` | The value is not `HOST=X.Y.Z` with a known host and one exact version |
+| `HOST_VERSION_MISMATCH` | The host is not the one of `--to` |
+| `REPEATED_HOST_VERSION` | The option is there more than once |
+| `MISSING_HOST_VERSION` | `--require-validated` is there without `--host-version` |
+| `HOST_RECORD_UNAVAILABLE` | A file of the record is missing or invalid. The message names the file and the reason |
 
 ## Pkl as the IR contract
 
