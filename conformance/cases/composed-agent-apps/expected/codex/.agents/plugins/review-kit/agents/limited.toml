@@ -1,0 +1,6 @@
+name = "limited"
+description = "Find what a change misses."
+developer_instructions = "# Limited\n\nRead the \"whole\" change.\n"
+
+[features]
+apps = false

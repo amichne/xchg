@@ -1,4 +1,4 @@
-/// The host-neutral marketplace IR, schema version 4.
+/// The host-neutral marketplace IR, schema version 5.
 ///
 /// This module is the language-neutral contract. Implementations decode IR JSON
 /// into their own types; the conformance suite checks that each one accepts and
@@ -240,6 +240,11 @@ class NativeModel {
 
 typealias Model = InheritedModel | NativeModel
 
+/// Whether an agent can use the app connectors of its session. `HOST_DEFAULT` states nothing,
+/// so the host decides. With `OFF` the agent uses none. No host documents an agent file that
+/// adds a connector, so there is no `ON`.
+typealias Apps = "HOST_DEFAULT" | "OFF"
+
 class Agent extends Placed {
   kind: "AGENT"
   /// When to use the agent, as a host reads it. It can have line breaks.
@@ -250,6 +255,7 @@ class Agent extends Placed {
   /// `SKILL` component of the same plugin. A `List` has no default, so a document must state
   /// an empty one.
   skills: List<NonEmpty>(isDistinct)
+  apps: Apps
 }
 
 class Command extends Placed {
@@ -318,7 +324,7 @@ class Provenance {
 
 class Marketplace {
   type: "XCHG_MARKETPLACE"
-  schemaVersion: Int(this == 4)
+  schemaVersion: Int(this == 5)
   /// The host whose conventions the referenced payload bytes follow.
   origin: Identity
   name: Identity

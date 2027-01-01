@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "origin": "claude",
   "name": "example-tools",
   "owner": {
@@ -34,7 +34,8 @@
           "model": {
             "type": "INHERIT"
           },
-          "skills": []
+          "skills": [],
+          "apps": "HOST_DEFAULT"
         }
       ],
       "extensions": {

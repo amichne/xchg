@@ -1,0 +1,28 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "copilot",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".github/plugin/review-kit",
+      "files": {
+        "agents/closed.md": "sha256:e877e74e72418e36dabb23ae46f0b0868bb870aeb48baaa2d3089d2730c55a6f",
+        "agents/limited.md": "sha256:02ea46366e9e62a67519ad6b5a7fc5347549fa43f267e14433b91134d54fa9c6",
+        "agents/open.md": "sha256:6f9e7f98d6980b0afa66d7b22078c4221732f3a9cefaad1caae3eddffbf78087",
+        "agents/silent.md": "sha256:101ba967497baa2ea9bfa54798f8667d164b44224024ced691c373b730c1727f",
+        "agents/toolless.md": "sha256:b4dd4e3c7bbc63b007db1d967d9c803fc82f02580d212620335ad37e93cacff0",
+        "plugin.json": "sha256:867b5d904800bc95e52ce913e29965598174850bd827c13f4906afc93b956b90"
+      },
+      "executables": [],
+      "sources": {
+        "agents/closed.md": "source/closed.md",
+        "agents/limited.md": "source/limited.md",
+        "agents/open.md": "source/open.md",
+        "agents/silent.md": "source/silent.md",
+        "agents/toolless.md": "source/toolless.md"
+      }
+    }
+  ]
+}

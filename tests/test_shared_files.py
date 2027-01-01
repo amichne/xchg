@@ -15,6 +15,7 @@ from xchg import ir
 from xchg.hosts import HOSTS
 from xchg.ir import (
     Agent,
+    Apps,
     Capability,
     Command,
     ComposedSource,
@@ -50,6 +51,7 @@ AGENT = Agent(
     tools=EveryTool(),
     model=InheritedModel(),
     skills=(),
+    apps=Apps.HOST_DEFAULT,
 )
 READER = replace(AGENT, tools=OnlyTools((Capability.READ,)))
 

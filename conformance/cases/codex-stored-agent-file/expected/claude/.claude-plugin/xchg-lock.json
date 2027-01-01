@@ -10,6 +10,7 @@
       "files": {
         ".claude-plugin/plugin.json": "sha256:f67081befcdb8738aa14716c3aac64c06b5ad4f607523a44e4e5fef2857f546d",
         "agents/critic.toml": "sha256:32bbacdca5bfd0ae32518117eee4c967b2d267de55c8993f26cb9527fb509944",
+        "agents/reader.toml": "sha256:14b64c966ff1a9a06743874701142700a07f117090db545009d2cb398670f005",
         "skills/review/SKILL.md": "sha256:efb77d17ff261da05a228fe644a62b7dccd657721c6daa1dca4c4966935c9015"
       },
       "executables": []

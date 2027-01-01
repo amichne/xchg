@@ -17,6 +17,7 @@ from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.ir import (
     Agent,
+    Apps,
     Capability,
     Command,
     ComposedSource,
@@ -51,6 +52,7 @@ CRITIC = Agent(
     tools=EveryTool(),
     model=InheritedModel(),
     skills=(),
+    apps=Apps.HOST_DEFAULT,
 )
 REGISTERS = (
     "Codex registers no agent from a plugin. {path!r} is the agent file that Codex reads, and "
@@ -125,7 +127,7 @@ def test_any_three_texts_come_back(seed: int) -> None:
         return "".join(random.choice(alphabet) for _ in range(random.randrange(30)))
 
     name, description, instructions = (f"x{text()}" for _ in range(3))
-    written = agenttoml.document(name, description, Instructions(instructions))
+    written = agenttoml.document(name, description, Instructions(instructions), Apps.HOST_DEFAULT)
     assert tomllib.loads(written.decode()) == {
         "name": name,
         "description": description,
@@ -220,13 +222,14 @@ def test_a_blank_stated_name_is_not_written(tmp_path: Path) -> None:
 @pytest.mark.parametrize(("name", "description"), [(" ", "Look."), ("critic", "")])
 def test_the_writer_refuses_a_blank_value(name: str, description: str) -> None:
     with pytest.raises(Rejected) as outcome:
-        _ = agenttoml.document(name, description, Instructions("Find it.\n"))
+        _ = agenttoml.document(name, description, Instructions("Find it.\n"), Apps.OFF)
     assert outcome.value.code == "INVALID_SHAPE"
 
 
-def test_each_codex_file_of_each_case_has_three_keys_that_are_not_blank() -> None:
+def test_each_codex_file_of_each_case_has_only_keys_that_codex_reads() -> None:
     """Codex refuses a file with another key, and one with a blank value registers no agent."""
-    kept = written = 0
+    kept = 0
+    written: list[Apps] = []
     for case in ALL_CASES:
         try:
             source = market(case)
@@ -244,11 +247,13 @@ def test_each_codex_file_of_each_case_has_three_keys_that_are_not_blank() -> Non
                     kept += 1
                     continue
                 document = read(file)
+                features = document.pop("features", {})
+                assert features == ({"apps": False} if agent.apps is Apps.OFF else {})
                 assert list(document) == ["name", "description", "developer_instructions"]
                 assert all(isinstance(v, str) and v.strip() for v in document.values())
-                written += 1
+                written.append(agent.apps)
     assert kept
-    assert written
+    assert set(written) == set(Apps)
 
 
 @pytest.mark.parametrize(
@@ -402,10 +407,14 @@ def test_a_support_file_of_a_composed_plugin_conflicts_too(tmp_path: Path) -> No
     assert outcome.value.code == "OUTPUT_CONFLICT"
 
 
-def test_a_stored_toml_file_of_codex_is_no_agent_on_any_host() -> None:
-    """Codex does not load it from a plugin, so nothing turns it on, and its bytes stay."""
+@pytest.mark.parametrize("name", ["critic", "reader"])
+def test_a_stored_toml_file_of_codex_is_no_agent_on_any_host(name: str) -> None:
+    """Codex does not load it from a plugin, so nothing turns it on, and its bytes stay.
+
+    `reader` turns the app connectors off, and the key stays with the other bytes.
+    """
     case = ROOT / "conformance/cases/codex-stored-agent-file"
-    source, path = market(case), "agents/critic.toml"
+    source, path = market(case), f"agents/{name}.toml"
     data = (case / "input/.agents/plugins/review-kit" / path).read_bytes()
     assert [c.kind for plugin in source.plugins for c in plugin.components] == [Kind.SKILL]
     for host in HOSTS.values():

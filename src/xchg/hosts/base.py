@@ -58,6 +58,7 @@ from xchg.hooktranslate import (
 from xchg.invocation import Encoding
 from xchg.ir import (
     Agent,
+    Apps,
     Command,
     Component,
     ComposedSource,
@@ -899,6 +900,7 @@ class Builder:
                 for agent in plugin.of(Agent):
                     if _never_registers(place, agent, result, plugin.name):
                         skills = tools = model = f"{target} registers no such agent"
+                        self._lose_apps(plugin, agent, model)
                     else:
                         skills = f"xchg knows no {target} field for this list"
                         tools = (
@@ -908,6 +910,8 @@ class Builder:
                         model = (
                             f"xchg knows no {target} field for the model, so {target} chooses it"
                         )
+                        if not _states_apps(place):
+                            self._lose_apps(plugin, agent, self._no_apps_field())
                     self._lose_preload(plugin, agent, agent.skills, skills)
                     self._lose_tools(plugin, agent, tools)
                     self._lose_model(plugin, agent, model)
@@ -933,10 +937,12 @@ class Builder:
                     if decided is Fate.REGISTERED:
                         lost = tuple(name for name in agent.skills if name not in held)
                         reason = f"{self.target.name} registers no such skill of this plugin"
+                        apps = self._no_apps_field()
                     else:
                         lost = agent.skills
-                        reason = f"{self.target.name} registers no agent at this path"
+                        reason = apps = f"{self.target.name} registers no agent at this path"
                     self._lose_preload(plugin, agent, lost, reason)
+                    self._lose_apps(plugin, agent, apps)
                     header = self._header(plugin, agent, held, tools)
                     plain = agentheader.states_nothing(header)
                     if agent.path in result or not plain:  # a directory states nothing
@@ -990,6 +996,7 @@ class Builder:
         )
         self.note(plugin.name, Code.DROPPED, agent.path, detail)
         self._lose_preload(plugin, agent, agent.skills, f"{target} gets no such agent")
+        self._lose_apps(plugin, agent, f"{target} gets no such agent")
 
     def _model(self, plugin: Plugin, agent: Agent) -> Model:
         match agent.model:
@@ -1119,6 +1126,18 @@ class Builder:
             case NativeModel(host=host, name=name):
                 detail = f"Agent {agent.name!r} runs on the {host} model {name!r}: {reason}"
                 self.note(plugin.name, Code.DROPPED, agent.path, detail)
+
+    def _lose_apps(self, plugin: Plugin, agent: Agent, reason: str) -> None:
+        match agent.apps:
+            case Apps.HOST_DEFAULT:
+                return
+            case Apps.OFF:
+                detail = f"Agent {agent.name!r} has app connectors off: {reason}"
+                self.note(plugin.name, Code.DROPPED, agent.path, detail)
+
+    def _no_apps_field(self) -> str:
+        target = self.target.name
+        return f"xchg knows no {target} field for that, so no file states it for {target}"
 
     def _lose_denials(
         self, plugin: Plugin, origin: Convention, agent: Agent, result: Mapping[str, File]
@@ -1699,7 +1718,11 @@ def skill_at(files: Mapping[str, File], path: str, convention: Convention, plugi
 def agent_at(
     files: Mapping[str, File], name: str, path: str, table: ToolTable, plugin: str
 ) -> Agent:
-    """Ingest one agent file of the host that has these tools."""
+    """Ingest one agent file of the host that has these tools.
+
+    No host with such a table has a key for app connectors in the file, so the file states nothing
+    about them.
+    """
     data, where = files[path].data, f"{plugin}: {path}"
     return Agent(
         name,
@@ -1708,6 +1731,7 @@ def agent_at(
         tools=agenttools.read(data, table, where),
         model=agentfile.model(data, table.host, where),
         skills=preload.names(data, where),
+        apps=Apps.HOST_DEFAULT,
     )
 
 
@@ -1920,6 +1944,15 @@ def _never_registers(
             file = component_file(files, agent, plugin)
             document = utf8(file.data, f"{plugin}: {agent.path}")
             return agentfile.instructions(document) is NoInstructions.NO_INSTRUCTIONS
+
+
+def _states_apps(place: NoAgentFile) -> bool:
+    """Whether the agent file that xchg writes for the host can turn the app connectors off."""
+    match place:
+        case NoAgentFile.NO_AGENT_FILE:
+            return False
+        case NoAgentFile.OUTSIDE_PLUGINS:
+            return True
 
 
 def _says_no_tool(files: Mapping[str, File], agent: Agent, table: ToolTable) -> bool:

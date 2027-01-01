@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "origin": "claude",
   "name": "example-tools",
   "plugins": [
@@ -28,7 +28,8 @@
           "model": {
             "type": "INHERIT"
           },
-          "skills": []
+          "skills": [],
+          "apps": "HOST_DEFAULT"
         },
         {
           "kind": "AGENT",
@@ -50,7 +51,8 @@
             "host": "claude",
             "name": "opus"
           },
-          "skills": []
+          "skills": [],
+          "apps": "HOST_DEFAULT"
         },
         {
           "kind": "AGENT",
@@ -64,7 +66,8 @@
           "model": {
             "type": "INHERIT"
           },
-          "skills": []
+          "skills": [],
+          "apps": "HOST_DEFAULT"
         },
         {
           "kind": "AGENT",
@@ -85,7 +88,8 @@
             "host": "copilot",
             "name": "claude-sonnet-5"
           },
-          "skills": []
+          "skills": [],
+          "apps": "HOST_DEFAULT"
         }
       ]
     }

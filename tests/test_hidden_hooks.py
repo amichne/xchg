@@ -13,6 +13,7 @@ import pytest
 from xchg.hosts import HOSTS
 from xchg.ir import (
     Agent,
+    Apps,
     ComposedSource,
     EveryTool,
     FileRef,
@@ -54,6 +55,7 @@ def composed(root: Path, hooks: Json, tools: Tools, *, file: str, registered: bo
         tools=tools,
         model=InheritedModel(),
         skills=(),
+        apps=Apps.HOST_DEFAULT,
     )
     source = "source/hooks.json"
     plugin = Plugin(

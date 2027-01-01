@@ -1,0 +1,12 @@
+{
+  "name": "review-kit",
+  "version": "1.0.0",
+  "description": "Review a change.",
+  "agents": [
+    "./agents/closed.md",
+    "./agents/limited.md",
+    "./agents/open.md",
+    "./agents/silent.md",
+    "./agents/toolless.md"
+  ]
+}
