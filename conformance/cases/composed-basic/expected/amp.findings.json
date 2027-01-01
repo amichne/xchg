@@ -14,6 +14,12 @@
   {
     "plugin": "craft",
     "code": "DROPPED",
+    "subject": "agents/critic.md",
+    "detail": "Agent 'critic' runs on the claude model 'opus': xchg knows no amp field for the model, so amp chooses it"
+  },
+  {
+    "plugin": "craft",
+    "code": "DROPPED",
     "subject": "author",
     "detail": "Amp bundles have no such field"
   },

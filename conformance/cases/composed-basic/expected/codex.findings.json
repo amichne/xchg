@@ -38,6 +38,12 @@
   {
     "plugin": "craft",
     "code": "DROPPED",
+    "subject": "agents/critic.md",
+    "detail": "Agent 'critic' runs on the claude model 'opus': xchg knows no codex field for the model, so codex chooses it"
+  },
+  {
+    "plugin": "craft",
+    "code": "DROPPED",
     "subject": "amp.entrypoint.skillResultGuidance",
     "detail": "No codex field holds this amp value"
   },

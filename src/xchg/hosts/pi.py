@@ -435,23 +435,24 @@ class Pi:
             reading = agentfile.described(source)
             body = agentfile.body(document).strip() + "\n"
             converted = f"Converted {agent.path} to a Pi prompt that keeps only its description"
-            match reading:
-                case Text(description):
-                    pass
-                case Missing():
-                    description = agent.name
-                    build.note(plugin.name, Code.DERIVED, target, "The agent has no description")
-                case Unread(reason):
-                    description = agent.name
-                    converted = f"Converted {agent.path} to a Pi prompt"
-                    build.note(
-                        plugin.name,
-                        Code.DERIVED,
-                        target,
-                        f"The prompt has the agent's name as its description, because xchg cannot"
-                        f" read the one in {agent.path}: {reason}",
-                    )
-            header = f"---\ndescription: {quoted(description)}\n---\n"
+            if agent.description == agent.name:
+                match reading:
+                    case Text():
+                        pass
+                    case Missing():
+                        build.note(
+                            plugin.name, Code.DERIVED, target, "The agent has no description"
+                        )
+                    case Unread(reason):
+                        converted = f"Converted {agent.path} to a Pi prompt"
+                        build.note(
+                            plugin.name,
+                            Code.DERIVED,
+                            target,
+                            f"The prompt has the agent's name as its description, because xchg "
+                            f"cannot read the one in {agent.path}: {reason}",
+                        )
+            header = f"---\ndescription: {quoted(agent.description)}\n---\n"
             data = (header + body).encode()
             existing = files.get(target)
             if existing is not None and existing.data != data:

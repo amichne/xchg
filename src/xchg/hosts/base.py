@@ -725,6 +725,8 @@ class Builder:
                 reason = f"xchg knows no {self.target.name} field for this list"
                 for agent in plugin.of(Agent):
                     self._lose_preload(plugin, agent, agent.skills, reason)
+                    self._lose_tools(plugin, agent)
+                    self._lose_model(plugin, agent)
             case ToolTable() as table:
                 paths = found(result, self.target.name, Kind.SKILL, named)
                 held = {
@@ -830,6 +832,33 @@ class Builder:
         if agentfile.lacks_description(file.data) and agent.description == agent.name:
             detail = "The agent has no description, so the file states its name"
             self.note(plugin.name, Code.DERIVED, agent.path, detail)
+
+    def _lose_tools(self, plugin: Plugin, agent: Agent) -> None:
+        match agent.tools:
+            case EveryTool():
+                return
+            case OnlyTools(names):
+                only = ", ".join(names)
+            case NativeTools(host=host, names=names):
+                only = f"{', '.join(names)} of {host}"
+        target = self.target.name
+        detail = (
+            f"Agent {agent.name!r} may use only {only}: xchg knows no {target} field for the "
+            f"tools, so the agent gets every tool on {target}"
+        )
+        self.note(plugin.name, Code.DROPPED, agent.path, detail)
+
+    def _lose_model(self, plugin: Plugin, agent: Agent) -> None:
+        match agent.model:
+            case InheritedModel():
+                return
+            case NativeModel(host=host, name=name):
+                target = self.target.name
+        detail = (
+            f"Agent {agent.name!r} runs on the {host} model {name!r}: xchg knows no {target} "
+            f"field for the model, so {target} chooses it"
+        )
+        self.note(plugin.name, Code.DROPPED, agent.path, detail)
 
     def _lose_preload(
         self, plugin: Plugin, agent: Agent, lost: tuple[str, ...], reason: str

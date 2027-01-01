@@ -26,6 +26,12 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
+    "subject": "agents/reviewer.md",
+    "detail": "Agent 'reviewer' runs on the claude model 'sonnet': xchg knows no amp field for the model, so amp chooses it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
     "subject": "author",
     "detail": "Amp bundles have no such field"
   },

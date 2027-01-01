@@ -449,6 +449,11 @@ skills:
   the tools that it denies.
 - The names of tools and the model of another host have no slot. Each is `DROPPED` with its values.
   The finding for the tools says that the agent gets every tool on the target.
+- Codex, Amp, and Pi have no agent file that xchg knows. `tools` other than `EVERY` and `model`
+  other than `INHERIT` are `DROPPED` there, one finding for each, and the finding for the tools says
+  that the agent gets every tool. Their files stay as they were without the facts.
+- Pi takes the description of a prompt from the IR. It reads the agent file only for its body and to
+  say in a `DERIVED` finding why the description is the name of the agent.
 - `model: inherit` does not reach another host. The pages of Copilot do not have the word.
 - A written description that is only the name of the agent, because its file states none, is
   `DERIVED`.
