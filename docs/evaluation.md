@@ -34,7 +34,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | A skill's invocation policy survives every host pair, or the loss is a finding | `test_projection_writes_the_policy_in_the_target_encoding` over the `*-invocation` cases |
 | Every set of policy files has one stated result on each host | `test_policy_table.py` compares the table in [What each host accepts](#what-each-host-accepts) with ingest |
 | The actions a skill governs survive every host pair, with its policy | `test_a_projection_ingests_to_the_same_facts` over the `*-governs` cases |
-| The skills that an agent preloads survive every host pair, or the loss is a finding | `test_a_preload_survives_a_host_pair_or_a_finding_names_it` over every case and target; the `*-preload` cases |
+| The skills that an agent preloads survive a projection, or the loss is a finding | `test_a_preload_survives_a_host_pair_or_a_finding_names_it` over every case and each target that the case lists. `test_the_cases_take_a_preload_from_each_host_that_states_one_to_every_host` holds the cases to each pair from Claude or Copilot to a host; no other ingest gives an agent |
 | A projection ingests on its target | `test_the_projection_ingests_on_its_target` over every case and target |
 | `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-without-owner` case rejects with `NOT_NORMAL`, for its owner alone |
 | `check` reports every registered hook entry that the hook model cannot read | `test_check_reports_exactly_the_entries_that_the_model_cannot_read` compares its findings with `parse` for every ingest case of Claude, Codex, and Copilot |
@@ -403,7 +403,10 @@ with one plain name on each line, and a list in brackets on one line.
   IR cannot hold, and ingest has no findings. Claude would skip such a name.
 
 **Projection.** Claude and Copilot get the list of the IR in the block form. A file that already
-states exactly this list, in either form, keeps its bytes. Any other file is `REWRITTEN`, and
+states exactly this list, in either form, keeps its bytes. Any other file is `REWRITTEN` or rejects.
+It rejects with `UNDECIDABLE_PRELOAD` when xchg cannot read its frontmatter and the key may be,
+or must be, in it, and when the list has a name that the file cannot state as plain text, such as
+`true`. An agent that is a directory and has a list rejects with `INVALID_SHAPE`. In a rewritten file the
 comments between the old items are lost. An empty list removes the key, with the blank lines and
 the indented comments below it, which a block scalar above the key would take as its text. A host
 without a slot gets one `DROPPED` finding for each agent that preloads a skill, with the agent and
@@ -411,9 +414,9 @@ the names, and the agent file is copied as it is. Codex and Amp do not register 
 prompt that xchg converts from it, and the prompt does not hold the list.
 
 A host finds a preloaded skill by its name. When the target registers no such skill of the plugin,
-because it does not look in that directory, the name leaves the file with a `DROPPED` finding. So
-the projection ingests on its target. When the target does not register the agent itself, because
-of its directory, the `DROPPED` finding names the whole list. An agent file that only the target
+because it does not look in that directory or the directory has another name, the name leaves the
+file with a `DROPPED` finding. So the projection ingests on its target. When the target does not
+register the agent itself, because of its directory, the `DROPPED` finding names the whole list. An agent file that only the target
 registers has no list in the IR. Its `DERIVED` finding names what it preloads, and a list that
 ingest would reject rejects the projection with the same code.
 

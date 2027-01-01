@@ -1,0 +1,20 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/critic.md",
+    "detail": "Agent 'critic' preloads review: claude registers no such skill of this plugin"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "skills/checks",
+    "detail": "Claude does not discover a SKILL at this path"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/critic.md",
+    "detail": "States the skills that the agent preloads as plan"
+  }
+]

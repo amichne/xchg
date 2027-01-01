@@ -277,9 +277,26 @@ def test_a_preload_survives_a_host_pair_or_a_finding_names_it(case: Path, target
     assert lost == {}
 
 
-def test_the_cases_preload_skills_from_each_host_that_can_state_them() -> None:
-    origins = {case_spec(case)[0] for case in CASES if any(agents(market(case)).values())}
-    assert origins == {name for name, slot in SLOTS.items() if slot is Slot.FRONTMATTER}
+def test_the_cases_take_a_preload_from_each_host_that_states_one_to_every_host() -> None:
+    """Without a case for a pair, the law above would say nothing about it."""
+    pairs = {
+        (origin, target)
+        for case in CASES
+        if any(agents(market(case)).values())
+        for origin, targets in (case_spec(case),)
+        for target in targets
+    }
+    stating = {name for name, slot in SLOTS.items() if slot is Slot.FRONTMATTER}
+    assert pairs == {(origin, target) for origin in stating for target in HOSTS}
+
+
+def test_a_case_loses_a_part_of_a_list_on_each_host_that_reads_it() -> None:
+    """A case that loses a whole list does not show that the other names stay."""
+    case = ROOT / "conformance/cases/composed-preload-in-part"
+    for target in (name for name, slot in SLOTS.items() if slot is Slot.FRONTMATTER):
+        projection = HOSTS[target].project(market(case), case / "input")
+        kept = agents(HOSTS[target].ingest(Memory(projection.files)))
+        assert kept == {("review-kit", "agents/critic.md"): ("plan",)}
 
 
 class Forgetful(Claude):

@@ -1,0 +1,47 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 3,
+  "origin": "claude",
+  "name": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "description": "Review a change.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "plan",
+          "path": "skills/plan",
+          "source": "source/plan",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/checks",
+          "source": "source/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "critic",
+          "path": "agents/critic.md",
+          "source": "source/critic.md",
+          "skills": [
+            "review",
+            "plan"
+          ]
+        }
+      ]
+    }
+  ],
+  "owner": {
+    "name": "Example Tools"
+  }
+}
