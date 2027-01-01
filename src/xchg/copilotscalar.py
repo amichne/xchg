@@ -30,7 +30,7 @@ _SPECIAL = re.compile(r"[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)")
 _FLOAT = re.compile(r"[-+]?(?:(?:0|[1-9][0-9]*)(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?")
 _BASES = {"x": 16, "o": 8, "b": 2}
 _TOO_LARGE = 2**63
-"""No run has an integer from here on. The largest one of a run has 19 digits."""
+"""From here on the runs show no rule: Copilot takes 2^64 - 1 and refuses 2^64 + 1."""
 _UNMEASURED = re.compile(
     r"[-+]?0[0-9]+(?:\.[0-9]*(?:[eE][-+]?[0-9]+)?|[eE][-+]?[0-9]+)"
     r"|[-+]{2,}(?:\.?[0-9][-+.0-9a-fA-FxoeE]*|\.(?i:inf|nan))"

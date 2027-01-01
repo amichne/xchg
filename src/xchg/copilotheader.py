@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 
 from xchg import agentfile, blockyaml, copilotflow, copilotscalar, frontmatter, yamlspan, yamltext
-from xchg.copilotflow import DEEPEST, Clash, Flow, Key
+from xchg.copilotflow import DEEPEST, Clash, Flow, Key, Limit
 from xchg.copilotscalar import Scalar
 from xchg.frontmatter import Edge, Framed, Unclear, Unframed
 from xchg.yamlspan import Halves
@@ -46,6 +46,8 @@ _MERGE = "<<"
 _MERGE_LINE = re.compile(r"<<:(?:[ \t].*)?")
 _GIVES_A_FACT = re.compile(r"name|description|\\")
 """What a merged map has when it can state a fact: the word, or an escape that can spell it."""
+_NO_PLAIN_START = ("'", '"', "|", ">")
+"""What a text in quotes or in a block starts with."""
 _COLON_AFTER = re.compile(r"[ \t]*:(?:[ \t].*)?")
 
 
@@ -104,6 +106,7 @@ class _NoScalar(Enum):
 type _Value = Scalar | _NoScalar
 type _Read = _Value | PassedOver | Doubtful
 
+_PAST = Doubtful("an integer or a key is so long that xchg does not know whether Copilot takes it")
 _ALIASED = Doubtful("an alias can stand for any value of the header")
 """The doubt for an alias. Without an anchor in the header, Copilot refuses it."""
 
@@ -179,7 +182,7 @@ def _header(lines: list[str]) -> Verdict:
     if isinstance(parts, Doubtful | PassedOver):
         return parts
     values = [
-        (part.key, PassedOver(Reason.NO_YAML) if _stays_open(parts[at:]) else _top(part, lines))
+        (part.key, PassedOver(Reason.NO_YAML) if _stays_open(parts[at:]) else _entry(part, lines))
         for at, part in enumerate(parts)
     ]
     if not any("&" in line for line in lines):
@@ -196,6 +199,41 @@ def _header(lines: list[str]) -> Verdict:
             return PassedOver(Reason.KEY_TWICE)
         case Clash.UNSURE:
             return Doubtful("two of its keys can be the same one")
+
+
+def _entry(part: _Part, lines: list[str]) -> _Read:
+    """The value of a top-level key, or the verdict for a limit of Copilot that the entry passes."""
+    limit = _limited(copilotflow.limit_of_key(_before_colon(part.line)))
+    if limit is not None:
+        return limit
+    if part.key != _NAME:
+        return _top(part, lines)
+    match _size(part.value, part.below):
+        case Limit.WITHIN:
+            return _top(part, lines)
+        case Limit.PAST:
+            return PassedOver(Reason.NAME_NO_TEXT)
+        case Limit.UNMEASURED:
+            return replace(_PAST, subject=Subject.NAME)
+
+
+def _limited(limit: Limit) -> PassedOver | Doubtful | None:
+    match limit:
+        case Limit.WITHIN:
+            return None
+        case Limit.PAST:
+            return PassedOver(Reason.NO_YAML)
+        case Limit.UNMEASURED:
+            return _PAST
+
+
+def _size(value: str, below: list[str]) -> Limit:
+    """The size of a value when it is a plain integer."""
+    match yamltext.whole(value, below):
+        case Text(text) if not value.startswith(_NO_PLAIN_START):
+            return copilotflow.size_of_value(text)
+        case Text() | Missing() | Unread():
+            return Limit.WITHIN
 
 
 def _stays_open(parts: list[_Part]) -> bool:
@@ -286,9 +324,13 @@ def _belongs_to_key(line: str) -> bool:
 
 def _after_key(line: str) -> str:
     """The value on a line for which `blockyaml.key_of` has a key."""
+    return line[len(_before_colon(line)) + 1 :].strip(" \t")
+
+
+def _before_colon(line: str) -> str:
+    """The key of such a line as it stands there, with the quotes and the space before its colon."""
     quoted = _STRINGS.match(line)
-    _, _, value = line[0 if quoted is None else quoted.end() :].partition(":")
-    return value.strip(" \t")
+    return line[: line.index(":", 0 if quoted is None else quoted.end())]
 
 
 def _items(lines: list[str], depth: int) -> _Read:
@@ -314,7 +356,10 @@ def _top(part: _Part, lines: list[str]) -> _Read:
             return Doubtful(f"{anchor['name']!r} can stand there twice")
         return _value(replace(part, value=part.value[anchor.end() :]), 0)
     if tag is not None:
-        value = _value(replace(part, value=part.value[tag.end() :]), 0)
+        text = part.value[tag.end() :]
+        if _size(text, part.below) is not Limit.WITHIN:
+            return _PAST
+        value = _value(replace(part, value=text), 0)
         return Scalar.TEXT if isinstance(value, Scalar) else value
     return _value(part if of_list is None else replace(part, value=part.value[of_list.end() :]), 0)
 
@@ -382,7 +427,12 @@ def _map(block: list[str], depth: int) -> _Read:
         return parts
     if copilotflow.clash([part.resolved for part in parts]) is not Clash.NONE:
         return Doubtful("a map inside its frontmatter can state a key twice")
-    return _first_refused([_value(part, depth) for part in parts]) or _NoScalar.COLLECTION
+    limits = [_limited(copilotflow.limit_of_inner_key(_before_colon(part.line))) for part in parts]
+    values = [_value(part, depth) for part in parts]
+    return (
+        _first_refused([*(limit for limit in limits if limit is not None), *values])
+        or _NoScalar.COLLECTION
+    )
 
 
 def _scalar(value: str, below: list[str], depth: int) -> _Read:
@@ -396,7 +446,7 @@ def _scalar(value: str, below: list[str], depth: int) -> _Read:
 
 
 def _text(value: str, below: list[str]) -> _Read:
-    plain = not value.startswith(("'", '"', "|", ">"))
+    plain = not value.startswith(_NO_PLAIN_START)
     match yamltext.whole(value, below):
         case Unread(reason):
             return Doubtful(reason)
@@ -405,7 +455,7 @@ def _text(value: str, below: list[str]) -> _Read:
         case Text("") if not plain:
             return _NoScalar.EMPTY
         case Text(text) if plain:
-            return copilotscalar.resolve(text)
+            return _limited(copilotflow.size_of_value(text)) or copilotscalar.resolve(text)
         case Text():
             return _quoted("\n".join([value, *below]))
 

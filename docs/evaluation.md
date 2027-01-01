@@ -912,6 +912,74 @@ decides, and cannot say the other 19:
 | `x:`, `  true: a`, `  True: b` | None | Cannot say | 11-s15 |
 | `x: "\U0000d83d\U0000de80"`, `x: ["\ud83d"]` | None | Cannot say | 11-s21, 11-s22 |
 
+A twelfth set has 20 files with a good `description` above the line, for two limits of Copilot and for forms like those above. xchg says
+the same as Copilot for 18 of them, and cannot say the other two:
+
+| Line | Copilot | xchg | Run |
+| --- | --- | --- | --- |
+| `x: 18446744073709551616`, `x: {18446744073709551616: a}` | None | Passed over | 12-t07, 12-t08 |
+| `x: 9223372036854775808` | The agent | Registers | 12-t19 |
+| A plain key of 1025 letters `a`, then `: b` | None | Passed over | 12-t09 |
+| The same with 1024 letters | The agent | Registers | 12-t20 |
+| `x: {.inf: a}`, `x: {.nan: a}`, `x: {.inf: a, -.inf: b}`, `x: .inf` | The agent | Registers | 12-t01, 12-t02, 12-t03, 12-t06 |
+| `null: a`, also in a map below `x:` | The agent | Registers | 12-t04, 12-t05 |
+| `x: {1: a, 0x01: b}`, `x: {-1: a, -1: b}` | None | Passed over | 12-t10, 12-t11 |
+| `'a': 1`, `"a": 2` | None | Passed over | 12-t12 |
+| `"description": Other.` | None | Passed over | 12-t13 |
+| `x: {"\x61": 1, a: 2}` | None | Passed over | 12-t14 |
+| `x: [{a:}]`, `x: {http://x:}` | None | Passed over | 12-t15, 12-t16 |
+| `x: {~: a}`, `~: a` | The agent | Cannot say | 12-t17, 12-t18 |
+
+A thirteenth set has 24 files and a fourteenth has 18, for the same two limits. N is 2^64 as the decimal integer
+`18446744073709551616`. xchg says the same as Copilot for 21 of them, and cannot say the other 21:
+
+| Line | Copilot | xchg | Run |
+| --- | --- | --- | --- |
+| `x: N`, `name: N`, or `N: a`, `x: &a N`, `x: N # c`, and N below `x:`, as a text, an item, or a key | None | Passed over | 13-v15, 14-r04, 14-r07, 14-r08, 14-r13, 14-r16, 14-r17 |
+| `x: [N]`, `x: [a, N]`, `x: [N: a]`, `x: {a: N}` | None | Passed over | 13-v16, 14-r18, 14-r03, 14-r09 |
+| Only `description: N` | None | Passed over | 13-v17 |
+| Only `description: "N"`, and `x: "N"` | The agent | Registers | 13-v18, 13-v13 |
+| `x: N.0`, `x: 1.8446744073709551616e19` | The agent | Registers | 14-r10, 14-r14 |
+| `x:` with 5000 letters | The agent | Registers | 14-r12 |
+| A plain key of 3000 letters, 1025 digits, or 1028 letters, digits, `-`, and `_` | None | Passed over | 13-v24, 14-r05, 14-r06 |
+| A key of 1022 letters in quotes | The agent | Registers | 14-r11 |
+| `x: [N#c]`, `x: [N ?a]`, `x: [N :a]` | The agent | Cannot say | 14-r01, 14-r02, 14-r15 |
+| `x:` with 2^63 + 1, 2^64 - 1, 2^128, -2^63, `0x8000000000000000`, N with `_`, or N after a `0` | The agent | Cannot say | 13-v01, 13-v02, 13-v04, 13-v05, 13-v07, 13-v10, 13-v11 |
+| `x: {9223372036854775808: a}`, `x: !!str N` | The agent | Cannot say | 13-v12, 13-v14 |
+| `x:` with 2^64 + 1, -2^63 - 1, `0x10000000000000000`, or `+N` | None | Cannot say | 13-v03, 13-v06, 13-v08, 13-v09 |
+| A key of 1023 letters in quotes, 600 `é`, or 1024 letters and a space before the colon | None | Cannot say | 13-v19, 13-v22, 13-v23 |
+| A plain key of 1025 letters in braces or in an inner map | None | Cannot say | 13-v20, 13-v21 |
+
+`Limit` in `copilotflow.py` has both limits. Copilot refuses the plain integer 2^64, as a value and as a key. It takes 2^63 as a value.
+The runs show no rule for the other integers from 2^63 on, so xchg cannot say them, in any spelling and with either sign, or 2^63 as a key.
+Copilot refuses a plain key of more than 1024 ASCII letters, digits, `-`, and `_` at the top level. xchg counts the bytes before the
+colon, with quotes and a space. Each run with a long key fits that count. But only keys of ASCII letters, plain or in quotes, have runs on both sides of
+the limit, and the quotes have one on each side. So xchg cannot say a longer key in quotes, in braces, in an inner map, with another character, or
+with a space before its colon. An integer in quotes is a text, and a value has no limit of length that a run shows.
+
+In brackets, the limit is only for a word that is the whole plain value: after it comes a comma, the closing bracket, a comment after a space, or, in a list, a
+colon on its line with a space or a line break after it. YAML reads `N#c`, `N ?a`, and `N :a` as one text each. xchg cannot say any word before such a mark, and the three runs with an integer
+are too few for a rule about the marks.
+
+A fifteenth set has 15 files, for N in brackets after this rule. xchg says the same as Copilot for 8 of them, and cannot say the other 7:
+
+| Line | Copilot | xchg | Run |
+| --- | --- | --- | --- |
+| `x: [N # c` and then `]`, `, a]`, or `b]` on the next line; `x: [N`, `# c`, `]` on three lines | None | Passed over | 15-w01, 15-w02, 15-w03, 15-w04 |
+| `x: {a: N # c` and then `}` on the next line | None | Passed over | 15-w05 |
+| `x: [N : a]`, `x: [N:` and then `a]` on the next line, `x: {N: a: b}` | None | Passed over | 15-w06, 15-w07, 15-w08 |
+| `x: [N?]`, `x: {a: N#c}` | The agent | Cannot say | 15-w09, 15-w13 |
+| `x: [N:]`, `x: [N [a]]`, `x: [N` and then `: a]` on the next line, `x: {a: N: b}`, `x: [N}]` | None | Cannot say | 15-w10, 15-w11, 15-w12, 15-w14, 15-w15 |
+
+A sixteenth set has 12 files, for N in brackets in the places that had a certain answer and no run. xchg says the same as Copilot for all of them:
+
+| Line | Copilot | xchg | Run |
+| --- | --- | --- | --- |
+| `x: [N` and then `a]` on the next line, which is one text | The agent | Registers | 16-y01 |
+| `x: [N: ]`, `x: [N: , a]`, `x: [N ]`, and `x: [N` with a tab before `# c` and then `]` on the next line | None | Passed over | 16-y02, 16-y03, 16-y10, 16-y04 |
+| `x: [[N]]`, `x: [{a: N}]`, `x: {a: [N]}`, `x: {a: {b: N}}`, `x: {N : a}` | None | Passed over | 16-y05, 16-y06, 16-y07, 16-y09, 16-y08 |
+| `x: {a: N` and then `}` on the next line, `x: [a, N` and then `]` on the next line | None | Passed over | 16-y11, 16-y12 |
+
 A `description` with a tab after it or in it registered too (runs k07 and k08). The log of the runs does not show
 which text Copilot has for the tab in it. xchg keeps the tab, as `yamltext.py` reads it.
 
@@ -941,7 +1009,7 @@ say.
   in a header without `&`. So is a string or a bracket that ends on the line of its key with `: ` after it, a string of
   a top-level key that no line of the header closes, and a tab before the first key or before the first content below a key. So
   is a plain key with its colon directly before a `}`, as in `{a:}`, and a string in double quotes with the two halves of a character, as
-  in `\ud83d\ude80`.
+  in `\ud83d\ude80`. So are the plain integer 2^64 and a long plain key at the top level, by the limits above.
 - **Cannot say**: everything else. A doubt in one place counts for the whole header. These forms have one:
   - a file that is not UTF-8, a first or last `---` with a space or text beside it, another line that starts with
     `---` or `...`, and two byte order marks;
@@ -971,6 +1039,7 @@ say.
     with more than its last bracket, or a line with `#` first there in a string;
   - in brackets, a pair in a list, a key without a colon on its line, any other key without a value, as in `{a: }`, `{a:, b: 1}`, and `{"a":}`, a comment in the middle of a word, an empty item, a `-` alone, an anchor, a tag, a `#`, a `?` or
     `:` before a mark, another mark of YAML at the start of a word, and a string with such an escape;
+  - another integer from 2^63 on, `!!str` before one, and another key of more than 1024 bytes, by the limits above;
   - a plain `description` or `name` that is `UNMEASURED`, and a `description` of which xchg cannot read the text.
 
 The verdict is only about the header. Copilot registers a file with a wrapped `tools` list, a comma after the last tool, or
@@ -995,7 +1064,7 @@ name of the agent. Ingest has no findings. A projection to Claude, Codex, or Pi 
 - `.inf` has a sign or none, and `.nan` has none. Only the three spellings of the runs count.
 - Null and a boolean are only the words of the runs, and every other value is a text.
 
-It gives `UNMEASURED` for these forms, which no run covers:
+It gives `UNMEASURED` for these forms. The runs show no rule for the first, and no run covers the others:
 
 - an integer of 2^63 or more in size, in any base;
 - a float with a zero before another digit, such as `00.5` or `01e3`;
