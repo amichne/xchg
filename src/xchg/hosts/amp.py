@@ -26,6 +26,7 @@ from xchg.hosts.base import (
     Convention,
     NoHookFile,
     Projection,
+    Redundant,
     component_file,
     kept_keys,
     locked,
@@ -249,7 +250,7 @@ class Amp:
         for field, value in (("owner", market.owner), ("description", market.description)):
             if value is not None:
                 build.note("", Code.DROPPED, field, "Amp catalogs have no such field")
-        build.dropped("", market.extensions, {})
+        build.dropped("", market.extensions, Redundant())
         entries: list[Json] = []
         for plugin in market.plugins:
             entry = self._project_plugin(build, market, plugin, root)

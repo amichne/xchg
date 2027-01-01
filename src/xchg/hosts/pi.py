@@ -35,6 +35,7 @@ from xchg.hosts.base import (
     Convention,
     NoHookFile,
     Projection,
+    Redundant,
     common,
     component_file,
     kept_keys,
@@ -318,7 +319,7 @@ class Pi:
             catalog.update(without(extras, {"name", "plugins"}))
         if market.owner is not None:
             build.note("", Code.DROPPED, "owner", "Pi catalogs have no such field")
-        build.dropped("", market.extensions, {})
+        build.dropped("", market.extensions, Redundant())
         entries: list[Json] = []
         packages: list[tuple[Plugin, str, JsonObject]] = []
         for plugin in market.plugins:

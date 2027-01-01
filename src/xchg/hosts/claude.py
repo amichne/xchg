@@ -35,6 +35,7 @@ from xchg.hosts.base import (
     OneDocument,
     Payload,
     Projection,
+    Redundant,
     RegisteredHooks,
     SkillsScan,
     agent_at,
@@ -262,7 +263,7 @@ class Claude:
             catalog.update(without(extras, {"name", "owner", "plugins"}))
         elif market.description is not None:
             catalog["metadata"] = {"description": market.description}
-        build.dropped("", market.extensions, {})
+        build.dropped("", market.extensions, Redundant())
         entries: list[Json] = []
         for plugin in market.plugins:
             entry = self._project_plugin(build, market, plugin, root)

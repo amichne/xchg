@@ -1447,7 +1447,7 @@ class Builder:
         file = component_file(files, component, plugin.name)
         return hookformat.read(file.data, form, component.path, drop)
 
-    def dropped(self, owner: str, extensions: JsonObject, redundant: JsonObject) -> None:
+    def dropped(self, owner: str, extensions: JsonObject, redundant: Redundant) -> None:
         """Report each foreign-host extension value that the target cannot hold."""
         for host, sections in sorted(extensions.items()):
             if host == self.target.name or not isinstance(sections, dict):
@@ -1456,7 +1456,7 @@ class Builder:
                 if not isinstance(values, dict):
                     continue
                 for key, value in sorted(values.items()):
-                    if redundant.get(key, object()) != value:
+                    if not redundant.holds((host, section, key), value):
                         detail = f"No {self.target.name} field holds this {host} value"
                         if (host, section, key) == (CLAUDE.name, "entry", claudehooks.HOOKS):
                             detail = self._lost_inline_hooks(values, detail)
@@ -1495,7 +1495,25 @@ def locked(root: Root, convention: Convention, market: Marketplace) -> Marketpla
     return replace(market, provenance=lock.verify(root, path, convention.name, market))
 
 
-def redundant_fields(plugin: Plugin) -> JsonObject:
+type _Field = tuple[str, str, str]
+"""The host, the section, and the key of a value in the extensions of the IR."""
+
+
+@dataclass(frozen=True, slots=True)
+class Redundant:
+    """The extension values that the IR also states in a field of its own."""
+
+    shared: JsonObject = field(default_factory=dict[str, Json])
+    """Values by key. They mean the same in each section of each host."""
+    fields: frozenset[_Field] = frozenset()
+    """Values that mean this only where they stand."""
+
+    def holds(self, place: _Field, value: Json) -> bool:
+        key = place[2]
+        return place in self.fields or (key in self.shared and self.shared[key] == value)
+
+
+def redundant_fields(plugin: Plugin) -> Redundant:
     """IR values that a foreign extension may duplicate without losing information."""
     result: JsonObject = {"name": plugin.name}
     for key, value in (
@@ -1512,9 +1530,9 @@ def redundant_fields(plugin: Plugin) -> JsonObject:
     if plugin.keywords:
         result["keywords"] = list(plugin.keywords)
     copilot = section(plugin.extensions, HostName.COPILOT, "manifest") or {}
-    if _states_agents(plugin, copilot):
-        result[COPILOT_AGENTS] = copilot[COPILOT_AGENTS]
-    return result
+    stated = _states_agents(plugin, copilot)
+    agents = (HostName.COPILOT.value, "manifest", COPILOT_AGENTS)
+    return Redundant(result, frozenset({agents}) if stated else frozenset())
 
 
 def _states_agents(plugin: Plugin, manifest: JsonObject) -> bool:
