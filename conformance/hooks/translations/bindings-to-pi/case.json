@@ -5,11 +5,22 @@
   "outcomes": [
     {
       "position": 0,
-      "outcome": "DROPPED",
-      "reason": {
-        "type": "FAILURE_NOT_KNOWN",
-        "side": "codex"
-      }
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "NOT_STATED",
+          "written": "EXACT"
+        },
+        {
+          "type": "STATUS_NOT_ALWAYS_SHOWN",
+          "status": "Checking"
+        },
+        {
+          "type": "FAILURE_BLOCKS",
+          "ways": "EXIT_1_OR_COMMAND_ABSENT"
+        }
+      ]
     },
     {
       "position": 1,

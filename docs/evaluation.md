@@ -2088,7 +2088,7 @@ position. One entry that the target cannot hold does not stop the others:
 | `Same` | The target file holds the entry, and the table states no difference in its meaning |
 | `Changed` | The target file holds the entry, but its hook can do something else there; `differences` has at least one of those below |
 | `Dropped` with `Unmodeled` | `parse` found no binding for the entry, and the reason names the feature |
-| `Dropped` with `NotWritten` | The target cannot hold a needed part of the binding, and the reason has the whole refusal, such as each missing row. For [hooks without a hook file](#hooks-without-a-hook-file) it can also be `FailureNotKnown` |
+| `Dropped` with `NotWritten` | The target cannot hold a needed part of the binding, and the reason has the whole refusal, such as each missing row |
 
 | Difference | Meaning |
 | --- | --- |
@@ -2096,17 +2096,18 @@ position. One entry that the target cannot hold does not stop the others:
 | `SourcesWidened` | The hook runs on every session source, so it runs more often; it has the sources that were read |
 | `StatusNotWritten` | The target shows no status message for the hook; it has the text that was left out |
 | `StatusNotAlwaysShown` | The target holds the status message, and shows none in its print and JSON modes; it has the text |
-| `FailureBlocks` | A hook that fails before a tool blocks the call on the target and not on the source |
-| `FailureAllows` | A hook that fails before a tool blocks the call on the source and not on the target |
+| `FailureBlocks` | A hook that fails before a tool blocks the call on the target and not on the source; it has the ways to fail for which the evidence says so, as `ways` in `case.json`: `EVERY_WAY` or `EXIT_1_OR_COMMAND_ABSENT` |
+| `FailureAllows` | A hook that fails before a tool blocks the call on the source and not on the target; it has `ways` too |
+| `FailureNotMeasured` | A hook that fails before a tool does the same on both sides in the ways that were measured, and nothing says what it does in another way; `ways` is `EXIT_1_OR_COMMAND_ABSENT` |
 | `NotDocumented` | The command names a host variable, and no page says that the target sets it |
 | `NarrowerScope` | The command names a host variable that the target may not set for a hook for which the source sets it; it has the scope on the source and the one on the target |
 | `WiderScope` | The command names a host variable that the target sets for more hooks than the source; it has the scope on the source, or `NO_ROW` where no page of the source names the variable, and the one on the target |
 
 One `Changed` can have several differences, in the order of this table: `NotProven` or
-`SourcesWidened`, then `StatusNotWritten` or `StatusNotAlwaysShown`, then `FailureBlocks` or
-`FailureAllows`, then one of the last three for each variable, by name. Only
-[hooks without a hook file](#hooks-without-a-hook-file) have `StatusNotAlwaysShown`, `FailureBlocks`,
-or `FailureAllows`.
+`SourcesWidened`, then `StatusNotWritten` or `StatusNotAlwaysShown`, then `FailureBlocks`,
+`FailureAllows`, or `FailureNotMeasured`, then one of the last three for each variable, by name. Only
+[hooks without a hook file](#hooks-without-a-hook-file) have `StatusNotAlwaysShown`. `FailureBlocks`,
+`FailureAllows`, and `FailureNotMeasured` come from the table in [What a failed hook does](#what-a-failed-hook-does).
 [Parts that a translation can leave out](#parts-that-a-translation-can-leave-out) states when a hook
 is kept without a part.
 
@@ -2159,7 +2160,7 @@ This Claude file has an entry of each kind:
 | Position | Entry | To Copilot | To Codex |
 | --- | --- | --- | --- |
 | 0 | `SessionStart` `startup` | `Changed`: `SourcesWidened` from `STARTUP` | `Same` |
-| 1 | `PreToolUse` `Edit\|Write` | `Changed`: `NARROWER` to `EXACT` | `Changed`: `NARROWER` to `NOT_STATED` |
+| 1 | `PreToolUse` `Edit\|Write` | `Changed`: `NARROWER` to `EXACT`, and `FailureBlocks` | `Changed`: `NARROWER` to `NOT_STATED`, and `FailureNotMeasured` |
 | 2 | `PostToolUse` `Bash` | `Dropped`: `UNKNOWN_EVENT` | `Dropped`: `UNKNOWN_EVENT` |
 
 Copilot gets this file, in which the session start has no matcher:
@@ -2344,49 +2345,77 @@ no run on Pi covers them:
 | a tool | is kept with the coverage `EXACT`, because the target compares the neutral tool. So a matcher of the source with another coverage gives `NotProven` (`TOOLS_NOT_PROVEN`), such as `NARROWER` to `EXACT` from Claude |
 | the payload `SNAKE_CASE` | is kept |
 | the payload `CAMEL_CASE` | drops the hook with the missing rows, as on Claude and Codex |
-| `PRE_TOOL` from Claude | is kept with `FailureBlocks` |
-| `PRE_TOOL` from Codex or Copilot | is dropped with `FailureNotKnown` (`FAILURE_NOT_KNOWN`) |
+| `PRE_TOOL` from Claude or Codex | is kept with `FailureBlocks` |
+| `PRE_TOOL` from Copilot | is kept with `FailureNotMeasured` |
 | `CLAUDE_PROJECT_DIR` in a command | has the scope `EVERY_HOOK`, so a command from Codex or Copilot gets `WiderScope` (`VARIABLE_WIDER_SCOPE`), and one from Claude has no difference |
 | another variable of the table `environment` | is `NotDocumented` |
 
 Pi's documentation of extensions is the source for the status message: `ctx.hasUI` is `false` in
 print mode and JSON mode, and `setStatus` needs it.
 
+`normal_form` in `src/xchg/nativehooks.py` tells whether a hook file can become bindings without a
+loss. It gives the bindings only when every entry is `Exact` and `render` writes the same bytes, and
+else a `NotNormal`: `UNREADABLE`, `NO_ENTRY`, `NOT_EXACT`, or `OTHER_BYTES`. No ingest calls it yet.
+
+#### What a failed hook does
+
 `failed_hook` states one fact for each side: what becomes of the tool call when the hook before it
 fails. A hook fails when its command does not start, runs out of time, or ends with a status that
 does not decide about the call. The contract for the Pi extension also counts a command that a signal
-ends and one that writes more than 1 MiB of output. A `FailureFact` cannot be stated without its
-evidence: a quoted page, or the contract of xchg's own extension. An assumption is none.
+ends and one that writes more than 1 MiB of output. A `FailureFact` cannot be stated without at least
+one evidence, and an assumption is none. So a new side needs evidence before the code type-checks.
+
+| Evidence | Ground | Ways to fail that it covers |
+| --- | --- | --- |
+| `Documentation` | a quoted page of the vendor | taken for every way. Claude's page, quoted below, states exit codes other than 0 and 2, and a timeout. A signal and too much output are taken as covered, without a quotation |
+| `Specified` | the contract of xchg's own extension | every way |
+| `Measured` | the named cases of `conformance/live`, which `bin/live` runs on the real host | the hook exits with 1, or its command is absent |
 
 | Side | The call | Evidence |
 | --- | --- | --- |
-| Claude | `ALLOWS` | its [hook reference](https://code.claude.com/docs/en/hooks), read on 2027-01-01 |
-| Codex | not known | none |
-| Copilot | not known | none |
-| Pi | `BLOCKS` | the contract for the extension |
+| Claude | `ALLOWS` | `Documentation`: its [hook reference](https://code.claude.com/docs/en/hooks), read on 2027-01-01; `Measured`: `claude-failed-tool-hook` |
+| Codex | `ALLOWS` | `Measured`: `codex-failed-tool-hook` |
+| Copilot | `BLOCKS` | `Measured`: `copilot-failed-tool-hook` and `copilot-failed-tool-hook-snake-case` |
+| Pi | `BLOCKS` | `Specified`: the contract for the extension in "Hooks without a hook file" |
+
+A test reads the `tool-hook.json` of each named case. The case must be for the host of the row, and have
+the ways to fail that the row names. Each result that it expects must agree with the row: `TOOL_RAN`
+with `ALLOWS`, and `TOOL_HELD` with `BLOCKS`. The versions and the dates are in
+[A hook that fails before a tool](#a-hook-that-fails-before-a-tool).
 
 Claude's page calls an exit code other than 0 and 2 a "Non-blocking error", after which the "action
 proceeds" unless the hook has `"onFailure": "block"` or another stated exception applies. A binding
 cannot hold that field, so `parse` reads an entry with it as `EXTRA_FIELD`. The page also says that
-on `PreToolUse` a hook that timed out "doesn't block the tool call", with the same exception. This is
-documentation. Runs of `bin/live` cover a part of it on Claude, Codex, and Copilot, before a call of the
-shell tool: a hook that exits with 1, and a hook whose command is absent. See "A hook that fails before a
-tool". No run covers a timeout, a signal, output over a limit, another exit code of a failure, or
-another tool, and none covers Pi. The table above does not use these runs yet.
+on `PreToolUse` a hook that timed out "doesn't block the tool call", with the same exception.
 
 A hook before a tool that goes from a side that allows the call to one that blocks it gets
-`FailureBlocks`, and one that goes the other way gets `FailureAllows`. So a guard from Pi whose command
-cannot start lets every call pass on Claude, and the finding says so.
+`FailureBlocks`, and one that goes the other way gets `FailureAllows`. One that goes between two sides with the same
+fact gets `FailureNotMeasured` (`FAILURE_NOT_MEASURED`), unless the evidence of both covers every way. This holds for every pair of
+sides, and for files and bindings alike:
 
-When one side is Pi and the other has no fact, the hook is dropped with `FailureNotKnown`, which names
-that side: xchg cannot say what a guard does there. This is every `PRE_TOOL` hook between Pi and Codex
-or Copilot, in both directions. The pairs of Claude, Codex, and Copilot predate this rule. They keep
-the hook and report nothing about its failure, although a failed hook may do something else on the
-target.
+| From | To Claude | To Codex | To Copilot | To Pi |
+| --- | --- | --- | --- | --- |
+| Claude | none | `FailureNotMeasured` | `FailureBlocks` | `FailureBlocks` |
+| Codex | `FailureNotMeasured` | none | `FailureBlocks` | `FailureBlocks` |
+| Copilot | `FailureAllows` | `FailureAllows` | none | `FailureNotMeasured` |
+| Pi | `FailureAllows` | `FailureAllows` | `FailureNotMeasured` | none |
 
-`normal_form` in `src/xchg/nativehooks.py` tells whether a hook file can become bindings without a
-loss. It gives the bindings only when every entry is `Exact` and `render` writes the same bytes, and
-else a `NotNormal`: `UNREADABLE`, `NO_ENTRY`, `NOT_EXACT`, or `OTHER_BYTES`. No ingest calls it yet.
+So a projection from Codex to Copilot reports each guard, because a guard whose command cannot start
+stops every call on Copilot. In the other direction, a guard that denied the call by failing lets it pass,
+and the finding says so.
+
+When one side has only `Measured`, the finding names the two ways that were measured and says that no run
+covers a timeout or a signal. The live cases call only the shell tool, and the table takes their result
+for every tool.
+
+Nothing is reported in two cases: the source and the target are the same side, which is one program, or
+both sides have the same fact and evidence for every way. No pair of two sides is in the second case today.
+For every other pair a finding names what is known. So a guard with a short timeout from Pi, which blocks
+the call at a timeout by contract, gets `FailureNotMeasured` on Copilot, because no run says what Copilot
+does then. The hook is kept with each of these differences, because a dropped guard protects nothing on
+the target.
+
+### Names without a row
 
 These candidates are not confirmed, so they have no row:
 
@@ -3114,10 +3143,10 @@ and another version can do something else:
 Copilot told the model `Denied by preToolUse hook from "gate@live" (hook errored)` in all four of its
 rows. Claude and Codex sent the plain result of the tool, without a word about the hook.
 
-These runs give evidence only for a guard that exits with 1 and for an absent command, so a table row that
-builds on them must name that scope: the word "fails" in "Hook bindings" also covers a timeout.
+These runs give evidence only for a guard that exits with 1 and for an absent command. The rows of
+[What a failed hook does](#what-a-failed-hook-does) that build on them name that scope as `Measured`.
 
-What the hosts document is separate evidence. Claude's page, quoted there, agrees with its row.
+What the hosts document is separate evidence. Claude's page, quoted there, agrees with its run.
 For a local command hook of Codex, the run is the only ground. The
 [hooks page of Codex](https://developers.openai.com/codex/hooks.md), read on 2027-01-01, says: "A
 `PreToolUse` error, timeout, or malformed response can let the tool run." That sentence stands under

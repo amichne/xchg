@@ -15,6 +15,10 @@
           "type": "TOOLS_NOT_PROVEN",
           "read": "NOT_STATED",
           "written": "EXACT"
+        },
+        {
+          "type": "FAILURE_NOT_MEASURED",
+          "ways": "EXIT_1_OR_COMMAND_ABSENT"
         }
       ]
     },
@@ -30,6 +34,10 @@
           "type": "TOOLS_NOT_PROVEN",
           "read": "NOT_STATED",
           "written": "NARROWER"
+        },
+        {
+          "type": "FAILURE_NOT_MEASURED",
+          "ways": "EXIT_1_OR_COMMAND_ABSENT"
         }
       ]
     }

@@ -40,11 +40,13 @@
     },
     {
       "position": 3,
-      "outcome": "DROPPED",
-      "reason": {
-        "type": "FAILURE_NOT_KNOWN",
-        "side": "copilot"
-      }
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "FAILURE_NOT_MEASURED",
+          "ways": "EXIT_1_OR_COMMAND_ABSENT"
+        }
+      ]
     }
   ]
 }

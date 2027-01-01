@@ -1,0 +1,17 @@
+{
+  "source": "pi",
+  "target": "copilot",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "FAILURE_NOT_MEASURED",
+          "ways": "EXIT_1_OR_COMMAND_ABSENT"
+        }
+      ]
+    }
+  ]
+}

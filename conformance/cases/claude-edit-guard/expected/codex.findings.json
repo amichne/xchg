@@ -39,18 +39,18 @@
     "plugin": "guard-kit",
     "code": "REWRITTEN",
     "subject": "hooks/hooks.json:PreToolUse[0]",
-    "detail": "TOOLS_NOT_PROVEN EXACT to NOT_STATED: the hook can start for other tools"
+    "detail": "TOOLS_NOT_PROVEN EXACT to NOT_STATED: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent does the same to the tool call on both sides, and no run covers a timeout or a signal"
   },
   {
     "plugin": "guard-kit",
     "code": "REWRITTEN",
     "subject": "hooks/hooks.json:PreToolUse[1]",
-    "detail": "TOOLS_NOT_PROVEN NARROWER to NOT_STATED: the hook can start for other tools"
+    "detail": "TOOLS_NOT_PROVEN NARROWER to NOT_STATED: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent does the same to the tool call on both sides, and no run covers a timeout or a signal"
   },
   {
     "plugin": "guard-kit",
     "code": "REWRITTEN",
     "subject": "hooks/hooks.json:PreToolUse[2]",
-    "detail": "TOOLS_NOT_PROVEN NARROWER to NOT_STATED: the hook can start for other tools"
+    "detail": "TOOLS_NOT_PROVEN NARROWER to NOT_STATED: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent does the same to the tool call on both sides, and no run covers a timeout or a signal"
   }
 ]

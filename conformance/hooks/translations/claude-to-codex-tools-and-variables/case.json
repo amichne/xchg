@@ -13,6 +13,10 @@
           "written": "NOT_STATED"
         },
         {
+          "type": "FAILURE_NOT_MEASURED",
+          "ways": "EXIT_1_OR_COMMAND_ABSENT"
+        },
+        {
           "type": "VARIABLE_NOT_DOCUMENTED",
           "variable": "CLAUDE_PLUGIN_OPTION_LEVEL"
         },

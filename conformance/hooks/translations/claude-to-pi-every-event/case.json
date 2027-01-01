@@ -31,7 +31,8 @@
       "outcome": "CHANGED",
       "differences": [
         {
-          "type": "FAILURE_BLOCKS"
+          "type": "FAILURE_BLOCKS",
+          "ways": "EVERY_WAY"
         }
       ]
     },
@@ -49,7 +50,8 @@
           "status": "Checking"
         },
         {
-          "type": "FAILURE_BLOCKS"
+          "type": "FAILURE_BLOCKS",
+          "ways": "EVERY_WAY"
         }
       ]
     },
@@ -63,7 +65,8 @@
           "written": "EXACT"
         },
         {
-          "type": "FAILURE_BLOCKS"
+          "type": "FAILURE_BLOCKS",
+          "ways": "EVERY_WAY"
         },
         {
           "type": "VARIABLE_NOT_DOCUMENTED",
