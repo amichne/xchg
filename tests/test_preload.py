@@ -171,7 +171,6 @@ WITHOUT_KEY = {
 @pytest.mark.parametrize("data", WITHOUT_KEY.values(), ids=WITHOUT_KEY)
 def test_a_file_without_the_key_needs_no_readable_frontmatter(data: bytes) -> None:
     assert preload.names(data, WHERE) == ()
-    assert preload.write(data, (), WHERE) == data
 
 
 HIDDEN_KEY = hidden("skills")
@@ -179,13 +178,9 @@ HIDDEN_KEY = hidden("skills")
 
 @pytest.mark.parametrize("data", HIDDEN_KEY.values(), ids=HIDDEN_KEY)
 def test_a_key_that_a_host_could_find_is_never_dropped(data: bytes) -> None:
-    for refuse in (
-        lambda: preload.names(data, WHERE),
-        lambda: preload.write(data, (), WHERE),
-    ):
-        with pytest.raises(Rejected) as outcome:
-            _ = refuse()
-        assert outcome.value.code == "UNDECIDABLE_PRELOAD"
+    with pytest.raises(Rejected) as outcome:
+        _ = preload.names(data, WHERE)
+    assert outcome.value.code == "UNDECIDABLE_PRELOAD"
 
 
 WORD_IN_ANOTHER_PLACE = {
@@ -219,70 +214,6 @@ WORD_IN_ANOTHER_PLACE = {
 def test_the_word_in_another_place_rejects_too(data: bytes) -> None:
     with pytest.raises(Rejected) as outcome:
         _ = preload.names(data, WHERE)
-    assert outcome.value.code == "UNDECIDABLE_PRELOAD"
-
-
-@pytest.mark.parametrize("wanted", [(), ("plan",), ("review", "plan"), ("release notes", "3d")])
-@pytest.mark.parametrize("text", [text for text, _ in READ.values()], ids=READ)
-def test_a_written_file_states_the_list(text: str, wanted: tuple[str, ...]) -> None:
-    for data in (framed(text), framed(text).replace(b"\n", b"\r\n")):
-        written = preload.write(data, wanted, WHERE)
-        assert preload.names(written, WHERE) == wanted
-        assert preload.write(written, wanted, WHERE) == written
-        assert (written == data) == (preload.names(data, WHERE) == wanted)
-        assert (b"\r\n" in written) == (b"\r\n" in data)
-        assert written.replace(b"\r\n", b"\n").endswith(b"---\nBody.\n")
-
-
-def test_the_written_form_is_a_block_list_in_place() -> None:
-    data = framed("skills: [review]\nmodel: x\n")
-    assert preload.write(data, ("plan", "review"), WHERE) == framed(
-        "skills:\n  - plan\n  - review\nmodel: x\n"
-    )
-    assert preload.write(data, (), WHERE) == framed("model: x\n")
-    assert preload.write(framed(""), ("plan",), WHERE) == framed("skills:\n  - plan\n")
-    assert preload.write(b"Body.\n", ("plan",), WHERE) == b"---\nskills:\n  - plan\n---\nBody.\n"
-
-
-EMPTIED = {
-    "a comment of the list": (
-        "description: |\n  text\nskills:\n  - review\n  # note\n",
-        "description: |\n  text\n",
-    ),
-    "a comment below a list in brackets": (
-        "description: |\n  text\nskills: [review]\n\n  # note\nmodel: x\n",
-        "description: |\n  text\nmodel: x\n",
-    ),
-    "a blank line that a scalar would keep": (
-        "description: |+\n  text\nskills:\n  - review\n\nmodel: x\n",
-        "description: |+\n  text\nmodel: x\n",
-    ),
-    "a comment at the left edge, which ends the scalar": (
-        "description: |+\n  text\nskills:\n  - review\n  # note\n# The model\n\nmodel: x\n",
-        "description: |+\n  text\n# The model\n\nmodel: x\n",
-    ),
-}
-
-
-@pytest.mark.parametrize(("text", "expected"), EMPTIED.values(), ids=EMPTIED)
-def test_a_removed_list_leaves_no_line_to_the_scalar_above_it(text: str, expected: str) -> None:
-    assert preload.write(framed(text), (), WHERE) == framed(expected)
-    windows = framed(text).replace(b"\n", b"\r\n")
-    assert preload.write(windows, (), WHERE) == framed(expected).replace(b"\n", b"\r\n")
-
-
-def test_a_list_that_stays_keeps_the_comment_below_it() -> None:
-    text = "description: |\n  text\nskills:\n  - review\n  # note\n"
-    assert preload.write(framed(text), ("plan",), WHERE) == framed(text.replace("review", "plan"))
-
-
-@pytest.mark.parametrize(
-    ("data", "name"),
-    [(framed(""), "true"), (framed(""), "a: b"), (framed('d: "a\n  b"\n'), "plan")],
-)
-def test_a_list_that_ingest_could_not_read_back_is_not_written(data: bytes, name: str) -> None:
-    with pytest.raises(Rejected) as outcome:
-        _ = preload.write(data, (name,), WHERE)
     assert outcome.value.code == "UNDECIDABLE_PRELOAD"
 
 

@@ -19,6 +19,8 @@ from xchg.ir import Capability, EveryTool, NativeTools, OnlyTools, Tools
 from xchg.jsonvalue import Rejected
 
 KEY = "tools"
+DENIED = "disallowedTools"
+"""The key of Claude for tools that the agent must not use. The IR has no field for it."""
 
 type Tool = tuple[str, ...]
 """The names that one tool of a host has. The first one is the name that xchg writes."""
@@ -122,6 +124,22 @@ def read(data: bytes, table: ToolTable, where: str) -> Tools:
                     f"{KEY!r} must be names with commas between them on one line, or a list of names",
                 )
             return table.meaning(names)
+
+
+def spelled(tools: Tools, table: ToolTable) -> str | None:
+    """The value that states the tools on the host, or None when it needs no key."""
+    match tools:
+        case EveryTool():
+            return None
+        case OnlyTools(capabilities):
+            names = tuple(tool[0] for name in capabilities for tool in table.of(name))
+        case NativeTools(names=names):
+            pass
+    match table.form:
+        case Form.COMMA_STRING:
+            return headervalue.spelled(", ".join(names))
+        case Form.FLOW_LIST:
+            return f"[{', '.join(headervalue.spelled_in_flow(name) for name in names)}]"
 
 
 def _names(text: str) -> tuple[str, ...] | None:

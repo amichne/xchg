@@ -187,11 +187,11 @@ eight codes:
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, the description of a Pi prompt that xchg cannot read, or the policy of a skill that only the target registers; only the target registers a stored file; or a skill's `skill.json` was written |
-| `DROPPED` | A value has no slot on the target, such as the skills that an agent preloads on Codex, or the target cannot hold a hook |
+| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, the description of a Pi prompt that xchg cannot read, or the policy of a skill that only the target registers; an agent file states the name of the agent as its description; only the target registers a stored file; or a skill's `skill.json` was written |
+| `DROPPED` | A value has no slot on the target, such as the skills that an agent preloads on Codex or the model of another host, or the target cannot hold a hook |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
-| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, its `skill.json`, or the `skills` of an agent file; or a hook that the target file holds can do something else there |
+| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, its `skill.json`, or the header of an agent file; or a hook that the target file holds can do something else there |
 | `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex; the nearest one was written |
 | `DUPLICATE_NAME` | Two plugins register a skill under the same name; only `check` reports it |
 | `UNREAD` | xchg does not model a value of a registered hook file; only `check` reports it |
@@ -425,6 +425,46 @@ their case. It does not read the other compatible aliases, such as `Grep`, `Writ
   still load", without its fields. Ingest has no findings, so Pi reports the name as `DERIVED`, as
   before.
 
+**Projection of an agent file.** `agentheader.py` is the only writer, for Claude and Copilot alike.
+A file in which the target already reads the facts of the IR keeps its bytes, so a projection to
+the same host changes nothing. Any other file is `REWRITTEN`, and the finding names the facts that
+differ. The header has this form, and the body follows it without the blank lines above it:
+
+```yaml
+name: critic
+description: "Find what a change misses."
+tools: Read, Grep, Glob
+model: sonnet
+skills:
+  - review
+```
+
+- `tools` is the comma-separated string of Claude. Copilot gets a list in brackets, as in
+  `tools: [read, search]`. `EVERY`, `INHERIT`, and an empty list of skills write no line.
+- `name` in a composed plugin is the name in the IR. In a local plugin the name that the file states
+  stays, because ingest names an agent after its file and does not compare the two.
+- The other keys of the file follow with their bytes when the target is the host of the source.
+  Another host gets none of them, and a `DROPPED` finding names each key. So a file with such a key
+  is rewritten even if its facts agree. For `disallowedTools` the finding says that the agent gets
+  the tools that it denies.
+- The names of tools and the model of another host have no slot. Each is `DROPPED` with its values.
+  The finding for the tools says that the agent gets every tool on the target.
+- `model: inherit` does not reach another host. The pages of Copilot do not have the word.
+- A written description that is only the name of the agent, because its file states none, is
+  `DERIVED`.
+- A file whose header must change rejects with `UNDECIDABLE_AGENT_HEADER` when xchg cannot tell its
+  keys: a merge, an explicit key, a flow mapping, a second document, an unusual line break, or an
+  anchor in a removed value that a kept key can use. When such a file already has the facts, it is
+  copied. On another host a `DROPPED` finding then says that its other keys are unknown.
+- xchg reads the written file again. A value that would not come back rejects with the code that
+  ingest gives for it, such as `UNDECIDABLE_TOOLS` for a Copilot tool name with a comma outside
+  parentheses.
+- A directory that is an agent cannot state `tools`, `model`, or `skills`. It rejects with
+  `INVALID_SHAPE` when it must.
+
+**Limits.** An agent of Claude with `disallowedTools` and no `tools` is `EVERY` in the IR, and only
+the finding of a projection names the key. No Claude or Copilot session has loaded a written file.
+
 ### Preloaded skills
 
 An agent can start with the whole text of some skills in its context. `Agent.skills` holds their
@@ -510,13 +550,10 @@ with one plain name on each line, and a list in brackets on one line.
 - A name that is no skill of the plugin rejects. This is how `invocation` treats an input that the
   IR cannot hold, and ingest has no findings. Claude would skip such a name.
 
-**Projection.** Claude and Copilot get the list of the IR in the block form. A file that already
-states exactly this list, in either form, keeps its bytes. Any other file is `REWRITTEN` or rejects.
-It rejects with `UNDECIDABLE_PRELOAD` when xchg cannot read its frontmatter and the key may be,
-or must be, in it, and when the list has a name that the file cannot state as plain text, such as
-`true`. An agent that is a directory and has a list rejects with `INVALID_SHAPE`. In a rewritten file the
-comments between the old items are lost. An empty list removes the key, with the blank lines and
-the indented comments below it, which a block scalar above the key would take as its text. A host
+**Projection.** Claude and Copilot get the list of the IR in the block form, in the header that
+[Facts of an agent](#facts-of-an-agent) describes. A file that already states exactly this list, in
+either form, keeps it. A list with a name that the file cannot state as plain text, such as `true`,
+rejects with `UNDECIDABLE_PRELOAD`. A host
 without a slot gets one `DROPPED` finding for each agent that preloads a skill, with the agent and
 the names, and the agent file is copied as it is. Codex and Amp do not register it. Pi registers a
 prompt that xchg converts from it, and the prompt does not hold the list.
@@ -1736,8 +1773,8 @@ edited tree on purpose, delete its lock.
     `hooks.json` (`{"version": 1, "hooks": {Event: [{"type": "command", "bash",
     "matcher", "timeoutSec"}]}}`).
   - MCP files and commands are not registered.
-  - A `model:` frontmatter line is removed from foreign agents, because its value
-    names another host's models.
+  - An agent file of another host gets the header that
+    [Facts of an agent](#facts-of-an-agent) describes.
 
   The lock at `.github/plugin/xchg-lock.json` is new: Slopsentral writes no lock
   for Copilot.

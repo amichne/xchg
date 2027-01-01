@@ -12,6 +12,7 @@ from xchg.jsonvalue import Rejected
 from xchg.yamltext import Missing, Text, Unread
 
 if TYPE_CHECKING:
+    from xchg.frontmatter import Frame
     from xchg.yamltext import Reading
 
 
@@ -29,30 +30,46 @@ def description(data: bytes, name: str) -> str:
 
 
 def described(data: bytes) -> Reading:
-    """What the file itself states as its description. An empty text states none."""
+    """What the file itself states as its description."""
+    return stated(data, "description")
+
+
+def lacks_description(data: bytes) -> bool:
+    """Whether the agent can have its name as the description, because the file states none."""
+    return not isinstance(described(data), Text)
+
+
+def stated(data: bytes, key: str) -> Reading:
+    """The text that the file states for a key. An empty text states none."""
     try:
         document = data.decode("utf-8")
     except UnicodeDecodeError:
         return Unread("the file is not UTF-8")
-    reading, _ = parts(document)
-    return reading
-
-
-def parts(document: str) -> tuple[Reading, str]:
-    """The description of an agent file, and the text below its frontmatter.
-
-    The text is the whole file when xchg does not know where the frontmatter ends.
-    """
-    match split(_with_plain_end(document)):
+    match frame(document):
         case Unframed():
-            return Missing(), document
+            return Missing()
         case Unclear(reason):
-            return Unread(reason), document
-        case Framed(lines, end) as frame:
-            if any(line.startswith(DELIMITER) for line in frame.inner):
-                return Unread("the frontmatter has another line that starts with '---'"), document
-            reading = yamltext.read(frame.inner, "description")
-            return Missing() if reading == Text("") else reading, "".join(lines[end + 1 :])
+            return Unread(reason)
+        case Framed() as framed:
+            reading = yamltext.read(framed.inner, key)
+            return Missing() if reading == Text("") else reading
+
+
+def body(document: str) -> str:
+    """The text below the frontmatter, or the whole file when xchg does not know where it ends."""
+    match frame(document):
+        case Unframed() | Unclear():
+            return document
+        case Framed(lines, end):
+            return "".join(lines[end + 1 :])
+
+
+def frame(document: str) -> Frame:
+    """Where the frontmatter is. It has one YAML document, and its last line can end in spaces."""
+    found = split(_with_plain_end(document))
+    if isinstance(found, Framed) and any(line.startswith(DELIMITER) for line in found.inner):
+        return Unclear("the frontmatter has another line that starts with '---'")
+    return found
 
 
 def model(data: bytes, host: str, where: str) -> Model:
@@ -68,10 +85,13 @@ def model(data: bytes, host: str, where: str) -> Model:
                     raise Rejected(
                         "UNDECIDABLE_MODEL", f"{where}: 'model' must be one name on one line"
                     )
-                case "inherit":
-                    return InheritedModel()
                 case name:
-                    return NativeModel(host, name)
+                    return model_named(host, name)
+
+
+def model_named(host: str, name: str) -> Model:
+    """What a host does with this name in an agent file."""
+    return InheritedModel() if name == "inherit" else NativeModel(host, name)
 
 
 def _with_plain_end(document: str) -> str:

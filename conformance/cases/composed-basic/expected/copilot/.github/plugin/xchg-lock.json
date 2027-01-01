@@ -12,7 +12,7 @@
       "name": "craft",
       "path": ".github/plugin/craft",
       "files": {
-        "agents/critic.md": "sha256:38edaba88541425c008fb9706317c04257bf47c8a8b041549af3f7c0559c83bd",
+        "agents/critic.md": "sha256:cbde2ca7538226d5b25cd5a4396d8df22dd190c51cca208a0951517b11dc53d0",
         "hooks.json": "sha256:3a7f573d497ffa4a8a4412a863672de2c566d499357e7d7d8f6b5304431dfd1a",
         "hooks/pi-adapter.ts": "sha256:d9875f80b850e3f7fb7493a2388ff7a1888ed0f44ab95f41bd442a0608953df4",
         "hooks/scope.hooks.json": "sha256:a0ca4e70324ad4c9042a829d592fce8a22e5e61319da4eaebe6bfeb0e2ce3882",

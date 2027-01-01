@@ -77,7 +77,6 @@ if TYPE_CHECKING:
 
     from xchg.hookformat import Drop
     from xchg.paths import Root
-    from xchg.yamltext import Reading
 
 CATALOG = "marketplace.json"
 PACKAGE = "package.json"
@@ -431,12 +430,10 @@ class Pi:
                 build.note(plugin.name, Code.REFERENCE_ONLY, command.path, "Pi prompts are .md")
         for agent in plugin.of(Agent):
             target = f"prompts/{market.name}-{agent.name}.md"
-            reading, body = _agent(
-                utf8(
-                    component_file(files, agent, plugin.name).data,
-                    f"{plugin.name}: {agent.path}",
-                )
-            )
+            source = component_file(files, agent, plugin.name).data
+            document = utf8(source, f"{plugin.name}: {agent.path}")
+            reading = agentfile.described(source)
+            body = agentfile.body(document).strip() + "\n"
             converted = f"Converted {agent.path} to a Pi prompt that keeps only its description"
             match reading:
                 case Text(description):
@@ -504,15 +501,6 @@ def _unregistered_reason(component: Component) -> str | None:
         case Mcp():
             return "Pi packages do not register MCP"
     assert_never(component)
-
-
-def _agent(document: str) -> tuple[Reading, str]:
-    """The description of an agent file, and its body.
-
-    The body is the whole file when xchg does not know where the frontmatter ends.
-    """
-    description, body = agentfile.parts(document)
-    return description, body.strip() + "\n"
 
 
 def _stem(path: str) -> str:

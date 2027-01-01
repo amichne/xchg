@@ -7,7 +7,16 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import TYPE_CHECKING, Protocol
 
-from xchg import agentfile, agenttools, hookformat, invocation, lock, preload, skillfacts
+from xchg import (
+    agentfile,
+    agentheader,
+    agenttools,
+    hookformat,
+    invocation,
+    lock,
+    preload,
+    skillfacts,
+)
 from xchg.agenttools import NoAgentFile, ToolTable
 from xchg.discovery import HostName, Named, found
 from xchg.findings import Code, Finding
@@ -24,16 +33,23 @@ from xchg.ir import (
     Agent,
     Component,
     ComposedSource,
+    EveryTool,
     Hooks,
+    InheritedModel,
     Kind,
     LocalSource,
     Marketplace,
     Mcp,
+    Model,
+    NativeModel,
+    NativeTools,
+    OnlyTools,
     Person,
     Plugin,
     RemoteSource,
     Skill,
     Source,
+    Tools,
     admit_preloads,
     distinct_paths,
     person,
@@ -550,7 +566,7 @@ class Builder:
         for skill in (*plugin.of(Skill), *stored):
             self._state_invocation(plugin, skill, result, own=own)
             self._state_facts(plugin, skill, result)
-        self._state_preloads(plugin, named, result)
+        self._state_agents(plugin, origin, named, result)
         return Payload(result, hooks)
 
     def _authored_hooks(
@@ -696,8 +712,10 @@ class Builder:
             detail += "; the file was also reformatted"
         self.note(plugin.name, Code.REWRITTEN, path, detail)
 
-    def _state_preloads(self, plugin: Plugin, named: Named, result: dict[str, File]) -> None:
-        """Make each agent file state the IR's list, or report the names that the target loses.
+    def _state_agents(
+        self, plugin: Plugin, origin: Convention, named: Named, result: dict[str, File]
+    ) -> None:
+        """Make each agent file state the facts in the IR, or report what the target loses.
 
         The target finds a preloaded skill by its name, so one that it does not register is lost.
         An agent that it does not register starts with no skill at all.
@@ -707,7 +725,7 @@ class Builder:
                 reason = f"xchg knows no {self.target.name} field for this list"
                 for agent in plugin.of(Agent):
                     self._lose_preload(plugin, agent, agent.skills, reason)
-            case ToolTable():
+            case ToolTable() as table:
                 paths = found(result, self.target.name, Kind.SKILL, named)
                 held = {
                     skill.name
@@ -723,19 +741,95 @@ class Builder:
                         lost = agent.skills
                         reason = f"{self.target.name} registers no agent at this path"
                     self._lose_preload(plugin, agent, lost, reason)
-                    if agent.skills or agent.path in result:  # a directory states nothing
-                        self._state_preload(plugin, agent, held, result)
+                    header = self._header(plugin, agent, held, table)
+                    plain = agentheader.states_nothing(header)
+                    if agent.path in result or not plain:  # a directory states nothing
+                        self._state_agent(plugin, origin, agent, header, table, result)
 
-    def _state_preload(
-        self, plugin: Plugin, agent: Agent, held: set[str], result: dict[str, File]
+    def _header(
+        self, plugin: Plugin, agent: Agent, held: set[str], table: ToolTable
+    ) -> agentheader.Header:
+        """What the target can state of the agent. Ingest names a local agent after its file."""
+        composed = isinstance(plugin.source, ComposedSource)
+        return agentheader.Header(
+            agentheader.Exactly(agent.name) if composed else agentheader.IfAbsent(agent.name),
+            agent.description,
+            self._tools(plugin, agent, table),
+            self._model(plugin, agent),
+            tuple(name for name in agent.skills if name in held),
+        )
+
+    def _tools(self, plugin: Plugin, agent: Agent, table: ToolTable) -> Tools:
+        match agent.tools:
+            case EveryTool() | OnlyTools() as tools:
+                return tools
+            case NativeTools(host=host, names=names):
+                if host == self.target.name:
+                    return table.meaning(names)
+                detail = (
+                    f"Agent {agent.name!r} may use only {', '.join(names)} of {host}: xchg knows no "
+                    f"{self.target.name} names for them, so the agent gets every tool on "
+                    f"{self.target.name}"
+                )
+                self.note(plugin.name, Code.DROPPED, agent.path, detail)
+                return EveryTool()
+
+    def _model(self, plugin: Plugin, agent: Agent) -> Model:
+        match agent.model:
+            case InheritedModel() as model:
+                return model
+            case NativeModel(host=host, name=name):
+                if host == self.target.name:
+                    return agentfile.model_named(host, name)
+                detail = (
+                    f"Agent {agent.name!r} runs on the {host} model {name!r}: the name is good on "
+                    f"no other host, so {self.target.name} chooses the model"
+                )
+                self.note(plugin.name, Code.DROPPED, agent.path, detail)
+                return InheritedModel()
+
+    def _state_agent(  # noqa: PLR0913
+        self,
+        plugin: Plugin,
+        origin: Convention,
+        agent: Agent,
+        header: agentheader.Header,
+        table: ToolTable,
+        result: dict[str, File],
     ) -> None:
-        wanted = tuple(name for name in agent.skills if name in held)
         file = component_file(result, agent, plugin.name)
-        data = preload.write(file.data, wanted, f"{plugin.name}: {agent.path}")
-        if data != file.data:
-            result[agent.path] = File(data, file.mode)
-            detail = f"States the skills that the agent preloads as {', '.join(wanted) or 'none'}"
-            self.note(plugin.name, Code.REWRITTEN, agent.path, detail)
+        own = origin == self.target
+        keys = agentheader.Keys.OWN if own else agentheader.Keys.OF_ANOTHER_HOST
+        match agentheader.write(file.data, header, table, keys, f"{plugin.name}: {agent.path}"):
+            case agentheader.Unchanged():
+                return
+            case agentheader.Untold(reason):
+                detail = (
+                    f"Agent {agent.name!r} can have keys of {origin.name} that "
+                    f"{self.target.name} does not read, and xchg cannot tell them: {reason}"
+                )
+                self.note(plugin.name, Code.DROPPED, agent.path, detail)
+                return
+            case agentheader.Written(data=data, differs=differs, dropped=dropped):
+                result[agent.path] = File(data, file.mode)
+        reason = (
+            f"because the file did not state the same {', '.join(differs)}"
+            if differs
+            else "without the other keys of the file"
+        )
+        detail = f"Wrote the header of the agent from the IR, {reason}"
+        self.note(plugin.name, Code.REWRITTEN, agent.path, detail)
+        for key in dropped:
+            detail = (
+                f"Agent {agent.name!r} has the key {key!r} of {origin.name}, which xchg does not "
+                f"write for {self.target.name}"
+            )
+            if key == agenttools.DENIED:
+                detail += ", so the agent gets the tools that it denies"
+            self.note(plugin.name, Code.DROPPED, agent.path, detail)
+        if agentfile.lacks_description(file.data) and agent.description == agent.name:
+            detail = "The agent has no description, so the file states its name"
+            self.note(plugin.name, Code.DERIVED, agent.path, detail)
 
     def _lose_preload(
         self, plugin: Plugin, agent: Agent, lost: tuple[str, ...], reason: str

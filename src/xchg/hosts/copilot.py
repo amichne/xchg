@@ -8,7 +8,6 @@ Copilot's hook format. MCP files and commands are copied as reference material.
 
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING, assert_never
 
 from xchg import agenttools
@@ -26,7 +25,6 @@ from xchg.hosts.base import (
     SkillsScan,
     agent_at,
     common,
-    component_file,
     kept_keys,
     locked,
     manifest_fields,
@@ -66,7 +64,7 @@ from xchg.jsonvalue import (
     text,
     without,
 )
-from xchg.paths import File, read_required, read_tree, relative, utf8
+from xchg.paths import File, read_required, read_tree, relative
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -77,7 +75,6 @@ if TYPE_CHECKING:
 CATALOG = COPILOT.layout.catalog
 MANIFEST = "plugin.json"
 HOOKS = "hooks.json"
-MODEL_LINE = re.compile(r"(?m)^model\s*:.*\n")
 
 
 class Copilot:
@@ -204,7 +201,7 @@ class Copilot:
         payload = build.unpack(market, plugin, root, named)
         files = payload.files
         stored = tuple(files)
-        registration = self._registration(build, market, plugin, files, skills)
+        registration = self._registration(build, plugin, skills)
         hooks = self._hooks(build, market, plugin, payload, entry)
         for path in hooks.paths:
             registration["hooks"] = "./" + path
@@ -219,30 +216,16 @@ class Copilot:
         )
         return entry
 
-    def _registration(
-        self,
-        build: Builder,
-        market: Marketplace,
-        plugin: Plugin,
-        files: dict[str, File],
-        skills: SkillsScan,
-    ) -> JsonObject:
-        """Manifest fields for each registered directory; may write agents."""
-        result = self._directories(build, market, plugin, files, skills)
+    def _registration(self, build: Builder, plugin: Plugin, skills: SkillsScan) -> JsonObject:
+        """Manifest fields for each registered directory."""
+        result = self._directories(build, plugin, skills)
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:
                 build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
         return result
 
-    def _directories(
-        self,
-        build: Builder,
-        market: Marketplace,
-        plugin: Plugin,
-        files: dict[str, File],
-        skills: SkillsScan,
-    ) -> JsonObject:
+    def _directories(self, build: Builder, plugin: Plugin, skills: SkillsScan) -> JsonObject:
         """Register one skills and one agents directory; other members are reference-only."""
         result: JsonObject = {}
         agents = _agents_directory(plugin)
@@ -258,8 +241,6 @@ class Copilot:
                         component.path,
                         f"Copilot registers one {field} directory per plugin",
                     )
-                elif isinstance(component, Agent) and market.origin != COPILOT.name:
-                    self._strip_model(build, plugin, component, files)
         return result
 
     def _hooks(
@@ -281,27 +262,6 @@ class Copilot:
         files = len({component.path for component in hooks})
         detail = f"Translated {files} hook file(s) to Copilot's single hooks document"
         return build.register_hooks(plugin, payload, OneDocument(HOOKS, detail), entry)
-
-    def _strip_model(
-        self, build: Builder, plugin: Plugin, agent: Agent, files: dict[str, File]
-    ) -> None:
-        file = component_file(files, agent, plugin.name)
-        document = utf8(file.data, f"{plugin.name}: {agent.path}")
-        if not document.startswith("---\n"):
-            return
-        end = document.find("\n---", 4)
-        if end < 0:
-            return
-        header = document[: end + 1]
-        stripped = MODEL_LINE.sub("", header)
-        if stripped != header:
-            files[agent.path] = File((stripped + document[end + 1 :]).encode(), file.mode)
-            build.note(
-                plugin.name,
-                Code.REWRITTEN,
-                agent.path,
-                "Removed the model field; its value names another host's models",
-            )
 
 
 def _spelled(place: Place, plugin_root: str | None) -> str:

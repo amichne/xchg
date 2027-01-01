@@ -3,24 +3,18 @@
     "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": "agents/absent.md",
-    "detail": "States the skills that the agent preloads as plan, review"
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same skills"
   },
   {
     "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": "agents/differs.md",
-    "detail": "Removed the model field; its value names another host's models"
-  },
-  {
-    "plugin": "review-kit",
-    "code": "REWRITTEN",
-    "subject": "agents/differs.md",
-    "detail": "States the skills that the agent preloads as plan, review"
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same skills, model"
   },
   {
     "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": "agents/emptied.md",
-    "detail": "States the skills that the agent preloads as none"
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same skills"
   }
 ]
