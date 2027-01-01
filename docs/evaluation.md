@@ -3214,8 +3214,8 @@ the contract of its two documents, `src/xchg/hostrecord.py` has the types, and
 and hook runs. They are in `xchg` because the CLI reads the record, and `xchg` imports nothing of
 `xchglive`, which starts hosts. `src/xchglive/recording.py` makes the rows from a report. No job writes
 the record yet. `bin/drift choose` reads it, see "The versions to try", and so does
-[`--host-version`](#ask-for-a-host-version). `conformance/live/record.json` is the empty record that
-every later one starts from.
+[`--host-version`](#ask-for-a-host-version). `bin/drift publish` writes its next files, see "From a run
+to the record". `conformance/live/record.json` is the empty record that every later one starts from.
 
 The record has a `schemaVersion`, a `sequence`, and `rows`. A row has:
 
@@ -3292,7 +3292,7 @@ other in both ways above, the order tells which code comes first.
 ### New versions of a host
 
 Two modules decide how a new release gets its rows. Both are pure: they take values and give values.
-`bin/drift choose` calls the first one, and no job calls either yet.
+`bin/drift choose` calls the first one, `bin/drift publish` the second one, and no job calls either yet.
 
 **Which versions are tried.** `read_listing` in `src/xchglive/releases.py` parses the document of
 `https://registry.npmjs.org/<package>`. `candidates` selects from it at most five for a
@@ -3397,6 +3397,79 @@ the job, a version could copy an outcome that an earlier one of the same job con
 does not refuse that. The job gives it a `Bench`, which installs a version, runs a host, and reads a
 published output. It has a limit: when it refuses one version, as with `WRONG_REPORT` for files that changed
 after the install, the job loses the rows of the versions before it, and the refused one gets no try.
+
+**From a run to the record.** The job that runs the hosts runs hostile code, so it must not write a row. It
+hands over a transcript, and `bin/drift publish` judges that again through the same `judge_all`, in a job
+that starts no host:
+
+```sh
+bin/drift publish --record host-record --transcript codex.json --out host-record \
+  --commit "$GITHUB_SHA" --now "$NOW" --run "$RUN_URL"
+```
+
+- `--record DIR` is the checkout of the record branch. Without its `v1/record.json` the command rejects with
+  `RECORD_MISSING`.
+- `--transcript FILE` is what one job did with one host. Repeat it for another host. The transcripts are
+  judged in this order, each on the rows of those before it.
+- `--out DIR` gets the new files: the directory of `--record`, or one that is empty or absent.
+- `--commit`, `--now`, and `--run` are what each new row says about the job. They come from the caller, and a
+  transcript that states others rejects with `WRONG_JOB`. The command runs no Git, so it does not check that
+  it is that commit.
+
+A transcript is one JSON document. `src/xchglive/transcript.py` has its types and its one codec. It has a
+`schemaVersion`, the `host`, the `job` (`commit`, `ranAt`, and `run`), and `candidates` in the order in which
+they were tried. Each candidate has its `version`, its `publishedAt`, the `artifact` that the install gave, and
+`answers`: everything that `judge_all` asked its `Bench` for, in order.
+
+| Answer | What it has |
+| --- | --- |
+| `RAN` | the whole `report` of one run, as `--report` of `bin/live` writes it, for one host |
+| `OUTPUT_READ` | the stored `output` of a prior version, as it was read from the record |
+| `OUTPUT_ABSENT` | the `version`, `case`, and `basis` of a stored output that was not there |
+
+It has no field for a row or for an outcome of the record, and an unknown field rejects with
+`UNKNOWN_FIELD`. The codes of the JSON reader, of the report, and of `judge_all`, such as `WRONG_REPORT`, hold
+here too. These are new:
+
+| Code | What is wrong |
+| --- | --- |
+| `TRANSCRIPT_NOT_A_FILE` | the path is a symbolic link, a directory, or a device |
+| `TRANSCRIPT_TOO_LARGE` | it has more than 4 MiB |
+| `REPORT_TOO_LARGE` | one report has more than 1 MiB |
+| `INVALID_TRANSCRIPT` | it has a version twice, or an answer with the reports of two hosts |
+| `WRONG_HOST` | an entry is about another host than the transcript |
+| `WRONG_JOB` | it is from another commit, time, or Actions run |
+| `ANSWER_MISSING` | the judgment asks for more than a candidate has |
+| `ANSWER_NOT_ASKED` | a candidate has more than the judgment asks for |
+| `ANSWER_OUT_OF_ORDER` | the next answer is to another question |
+| `STORED_OUTPUT_MISMATCH` | the record does not have the stored output that the transcript says was read |
+| `HOST_REPEATED` | an earlier transcript is about the same host |
+| `OUTPUT_CHANGED` | a file that the command would write is in the record with other bytes |
+
+One bad transcript ends the command with exit code 1, and nothing of any transcript is written. A wrong option,
+a missing file, or a damaged record gives exit code 2. Otherwise the exit code is 0, also when a case is
+withheld, and the command writes what the record does not have yet:
+
+- `v1/record.json`, if there is a new row;
+- the stored output of each row that ran and has a result, see "The host record";
+- the report of every run, at `v1/reports/<run>/<time>/<host>/<number>-<version>.json`: the number of the
+  Actions run, the `--now` as `20270131T040506Z`, and the place of the run in the transcript, from `01`. This
+  keeps the runs that no stored output can have: a control, and a run that ends withheld or inconclusive. At the
+  path of a stored output, such a file would stand in the way of the result of a later try.
+
+No file but the record is ever replaced. Each file is complete before it moves into its place, and the record
+moves last, so after a stop in between the same command can run again.
+
+Standard output has one JSON document: the `outcome`, the `sequence` of the record, the paths in `written`, and
+for each candidate its new rows, as `case` and `outcome`. The `outcome` is `PUBLISHED`, or `UNCHANGED` when the
+record has everything already. Standard error has one line with the same outcome, or with the code of a
+rejection. A transcript whose cases the record has settled in the meantime rejects with `ANSWER_NOT_ASKED`,
+because the judgment no longer asks for its runs.
+
+The replay proves that the judgment is the one of this commit. It does not prove that a host ran. The command
+trusts the artifact and the reports to be what the run produced, so hostile code in that job could forge both,
+and with them a `CONFIRMED` row. It can also swap two runs of one version. The command does not compare the
+versions with the output of `bin/drift choose` either.
 
 **What happens with one of them.** `start` in `src/xchglive/continuity.py` gives the first step, and each
 step takes the result that it asks for and gives the next one. A run of a host covers all its cases, so the
