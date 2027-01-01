@@ -626,6 +626,7 @@ class Builder:
         agents = self._state_agents(plugin, origin, named, stating)
         self._note_unlisted(plugin, result)
         self._note_hidden_hooks(plugin, result)
+        self._note_events_of_origin(plugin, tree)
         return Payload(result, hooks, agents)
 
     def _note_unlisted(self, plugin: Plugin, files: Mapping[str, File]) -> None:
@@ -665,6 +666,38 @@ class Builder:
                 "file"
             )
             self.note(plugin.name, Code.REFERENCE_ONLY, CLAUDE_HOOKS, detail)
+
+    def _note_events_of_origin(self, plugin: Plugin, files: Mapping[str, File]) -> None:
+        """The report of `note_replaced_events` about a Claude source, for another target."""
+        if self.market.origin != CLAUDE.name or self.target == CLAUDE:
+            return
+        entry = section(plugin.extensions, CLAUDE.name, "entry") or {}
+        paths = [component.path for component in plugin.of(Hooks)]
+        self.note_replaced_events(plugin, files, paths, claude_manifest(plugin), entry)
+
+    def note_replaced_events(
+        self,
+        plugin: Plugin,
+        files: Mapping[str, File],
+        paths: Iterable[str],
+        manifest: Manifest,
+        entry: JsonObject,
+    ) -> None:
+        """Report the events of each hook file for which Claude runs only the hooks of the entry."""
+        for path in paths:
+            events = claudehooks.replaced(manifest, entry, _events(files, path))
+            if not events:
+                continue
+            detail = (
+                f"The catalog entry also has hooks for {', '.join(events)}, and beside a "
+                "plugin.json Claude runs only those of the entry for such an event, so it does not "
+                "run the ones of this file"
+            )
+            if self.target == CLAUDE:
+                self.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
+            else:
+                detail += ", but xchg takes the whole file as hooks of the plugin and carries them"
+                self.note(plugin.name, Code.DERIVED, path, detail)
 
     def _authored_hooks(
         self, plugin: Plugin, origin: Convention, files: Mapping[str, File]
@@ -1629,6 +1662,17 @@ def left_to_default(plugin: Plugin, host: Convention, paths: Sequence[str]) -> b
     sections = plugin.extensions.get(host.name)
     marked = isinstance(sections, dict) and sections.get(DEFAULT_HOOKS) is True
     return marked and found(paths, host.name, Kind.HOOKS, Named()) == list(paths)
+
+
+def _events(files: Mapping[str, File], path: str) -> tuple[str, ...]:
+    """The events of a Claude hook file. One that xchg cannot read rejects elsewhere, or is copied."""
+    file = files.get(path)
+    match NotJson.NOT_JSON if file is None else _parsed(file.data, path):
+        case Parsed(value=dict() as document):
+            hooks = document.get("hooks")
+            return tuple(hooks) if isinstance(hooks, dict) else ()
+        case Parsed() | NotJson() | Rejected():
+            return ()
 
 
 def skills_in(

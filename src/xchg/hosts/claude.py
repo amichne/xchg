@@ -321,6 +321,7 @@ class Claude:
                     )
         named = _named(manifest, entry)
         _unregistered(build, plugin, skills, payload, _unloaded(named.claude_hooks, hooks.paths))
+        build.note_replaced_events(plugin, files, hooks.paths, manifest, entry)
         build.report_found(plugin, stored, named, hooks)
         return entry
 

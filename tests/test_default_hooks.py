@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.ir import ComposedSource, FileRef, Hooks, Marketplace, Plugin
 from xchg.jsonvalue import Rejected, dumps
@@ -265,3 +266,64 @@ def test_a_source_file_whose_hooks_copilot_cannot_hold_rejects(tmp_path: Path) -
     source = composed(tmp_path, hooks=(FILE,), origin="claude")
     _ = (tmp_path / "source/own.json").write_bytes(dumps({"hooks": event("TaskCompleted")}))
     refused("copilot", source, tmp_path, FILE)
+
+
+SHARED = (
+    "The catalog entry also has hooks for SessionStart, and beside a plugin.json Claude runs only "
+    "those of the entry for such an event, so it does not run the ones of this file"
+)
+CARRIED = ", but xchg takes the whole file as hooks of the plugin and carries them"
+
+
+@pytest.mark.parametrize("target", ["claude", "codex", "copilot", "amp", "pi"])
+@pytest.mark.parametrize("path", [FILE, OWN])
+def test_a_projection_names_the_events_that_an_entry_replaces(
+    target: str, path: str, tmp_path: Path
+) -> None:
+    hooks: JsonObject = {**event("PreToolUse"), "SessionStart": []}
+    manifest: JsonObject = {} if path == FILE else {"hooks": f"./{OWN}"}
+    source = HOSTS["claude"].ingest(tree(tmp_path, "claude", manifest, {"hooks": hooks}, path))
+    found = [
+        f for f in HOSTS[target].project(source, tmp_path).findings if f.detail.startswith(SHARED)
+    ]
+    own = target == "claude"
+    assert [(f.subject, f.code, f.detail) for f in found] == [
+        (path, Code.REFERENCE_ONLY if own else Code.DERIVED, SHARED + ("" if own else CARRIED))
+    ]
+
+
+def test_check_names_the_events_that_an_entry_replaces(tmp_path: Path) -> None:
+    source = tree(tmp_path, "claude", {}, {"hooks": event("SessionStart")}, FILE)
+    findings = check(HOSTS["claude"], source).findings
+    assert [(f.subject, f.code, f.detail) for f in findings] == [
+        (FILE, Code.REFERENCE_ONLY, SHARED)
+    ]
+
+
+@pytest.mark.parametrize("hooks", [{}, event("PreToolUse"), f"./{OWN}"])
+def test_an_entry_without_a_shared_event_replaces_none(hooks: Json, tmp_path: Path) -> None:
+    source = tree(tmp_path, "claude", {}, {"hooks": hooks}, FILE)
+    assert check(HOSTS["claude"], source).findings == ()
+
+
+def test_a_projection_to_claude_names_the_events_that_its_entry_replaces(tmp_path: Path) -> None:
+    source = composed(
+        tmp_path,
+        hooks=(OWN,),
+        origin="codex",
+        sections={"claude": {"entry": {"hooks": event("SessionStart")}}},
+    )
+    findings = HOSTS["claude"].project(source, tmp_path).findings
+    assert (OWN, SHARED) in [(f.subject, f.detail) for f in findings]
+    (plugin,) = source.plugins
+    other = replace(source, plugins=(replace(plugin, extensions={}),))
+    assert not [f for f in HOSTS["claude"].project(other, tmp_path).findings if f.subject == OWN]
+
+
+def test_without_a_plugin_json_the_whole_file_is_replaced(tmp_path: Path) -> None:
+    """The finding about the file says so, and one about a single event would be wrong."""
+    claude: JsonObject = {"manifestless": True, "entry": {"hooks": event("SessionStart")}}
+    source = composed(tmp_path, hooks=(FILE,), origin="codex", sections={"claude": claude})
+    found = [f for f in HOSTS["claude"].project(source, tmp_path).findings if f.subject == FILE]
+    assert [f.code for f in found] == [Code.REFERENCE_ONLY]
+    assert "replace every hook file" in found[0].detail

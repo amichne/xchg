@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 from xchg.discovery import ClaudeHooks
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from xchg.jsonvalue import JsonObject
 
 HOOKS = "hooks"
@@ -42,6 +44,20 @@ def inline(entry: JsonObject) -> InlineHooks | NoInlineHooks:
     if isinstance(value, dict) and value:
         return InlineHooks(tuple(sorted(value)))
     return NoInlineHooks.NO_INLINE_HOOKS
+
+
+def replaced(manifest: Manifest, entry: JsonObject, events: Iterable[str]) -> tuple[str, ...]:
+    """The events of a hook file that Claude loads for which it runs only the hooks of the entry.
+
+    Measured with Claude Code 2.1.358, also for an event of the entry with an empty list.
+    """
+    match read(manifest, entry), inline(entry):
+        case ClaudeHooks.MANIFEST, InlineHooks(events=own):
+            return tuple(sorted({*events} & {*own}))
+        case _, NoInlineHooks():
+            return ()
+        case ((ClaudeHooks.ENTRY | ClaudeHooks.ENTRY_HOOKS), InlineHooks()):
+            return ()
 
 
 def read(manifest: Manifest, entry: JsonObject) -> ClaudeHooks:

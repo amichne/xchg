@@ -797,9 +797,10 @@ projection, and the `HIDDEN_HOOKS` rule ask them. This was measured with Claude 
 
 With a `plugin.json`, an event that the entry also has runs only the hooks of the entry, also when its
 list there is empty. An ingest still takes the whole file as a component, so another host gets hooks of
-that event that Claude did not run, without a finding. `HIDDEN_HOOKS` does not use the exception: it
-also rejects when the entry has every event of the file, where the new `plugin.json` would uncover
-nothing.
+that event that Claude did not run. `check` and a projection to Claude name these events of the file in
+a `REFERENCE_ONLY` finding, and every other projection in a `DERIVED` one. `HIDDEN_HOOKS` does not use
+the exception: it also rejects when the entry has every event of the file, where the new `plugin.json`
+would uncover nothing.
 
 ### Default places of hook files
 
