@@ -684,18 +684,78 @@ def current_row(record: Record, about: Subject | Binary) -> Row | NoRow:
     return (concluded[:1] or list(rows[-1:]) or [NoRow()])[0]
 
 
-def prior_of(record: Record, host: LiveHost, case: str, below: Version) -> Prior:
-    """The highest confirmed version below this one. The order of publication does not count."""
+@dataclass(frozen=True, slots=True)
+class ConfirmedPrior:
+    """The version to compare a later one with, and what its row says of it."""
+
+    version: Version
+    artifact: Artifact
+    output: Subject
+    """Whose stored output counts: another version's, if this one is the same binary."""
+
+
+def confirmed_prior(record: Record, below: Subject) -> ConfirmedPrior | NoPrior:
+    """The highest confirmed lower version of the same host, case, and basis.
+
+    The order of publication does not count. A row with another basis says what the host did with
+    another tree or session, so it is no prior.
+    """
     confirmed = [
-        row.subject.version
+        ConfirmedPrior(row.subject.version, row.artifact, _ran(row.subject, row.result.evidence))
         for row in record.rows
-        if row.subject.host is host
-        and row.subject.case == case
-        and row.subject.version < below
+        if row.subject == replace(below, version=row.subject.version)
+        and row.subject.version < below.version
         and isinstance(row.result, Concluded)
         and isinstance(row.result.outcome, Confirmed)
     ]
-    return PriorVersion(max(confirmed)) if confirmed else NoPrior()
+    return max(confirmed, key=lambda prior: prior.version) if confirmed else NoPrior()
+
+
+def prior_of(record: Record, below: Subject) -> Prior:
+    """What a row about this subject says of its prior version."""
+    match confirmed_prior(record, below):
+        case ConfirmedPrior(version):
+            return PriorVersion(version)
+        case NoPrior() as none:
+            return none
+
+
+def _ran(subject: Subject, evidence: Evidence) -> Subject:
+    match evidence:
+        case Ran():
+            return subject
+        case SameArtifact(version):
+            return replace(subject, version=version)
+
+
+@dataclass(frozen=True, slots=True)
+class KnownBinary:
+    """A version that ran with the same files, so that another one need not run."""
+
+    evidence: SameArtifact
+    outcome: Conclusive
+    provider: Provider
+
+
+@dataclass(frozen=True, slots=True)
+class UnknownBinary:
+    """Nothing shows that these files ran, also because nothing identifies them."""
+
+
+def known_binary(
+    record: Record, subject: Subject, artifact: Artifact
+) -> KnownBinary | UnknownBinary:
+    """Whether the files of the subject ran at another version, with the same case and basis."""
+    for row in record.rows:
+        if (
+            row.subject == replace(subject, version=row.subject.version)
+            and row.subject != subject
+            and key_of(row.artifact) == key_of(artifact)
+            and isinstance(row.result, Concluded)
+            and row.result.evidence == Ran()
+        ):
+            return KnownBinary(SameArtifact(row.subject.version), row.result.outcome, row.provider)
+    return UnknownBinary()
 
 
 @dataclass(frozen=True, slots=True)

@@ -27,6 +27,7 @@ from xchg.hostrecord import (
     Inconclusive,
     Instant,
     Integrity,
+    KnownBinary,
     LiveHost,
     NoIntegrity,
     NoKey,
@@ -47,11 +48,13 @@ from xchg.hostrecord import (
     Subject,
     Unchanged,
     Unidentified,
+    UnknownBinary,
     Version,
     advance,
     append,
     current_row,
     key_of,
+    known_binary,
     output_path,
     prior_of,
     rows_of,
@@ -278,6 +281,17 @@ def test_the_same_binary_at_another_version_needs_no_run() -> None:
     assert code(lambda: grown(row("0.180.0"), changed)) == "ARTIFACT_CONFLICT"
 
 
+def test_a_known_binary_is_a_version_that_ran() -> None:
+    first = row("0.180.0")
+    same = replace(row("0.181.0"), result=Concluded(Confirmed(), SameArtifact(Version("0.180.0"))))
+    record, next_one = grown(first, same), row("0.182.0")
+    assert known_binary(record, next_one.subject, first.artifact) == KnownBinary(
+        SameArtifact(Version("0.180.0")), Confirmed(), Provider.RESPONSES
+    )
+    assert known_binary(record, first.subject, first.artifact) == UnknownBinary()
+    assert known_binary(record, next_one.subject, LOST) == UnknownBinary()
+
+
 def test_a_newer_document_replaces_the_one_that_is_held() -> None:
     first = grown(row("0.180.0"))
     second = Record(5, (*first.rows, row("0.181.0")))
@@ -323,5 +337,6 @@ def test_the_prior_is_the_highest_confirmed_lower_version(below: str, prior: str
         other,
         claude,
     ]
-    found = prior_of(grown(*confirmed, *rest), LiveHost.CODEX, CASE, Version(below))
+    stale = replace(row("0.178.7"), subject=replace(row("0.178.7").subject, basis=OTHER_BASIS))
+    found = prior_of(grown(*confirmed, *rest, stale), row(below).subject)
     assert found == (NoPrior() if prior is None else PriorVersion(Version(prior)))

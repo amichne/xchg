@@ -1,0 +1,108 @@
+{
+  "_id": "@openai/codex",
+  "_rev": "1-a",
+  "name": "@openai/codex",
+  "dist-tags": {
+    "latest": "0.178.0",
+    "alpha": "0.178.0-alpha.1"
+  },
+  "versions": {
+    "0.176.0": {
+      "name": "@openai/codex",
+      "version": "0.176.0",
+      "bin": {
+        "codex": "bin/codex.js"
+      },
+      "dist": {
+        "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+        "shasum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "tarball": "https://registry.npmjs.org/@openai/codex/-/codex.tgz"
+      }
+    },
+    "0.176.1": {
+      "name": "@openai/codex",
+      "version": "0.176.1",
+      "bin": {
+        "codex": "bin/codex.js"
+      },
+      "dist": {
+        "integrity": "sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA==",
+        "shasum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "tarball": "https://registry.npmjs.org/@openai/codex/-/codex.tgz"
+      }
+    },
+    "0.177.0": {
+      "name": "@openai/codex",
+      "version": "0.177.0",
+      "bin": {
+        "codex": "bin/codex.js"
+      },
+      "dist": {
+        "integrity": "sha512-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA==",
+        "shasum": "cccccccccccccccccccccccccccccccccccccccc",
+        "tarball": "https://registry.npmjs.org/@openai/codex/-/codex.tgz"
+      }
+    },
+    "0.177.0-linux-x64": {
+      "name": "@openai/codex",
+      "version": "0.177.0-linux-x64",
+      "bin": {
+        "codex": "bin/codex.js"
+      },
+      "dist": {
+        "integrity": "sha512-DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDA==",
+        "shasum": "dddddddddddddddddddddddddddddddddddddddd",
+        "tarball": "https://registry.npmjs.org/@openai/codex/-/codex.tgz"
+      }
+    },
+    "0.178.0": {
+      "name": "@openai/codex",
+      "version": "0.178.0",
+      "bin": {
+        "codex": "bin/codex.js"
+      },
+      "dist": {
+        "integrity": "sha512-EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEA==",
+        "shasum": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "tarball": "https://registry.npmjs.org/@openai/codex/-/codex.tgz"
+      }
+    },
+    "0.178.0-alpha.1": {
+      "name": "@openai/codex",
+      "version": "0.178.0-alpha.1",
+      "bin": {
+        "codex": "bin/codex.js"
+      },
+      "dist": {
+        "integrity": "sha512-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFA==",
+        "shasum": "ffffffffffffffffffffffffffffffffffffffff",
+        "tarball": "https://registry.npmjs.org/@openai/codex/-/codex.tgz"
+      }
+    },
+    "0.178.0-linux-x64": {
+      "name": "@openai/codex",
+      "version": "0.178.0-linux-x64",
+      "bin": {
+        "codex": "bin/codex.js"
+      },
+      "dist": {
+        "integrity": "sha512-GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGA==",
+        "shasum": "gggggggggggggggggggggggggggggggggggggggg",
+        "tarball": "https://registry.npmjs.org/@openai/codex/-/codex.tgz"
+      }
+    }
+  },
+  "time": {
+    "created": "2026-01-05T10:00:00.000Z",
+    "modified": "2026-12-31T09:00:00.000Z",
+    "0.176.0": "2026-12-01T10:00:00.000Z",
+    "0.177.0": "2026-12-05T10:00:00.120Z",
+    "0.177.0-linux-x64": "2026-12-05T09:58:00.000Z",
+    "0.178.0-alpha.1": "2026-12-06T10:00:00.000Z",
+    "0.176.1": "2026-12-07T10:00:00.500Z",
+    "0.178.0": "2026-12-08T10:00:00.000Z",
+    "0.178.0-linux-x64": "2026-12-08T09:58:00.000Z",
+    "0.178.1": "2026-12-09T10:00:00.000Z"
+  },
+  "license": "Apache-2.0"
+}
