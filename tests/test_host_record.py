@@ -220,7 +220,8 @@ def test_a_repeat_with_another_binary_rejects() -> None:
     other = replace(row("0.180.0"), artifact=files(ONE))
     assert code(lambda: append(record, [other])) == "ARTIFACT_CONFLICT"
     unknown = replace(row("0.180.0"), artifact=LOST)
-    assert append(record, [unknown]) == Unchanged((unknown,))
+    assert append(record, [unknown]) == Grown(Record(2, (*record.rows, unknown)), ())
+    assert append(grown(unknown), [unknown]) == Unchanged((unknown,))
 
 
 def attempt(stop: StopCode, day: int) -> Row:

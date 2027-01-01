@@ -543,6 +543,32 @@ class _History:
         return new
 
 
+@dataclass(frozen=True, slots=True)
+class _Unkeyed:
+    """Stands for every artifact without a key where a row is compared with its repeat."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Fact:
+    """What a conclusive row says besides its outcome. A record holds each fact once.
+
+    The key is a part of it. So no row with a key is a repeat of one without, and a repeat that is
+    left out takes nothing with it that a later row could contradict or refer to.
+    """
+
+    subject: Subject
+    binary: ArtifactKey | _Unkeyed
+    evidence: Evidence
+
+
+def _fact_of(row: Row, result: Concluded) -> _Fact:
+    match key_of(row.artifact):
+        case ArtifactKey() as key:
+            return _Fact(row.subject, key, result.evidence)
+        case NoKey():
+            return _Fact(row.subject, _Unkeyed(), result.evidence)
+
+
 def _adds(row: Row, result: Concluded, earlier: Iterable[Row]) -> bool:
     concluded = [(old, old.result) for old in earlier if isinstance(old.result, Concluded)]
     for old, other in concluded:
@@ -556,16 +582,15 @@ def _adds(row: Row, result: Concluded, earlier: Iterable[Row]) -> bool:
     if isinstance(result.evidence, SameArtifact):
         origin = replace(row.subject, version=result.evidence.version)
         ran = [old for old, other in concluded if old.subject == origin and other.evidence == Ran()]
-        if not ran:
-            raise Rejected(
-                "NO_STORED_OUTPUT", f"{_shown(row)}: no earlier row ran {origin.version}"
-            )
-        if not _same_binary(ran[0], row):
+        if any(_other_files(old.artifact, row.artifact) for old in ran):
             raise Rejected("ARTIFACT_CONFLICT", f"{_shown(row)}: {origin.version} is another file")
-    return not any(
-        old.subject == row.subject and type(other.evidence) is type(result.evidence)
-        for old, other in concluded
-    )
+        if not any(_same_binary(old, row) for old in ran):
+            raise Rejected(
+                "NO_STORED_OUTPUT",
+                f"{_shown(row)}: no earlier row ran this file as {origin.version}",
+            )
+    fact = _fact_of(row, result)
+    return all(_fact_of(old, other) != fact for old, other in concluded)
 
 
 def _shown(row: Row) -> str:
@@ -604,9 +629,13 @@ def append(record: Record, rows: Iterable[Row]) -> Grown | Unchanged:
     """Add what is new. No row of the record changes or goes away.
 
     A run of a host covers every case, so it repeats rows whenever one case is new. A conclusive
-    repeat with the same outcome says nothing new and is left out. One with another outcome rejects,
-    because either the record or the run is wrong, and a person must decide which. Each inconclusive
-    attempt is new, unless it is the same row.
+    repeat has the subject, the key or the lack of one, the evidence, and the outcome of a row that is
+    there. It says nothing new and is left out. Another outcome rejects, because either the record or
+    the run is wrong, and a person must decide which. Each inconclusive attempt is new, unless it is
+    the same row.
+
+    The order of the rows, and their split into calls, changes neither whether they are accepted nor
+    what the record then says. One order counts: a `SameArtifact` row follows the run that it names.
     """
     history = _History()
     for row in record.rows:

@@ -234,9 +234,10 @@ class Row {
   )
 }
 
-/// What a record holds once for each conclusive row.
-const function subject(row: Row): List =
-  List(row.host, row.version, row.`case`, row.basis, row.evidence.type)
+/// What a conclusive row says besides its outcome. A record holds it once. The key is a part of it,
+/// so a row with a key is no repeat of one without.
+const function fact(row: Row): List =
+  List(row.host, row.version, row.`case`, row.basis, key(row.artifact), row.evidence)
 
 /// The digests of the files that the driver starts, or nothing for a host that no digest names.
 const function key(artifact: Artifact): Set<String> =
@@ -269,10 +270,12 @@ const function agree(one: Row, other: Row): Boolean =
       || sameBinary(one, other))
       && (!(sameVersion || sameBinary(one, other)) || sameOutcome(one.outcome, other.outcome))
 
-/// Whether the earlier row is the run that the evidence of `row` refers to.
+/// Whether the earlier row, of the same case and basis, is the run that the evidence of `row` names.
 const function ranFor(earlier: Row, row: Row): Boolean =
   let (version = (row.evidence as SameArtifact).version)
-    subject(earlier) == List(row.host, version, row.`case`, row.basis, "RAN")
+    earlier.evidence is Ran
+      && earlier.host == row.host
+      && earlier.version == version
       && sameBinary(earlier, row)
 
 /// Whether a conclusive row fits the conclusive ones before it.
@@ -295,7 +298,7 @@ class HostRecord {
   rows: Listing<Row>(
     isDistinct,
     let (conclusive = toList().filter((row) -> isConclusive(row)))
-      conclusive.map((row) -> subject(row)).isDistinct
+      conclusive.map((row) -> fact(row)).isDistinct
         && conclusive.every((row) -> follows(row, conclusive)),
   )
 }
