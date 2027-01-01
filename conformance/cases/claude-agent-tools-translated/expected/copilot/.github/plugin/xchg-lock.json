@@ -18,7 +18,7 @@
         "agents/reader.md": "sha256:509efa04635239408983a94b5964a94dda0ff191ab646564387a9c1956227419",
         "agents/unnamed.md": "sha256:56125f8372a6bddabd5c696bce69b227d23dd7175067bd1ec138171fd2a2ceba",
         "agents/unread.md": "sha256:16a937eb3a69e5578f931f4f8c3aefa9c666a1885fa1bcf4603838a74b046791",
-        "plugin.json": "sha256:31203363b2e99422eda4328b43efd6faae7145f31e498c0ee99c7fa2768f48a0",
+        "plugin.json": "sha256:c2f32b8c81fbef6205d15b5200fad0f999e40d0c03efe68ae756dac2f7f4e928",
         "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
         "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
       },

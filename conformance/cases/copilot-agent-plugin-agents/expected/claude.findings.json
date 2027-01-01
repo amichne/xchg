@@ -1,0 +1,44 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No claude field holds this copilot value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "AGENT agents/x.agent.md",
+    "detail": "The target registers this file because of its location, but the source has no AGENT component at this path"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "AGENT agents/y.md",
+    "detail": "The target registers this file because of its location, but the source has no AGENT component at this path"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "copilot.manifest.$schema",
+    "detail": "No claude field holds this copilot value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "copilot.manifest.agents",
+    "detail": "No claude field holds this copilot value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "com.github.copilot/agents/c.agent.md",
+    "detail": "Claude does not discover a AGENT at this path"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "com.github.copilot/agents/d.md",
+    "detail": "Claude does not discover a AGENT at this path"
+  }
+]

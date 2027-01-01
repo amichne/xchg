@@ -1,8 +1,1 @@
-[
-  {
-    "plugin": "release-kit",
-    "code": "DERIVED",
-    "subject": "AGENT agents/draft.md",
-    "detail": "The target registers this file because of its location, but the source has no AGENT component at this path"
-  }
-]
+[]

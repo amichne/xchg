@@ -2,5 +2,6 @@
   "name": "release-kit",
   "version": "1.0.0",
   "description": "Release helpers.",
+  "agents": [],
   "hooks": "./hooks.json"
 }

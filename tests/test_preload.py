@@ -260,12 +260,16 @@ def test_the_cases_take_a_preload_from_each_host_that_states_one_to_every_host()
 
 
 def test_a_case_loses_a_part_of_a_list_on_each_host_that_reads_it() -> None:
-    """A case that loses a whole list does not show that the other names stay."""
+    """A case that loses a whole list does not show that the other names stay.
+
+    Claude does not look in `helpers/`. Copilot registers the agent there, because a list names it.
+    """
+    elsewhere = {"claude": {}, "copilot": {("review-kit", "helpers/scout.md"): ("plan",)}}
     case = ROOT / "conformance/cases/composed-preload-in-part"
     for target in STATING:
         projection = HOSTS[target].project(market(case), case / "input")
         kept = agents(HOSTS[target].ingest(Memory(projection.files)))
-        assert kept == {("review-kit", "agents/critic.md"): ("plan",)}
+        assert kept == {("review-kit", "agents/critic.md"): ("plan",), **elsewhere[target]}
 
 
 class Forgetful(Claude):
@@ -307,25 +311,22 @@ def kit(root: Path, stored: str, *, skills: str = "skills") -> Marketplace:
             ),
         ),
         files=(FileRef("agents/critic.md", "critic.md"),),
-        extensions={"copilot": {"manifest": {"agents": "./agents"}}},
     )
     (root / "skill").mkdir()
     _ = (root / "review.md").rename(root / "skill/SKILL.md")
     return Marketplace("claude", "tools", (plugin,))
 
 
-@pytest.mark.parametrize("target", ["claude", "copilot"])
-def test_a_finding_names_what_a_stored_agent_preloads(target: str, tmp_path: Path) -> None:
-    """Only the target registers the agent, so its list starts to work there."""
+def test_a_finding_names_what_a_stored_agent_preloads(tmp_path: Path) -> None:
+    """Only Claude registers the agent, so its list starts to work there."""
     source = kit(tmp_path, "---\nname: critic\nskills: [review]\n---\n")
-    projection = HOSTS[target].project(source, tmp_path)
-    after = agents(HOSTS[target].ingest(Memory(projection.files)))
+    projection = HOSTS["claude"].project(source, tmp_path)
+    after = agents(HOSTS["claude"].ingest(Memory(projection.files)))
     assert after == {("kit", "agents/critic.md"): ("review",)}
     (detail,) = [f.detail for f in projection.findings if f.subject == "AGENT agents/critic.md"]
     assert detail.endswith("; it preloads review")
 
 
-@pytest.mark.parametrize("target", ["claude", "copilot"])
 @pytest.mark.parametrize(
     ("value", "code"),
     [
@@ -335,11 +336,11 @@ def test_a_finding_names_what_a_stored_agent_preloads(target: str, tmp_path: Pat
     ],
 )
 def test_a_stored_agent_rejects_with_the_code_of_an_ingest(
-    value: str, code: str, target: str, tmp_path: Path
+    value: str, code: str, tmp_path: Path
 ) -> None:
     source = kit(tmp_path, f"---\nname: critic\nskills: {value}\n---\n")
     with pytest.raises(Rejected) as outcome:
-        _ = HOSTS[target].project(source, tmp_path)
+        _ = HOSTS["claude"].project(source, tmp_path)
     assert outcome.value.code == code
 
 

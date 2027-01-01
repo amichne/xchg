@@ -14,7 +14,7 @@
         "hooks/scope.hooks.json": "sha256:a0ca4e70324ad4c9042a829d592fce8a22e5e61319da4eaebe6bfeb0e2ce3882",
         "hooks/scope.py": "sha256:d580bbb3d498c925f86299126102632284fe753cc97948f4af12fc6f99f9891c",
         "instructions/style.md": "sha256:07786a12a843fd82314fa16af03c9b00517a31c2763a3f1018e982a6be8857f3",
-        "plugin.json": "sha256:0f4ddd4d56642f879d9439f225a694718f53d58d7cccf23c836f3656588225a1",
+        "plugin.json": "sha256:fbac1a52329bd0c9e034864f504728634d0ddc53d18597652164875e4178a840",
         "prompts/workshop-critic.md": "sha256:0e8b97e6c2f9c78c877958cb0d232164341a2a33af19f5173dfc9d5e59fc55e7",
         "skills/plan/SKILL.md": "sha256:a7ace9b19e2a29e2db76da7d67de391aca305bcd5e31acb5d70e4c8a8dc5df07",
         "skills/plan/scripts/plan.py": "sha256:7d1e56d4e0a93332d01b2cd47208ab827b40ad27dc7503e7561f389886471735"

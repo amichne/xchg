@@ -3,5 +3,16 @@
   "version": "1.0.0",
   "description": "Review a change.",
   "skills": "./skills",
-  "agents": "./agents"
+  "agents": [
+    "./agents/barred.md",
+    "./agents/caller.md",
+    "./agents/finder.md",
+    "./agents/free.md",
+    "./agents/keeper.md",
+    "./agents/limited.md",
+    "./agents/planner.md",
+    "./agents/reader.md",
+    "./agents/unnamed.md",
+    "./agents/unread.md"
+  ]
 }

@@ -10,5 +10,6 @@
     "review"
   ],
   "skills": "./skills",
+  "agents": [],
   "hooks": "./hooks.json"
 }
