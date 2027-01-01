@@ -499,6 +499,9 @@ class WithheldReason(StrEnum):
     RECORD_CONTRADICTED = "RECORD_CONTRADICTED"
     """The record has an outcome for this binary, and the run had another one. From then on no row copies
     that outcome to another version of the binary."""
+    FILES_CHANGED = "FILES_CHANGED"
+    """Another case of this version has a result from other files. So the version was published again,
+    or the driver digests other files than before."""
     OTHER_CASE_IN_DOUBT = "OTHER_CASE_IN_DOUBT"
     """Another case of this job showed that the runner or the record cannot be trusted."""
 
@@ -740,6 +743,9 @@ def append(record: Record, rows: Iterable[Row]) -> Grown | Unchanged:
 
     The order of the rows, and their split into calls, changes neither whether they are accepted nor
     what the record then says. One order counts: a `SameArtifact` row follows the run that it names.
+
+    It does not refuse a copy of an outcome that an earlier row contradicts. `start` makes no such copy
+    when it has that row, and `judge_all` gives it each row of the same job.
     """
     history = _History()
     for row in record.rows:
@@ -778,14 +784,96 @@ def rows_of(record: Record, about: Subject | Binary) -> tuple[Row, ...]:
             )
 
 
-def current_row(record: Record, about: Subject | Binary) -> Row | NoRow:
+CONTRADICTION = Withheld(WithheldReason.RECORD_CONTRADICTED)
+
+
+@dataclass(frozen=True, slots=True)
+class Contradicted:
+    """A run of this binary had another outcome than the record, so no row tells what it does."""
+
+    held: Row | NoRow
+    """The conclusive row that is in doubt: of this version, else the first one of its binary. It
+    confirms nothing, but a regression that it names still counts against the binary."""
+    by: Row
+    """The row that says so: of this version if there is one, else of another one."""
+
+
+def current_row(record: Record, about: Subject | Binary) -> Row | Contradicted | NoRow:
     """The row that a reader takes: the first conclusive one, else the newest other one.
 
     The conclusive rows agree on the outcome, and a later attempt without a result does not undo it.
+    Only a contradiction does, whether it came before or after.
     """
     rows = rows_of(record, about)
     concluded = [row for row in rows if isinstance(row.result, Concluded)]
-    return (concluded[:1] or list(rows[-1:]) or [NoRow()])[0]
+    match about:
+        case Subject():
+            keys = _keys(concluded)
+        case Binary(key):
+            keys = frozenset({key})
+    match _contradiction(record, about, keys):
+        case Row() as by:
+            return Contradicted(concluded[0] if concluded else _held(record, by), by)
+        case NoRow():
+            return (concluded[:1] or list(rows[-1:]) or [NoRow()])[0]
+
+
+def _held(record: Record, by: Row) -> Row | NoRow:
+    """The first outcome that the contradiction doubts, at any version."""
+    doubted = _doubted(record, by)
+    for row in record.rows:
+        if (
+            isinstance(row.result, Concluded)
+            and _same_question(row.subject, by.subject)
+            and key_of(row.artifact) in doubted
+        ):
+            return row
+    return NoRow()
+
+
+def contradiction_of(record: Record, subject: Subject, artifact: Artifact) -> Row | NoRow:
+    """The row that says that this version, or one with the same binary, contradicted the record."""
+    concluded = [row for row in rows_of(record, subject) if isinstance(row.result, Concluded)]
+    key = key_of(artifact)
+    given = frozenset({key}) if isinstance(key, ArtifactKey) else frozenset[ArtifactKey]()
+    return _contradiction(record, subject, _keys(concluded) | given)
+
+
+def _contradiction(
+    record: Record, about: Subject | Binary, keys: frozenset[ArtifactKey]
+) -> Row | NoRow:
+    """The contradiction of the subject itself goes before the one of another version.
+
+    What a run contradicts is each outcome that the record holds for its version. So the keys of those
+    rows are in doubt, also when the run itself had another key or none.
+    """
+    found = [
+        row
+        for row in record.rows
+        if row.result == CONTRADICTION
+        and _same_question(row.subject, about)
+        and (row.subject == about or keys & _doubted(record, row))
+    ]
+    own = [row for row in found if row.subject == about]
+    return ((own or found)[:1] or [NoRow()])[0]
+
+
+def _same_question(subject: Subject, about: Subject | Binary) -> bool:
+    match about:
+        case Subject():
+            return subject == replace(about, version=subject.version)
+        case Binary(_, basis, case):
+            return (subject.basis, subject.case) == (basis, case)
+
+
+def _doubted(record: Record, contradiction: Row) -> frozenset[ArtifactKey]:
+    earlier = rows_of(record, contradiction.subject)
+    return _keys([contradiction, *(row for row in earlier if isinstance(row.result, Concluded))])
+
+
+def _keys(rows: Iterable[Row]) -> frozenset[ArtifactKey]:
+    keys = (key_of(row.artifact) for row in rows)
+    return frozenset(key for key in keys if isinstance(key, ArtifactKey))
 
 
 @dataclass(frozen=True, slots=True)
@@ -801,7 +889,8 @@ class ConfirmedVersion:
 def _confirmed(record: Record, about: Subject) -> list[ConfirmedVersion]:
     """Each other confirmed version of the same host, case, and basis.
 
-    A row with another basis says what the host did with another tree or session.
+    A row with another basis says what the host did with another tree or session. A binary that
+    contradicted the record can match or not, so a run of it says nothing about the runner.
     """
     return [
         ConfirmedVersion(row.subject.version, row.artifact, _ran(row.subject, row.result.evidence))
@@ -810,6 +899,7 @@ def _confirmed(record: Record, about: Subject) -> list[ConfirmedVersion]:
         and row.subject != about
         and isinstance(row.result, Concluded)
         and isinstance(row.result.outcome, Confirmed)
+        and not isinstance(current_row(record, row.subject), Contradicted)
     ]
 
 
@@ -837,18 +927,6 @@ def control_of(record: Record, subject: Subject) -> ConfirmedVersion | NoControl
         case NoPrior():
             higher = _confirmed(record, subject)
             return min(higher, key=lambda each: each.version) if higher else NoControl()
-
-
-def contradiction_of(record: Record, subject: Subject, artifact: Artifact) -> Row | NoRow:
-    """The first row that says that this version, or this binary, contradicted the record."""
-    for row in record.rows:
-        if (
-            row.result == Withheld(WithheldReason.RECORD_CONTRADICTED)
-            and row.subject == replace(subject, version=row.subject.version)
-            and (row.subject == subject or key_of(row.artifact) == key_of(artifact))
-        ):
-            return row
-    return NoRow()
 
 
 def prior_of(record: Record, below: Subject) -> Prior:

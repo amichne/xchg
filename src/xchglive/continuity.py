@@ -1,6 +1,7 @@
 """What the job does next with one candidate version of a host.
 
-`start` gives the first step. Each step that waits for a result has a `then`, which takes only the
+`judge_all` runs the candidates of one job, each one on the record that the one before it left. It is the
+way in for a job. `start` gives the first step for one candidate. Each step that waits for a result has a `then`, which takes only the
 result that the step asks for and gives the next one. `Publish` and `NothingNew`
 are the ends. Nothing here starts a host or opens a file.
 
@@ -10,13 +11,14 @@ One run of a host covers every case, so a step is about the host and a verdict a
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from xchg.hostrecord import (
     Concluded,
     Confirmed,
     ConfirmedVersion,
     Difference,
+    Grown,
     Inconclusive,
     KnownBinary,
     NoControl,
@@ -26,9 +28,11 @@ from xchg.hostrecord import (
     Regressed,
     Row,
     Subject,
+    Unchanged,
     UnknownBinary,
     Unstable,
     Withheld,
+    append,
     confirmed_prior,
     contradiction_of,
     control_of,
@@ -113,9 +117,45 @@ class _Disputed:
 
 
 @dataclass(frozen=True, slots=True)
-class _Plan:
+class _OtherFiles:
+    """A case that the record settles for this version, from other files than the candidate has."""
+
+    side: Side
+    provider: Provider
+
+
+@dataclass(frozen=True, slots=True)
+class _Author:
+    """Writes the rows of one candidate that no report writes."""
+
     candidate: Candidate
     job: Job
+
+    def subject(self, side: Side) -> Subject:
+        release = self.candidate.release
+        return Subject(release.host, release.version, side.case, side.basis)
+
+    def row(
+        self,
+        side: Side,
+        prior: ConfirmedVersion | NoPrior,
+        provider: Provider,
+        result: Concluded | Withheld,
+    ) -> Row:
+        return Row(
+            self.subject(side),
+            self.candidate.artifact,
+            self.job.commit,
+            provider,
+            self.job.ran_at,
+            self.job.run,
+            _stated(prior),
+            result,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _Plan(_Author):
     open: tuple[_Open, ...]
     known: tuple[_Known, ...]
     disputed: tuple[_Disputed, ...]
@@ -193,18 +233,8 @@ class _Walk:
         return _finish(self)
 
     def withhold(self, each: _Open | _Known, reason: Reason) -> Row:
-        plan = self.plan
-        release = plan.candidate.release
-        return Row(
-            Subject(release.host, release.version, each.side.case, each.side.basis),
-            plan.candidate.artifact,
-            plan.job.commit,
-            self.first.report.provider,
-            plan.job.ran_at,
-            plan.job.run,
-            _stated(each.prior),
-            Withheld(reason),
-        )
+        provider = self.first.report.provider
+        return self.plan.row(each.side, each.prior, provider, Withheld(reason))
 
     def settle_nothing(self, reasons: Mapping[str, Reason]) -> Publish:
         """Withhold each case that would have got a row, and each one with a reason of its own."""
@@ -360,12 +390,20 @@ type Step = RunCandidate | ReadOutputs | RunControl | RepeatCandidate | Publish 
 
 
 def start(record: Record, candidate: Candidate, sides: Iterable[Side], job: Job) -> Step:
-    """Settle what the record knows. The candidate runs if a case of its host is left."""
+    """Settle what the record knows. The candidate runs if a case of its host is left.
+
+    The record has the rows of every earlier candidate of the job. Without them, this one could copy
+    an outcome that one of those contradicted. `judge_all` sees to it.
+    """
     release = candidate.release
     own = [side for side in sides if side.proof.host is release.host]
     if not own:
         raise Rejected("NO_CASES", f"No case has a side of {release.host}")
-    placed = [_place(record, candidate, side, job) for side in own]
+    author = _Author(candidate, job)
+    placed = [_place(record, author, side) for side in own]
+    changed = [each for each in placed if isinstance(each, _OtherFiles)]
+    if changed:
+        return _changed(author, changed[0], placed)
     plan = _Plan(
         candidate,
         job,
@@ -379,46 +417,131 @@ def start(record: Record, candidate: Candidate, sides: Iterable[Side], job: Job)
     return Publish(Recorded(rows, ())) if rows else NothingNew()
 
 
-def _place(
-    record: Record, candidate: Candidate, side: Side, job: Job
-) -> _Open | _Known | _Disputed:
-    subject = Subject(candidate.release.host, candidate.release.version, side.case, side.basis)
-    earlier = rows_of(record, subject)
+type _Place = _Open | _Known | _Disputed | _OtherFiles
+
+
+def _place(record: Record, author: _Author, side: Side) -> _Place:
+    subject, artifact = author.subject(side), author.candidate.artifact
     settled = [
-        (row.artifact, row.result.outcome) for row in earlier if isinstance(row.result, Concluded)
+        (row, row.result.outcome)
+        for row in rows_of(record, subject)
+        if isinstance(row.result, Concluded)
     ]
-    if any(other_files(artifact, candidate.artifact) for artifact, _ in settled):
-        raise Rejected(
-            "ARTIFACT_CONFLICT", f"{subject.host} {subject.version} was another file before"
-        )
+    for row, _ in settled:
+        if other_files(row.artifact, artifact):
+            return _OtherFiles(side, row.provider)
     prior, control = confirmed_prior(record, subject), control_of(record, subject)
-
-    def row(provider: Provider, result: Concluded | Withheld) -> Row:
-        return Row(
-            subject,
-            candidate.artifact,
-            job.commit,
-            provider,
-            job.ran_at,
-            job.run,
-            _stated(prior),
-            result,
-        )
-
-    match contradiction_of(record, subject, candidate.artifact):
+    match contradiction_of(record, subject, artifact):
         case Row() as trace:
-            new = row(trace.provider, Withheld(Reason.RECORD_CONTRADICTED))
+            new = author.row(side, prior, trace.provider, Withheld(Reason.RECORD_CONTRADICTED))
             return _Disputed(side, () if trace.subject == subject else (new,))
         case NoRow():
             pass
     if settled:
         return _Known(side, prior, control, settled[0][1], ())
-    match known_binary(record, subject, candidate.artifact):
+    match known_binary(record, subject, artifact):
         case KnownBinary(evidence, outcome, provider):
-            copy = row(provider, Concluded(outcome, evidence))
+            copy = author.row(side, prior, provider, Concluded(outcome, evidence))
             return _Known(side, prior, control, outcome, (copy,))
         case UnknownBinary():
             return _Open(side, prior, control)
+
+
+def _changed(author: _Author, changed: _OtherFiles, placed: Iterable[_Place]) -> Publish:
+    """Withhold what has no result yet, without a run, because one version has one binary.
+
+    A case with a result keeps its rows and gets no new one. If every case has one, no row can say what
+    happened, so this rejects. Only a person can start such a version.
+    """
+
+    def rows(each: _Place) -> tuple[Row, ...]:
+        match each:
+            case _OtherFiles() | _Known(rows=()):
+                return ()
+            case _Disputed(rows=traces):
+                return traces
+            case _Open(side, prior) | _Known(side, prior):
+                reason = Withheld(Reason.FILES_CHANGED)
+                return (author.row(side, prior, changed.provider, reason),)
+
+    found = tuple(row for each in placed for row in rows(each))
+    if not found:
+        release = author.candidate.release
+        raise Rejected(
+            "ARTIFACT_CONFLICT", f"{release.host} {release.version} was another file before"
+        )
+    return Publish(Recorded(found, ()))
+
+
+class Bench(Protocol):
+    """What a job does for `judge_all`: everything that is not a value."""
+
+    def install(self, release: Published) -> Artifact:
+        """Install a candidate, and read which files it has."""
+        ...
+
+    def run(self, host: LiveHost, version: Version) -> HostReport:
+        """Run every case of the host at one version, and install the version if it is not there."""
+        ...
+
+    def read(self, subject: Subject) -> tuple[StoredOutput, ...]:
+        """The published output at `output_path`, or nothing if the file is not there."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class Judged:
+    """What one job adds."""
+
+    record: Record
+    """The one that the job began with, if there is no new row."""
+    recorded: Recorded
+
+    @property
+    def withheld(self) -> tuple[Row, ...]:
+        """The job is red if there is one."""
+        return tuple(row for row in self.recorded.rows if isinstance(row.result, Withheld))
+
+
+def judge_all(
+    record: Record, releases: Iterable[Published], sides: Iterable[Side], job: Job, bench: Bench
+) -> Judged:
+    """Judge one candidate after the other. Each one starts from the rows of those before it."""
+    own = tuple(sides)
+    rows: list[Row] = []
+    outputs: dict[Subject, StoredOutput] = {}
+    for release in releases:
+        step = start(record, Candidate(release, bench.install(release)), own, job)
+        match _walk(step, release.host, bench, outputs):
+            case NothingNew():
+                pass
+            case Publish(recorded):
+                match append(record, recorded.rows):
+                    case Grown(grown):
+                        record = grown
+                    case Unchanged():
+                        pass
+                rows.extend(recorded.rows)
+                outputs |= {output.subject: output for output in recorded.outputs}
+    return Judged(record, Recorded(tuple(rows), tuple(outputs.values())))
+
+
+def _walk(
+    step: Step, host: LiveHost, bench: Bench, fresh: Mapping[Subject, StoredOutput]
+) -> Publish | NothingNew:
+    """`fresh` has the outputs of this job, which are not published yet."""
+    while True:
+        match step:
+            case Publish() | NothingNew():
+                return step
+            case RunCandidate() | RunControl() | RepeatCandidate():
+                step = step.then(bench.run(host, step.version))
+            case ReadOutputs(subjects):
+                step = step.then(
+                    output
+                    for each in subjects
+                    for output in ((fresh[each],) if each in fresh else bench.read(each))
+                )
 
 
 def _stated(prior: ConfirmedVersion | NoPrior) -> Prior:

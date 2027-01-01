@@ -8,9 +8,32 @@ from typing import TYPE_CHECKING
 
 import pytest
 from support import ROOT
-from test_host_record import BASIS, CASE, EMPTY, OTHER_BASIS, REGRESSED, TIMED_OUT, grown, row
+from test_host_record import (
+    BASIS,
+    CASE,
+    EMPTY,
+    ONE,
+    OTHER_BASIS,
+    REGRESSED,
+    TIMED_OUT,
+    TWO,
+    files,
+    grown,
+    row,
+)
 
-from xchg.hostrecord import Confirmed, Instant, LiveHost, Observation, PlaceFeature, Version
+from xchg.hostrecord import (
+    CONTRADICTION,
+    Confirmed,
+    Instant,
+    LiveHost,
+    Observation,
+    PlaceFeature,
+    Record,
+    Version,
+    Withheld,
+    WithheldReason,
+)
 from xchg.jsonvalue import JsonObject, Rejected, dumps
 from xchglive.feature import Proof
 from xchglive.install import Pin
@@ -28,7 +51,7 @@ from xchglive.releases import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from xchg.hostrecord import Inconclusive, Record, Row
+    from xchg.hostrecord import Inconclusive, Row
     from xchg.hostrecord import Regressed as RegressedOutcome
 
 PACKAGE = "@openai/codex"
@@ -193,6 +216,66 @@ def test_the_tries_of_a_case_count_for_its_basis_and_while_it_is_open() -> None:
     done = replace(row("0.178.0"), subject=replace(row("0.178.0").subject, case="new"))
     found = candidates(grown(*record.rows, done), LISTING, [SIDE, new], LATER)
     assert reasons(found)["0.178.0"] is Exclusion.TRIED_THREE_TIMES
+
+
+def test_each_first_control_of_a_case_gives_three_more_tries() -> None:
+    """Three without a control, and three for each of the two cases. No later row gives more."""
+    sides = (SIDE, replace(SIDE, case="new"))
+    lacking, hung = Withheld(WithheldReason.NO_CONTROL), TIMED_OUT
+
+    def spend(record: Record, *results: Withheld | Inconclusive) -> tuple[Record, int]:
+        """Run the version until the chooser stops, with the same result for each case."""
+        count = 0
+        while "0.178.0" in chosen(candidates(record, LISTING, sides, LATER)):
+            count += 1
+            rows = [
+                replace(
+                    row("0.178.0"),
+                    subject=replace(row("0.178.0").subject, case=side.case),
+                    ran_at=Instant(f"2026-12-20T00:00:{len(record.rows):02}Z"),
+                    result=result,
+                )
+                for side, result in zip(sides, results, strict=True)
+            ]
+            record = grown(*record.rows, *rows)
+        return record, count
+
+    def control(version: str, case: str) -> Row:
+        found = row(version)
+        return replace(found, subject=replace(found.subject, case=case))
+
+    record, first = spend(EMPTY, lacking, lacking)
+    record, second = spend(grown(*record.rows, control("0.170.0", CASE)), hung, lacking)
+    record, third = spend(grown(*record.rows, control("0.170.0", "new")), hung, hung)
+    assert (first, second, third) == (3, 3, 3)
+    record, more = spend(grown(*record.rows, control("0.171.0", CASE)), hung, hung)
+    assert more == 0
+
+
+def test_a_control_that_goes_and_comes_back_gives_no_tries_of_its_own() -> None:
+    """Three rows without a control and three with one, over two controls."""
+    first, second = row("0.170.0"), replace(row("0.171.0"), artifact=files(ONE))
+    gone = replace(row("0.172.0"), result=CONTRADICTION)
+    rows: list[Row] = []
+
+    def tried(*held: Row) -> bool:
+        return "0.178.0" in chosen(candidates(Record(9, (*held, *rows)), LISTING, [SIDE], LATER))
+
+    def add(result: Withheld | Inconclusive) -> None:
+        at = Instant(f"2026-12-20T00:00:{len(rows):02}Z")
+        rows.append(replace(row("0.178.0"), artifact=files(TWO), ran_at=at, result=result))
+
+    for _ in range(3):
+        assert tried()
+        add(Withheld(WithheldReason.NO_CONTROL))
+    assert not tried()
+    for _ in range(2):
+        assert tried(first)
+        add(TIMED_OUT)
+    assert not tried(first, gone)
+    assert tried(first, gone, second)
+    add(TIMED_OUT)
+    assert not tried(first, gone, second)
 
 
 def test_only_the_cases_of_the_host_count() -> None:
