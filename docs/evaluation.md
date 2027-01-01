@@ -851,7 +851,7 @@ quotes, that line is text. Copilot registered the agent for `x: ["a`, `  # b`, `
 the same lines with single quotes, for `x: {k: "a`, `  # b`, `  d"}`, and for `x: [a,`, `  # b`, `  d]`, where the line is a comment
 (9-q02, q03, q04, q07, q08). It registered none for `x: ["a`, `  # b" c`, `  d"]`, because the string ends before ` c` (9-q01).
 xchg cannot say that one. Two more runs had a no-break space. After `a: &a x`, Copilot registered none for `hint: *a b` with that space
-before the `b` (9-q05). A `description` that starts with it registered, and it is a part of the text (9-q06).
+before the `b` (9-q05). A `description` of U+00A0 and `Works.` registered, and Copilot shows both, also the U+00A0 (9-q06).
 
 An eighth set has 49 files, with U+00A0, U+3000, U+2003, U+0085, U+2028, U+2029, and U+FEFF in seven places each:
 
@@ -865,6 +865,52 @@ An eighth set has 49 files, with U+00A0, U+3000, U+2003, U+0085, U+2028, U+2029,
 
 So the first three are characters of a text, also before a quote. Copilot kept them in the `description`, and the IR has the same text.
 xchg decides their first three rows. It cannot say the rest, which is every file with one of the other four characters.
+
+A tenth set has 14 files, with Copilot CLI 1.0.129 from 2027-01-01. Each has `description: Works.` above the line, but 10-r05. xchg says the
+same as Copilot for 13 of them, and cannot say 10-r13:
+
+| Line | Copilot | xchg | Run |
+| --- | --- | --- | --- |
+| `x: {true: a, True: b}` | None | Passed over | 10-r01 |
+| `x: {1: a, 0x1: b}` | None | Passed over | 10-r02 |
+| `"1": a`, `1: b` | The agent | Registers | 10-r03 |
+| `x: {a:}` | None | Passed over | 10-r04 |
+| Only `description: "Go \ud83d\ude80"` | None | Passed over | 10-r05 |
+| `x: ["\ud83d\ude80"]` | None | Passed over | 10-r06 |
+| `x: ["a`, `  ---`, `  b"]` | The agent | Registers | 10-r07 |
+| `x: ["a`, `] # "]` | The agent | Registers | 10-r08 |
+| `x: [a`, `  - b]` | The agent | Registers | 10-r09 |
+| `x: [a?b]` | The agent | Registers | 10-r10 |
+| `x: ["a\`, `  # b"]` | The agent | Registers | 10-r11 |
+| `true: a`, `True: b` | None | Passed over | 10-r12 |
+| `x: [a,`, `b]` | The agent | Cannot say | 10-r13 |
+| `x: {a: 1, a: 2}` | None | Passed over | 10-r14 |
+
+So Copilot compares the values of two keys: `true` and `True` are one boolean, `1` and `0x1` are one integer, and `"1"` is a string
+beside the integer `1`. `Key` in `copilotflow.py` is this value. It is `Sure` for a string in quotes, a boolean, a decimal
+integer of at most 15 digits, one that starts with `0x` and has at most 13 digits, and a word that no reader of YAML takes for another value. Every other key is `Unsure`,
+with each value that it can have: a float, `+1`, `-0`, `0o17`, `0b1`, `012`, `1_000`, `1:30`, a date, `.inf`, `.nan`, null, and `yes`, `no`, `on`, `off`, `y`, and
+`n`. Two keys with one sure value are one key. Two that can have one value are a doubt.
+
+An eleventh set has 24 files for the forms whose answer this rule changed. xchg says the same as Copilot for the five that it
+decides, and cannot say the other 19:
+
+| Line | Copilot | xchg | Run |
+| --- | --- | --- | --- |
+| `x: {b: 1, a:}` | None | Passed over | 11-s06 |
+| `"true": a`, `true: b` | The agent | Registers | 11-s13 |
+| `0o17: a`, `0o17: b` | None | Passed over | 11-s20 |
+| `x: {"\ud83d\ude80": a}` | None | Passed over | 11-s23 |
+| `x: ["\U0001f680", "\xe9"]` | The agent | Registers | 11-s24 |
+| `x: {a: }`, `x: {a: , b: 1}`, `x: {"a":}` | The agent | Cannot say | 11-s01, 11-s03, 11-s04 |
+| `x: {a:, b: 1}`, `x: {a :}` | None | Cannot say | 11-s02, 11-s05 |
+| `x: {1: a, 1.0: b}`, `x: {10: a, 012: b}`, `x: {1_000: a, 1000: b}` | The agent | Cannot say | 11-s07, 11-s11, 11-s17 |
+| `x: {yes: a, true: b}`, `x: {2027-01-01: a, 2027-1-1: b}` | The agent | Cannot say | 11-s12, 11-s18 |
+| `1.5: a`, `1.5: b` and `012: a`, `012: b` | None | Cannot say | 11-s08, 11-s19 |
+| `x: {1: a, +1: b}`, `x: {15: a, 0o17: b}`, `x: {.inf: a, +.inf: b}` | None | Cannot say | 11-s09, 11-s10, 11-s16 |
+| `yes: a`, `"yes": b` | None | Cannot say | 11-s14 |
+| `x:`, `  true: a`, `  True: b` | None | Cannot say | 11-s15 |
+| `x: "\U0000d83d\U0000de80"`, `x: ["\ud83d"]` | None | Cannot say | 11-s21, 11-s22 |
 
 A `description` with a tab after it or in it registered too (runs k07 and k08). The log of the runs does not show
 which text Copilot has for the tab in it. xchg keeps the tab, as `yamltext.py` reads it.
@@ -888,11 +934,14 @@ say.
   like a space, such as a no-break space, is a part of a word. A merge `<<` counts as another key when its value is one map in braces without `name`,
   `description`, or a backslash.
 - **Passed over**: no frontmatter, no closing line, no `description`, a `description` or `name` that is null,
-  a boolean, a number, a list, or a map, and a top-level key that stands twice. Also a key with a plain
+  a boolean, a number, a list, or a map, and a key that stands twice at the top level or in
+  braces. Also a key with a plain
   value that has `: ` or ends with `:`, or with a value that is `-` or `?` alone or before a space. So is a value that
   starts with `@`, a backtick, or `%`, with a `*` that no name of an alias follows, such as `**/*.md`, or with an alias
   in a header without `&`. So is a string or a bracket that ends on the line of its key with `: ` after it, a string of
-  a top-level key that no line of the header closes, and a tab before the first key or before the first content below a key.
+  a top-level key that no line of the header closes, and a tab before the first key or before the first content below a key. So
+  is a plain key with its colon directly before a `}`, as in `{a:}`, and a string in double quotes with the two halves of a character, as
+  in `\ud83d\ude80`.
 - **Cannot say**: everything else. A doubt in one place counts for the whole header. These forms have one:
   - a file that is not UTF-8, a first or last `---` with a space or text beside it, another line that starts with
     `---` or `...`, and two byte order marks;
@@ -905,20 +954,22 @@ say.
   - a line that is less deep than the first one of its block, a line in a list that is no item, and an item or a deeper line
     above the first key;
   - a merge with another value than a map in braces, with `name`, `description`, or a backslash in it, and two merges;
-  - an inner map that states a key twice, and more than 32 lists and maps in each other, on lines of their own and in brackets
+  - two keys of one map that can be the same one, such as `1` and `1.0`, a map on lines of its own below a key or in a list that
+    states a key twice, and more than 32 lists and maps in each other, on lines of their own and in brackets
     together;
   - an alias beside an `&`, an alias with an unusual character in its name, an anchor that stands twice, has no value, or
     is not at a top-level key, and two marks before one value;
   - a tag that is not at a top-level key, `!!str` before a bracket or without a value, `!!seq` before something else than a
     `[`, and each other tag, also `!!map`;
   - a string that stays open in an inner map, a list, or brackets, a string that only a line of a later key closes,
-    text after a string other than `: `, and an escape that YAML does not have or that gives half a character;
+    text after a string other than `: `, and an escape that YAML does not have, and half a character that stands alone or has eight digits,
+    as in `\U0000d83d`;
   - a plain text with `: ` on a later line, with text below its comment, or with a mark of YAML at its start that no rule above
     has, such as `]` or `,`;
   - a block text with a line that is less deep than its first one, or with a deeper blank line above that;
   - a list or a map in brackets that does not end, that has text after it other than `: `, or that has a line at the left edge
     with more than its last bracket, or a line with `#` first there in a string;
-  - in brackets, a pair in a list, a key without a colon on its line or twice, a comment in the middle of a word, an empty item, a `-` alone, an anchor, a tag, a `#`, a `?` or
+  - in brackets, a pair in a list, a key without a colon on its line, any other key without a value, as in `{a: }`, `{a:, b: 1}`, and `{"a":}`, a comment in the middle of a word, an empty item, a `-` alone, an anchor, a tag, a `#`, a `?` or
     `:` before a mark, another mark of YAML at the start of a word, and a string with such an escape;
   - a plain `description` or `name` that is `UNMEASURED`, and a `description` of which xchg cannot read the text.
 

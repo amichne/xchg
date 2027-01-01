@@ -28,6 +28,7 @@ from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected
 from xchg.normal import check
 from xchg.paths import Memory
+from xchg.yamlspan import Halves, halves
 from xchg.yamltext import Text, Unread
 
 if TYPE_CHECKING:
@@ -70,6 +71,18 @@ PASSED_OVER = {
     "a number on the next line": header("description:", "  3"),
     "no description, and a name that no run covers": header("name: 00.5"),
     "a number, and a name that no run covers": header("name: 00.5", "description: 3"),
+    "a key twice in braces": header(DESCRIBED, "x: {a: 1, a: 2}"),
+    "a key twice in braces in a list": header(DESCRIBED, "x:", "  - [{'a': 1, \"a\": 2}]"),
+    "one boolean twice": header(DESCRIBED, "FALSE: a", "false: b"),
+    "one integer twice": header(DESCRIBED, "x: {31: a, 0x1f: b}"),
+    "one integer twice beside a float": header(DESCRIBED, "1.0: a", "1: b", "0x1: c"),
+    "one octal spelling twice": header(DESCRIBED, "x: {0o17: a, 0o17: b}"),
+    "one old boolean spelling twice": header(DESCRIBED, "yes: a", "yes: b"),
+    "a second key without a value in braces": header(DESCRIBED, "x: {b: 1, a:}"),
+    "two halves of a character in a key": header(DESCRIBED, 'x: {"\\uD83D\\uDE80": a}'),
+    "two halves in a map": header(DESCRIBED, "x:", '  y: "a \\ud83d\\ude80 b" # c'),
+    "two halves on a later line": header(DESCRIBED, 'x: "a', '  \\ud83d\\ude80"'),
+    "two halves after a tag": header('description: !!str "\\ud83d\\ude80"'),
     "a list and a colon after it": header(DESCRIBED, "x: {a: b} : c"),
     "a string and a colon after it": header(DESCRIBED, 'x: "a": c'),
     "a tab before a key": header(DESCRIBED, "x:", "\ty: 1"),
@@ -133,6 +146,31 @@ REGISTERED = {
     "a string that ends with a line like a comment": header(DESCRIBED, 'x: ["a', '  # b"]'),
     "a line break that an escape removes": header(DESCRIBED, 'x: ["a\\', '  b", c]'),
     "a tab before a string in brackets": header(DESCRIBED, "x: [\t'a]']"),
+    **{
+        f"the keys {one} and {other} in braces": header(DESCRIBED, f"x: {{{one}: a, {other}: b}}")
+        for one, other in (
+            ("'1'", "1"),
+            ("'true'", "true"),
+            ("true", "1"),
+            ("1", "2"),
+            ("-1", "1"),
+            ("1", "1.5"),
+            ("1.0", "2.0"),
+            (".inf", "-.inf"),
+            ("yes", "no"),
+            ("y", "x"),
+            ("on", "false"),
+            ("a", "A"),
+            ("1.2.3", "1.2.4"),
+            ("0x1", "0x2"),
+            ("012", "a"),
+            ("3 files", "3"),
+        )
+    },
+    "a pair that no escape states": header(DESCRIBED, r"x: ['\ud83d\ude80', \ud83d\ude80]"),
+    "an escaped mark before a pair": header(DESCRIBED, r'x: "\\ud83d\\ude80"'),
+    "an escape of eight digits": header(DESCRIBED, r'x: ["\U0001f680", "\xe9\u2728"]'),
+    "a pair in a comment": header(DESCRIBED, r'x: "a" # "\ud83d\ude80"'),
     "a merge": header("<<: {a: b}", DESCRIBED),
     "lists in lists": header(DESCRIBED, "x:", "  " + "- " * 32 + "a"),
     "a string that a later line closes": header('description: "Use when: x', "", '  and y."'),
@@ -162,9 +200,58 @@ UNDECIDED = {
     "a tab after a dash and a space": header(DESCRIBED, "x:", "  - \ta"),
     "a tab on a line alone": header(DESCRIBED, "\t", "name: y"),
     "deep brackets": header(DESCRIBED, "x: " + "[" * 99 + "]" * 99),
-    "a key twice in braces": header(DESCRIBED, "x: {a: 1, a: 2}"),
     "a name that no run covers": header(DESCRIBED, "name: 00.5"),
     "a later line with a colon": header("description: Use", "  when: x"),
+    **{
+        f"the keys {one} and {other} in braces": header(DESCRIBED, f"x: {{{one}: a, {other}: b}}")
+        for one, other in (
+            ("1", "1.0"),
+            ("1", "+1"),
+            ("0", "-0"),
+            ("1.5", "1.50"),
+            ("1.5", "1.5"),
+            ("15", "0o17"),
+            ("0b1", "1"),
+            ("-0x1", "-1"),
+            ("10", "012"),
+            ("'012'", "012"),
+            ("1000", "1_000"),
+            ("90", "1:30"),
+            ("yes", "true"),
+            ("yes", "Yes"),
+            ("no", "off"),
+            ("'yes'", "yes"),
+            ("tRue", "true"),
+            (".inf", "+.inf"),
+            (".inf", "Infinity"),
+            (".nan", ".NaN"),
+            ("2027-01-01", "2027-1-1"),
+            ("00.5", "0.5"),
+            ("0X1F", "31"),
+            ("9007199254740993", "9007199254740992.0"),
+            ("0x20000000000001", "9007199254740992.0"),
+            ("18446744073709551616", "18446744073709551617"),
+            ("<<", "<<"),
+            ("'<<'", "<<"),
+            ("~", "a"),
+            ("nUll", "nUll"),
+        )
+    },
+    "one number in two forms at the top": header(DESCRIBED, "1: a", "1.0: b"),
+    "one boolean twice in a map": header(DESCRIBED, "x:", "  true: a", "  True: b"),
+    "a space for a value in braces": header(DESCRIBED, "x: {a: }"),
+    "a line break for a value in braces": header(DESCRIBED, "x: {a:", "  }"),
+    "no value before a comma": header(DESCRIBED, "x: {a:, b: 1}"),
+    "a space for a value before a comma": header(DESCRIBED, "x: {a: , b: 1}"),
+    "no value after a key in quotes": header(DESCRIBED, 'x: {"a":}'),
+    "a space before a colon without a value": header(DESCRIBED, "x: {a :}"),
+    "a colon at the end of an item": header(DESCRIBED, "x: [a:]"),
+    "a first half of a character": header(r'description: "a \ud83d"'),
+    "a second half of a character": header(DESCRIBED, r'x: ["\ude80"]'),
+    "two halves in the wrong order": header(DESCRIBED, r'x: "\ude80\ud83d"'),
+    "two halves with eight digits": header(DESCRIBED, r'x: "\U0000d83d\U0000de80"'),
+    "halves of four and eight digits": header(DESCRIBED, r'x: ["\ud83d\U0000de80"]'),
+    "a pair and eight digits of a half": header(DESCRIBED, r'x: "\ud83d\ude80\U0000d83d\ude80"'),
     "a merge that can give a name": header(DESCRIBED, "<<: {name: 3}"),
     "a merge that can give a description": header(DESCRIBED, "<<: {description: Other.}"),
     "a merge with an escape": header(DESCRIBED, r'<<: {"n\x61me": 3}'),
@@ -783,6 +870,98 @@ MEASURED: dict[str, tuple[bool, tuple[str, ...]]] = {
     "run 9 q06": (True, ("description: \xa0Works.",)),
     "run 9 q07": (True, ("description: Works.", 'x: {k: "a', "  # b", '  d"}')),
     "run 9 q08": (True, ('x: ["a', "  # b", '  d"]', "description: Works.")),
+    "run 10 r01": (
+        False,
+        (
+            "description: Works.",
+            "x: {true: a, True: b}",
+        ),
+    ),
+    "run 10 r02": (
+        False,
+        (
+            "description: Works.",
+            "x: {1: a, 0x1: b}",
+        ),
+    ),
+    "run 10 r03": (
+        True,
+        (
+            "description: Works.",
+            '"1": a',
+            "1: b",
+        ),
+    ),
+    "run 10 r04": (
+        False,
+        (
+            "description: Works.",
+            "x: {a:}",
+        ),
+    ),
+    "run 10 r05": (False, ('description: "Go \\ud83d\\ude80"',)),
+    "run 10 r06": (
+        False,
+        (
+            "description: Works.",
+            'x: ["\\ud83d\\ude80"]',
+        ),
+    ),
+    "run 10 r07": (
+        True,
+        (
+            "description: Works.",
+            'x: ["a',
+            "  ---",
+            '  b"]',
+        ),
+    ),
+    "run 10 r08": (
+        True,
+        (
+            "description: Works.",
+            'x: ["a',
+            '] # "]',
+        ),
+    ),
+    "run 10 r09": (
+        True,
+        (
+            "description: Works.",
+            "x: [a",
+            "  - b]",
+        ),
+    ),
+    "run 10 r10": (
+        True,
+        (
+            "description: Works.",
+            "x: [a?b]",
+        ),
+    ),
+    "run 10 r11": (
+        True,
+        (
+            "description: Works.",
+            'x: ["a\\',
+            '  # b"]',
+        ),
+    ),
+    "run 10 r12": (
+        False,
+        (
+            "description: Works.",
+            "true: a",
+            "True: b",
+        ),
+    ),
+    "run 10 r14": (
+        False,
+        (
+            "description: Works.",
+            "x: {a: 1, a: 2}",
+        ),
+    ),
 }
 """Runs of Copilot CLI 1.0.129 on 2027-01-01: whether it registered a file with these lines."""
 
@@ -804,6 +983,7 @@ STRICTER: dict[str, tuple[str, ...]] = {
     "run 7 n09": ("description: Works.", "x:", "  " + "- " * 60 + "a"),
     "run 7 n10": ("description: Works.", "x: " + "[" * 40 + "a" + "]" * 40),
     "run 7 n11": ("description: Works.", "<<: [a]"),
+    "run 10 r13": ("description: Works.", "x: [a,", "b]"),
     "run 9 q01": ("description: Works.", 'x: ["a', '  # b" c', '  d"]'),
 }
 
@@ -870,6 +1050,22 @@ def test_an_unusual_space_in_brackets_is_a_character(space: str, tmp_path: Path)
     files = HOSTS["codex"].project(market, source).files
     (path,) = [path for path in files if path.endswith("y.toml")]
     assert 'description = "Works."' in files[path].data.decode()
+
+
+@pytest.mark.parametrize(
+    ("string", "found"),
+    [
+        (r'"\ud83d\ude80"', Halves.PAIRS),
+        (r'"\ud83d\ud83d\ude80"', Halves.OTHER),
+        (r'"\ud83d"', Halves.OTHER),
+        (r'"\uDE80 \ud83d\ude80"', Halves.OTHER),
+        (r'"\U0000DE80"', Halves.OTHER),
+        (r'"\\ud83d \ud7ff\ue000"', Halves.NONE),
+        (r"'\ud83d'", Halves.NONE),
+    ],
+)
+def test_an_escape_can_state_half_a_character(string: str, found: Halves) -> None:
+    assert halves(string) is found
 
 
 def test_a_description_that_xchg_cannot_read_leaves_a_doubt(
@@ -1024,6 +1220,18 @@ def test_the_ir_has_the_text_that_copilot_reads(value: str, text: str, tmp_path:
     rewrite(source, Y, header(f"description: {value}"))
     ((found,),) = (p.of(ir.Agent) for p in HOSTS["copilot"].ingest(source).plugins)
     assert found.description == text
+
+
+@pytest.mark.parametrize(
+    "text", [lines for registers, lines in MEASURED.values() if registers], ids=str
+)
+def test_a_measured_header_that_registers_gives_the_description_of_its_line(
+    text: tuple[str, ...],
+) -> None:
+    data = header(*text).encode()
+    assert not isinstance(agentfile.described(data), Unread)
+    if DESCRIBED in text:
+        assert agentfile.described(data) == Text("Works.")
 
 
 def test_line_ends_of_two_characters_change_nothing(tmp_path: Path) -> None:
