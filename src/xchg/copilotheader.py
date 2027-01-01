@@ -2,7 +2,7 @@
 
 Copilot CLI 1.0.129 needs frontmatter that ends, that its YAML parser takes, and that has a
 `description`. That and a `name` must be texts, which `copilotscalar` decides. `judge` follows each key and each value, in the forms of block YAML that it knows,
-and lists on one line or more. It gives `Registers` only when it knows each form, and `PassedOver`
+and lists and maps in brackets. It gives `Registers` only when it knows each form, and `PassedOver`
 only for a reason that a run of Copilot showed. Any other header is `Doubtful`, also one that is
 surely no YAML. `docs/evaluation.md` lists the runs.
 """
@@ -32,6 +32,14 @@ _FLOW_LIST = re.compile(
     rf"\[\s*(?:(?:{_STRING}|{_WORD})\s*(?:,\s*(?:{_STRING}|{_WORD})\s*)*(?:,\s*)?)?\](?: +(?P<comment>#.*))? *"
 )
 _STRINGS = re.compile(_STRING)
+_PAIR = rf"(?:{_STRING}|{_WORD}) *: +(?:{_STRING}|{_WORD})\s*"
+_FLOW_MAP = re.compile(rf"\{{\s*(?:{_PAIR}(?:,\s*{_PAIR})*)?\}}(?: +(?P<comment>#.*))? *")
+_FLOW_KEY = re.compile(rf"[{{,]\s*(?P<key>{_STRING}|{_WORD}) *: ")
+_NO_START = re.compile(r"[-?](?: .*)?|[@`%].*")
+"""A value that YAML refuses on the line of its key."""
+_ALIAS = re.compile(r"\*[A-Za-z0-9_-]+(?: +#.*)?")
+_ANCHOR = re.compile(r"(?P<name>&[A-Za-z0-9_-]+) +(?=[^ #&!*])")
+_STRING_TAG = re.compile(r"!!str +(?=[^ #&!*\[{])")
 
 
 class Reason(Enum):
@@ -40,11 +48,11 @@ class Reason(Enum):
     NO_MARKDOWN = "it is no '.md' file"
     NO_FRONTMATTER = "it has no frontmatter"
     NOT_CLOSED = "its frontmatter does not end"
-    NO_YAML = "a plain value in its frontmatter has ': ' or a ':' at its end, which YAML refuses"
+    NO_YAML = "YAML refuses a value in its frontmatter, such as a plain one with ': '"
     KEY_TWICE = "its frontmatter states a key twice"
     NO_DESCRIPTION = "its frontmatter has no 'description'"
-    DESCRIPTION_NO_TEXT = "its 'description' is null, a boolean, or a number"
-    NAME_NO_TEXT = "its 'name' is null, a boolean, or a number"
+    DESCRIPTION_NO_TEXT = "its 'description' is null, a boolean, a number, a list, or a map"
+    NAME_NO_TEXT = "its 'name' is null, a boolean, a number, a list, or a map"
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,7 +139,7 @@ def _header(lines: list[str]) -> Verdict:
     parts = block if isinstance(block, Doubtful) else _keys(block)
     if isinstance(parts, Doubtful):
         return parts
-    values = [(part.key, _value(part)) for part in parts]
+    values = [(part.key, _top(part, lines)) for part in parts]
     refused = _first_refused([value for _, value in values])
     if refused is not None:
         return refused
@@ -155,10 +163,15 @@ def _described(value: _Value | None) -> Verdict:
             return PassedOver(Reason.NO_DESCRIPTION)
         case Scalar.TEXT:
             return Registers()
-        case Scalar.NULL | Scalar.BOOLEAN | Scalar.NUMBER:
+        case Scalar.NULL | Scalar.BOOLEAN | Scalar.NUMBER | _NoScalar.COLLECTION:
             return PassedOver(Reason.DESCRIPTION_NO_TEXT)
-        case Scalar.UNMEASURED | _NoScalar.EMPTY | _NoScalar.COLLECTION:
+        case Scalar.UNMEASURED:
             return Doubtful("no run covers a 'description' of this form")
+        case _NoScalar.EMPTY:
+            return Doubtful(
+                "its 'description' is empty: copilot registers the agent without one, and an agent "
+                "of xchg must have one"
+            )
 
 
 def _named(value: _Value | None) -> Verdict:
@@ -166,9 +179,9 @@ def _named(value: _Value | None) -> Verdict:
     match value:
         case None | Scalar.TEXT | _NoScalar.EMPTY:
             return Registers()
-        case Scalar.NULL | Scalar.BOOLEAN | Scalar.NUMBER:
+        case Scalar.NULL | Scalar.BOOLEAN | Scalar.NUMBER | _NoScalar.COLLECTION:
             return PassedOver(Reason.NAME_NO_TEXT)
-        case Scalar.UNMEASURED | _NoScalar.COLLECTION:
+        case Scalar.UNMEASURED:
             return Doubtful("no run covers a 'name' of this form", Subject.NAME)
 
 
@@ -226,11 +239,26 @@ def _items(lines: list[str]) -> _Read:
     return _first_refused([_node(item) for item in items]) or _NoScalar.COLLECTION
 
 
+def _top(part: _Part, lines: list[str]) -> _Read:
+    """The value of a top-level key, which can have an anchor or the tag of a text before it."""
+    if _ALIAS.fullmatch(part.value) and not any("&" in line for line in lines):
+        return PassedOver(Reason.NO_YAML)
+    anchor, tag = _ANCHOR.match(part.value), _STRING_TAG.match(part.value)
+    if anchor is not None:
+        if sum(line.count(anchor["name"]) for line in lines) > 1:
+            return Doubtful(f"{anchor['name']!r} can stand there twice")
+        return _value(_Part(part.key, part.value[anchor.end() :], part.below))
+    if tag is not None:
+        value = _value(_Part(part.key, part.value[tag.end() :], part.below))
+        return Scalar.TEXT if isinstance(value, Scalar) else value
+    return _value(part)
+
+
 def _value(part: _Part) -> _Read:
     """The value of a key, on its line or on the lines below."""
     if _BLANK.fullmatch(part.value):
         return _node(part.below)
-    if yamltext.has_key_mark(part.value):
+    if yamltext.has_key_mark(part.value) or _NO_START.fullmatch(part.value):
         return PassedOver(Reason.NO_YAML)
     return _scalar(part.value, part.below)
 
@@ -261,8 +289,8 @@ def _map(block: list[str]) -> _Read:
 
 
 def _scalar(value: str, below: list[str]) -> _Read:
-    """A text that starts on this line, or a list in brackets."""
-    if value.startswith("["):
+    """A text that starts on this line, or a list or a map in brackets."""
+    if value.startswith(("[", "{")):
         return _flow(value, below)
     plain = not value.startswith(("'", '"', "|", ">"))
     match yamltext.whole(value, below):
@@ -277,14 +305,15 @@ def _scalar(value: str, below: list[str]) -> _Read:
 
 
 def _flow(value: str, below: list[str]) -> _Read:
-    """A list in brackets, of words and strings. Each line below its first one is deeper."""
+    """A list or a map of words and strings. Each line below its first one is deeper."""
     lines = [line for line in below if not _BLANK.fullmatch(line)]
     whole = " ".join([value, *(line.strip(" ") for line in lines)])
     strings = _STRINGS.findall(whole)
     readable = all(isinstance(yamltext.whole(string, []), Text) for string in strings)
     deeper = all(line.startswith(" ") for line in lines)
-    match = _FLOW_LIST.fullmatch(whole)
+    match = _FLOW_LIST.fullmatch(whole) or _FLOW_MAP.fullmatch(whole)
     ends = match is not None and [value, *lines][-1].endswith(match["comment"] or "")
-    if ends and readable and deeper:
+    keys = [] if value.startswith("[") else [key.strip(" '\"") for key in _FLOW_KEY.findall(whole)]
+    if ends and readable and deeper and len(set(keys)) == len(keys):
         return _NoScalar.COLLECTION
-    return Doubtful(f"{value!r} starts a list that is not on one line of plain words and strings")
+    return Doubtful(f"{value!r} starts a list or a map that has more than plain words and strings")

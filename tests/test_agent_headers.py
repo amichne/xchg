@@ -448,9 +448,15 @@ def test_another_host_gets_a_description_where_the_file_has_none(
     assert (same, findings) == (document, [])
 
 
-def test_copilot_gets_the_name_for_a_description_that_xchg_cannot_read(tmp_path: Path) -> None:
-    """No run says that Copilot registers the agent with the text that is there."""
+def test_a_description_that_only_the_target_reads_stays(tmp_path: Path) -> None:
+    """To write the name would lose the text that Copilot reads, as run u37 shows."""
     document = "---\nname: critic\ndescription: &d Look.\n---\nFind it.\n"
+    same, _ = projected(tmp_path, "copilot", document, critic(EveryTool(), text="critic"))
+    assert same == document
+
+
+def test_copilot_gets_the_name_for_a_description_that_nobody_can_read(tmp_path: Path) -> None:
+    document = "---\nname: critic\ndescription: !x Look.\n---\nFind it.\n"
     text, findings = projected(tmp_path, "copilot", document, critic(EveryTool(), text="critic"))
     assert text == '---\nname: critic\ndescription: "critic"\n---\nFind it.\n'
     assert {code for code, _ in findings} == {Code.REWRITTEN, Code.DERIVED}

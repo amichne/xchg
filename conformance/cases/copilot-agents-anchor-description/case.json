@@ -1,5 +1,4 @@
 {
   "origin": "copilot",
-  "targets": [],
-  "rejects": "UNDECIDABLE_AGENTS"
+  "targets": ["copilot", "claude", "codex", "amp", "pi"]
 }

@@ -51,9 +51,15 @@ PASSED_OVER = {
     "m6 nothing": "---\n---\n",
     "only a comment": header("# description: Works."),
     "no description text": header("description:"),
+    "a block list": header("description:", "  - a"),
+    "a block map": header("description:", "  Use when: x"),
+    "a name that is a block map": header(DESCRIBED, "name:", "  a: b"),
+    "a colon after an anchor": header("description: &a Use when: x"),
+    "an alias of nothing in another key": header(DESCRIBED, "x: *a"),
+    "a reserved character in another key": header(DESCRIBED, "x: @x"),
     "a number on the next line": header("description:", "  3"),
-    "no description, and a name that no run covers": header("name: 0"),
-    "a number, and a name that no run covers": header("name: 0", "description: 3"),
+    "no description, and a name that no run covers": header("name: 00.5"),
+    "a number, and a name that no run covers": header("name: 00.5", "description: 3"),
     "m7 no end": "---\nname: y\ndescription: Works.\n",
 }
 """Runs m2 to m7, and headers to which the same rule of YAML or of Copilot applies."""
@@ -86,30 +92,37 @@ REGISTERED = {
         DESCRIBED, "x:", "  description: a", "y:", "  description: b"
     ),
     "no value for another key": header(DESCRIBED, "x:", "y: ~", "z: 3"),
+    "a map in braces": header(DESCRIBED, "x: {a: b, 'c d': \"e\"}", "y: {}"),
+    "an anchor in another key": header(DESCRIBED, "x: &a [b]"),
+    "a tag before quotes": header("description: !!str 'Works.'"),
     "an indent": header("  name: n", "  description: Works."),
     "two kinds of line end": "---\r\ndescription: Works.\r\n---\r\n",
 }
 
 UNDECIDED = {
-    "empty text": header('description: ""'),
-    "a list": header("description: [a, b]"),
-    "a name that is a list": header(DESCRIBED, "name: [a]"),
-    "a name that is a map": header(DESCRIBED, "name:", "  a: b"),
-    "a name that no run covers": header(DESCRIBED, "name: 0"),
-    "a map": header("description:", "  Use when: x"),
+    "u33 empty text": header('description: ""'),
+    "u34 empty text": header("description: ''"),
+    "u51 an empty block": header("description: |"),
+    "u52 an empty folded block": header("description: >"),
+    "an alias": header("name: &a x", "description: *a"),
+    "an alias of a later line": header("description: *a", "name: &a x"),
+    "an anchor without a value": header("description: &a"),
+    "an anchor twice": header("name: &a x", "description: &a Works."),
+    "an anchor and a tag": header("description: &a !!str Works."),
+    "another tag": header("description: !!int 3"),
+    "a tag and a list": header("description: !!str [a]"),
+    "a closing bracket": header("description: ]x"),
+    "a key twice in braces": header(DESCRIBED, "x: {a: 1, a: 2}"),
+    "a map in a map in braces": header(DESCRIBED, "x: {a: {b: c}}"),
+    "a name that no run covers": header(DESCRIBED, "name: 00.5"),
     "a later line with a colon": header("description: Use", "  when: x"),
-    "an anchor": header("description: &a Works."),
-    "a tag": header("description: !!str Works."),
-    "an alias": header(DESCRIBED, "x: *a"),
     "a merge": header(DESCRIBED, "<<: {a: b}"),
-    "a flow map": header(DESCRIBED, "x: {a: b}"),
     "a list in a list": header(DESCRIBED, "x: [[a]]"),
     "a string that stays open": header('description: "Works.', "name: n"),
     "text below a string": header('description: "Works." x'),
     "an escape that YAML has not": header(r'description: "a \d"'),
     "such an escape in a list": header(DESCRIBED, r'x: ["a \d"]'),
     "a list that stays open": header(DESCRIBED, "x: [a"),
-    "a reserved character": header("description: @x"),
     "no key": header("Works."),
     "a list and no key": header("- description: Works."),
     "a key twice in a map": header(DESCRIBED, "x:", "  a: 1", "  a: 2"),
@@ -299,6 +312,224 @@ MEASURED: dict[str, tuple[bool, tuple[str, ...]]] = {
         ),
     ),
     "y, run 3": (True, ("description: Control.",)),
+    "u01": (False, ("description: +.5",)),
+    "u02": (False, ("description: 1.e3",)),
+    "u03": (False, ("description: .5e3",)),
+    "u04": (False, ("description: 0",)),
+    "u05": (True, ("description: 00",)),
+    "u06": (True, ("description: 007",)),
+    "u07": (False, ("description: 0.5",)),
+    "u08": (False, ("description: 1e-3",)),
+    "u09": (True, ("description: 1e400",)),
+    "u10": (False, ("description: 1234567890123456789",)),
+    "u11": (True, ("description: -012",)),
+    "u12": (False, ("description: -0x1F",)),
+    "u13": (True, ("description: +.nan",)),
+    "u14": (True, ("description: -inf",)),
+    "u15": (True, ("description: +1_000",)),
+    "u16": (False, ("description: 0x1f",)),
+    "u17": (True, ("description: 0X",)),
+    "u18": (True, ("description: 0b",)),
+    "u19": (True, ("description: 0o",)),
+    "u20": (True, ("description: 0b2",)),
+    "u21": (True, ("description: 0B11",)),
+    "u22": (True, ("description: 0O17",)),
+    "u23": (True, ("description: 0x1_0",)),
+    "u24": (True, ("description: .iNf",)),
+    "u25": (True, ("description: 1.5e",)),
+    "u26": (True, ("description: 1E",)),
+    "u27": (True, ("description: 1_0.5",)),
+    "u28": (True, ("description: 1.2.3",)),
+    "u29": (True, ("description: 1:2:3",)),
+    "u30": (True, ("description: 2027-1-1",)),
+    "u31": (True, ("description: --",)),
+    "u32": (True, ("description: True\u00a0",)),
+    "u35": (False, ("description: [a, b]",)),
+    "u36": (False, ("description: {a: b}",)),
+    "u37": (True, ("description: &a Some text.",)),
+    "u38": (True, ("description: !!str 12",)),
+    "u39": (True, ("description: !!str Tagged text.",)),
+    "u40": (True, ('description: "Quoted text."',)),
+    "u41": (True, ("description: 'Single quoted.'",)),
+    "u42": (False, ("description: Text with: a colon.",)),
+    "u43": (True, ("description: Text # with a comment",)),
+    "u44": (False, ("description: -",)),
+    "u45": (False, ("description: - dash then text",)),
+    "u46": (False, ("description: ? question",)),
+    "u47": (False, ("description: @at sign",)),
+    "u48": (False, ("description: `backtick",)),
+    "u49": (False, ("description: %percent",)),
+    "u50": (False, ("description: *star",)),
+    "u53": (True, ("description: inf",)),
+    "u54": (True, ("description: nan",)),
+    "u55": (False, ("description: NULL ",)),
+    "u56": (False, ("description: 0.0",)),
+    "u57": (False, ("description: -0",)),
+    "u58": (True, ("description: 1__0",)),
+    "u59": (True, ("description: 0d12",)),
+    "u60": (True, ("description: ١٢",)),
+    "b01": (
+        True,
+        (
+            "description: |",
+            "  Block text.",
+        ),
+    ),
+    "b02": (
+        True,
+        (
+            "description: >",
+            "  Folded text.",
+        ),
+    ),
+    "b03": (
+        True,
+        (
+            "description: Plain text",
+            "  that continues.",
+        ),
+    ),
+    "b04": (
+        True,
+        (
+            "description:",
+            "  Text on the next line.",
+        ),
+    ),
+    "q01": (
+        False,
+        (
+            "name: 0",
+            "description: Name case 1.",
+        ),
+    ),
+    "q02": (
+        True,
+        (
+            "name: 0b",
+            "description: Name case 2.",
+        ),
+    ),
+    "q03": (
+        False,
+        (
+            "name: 0.5",
+            "description: Name case 3.",
+        ),
+    ),
+    "q04": (
+        True,
+        (
+            "name: -inf",
+            "description: Name case 4.",
+        ),
+    ),
+    "q05": (
+        True,
+        (
+            'name: ""',
+            "description: Name case 5.",
+        ),
+    ),
+    "q06": (
+        False,
+        (
+            "name: [a]",
+            "description: Name case 6.",
+        ),
+    ),
+    "q07": (
+        False,
+        (
+            "name: {a: b}",
+            "description: Name case 7.",
+        ),
+    ),
+    "q08": (
+        True,
+        (
+            "name: 12 items",
+            "description: Name case 8.",
+        ),
+    ),
+    "q09": (
+        False,
+        (
+            "name: +12",
+            "description: Name case 9.",
+        ),
+    ),
+    "q10": (
+        False,
+        (
+            "name: 1e3",
+            "description: Name case 10.",
+        ),
+    ),
+    "q11": (
+        False,
+        (
+            "name: False",
+            "description: Name case 11.",
+        ),
+    ),
+    "q12": (
+        False,
+        (
+            "name: Null",
+            "description: Name case 12.",
+        ),
+    ),
+    "q13": (
+        False,
+        (
+            "name: .nan",
+            "description: Name case 13.",
+        ),
+    ),
+    "q14": (
+        False,
+        (
+            "name: 0b11",
+            "description: Name case 14.",
+        ),
+    ),
+    "q15": (
+        False,
+        (
+            "name: 0o17",
+            "description: Name case 15.",
+        ),
+    ),
+    "q16": (
+        False,
+        (
+            "name: 1.",
+            "description: Name case 16.",
+        ),
+    ),
+    "q17": (
+        True,
+        (
+            "name: &a text",
+            "description: Name case 17.",
+        ),
+    ),
+    "q18": (
+        True,
+        (
+            'name: "true"',
+            "description: Name case 18.",
+        ),
+    ),
+    "q19": (
+        True,
+        (
+            "name: ٣",
+            "description: Name case 19.",
+        ),
+    ),
+    "y, run 4": (True, ("description: Control.",)),
 }
 """Runs of Copilot CLI 1.0.129 on 2027-01-01: whether it registered a file with these lines."""
 
@@ -373,13 +604,13 @@ def test_a_list_gives_the_id_to_the_first_file_that_registers(bad: str, tmp_path
 @pytest.mark.parametrize("value", [None, [f"./{X}", f"./{XM}"]])
 def test_a_file_that_gets_no_id_needs_no_decision(value: Json, tmp_path: Path) -> None:
     source = copilot(tmp_path, {"agents": value}, X, XM)
-    rewrite(source, XM, UNDECIDED["an anchor"])
+    rewrite(source, XM, UNDECIDED["an alias"])
     assert ids(HOSTS["copilot"].ingest(source)) == {"x": X}
 
 
 def test_a_first_file_that_xchg_cannot_decide_rejects_in_a_list(tmp_path: Path) -> None:
     source = copilot(tmp_path, {"agents": [f"./{X}", f"./{XM}"]}, X, XM)
-    rewrite(source, X, UNDECIDED["an anchor"])
+    rewrite(source, X, UNDECIDED["an alias"])
     with pytest.raises(Rejected) as outcome:
         _ = HOSTS["copilot"].ingest(source)
     assert outcome.value.code == "UNDECIDABLE_AGENTS"
@@ -409,7 +640,13 @@ def one(root: Path, text: str, description: str, origin: str = "claude") -> ir.M
     return replace(source, plugins=(replace(plugin, components=components),))
 
 
-NAMES = {"name: 3": "3", "name: true": "true", "name: .inf": ".inf", "name: 0": "0"}
+NAMES = {
+    "name: 3": "3",
+    "name: true": "true",
+    "name: .inf": ".inf",
+    "name: 0": "0",
+    "name: -0x1f": "-0x1f",
+}
 NO_NAMES = {"name:": "x", "name: null": "x", "name: ~": "x"}
 
 
@@ -426,6 +663,17 @@ def test_a_name_that_is_no_text_is_written_as_text(line: str, name: str, tmp_pat
     (written,) = re.findall("^name: (.*)$", projection.files[path].data.decode(), re.MULTILINE)
     assert written == (name if line in NO_NAMES else json.dumps(name))
     assert agent_paths(HOSTS["copilot"].ingest(Memory(projection.files))) == {X, Y}
+
+
+@pytest.mark.parametrize("name", ["0b", "-inf", "1.5e", "007", "yes", "1_000", "'3'"])
+def test_a_name_that_copilot_reads_as_text_stays(name: str, tmp_path: Path) -> None:
+    """Runs q02, q04, p04, and texts like them."""
+    text = header(f"name: {name}", "description: Works.")
+    projection = HOSTS["copilot"].project(one(tmp_path, text, "Works."), tmp_path)
+    assert stated(projection) == [f"./{X}", f"./{Y}"]
+    assert [f for f in projection.findings if f.subject == X] == []
+    (path,) = [path for path in projection.files if path.endswith(X)]
+    assert projection.files[path].data.decode() == text
 
 
 def test_an_agent_of_copilot_with_such_a_name_is_not_listed(tmp_path: Path) -> None:

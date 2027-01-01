@@ -1,0 +1,32 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No pi field holds this copilot value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "prompts/example-tools-x.md",
+    "detail": "The prompt has the agent's name as its description, because xchg cannot read the one in agents/x.agent.md: frontmatter: '&d Find what a change misses.' starts with a tag or an anchor"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-x.md",
+    "detail": "Converted agents/x.agent.md to a Pi prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-y.md",
+    "detail": "Converted agents/y.md to a Pi prompt that keeps only its description"
+  }
+]

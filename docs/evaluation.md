@@ -609,8 +609,8 @@ skills:
 - A file without a description gets the name of the agent as one on another host, because both hosts
   require the key. The finding is `DERIVED`. When the file has a description that xchg cannot read, a
   header that must change for another reason gets the name too, and the finding gives the cause.
-  For Copilot, such a header always changes, because Copilot may not register the agent otherwise. On
-  another host the file keeps its text, which the host may read.
+  A header that Copilot may not register, such as one with `!x Look.`, always changes for Copilot. Otherwise
+  the file keeps its text, which the host may read.
 - A file whose header must change rejects with `UNDECIDABLE_AGENT_HEADER` when xchg cannot tell its
   keys: a key that stands twice, a merge, an explicit key, a flow mapping, a second document, an unusual line break, or an
   anchor in a removed value that a kept key can use. When such a file already has the facts, it is
@@ -741,23 +741,32 @@ Each of these headers stood in a file of `agents/`, beside a valid file that reg
 | `description: Valid with CRLF.`, in a file with CRLF line ends | The agent | None |
 
 Copilot takes a plain value for a text or for another kind. It registered an agent with a text as its
-`description`, and none with another kind. These runs are also from 2027-01-01:
+`description`, and none with another kind. These runs are also with Copilot CLI 1.0.129 from 2027-01-01:
 
 | Plain `description` | Registered |
 | --- | --- |
 | `true`, `True`, `TRUE`, `false`, `False`, `FALSE` | None |
 | `null`, `Null`, `NULL`, `~` | None |
 | `12`, `+12`, `-12`, `1.5`, `1.`, `.5`, `-1.5e+3`, `1e3`, `1E3`, `0x1F`, `0o17`, `0b11` | None |
+| `0`, `-0`, `0.5`, `0.0`, `+.5`, `1.e3`, `.5e3`, `1e-3`, `0x1f`, `-0x1F`, `1234567890123456789` | None |
 | `.inf`, `.Inf`, `.INF`, `+.inf`, `-.inf`, `-.INF`, `.nan`, `.NaN`, `.NAN` | None |
 | `12 # note`, and `12` with a space after it | None |
 | `"12"` in quotes | The agent |
 | `yes`, `on`, `No`, `TrUe`, `nUll`, `Infinity`, `NaN` | The agent |
 | `012`, `0X1F`, `0x`, `0o8`, `1e`, `1_000`, `2027-01-01`, `1:30` | The agent |
+| `00`, `007`, `-012`, `1e400`, `+.nan`, `.iNf`, `inf`, `-inf`, `nan`, `+1_000`, `1__0`, `1_0.5`, `0x1_0`, `0d12` | The agent |
+| `0X`, `0b`, `0o`, `0b2`, `0B11`, `0O17`, `1.5e`, `1E`, `1.2.3`, `1:2:3`, `2027-1-1`, `--`, `١٢` | The agent |
+| `True` with a no-break space after it | The agent, with the description `True` |
 | `12 items`, `+3 things`, `-7 degrees outside.`, `.5 is a number`, `.inf and more`, `3D modeling helper.` | The agent |
 | `Infrastructure reviewer.`, `Information desk.`, `Nano tuning.` | The agent |
+| `&a Some text.`, `!!str Tagged text.`, `!!str 12` | The agent, with the text after the anchor or the tag |
+| `""`, `''`, or only <code>&#124;</code> or `>` | The agent, with an empty description |
+| `[a, b]`, `{a: b}` | None |
+| `-`, `- dash then text`, `? question`, `@at sign`, a backtick and text, `%percent`, `*star` | None |
 
-A `name` must be a text too when the header has one. With `3`, `1.5`, `true`, `TRUE`, `null`, `~`, `0x1F`,
-`.inf`, or nothing after `name:`, Copilot registered no agent. With `"3"`, `''`, `yes`, `2027-01-01`, or another
+A `name` must be a text too when the header has one. With `0`, `3`, `+12`, `0.5`, `1.`, `1.5`, `1e3`, `true`,
+`TRUE`, `False`, `null`, `Null`, `~`, `0x1F`, `0o17`, `0b11`, `.inf`, `.nan`, `[a]`, `{a: b}`, or nothing after `name:`, Copilot
+registered no agent. With `"3"`, `"true"`, `""`, `''`, `yes`, `2027-01-01`, `0b`, `-inf`, `12 items`, `٣`, `&a text`, or another
 name than that of the file, it registered one under the name of the file.
 
 The `tools` line of an agent file limited the tools. With `tools: [read, search]` the model was
@@ -771,29 +780,37 @@ plugin, and only it says which files register. An ingest, `check`, and each proj
 say.
 
 - **Registers**: each value has a form that xchg knows, `description` is a text, and so is a `name`. The forms are
-  plain, quoted, and block text, a list in brackets of plain words and strings, and lists and maps on
-  lines of their own.
+  plain, quoted, and block text, a list or a map in brackets with only plain words and strings, lists and
+  maps on lines of their own, and one anchor or `!!str` before the value of a top-level key.
 - **Passed over**: no frontmatter, no closing line, no `description`, a `description` or `name` that is null,
-  a boolean, or a number, a top-level key that stands twice, or a key with a plain value that has `: ` or ends with `:`.
+  a boolean, a number, a list, or a map, and a top-level key that stands twice. Also a key with a plain
+  value that has `: ` or ends with `:`, with a value that is `-` or `?` alone or before a space, or that starts
+  with `@`, a backtick, or `%`, and with an alias in a header without `&`.
 - **Cannot say**: everything else, and a doubt in one place counts for the whole header. It can be
-  good YAML, such as an anchor, an alias, a tag, a merge, a map in braces, a list in a list, an explicit
+  good YAML, such as an alias of an anchor, another tag, a merge, a list in a list in brackets, an explicit
   key, or a tab. It can be surely bad YAML, such as a string or a bracket that stays open. It can also be a
-  `description` or `name` that is a list, a map, or `UNMEASURED`, a `description` of an empty text in
-  quotes, a key that stands twice in an inner map, or a `---` line with a space or text beside it.
+  `description` or `name` that is `UNMEASURED`, a key that stands twice in an inner map, or a `---` line with a
+  space or text beside it.
+- An empty `description` is there too. Copilot registers such an agent with an empty description, and
+  `Agent.description` in the IR is never empty, so an ingest rejects. An anchored or tagged
+  `description` is accepted, and the IR has the name of the agent in its place, because xchg reads the
+  text of neither.
 
-`resolve` in `copilotscalar.py` gives the kind of a plain value from these runs. A form of a run stands for the
-same form with other digits. A value is `UNMEASURED` only when it looks like a number, a boolean, or null, and
-has none of the forms above:
+`resolve` in `copilotscalar.py` gives the kind of a plain value from these runs:
 
-- `0`, `00`, `007`, and each number with `0` before the point, such as `0.5`;
-- a sign before `012`, `0x1F`, `0o17`, `0b11`, `.nan`, `inf`, `nan`, or `1_000`;
-- `0x1f` in lower case, `0X` without digits or with such ones, `0O17`, `0B11`, `0b`, `0o`, `0b2`, and `_` after such a prefix;
-- an exponent with `-` or with three digits or more, `1.5e`, `1E`, and a number of more than about 18 digits;
-- `.iNf` and another mix of cases after the point;
-- another value of only digits and the characters `-+.:_eE`, such as `1.2.3`, `1:2:3`, `1_0.5`, or `--`;
-- one of the other kinds, or an `UNMEASURED` form, with white space beside it that is no plain space.
+- A decimal integer is a number without a zero before another digit. `0` alone is a number.
+- A float is a number when it is finite. So `1e400` is a text, and `1e309` too.
+- `0x`, `0o`, and `0b` in lower case with digits of their base start a number, with a sign too: `+0x1F`, `-0b11`, and
+  `-0o17` count as `-0x1F` does.
+- `.inf` has a sign or none, and `.nan` has none. Only the three spellings of the runs count.
+- Null and a boolean are only the words of the runs, and every other value is a text.
 
-Each other value is a text, such as one with another letter or with a space between two words.
+It gives `UNMEASURED` for these forms, which no run covers:
+
+- an integer of 2^63 or more in size, in any base;
+- a float with a zero before another digit, such as `00.5` or `01e3`;
+- a number after two signs, such as `+-12`;
+- a sign after the prefix of a base, such as `0x-1F`.
 
 In a scan, `x.agent.md` has its name before Copilot reads it. So when Copilot passes over it, `x.md` does not
 register either. In a list, the first file of a name that Copilot can read registers.
@@ -821,7 +838,7 @@ the first one, in the order of the paths, whose files give one name on Copilot.
 
 - With agents, the manifest lists their files. A file that is only stored stays a file.
 - xchg writes a new header for an agent of another host when Copilot would not surely read the one that is
-  there, such as `description: Use when: x` or `name: 3`. A `REWRITTEN` finding says so. When xchg cannot take the
+  there, such as `description: Use when: x` or `name: 3`. A name that Copilot reads as text, such as `0b`, stays. A `REWRITTEN` finding says so. When xchg cannot take the
   header apart, such as one with a key twice, the file stays as it is. The manifest then does not list it,
   and the agent is `REFERENCE_ONLY` with the reason.
 - Without agents, the manifest gets `"agents": []` when a stored file would register by default, as in
