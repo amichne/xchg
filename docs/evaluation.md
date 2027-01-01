@@ -2466,6 +2466,62 @@ other in both ways above, the order tells which code comes first.
 `advance` takes a newer document in place of an older one. It rejects with `STALE_SEQUENCE` when the
 `sequence` is not higher, and with `HISTORY_REWRITTEN` when an old row is not there any more.
 
+### New versions of a host
+
+Two modules decide how a new release gets its rows. Both are pure: they take values and give values, and no
+job calls them yet.
+
+**Which versions are tried.** `read_listing` in `src/xchglive/releases.py` parses the document of
+`https://registry.npmjs.org/<package>`. `candidates` selects from it, oldest publication first and at most
+five for a host. It gives each other version the first of these reasons that applies:
+
+| Reason | The version |
+| --- | --- |
+| `PLATFORM_BUILD` | is the binary of one platform, such as `0.180.0-linux-x64` |
+| `UNREADABLE_VERSION` | has a name that is no exact version |
+| `PRE_RELEASE` | is no `X.Y.Z`, such as `1.0.130-23` |
+| `NOT_AFTER_BASELINE` | was not published after the pinned version |
+| `UNDER_24_HOURS` | was published less than 24 hours ago |
+| `COVERED` | has a conclusive row for each case of the host, with the current basis |
+| `OVER_THE_LIMIT` | can wait, because five older ones go first |
+
+The date decides, so a fix for an older line is tried when it appears after the pin, also if its number is
+lower. A version whose rows are `INCONCLUSIVE` is tried again, and so is one that got no row. Five such
+versions therefore fill every place until one of them has a result or the pin moves. `named` takes exact
+versions from a person. It applies none of these rules, and rejects with `VERSION_NOT_LISTED` what the
+registry does not list.
+
+**What happens with one of them.** `start` in `src/xchglive/continuity.py` gives the first step, and each
+step takes the result that it asks for and gives the next one. A run of a host covers all its cases, so the
+steps are about the host and the outcomes about one case.
+
+1. A case gets a `SAME_ARTIFACT` row when the files of the candidate ran before with the same case and
+   basis. The limit of the key applies, see "The same binary". If this settles every case, no host runs.
+2. Otherwise the candidate runs (`RunCandidate`).
+3. The prior of a case is the highest confirmed lower version with the same case and basis. Its stored
+   output is read (`ReadOutputs`) and compared. It must equal what the case expects, because its row is
+   `CONFIRMED` and the basis covers the expected hooks. Without a prior, only the case judges.
+4. If the candidate differs, each prior of a differing case runs again (`RunPrior`). If that fails, the
+   runner is in doubt and no case gets a row.
+5. Then the candidate runs again (`RepeatCandidate`). The same difference twice is `REGRESSED`.
+
+A run that stops without a result gives an `INCONCLUSIVE` row with its code. The walk ends with `Publish`,
+with `PublishNothing`, or with `NothingNew` when the record has every row already. A case without a row is
+named with its reason, and the job is then to fail:
+
+| Reason | What happened |
+| --- | --- |
+| `PRIOR_DIFFERED` | the prior no longer does what its row says |
+| `PRIOR_INCONCLUSIVE` | the rerun of the prior gave no result |
+| `PRIOR_OTHER_FILES` | the prior that ran has another key than its row |
+| `PRIOR_OUTPUT_MISSING` | the stored output of the prior is not there |
+| `PRIOR_OUTPUT_WRONG` | the stored output is not what a confirmed run has |
+| `RECORD_CONTRADICTED` | the record has another outcome for this binary |
+| `UNSTABLE` | the candidate did not do the same twice: one run matched, or the two differences are not equal |
+
+`UNSTABLE` gets no row because no outcome of the record can say it. `CONFIRMED` would hide the run that
+differed, and `INCONCLUSIVE` says that nothing was observed.
+
 ## Pkl as the IR contract
 
 **Decision:** `schema/Ir.pkl` is the language-neutral IR contract. It replaces a
