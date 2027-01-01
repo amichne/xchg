@@ -15,49 +15,56 @@ from xchg.hookbinding import Event
 from xchg.hostrecord import (
     Concluded,
     Confirmed,
+    Difference,
     EventFeature,
+    FileDigest,
     Grown,
     Inconclusive,
+    Instant,
     LiveHost,
     NoPrior,
     Observation,
     PlaceFeature,
     PriorVersion,
     Ran,
+    Record,
     Regressed,
+    Row,
     Run,
     SameArtifact,
     StopCode,
     StoredOutput,
+    Unstable,
     Version,
+    Withheld,
     append,
+    current_row,
     output_path,
 )
-from xchg.jsonvalue import Rejected
+from xchg.hostrecord import WithheldReason as Reason
+from xchg.jsonvalue import Rejected, dumps
 from xchglive.compare import against_expected
 from xchglive.continuity import (
     Candidate,
     Job,
     NothingNew,
     Publish,
-    PublishNothing,
     ReadOutputs,
-    Reason,
     RepeatCandidate,
     RunCandidate,
-    RunPrior,
-    Withheld,
+    RunControl,
     start,
 )
 from xchglive.feature import Proof
+from xchglive.install import Pin
 from xchglive.recording import Side
-from xchglive.releases import Published
+from xchglive.releases import Excluded, Exclusion, Published, candidates, read_listing
 from xchglive.report import CaseRun, HostReport, Matched, conclude
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from xchg.hostrecord import Artifact, Record, Row
+    from xchg.hostrecord import Artifact
     from xchglive.continuity import Step
     from xchglive.report import Conclusion
 
@@ -93,26 +100,26 @@ class World:
     """The hosts and the stored files that a walk finds, and each step that it took."""
 
     candidate: Sequence[Mapping[str, Conclusion]] = ()
-    prior: Mapping[str, Conclusion] = MappingProxyType({})
+    control: Mapping[str, Conclusion] = MappingProxyType({})
     stored: Observation = EXPECTED
-    prior_files: Artifact = OLD
+    control_files: Artifact = OLD
     steps: list[str] = field(default_factory=list[str])
 
-    def walk(self, step: Step) -> Publish | PublishNothing | NothingNew:
+    def walk(self, step: Step) -> Publish | NothingNew:
         attempts = iter(self.candidate)
         while True:
             match step:
-                case Publish() | PublishNothing() | NothingNew():
+                case Publish() | NothingNew():
                     return step
                 case RunCandidate():
                     self.steps.append("run candidate")
                     step = step.then(report("0.181.0", NEW, next(attempts)))
                 case ReadOutputs(subjects=subjects):
                     self.steps.append(f"read {' '.join(s.version.text for s in subjects)}")
-                    step = step.then([StoredOutput(s, self.stored) for s in subjects])
-                case RunPrior(version=version):
+                    step = step.then([StoredOutput(s, (self.stored,)) for s in subjects])
+                case RunControl(version=version):
                     self.steps.append(f"run {version}")
-                    step = step.then(report(version.text, self.prior_files, self.prior))
+                    step = step.then(report(version.text, self.control_files, self.control))
                 case RepeatCandidate():
                     self.steps.append("repeat candidate")
                     step = step.then(report("0.181.0", NEW, next(attempts)))
@@ -129,6 +136,14 @@ def appended(record: Record, step: object) -> tuple[Row, ...]:
     assert isinstance(found, Grown)
     assert found.repeated == ()
     return found.record.rows[len(record.rows) :]
+
+
+def only_withheld(end: object) -> Mapping[str, Reason]:
+    """The reasons of a walk that settles nothing."""
+    assert isinstance(end, Publish)
+    assert end.recorded.outputs == ()
+    assert [type(r.result) for r in end.recorded.rows] == [Withheld] * len(end.withheld)
+    return end.withheld
 
 
 def code(action: Callable[[], object]) -> str:
@@ -148,7 +163,7 @@ def test_a_candidate_like_the_stored_output_of_its_prior_is_confirmed_in_one_run
     assert new.result == Concluded(Confirmed(), Ran())
     assert new.prior == PriorVersion(Version("0.180.0"))
     assert isinstance(end, Publish)
-    assert end.withheld == ()
+    assert end.withheld == {}
     assert [output.path for output in end.recorded.outputs] == [output_path(new.subject)]
 
 
@@ -201,11 +216,6 @@ def test_without_a_prior_only_the_case_judges_the_candidate() -> None:
     (new,) = appended(EMPTY, world.walk(begin(EMPTY)))
     assert (new.prior, new.result) == (NoPrior(), Concluded(Confirmed(), Ran()))
     assert world.steps == ["run candidate"]
-    world = World([{CASE: NO_STOP}, {CASE: NO_STOP}])
-    (new,) = appended(EMPTY, world.walk(begin(EMPTY)))
-    assert isinstance(new.result, Concluded)
-    assert isinstance(new.result.outcome, Regressed)
-    assert world.steps == ["run candidate", "repeat candidate"]
 
 
 def test_a_candidate_that_differs_twice_is_a_regression_with_its_scope() -> None:
@@ -219,7 +229,7 @@ def test_a_candidate_that_differs_twice_is_a_regression_with_its_scope() -> None
 
 @pytest.mark.parametrize(
     ("prior", "reason"),
-    [(NO_STOP, Reason.PRIOR_DIFFERED), (HUNG, Reason.PRIOR_INCONCLUSIVE)],
+    [(NO_STOP, Reason.CONTROL_DIFFERED), (HUNG, Reason.CONTROL_INCONCLUSIVE)],
 )
 def test_a_failing_prior_yields_no_row(prior: Conclusion, reason: Reason) -> None:
     """Also none for the case that matched: the runner is in doubt, and it ran both."""
@@ -231,15 +241,16 @@ def test_a_failing_prior_yields_no_row(prior: Conclusion, reason: Reason) -> Non
     )
     world = World([{CASE: NO_STOP, "twin": GOOD}], {CASE: prior, "twin": GOOD})
     end = world.walk(begin(record, (SIDE, TWIN)))
-    assert end == PublishNothing((Withheld(CASE, reason),))
+    assert only_withheld(end) == {CASE: reason, "twin": Reason.OTHER_CASE_IN_DOUBT}
+    assert len(appended(record, end)) == 2
     assert world.steps == ["run candidate", "read 0.180.0 0.180.0", "run 0.180.0"]
 
 
 def test_a_prior_with_other_files_than_its_row_yields_no_row() -> None:
-    world = World([{CASE: NO_STOP}], {CASE: GOOD}, prior_files=files(TWO))
+    world = World([{CASE: NO_STOP}], {CASE: GOOD}, control_files=files(TWO))
     end = world.walk(begin(PRIOR))
-    assert end == PublishNothing((Withheld(CASE, Reason.PRIOR_OTHER_FILES),))
-    unknown = World([{CASE: NO_STOP}] * 2, {CASE: GOOD}, prior_files=LOST)
+    assert only_withheld(end) == {CASE: Reason.CONTROL_OTHER_FILES}
+    unknown = World([{CASE: NO_STOP}] * 2, {CASE: GOOD}, control_files=LOST)
     assert isinstance(unknown.walk(begin(PRIOR)), Publish)
 
 
@@ -259,21 +270,120 @@ def test_each_prior_that_a_differing_case_has_runs_once() -> None:
     assert one.steps[2:] == ["run 0.180.0", "repeat candidate"]
 
 
-@pytest.mark.parametrize(
-    "attempts",
-    [[GOOD, NO_STOP], [NO_STOP, GOOD], [NO_STOP, NO_START]],
-    ids=["later", "once", "two"],
-)
-def test_two_runs_that_disagree_give_no_row_for_the_case(attempts: list[Conclusion]) -> None:
-    """The twin differs the same way twice, so it has its row."""
-    runs = [{CASE: each, "twin": NO_STOP} for each in attempts]
-    end = World(runs).walk(begin(EMPTY, (SIDE, TWIN)))
-    assert [r.subject.case for r in appended(EMPTY, end)] == ["twin"]
+def twin_of(version: str) -> Row:
+    """A confirmed row of the other case."""
+    subject = replace(row(version).subject, case="twin", basis=OTHER_BASIS)
+    return replace(row(version), subject=subject)
+
+
+TWINS = grown(row("0.180.0"), twin_of("0.180.0"))
+FINE = {CASE: GOOD, "twin": GOOD}
+NO_STOP_SCOPE = frozenset({EventFeature.HOOK_EVENT_STOP})
+BOTH_SCOPES = NO_STOP_SCOPE | {EventFeature.HOOK_EVENT_SESSION_START}
+TWO_WAYS = Regressed((STOP_RUN,), (), BOTH_SCOPES, Difference((START_RUN,), ()))
+
+
+@pytest.mark.parametrize("attempts", [[GOOD, NO_STOP], [NO_STOP, GOOD]], ids=["later", "once"])
+def test_one_run_that_matches_and_one_that_differs_are_unstable(
+    attempts: list[Conclusion],
+) -> None:
+    """The row is published with both outputs, and nothing is withheld."""
+    world = World([{CASE: each, "twin": NO_STOP} for each in attempts], FINE)
+    end = world.walk(begin(TWINS, (SIDE, TWIN)))
+    assert [r.result for r in appended(TWINS, end)] == [
+        Concluded(Unstable((STOP_RUN,), (), NO_STOP_SCOPE), Ran()),
+        Concluded(Regressed((STOP_RUN,), (), NO_STOP_SCOPE), Ran()),
+    ]
     assert isinstance(end, Publish)
-    assert end.withheld == (Withheld(CASE, Reason.UNSTABLE),)
-    if attempts[0] != GOOD:
-        alone = World([{CASE: each} for each in attempts]).walk(begin(EMPTY))
-        assert alone == PublishNothing((Withheld(CASE, Reason.UNSTABLE),))
+    assert end.withheld == {}
+    lost = Observation((START_RUN,))
+    pair = (EXPECTED, lost) if attempts[0] == GOOD else (lost, EXPECTED)
+    assert [output.observed for output in end.recorded.outputs] == [pair, (lost, lost)]
+
+
+def test_two_other_differences_are_one_regression_with_both_scopes() -> None:
+    world = World([{CASE: NO_STOP}, {CASE: NO_START}], {CASE: GOOD})
+    end = world.walk(begin(PRIOR))
+    (new,) = appended(PRIOR, end)
+    assert new.result == Concluded(TWO_WAYS, Ran())
+    assert isinstance(end, Publish)
+    (output,) = end.recorded.outputs
+    assert output.observed == (Observation((START_RUN,)), Observation((STOP_RUN,)))
+
+
+def test_without_a_confirmed_version_a_difference_has_no_row() -> None:
+    """Nothing separates the host from the runner, and a second run would not either."""
+    world = World([{CASE: NO_STOP}])
+    assert only_withheld(world.walk(begin(EMPTY))) == {CASE: Reason.NO_CONTROL}
+    assert world.steps == ["run candidate"]
+
+
+def test_a_higher_version_is_the_control_of_a_backport() -> None:
+    record = grown(row("0.183.0"), row("0.182.0"))
+    world = World([{CASE: NO_STOP}] * 2, {CASE: GOOD})
+    (new,) = appended(record, world.walk(begin(record)))
+    assert world.steps == ["run candidate", "run 0.182.0", "repeat candidate"]
+    assert new.prior == NoPrior()
+    assert new.result == Concluded(Regressed((STOP_RUN,), (), NO_STOP_SCOPE), Ran())
+    failing = World([{CASE: NO_STOP}], {CASE: NO_STOP}).walk(begin(record))
+    assert only_withheld(failing) == {CASE: Reason.CONTROL_DIFFERED}
+
+
+def test_a_case_that_differs_only_in_the_repeat_gets_its_control_too() -> None:
+    """The twin made the candidate run again, and its control is another version."""
+    record = grown(row("0.180.0"), twin_of("0.179.0"))
+    world = World([{CASE: GOOD, "twin": NO_STOP}, {CASE: NO_STOP, "twin": NO_STOP}], FINE)
+    rows = appended(record, world.walk(begin(record, (SIDE, TWIN))))
+    assert world.steps[2:] == ["run 0.179.0", "repeat candidate", "run 0.180.0"]
+    assert rows[0].result == Concluded(Unstable((STOP_RUN,), (), NO_STOP_SCOPE), Ran())
+
+
+def test_a_case_without_a_control_does_not_stop_the_other_one() -> None:
+    world = World([{CASE: NO_STOP, "twin": NO_STOP}] * 2, FINE)
+    end = world.walk(begin(PRIOR, (SIDE, TWIN)))
+    kept, without = appended(PRIOR, end)
+    assert isinstance(kept.result, Concluded)
+    assert (without.subject.case, without.result) == ("twin", Withheld(Reason.NO_CONTROL))
+    assert isinstance(end, Publish)
+    assert end.withheld == {"twin": Reason.NO_CONTROL}
+
+
+@pytest.mark.parametrize(
+    ("recorded", "fitting"),
+    [
+        (Unstable((STOP_RUN,), (), NO_STOP_SCOPE), [GOOD, NO_STOP, NO_START, saw(), HUNG]),
+        (TWO_WAYS, [NO_STOP, NO_START, HUNG]),
+    ],
+)
+def test_a_recorded_outcome_of_two_runs_has_room_for_each_of_them(
+    recorded: Unstable | Regressed, fitting: list[Conclusion]
+) -> None:
+    record = grown(replace(row("0.181.0", recorded), artifact=NEW))
+    assert begin(record) == NothingNew()
+    for seen in (GOOD, NO_STOP, NO_START, saw(), HUNG):
+        end = World([{CASE: seen, "twin": GOOD}]).walk(begin(record, (SIDE, TWIN)))
+        assert isinstance(end, Publish)
+        assert end.withheld == ({} if seen in fitting else {CASE: Reason.RECORD_CONTRADICTED})
+
+
+def test_a_settled_case_rejects_a_candidate_with_other_files() -> None:
+    """Also when the first row of the version has no key."""
+    unknown = replace(row("0.181.0"), artifact=LOST)
+    for record in (grown(row("0.181.0")), grown(unknown, row("0.181.0"))):
+        for sides in ((SIDE,), (SIDE, TWIN)):
+            assert code(lambda r=record, s=sides: begin(r, s)) == "ARTIFACT_CONFLICT"
+        assert begin(record, artifact=OLD) == begin(record, artifact=LOST) == NothingNew()
+    assert begin(grown(unknown)) == NothingNew()
+
+
+def test_a_known_binary_that_gets_no_row_is_named() -> None:
+    """The twin would have its row without a run, but the record is in doubt."""
+    record = grown(row("0.180.0"), replace(twin_of("0.179.0"), artifact=NEW))
+    end = World([FINE], stored=Observation(())).walk(begin(record, (SIDE, TWIN)))
+    assert only_withheld(end) == {
+        CASE: Reason.PRIOR_OUTPUT_WRONG,
+        "twin": Reason.OTHER_CASE_IN_DOUBT,
+    }
 
 
 @pytest.mark.parametrize("stop", StopCode)
@@ -288,7 +398,7 @@ def test_a_run_without_a_result_is_inconclusive_and_stores_nothing(stop: StopCod
 
 def test_a_stored_output_that_its_row_contradicts_yields_no_row() -> None:
     end = World([{CASE: GOOD}], stored=Observation((START_RUN,))).walk(begin(PRIOR))
-    assert end == PublishNothing((Withheld(CASE, Reason.PRIOR_OUTPUT_WRONG),))
+    assert only_withheld(end) == {CASE: Reason.PRIOR_OUTPUT_WRONG}
 
 
 def test_a_stored_output_that_is_not_there_yields_no_row() -> None:
@@ -296,7 +406,7 @@ def test_a_stored_output_that_is_not_there_yields_no_row() -> None:
     assert isinstance(step, RunCandidate)
     step = step.then(report("0.181.0", NEW, {CASE: GOOD}))
     assert isinstance(step, ReadOutputs)
-    assert step.then([]) == PublishNothing((Withheld(CASE, Reason.PRIOR_OUTPUT_MISSING),))
+    assert only_withheld(step.then([])) == {CASE: Reason.PRIOR_OUTPUT_MISSING}
 
 
 def test_the_output_of_a_prior_that_did_not_run_is_the_one_it_refers_to() -> None:
@@ -318,14 +428,60 @@ def test_a_case_that_the_record_settles_gets_no_second_row() -> None:
 
 @pytest.mark.parametrize("version", ["0.181.0", "0.180.0"], ids=["recorded", "same binary"])
 def test_a_run_against_a_settled_case_withholds_it(version: str) -> None:
+    """The control of a known binary is the version that ran. Only then is the record in doubt."""
     record = grown(replace(row(version), artifact=NEW))
-    end = World([{CASE: NO_STOP, "twin": GOOD}]).walk(begin(record, (SIDE, TWIN)))
-    assert [r.subject.case for r in appended(record, end)] == ["twin"]
+    lost: list[Mapping[str, Conclusion]] = [{CASE: NO_STOP, "twin": GOOD}]
+    world = World(lost, FINE, control_files=NEW)
+    end = world.walk(begin(record, (SIDE, TWIN)))
     assert isinstance(end, Publish)
-    assert end.withheld == (Withheld(CASE, Reason.RECORD_CONTRADICTED),)
+    assert end.withheld == {CASE: Reason.RECORD_CONTRADICTED}
+    assert world.steps[1:] == ([] if version == "0.181.0" else ["run 0.180.0"])
+    rows = appended(record, end)
+    assert {r.subject.case: type(r.result) for r in rows} == {CASE: Withheld, "twin": Concluded}
     hung = World([{CASE: HUNG, "twin": GOOD}]).walk(begin(record, (SIDE, TWIN)))
     assert isinstance(hung, Publish)
-    assert hung.withheld == ()
+    assert hung.withheld == {}
+
+
+def test_a_changed_runner_is_no_contradiction_of_the_record() -> None:
+    record = grown(replace(row("0.180.0"), artifact=NEW))
+    lost: dict[str, Conclusion] = {CASE: NO_STOP, "twin": GOOD}
+    end = World([lost], lost, control_files=NEW).walk(begin(record, (SIDE, TWIN)))
+    assert only_withheld(end) == {
+        CASE: Reason.CONTROL_DIFFERED,
+        "twin": Reason.OTHER_CASE_IN_DOUBT,
+    }
+
+
+def test_a_settled_case_names_the_control_that_failed() -> None:
+    """The record keeps the result of the case. Without its row, no row would say what happened."""
+    record = grown(row("0.180.0"), replace(row("0.181.0"), artifact=NEW))
+    lost: dict[str, Conclusion] = {CASE: NO_STOP, "twin": GOOD}
+    end = World([lost], lost).walk(begin(record, (SIDE, TWIN)))
+    assert only_withheld(end) == {
+        CASE: Reason.CONTROL_DIFFERED,
+        "twin": Reason.OTHER_CASE_IN_DOUBT,
+    }
+    after = Record(9, (*record.rows, *appended(record, end)))
+    assert current_row(after, row("0.181.0").subject) == record.rows[1]
+
+
+def test_a_contradiction_stops_the_copy_of_the_binary_for_ever() -> None:
+    """Day one contradicts `CASE` and settles the twin. Nothing is open on day two."""
+    record = grown(replace(row("0.180.0"), artifact=NEW))
+    first = World([{CASE: NO_STOP, "twin": GOOD}], FINE, control_files=NEW)
+    record = grown(*record.rows, *appended(record, first.walk(begin(record, (SIDE, TWIN)))))
+    assert begin(record, (SIDE, TWIN)) == NothingNew()
+    found = candidates(record, LISTING, [SIDE, TWIN], LATER)
+    assert found.contradicted == (replace(row("0.181.0").subject),)
+    assert Excluded(Version("0.181.0"), Exclusion.CONTRADICTED) in found.excluded
+    later = replace(CANDIDATE, release=replace(CANDIDATE.release, version=Version("0.182.0")))
+    (new,) = appended(record, start(record, later, (SIDE,), JOB))
+    assert new.result == Withheld(Reason.RECORD_CONTRADICTED)
+    other = World([{CASE: GOOD}])
+    step = begin(record, (replace(SIDE, basis=OTHER_BASIS),))
+    (fresh,) = appended(record, other.walk(step))
+    assert fresh.result == Concluded(Confirmed(), Ran())
 
 
 @pytest.mark.parametrize(
@@ -364,15 +520,107 @@ OUTCOMES = (GOOD, NO_STOP, NO_START, HUNG)
 def test_every_walk_ends_and_the_record_takes_its_rows() -> None:
     """Two cases, one with a prior, through every result of each run."""
     ends = 0
-    for one, two, three, four, prior in product(OUTCOMES, repeat=5):
+    for one, two, three, four, control in product(OUTCOMES, repeat=5):
         runs = [{CASE: one, "twin": two}, {CASE: three, "twin": four}]
-        end = World(runs, {CASE: prior, "twin": prior}).walk(begin(PRIOR, (SIDE, TWIN)))
+        end = World(runs, {CASE: control, "twin": control}).walk(begin(PRIOR, (SIDE, TWIN)))
         ends += 1
-        match end:
-            case Publish():
-                _ = appended(PRIOR, end)
-            case PublishNothing(withheld):
-                assert withheld
-            case NothingNew():
-                pytest.fail("Both cases were open")
+        rows = appended(PRIOR, end)
+        assert [r.subject.case for r in rows] == [CASE, "twin"]
+        assert isinstance(end, Publish)
+        gone = {r.subject.case for r in rows if isinstance(r.result, Withheld)}
+        assert gone == set(end.withheld)
     assert ends == 4**5
+
+
+DAY = "2026-12-{:02}T00:00:00.000Z"
+RELEASES = [f"0.18{at}.0" for at in range(1, 7)]
+"""The oldest first. Each one is another binary."""
+LISTING = read_listing(
+    LiveHost.CODEX,
+    Pin("@openai/codex", Version("0.177.0")),
+    dumps(
+        {
+            "name": "@openai/codex",
+            "versions": {name: {} for name in ["0.177.0", *RELEASES]},
+            "time": {name: DAY.format(at + 1) for at, name in enumerate(["0.177.0", *RELEASES])},
+        }
+    ),
+)
+LATER = Instant("2027-01-01T00:00:00Z")
+
+
+def daily(
+    record: Record, sides: tuple[Side, ...], does: Mapping[str, Mapping[str, Conclusion]]
+) -> tuple[Record, list[list[str]]]:
+    """Ten days of the job: the real chooser, walks, and `append`. Each host does the same always."""
+    days: list[list[str]] = []
+    for day in range(1, 11):
+        chosen = candidates(record, LISTING, sides, LATER).chosen
+        days.append([each.version.text for each in chosen])
+        for release in chosen:
+            job = replace(JOB, ran_at=Instant(f"2027-01-{day:02}T00:00:00Z"))
+            step = start(record, Candidate(release, binary(release.version)), sides, job)
+            while not isinstance(step, Publish | NothingNew):
+                match step:
+                    case RunCandidate() | RunControl() | RepeatCandidate():
+                        name = step.version.text
+                        step = step.then(report(name, binary(step.version), does[name]))
+                    case ReadOutputs(subjects=subjects):
+                        step = step.then([StoredOutput(s, (EXPECTED,)) for s in subjects])
+            assert isinstance(step, Publish)
+            found = append(record, step.recorded.rows)
+            assert isinstance(found, Grown)
+            record = found.record
+    return record, days
+
+
+def binary(version: Version) -> Artifact:
+    return files(FileDigest(f"sha256:{RELEASES.index(version.text):064}"))
+
+
+def tries_of(days: list[list[str]]) -> dict[str, int]:
+    return {name: sum(name in day for day in days) for name in RELEASES}
+
+
+def test_five_releases_without_a_control_do_not_keep_out_the_sixth() -> None:
+    """The sixth matches and is the control that the others lacked, so each gets its result."""
+    does = {name: {CASE: NO_STOP} for name in RELEASES[:5]} | {RELEASES[5]: {CASE: GOOD}}
+    record, days = daily(EMPTY, (SIDE,), does)
+    assert RELEASES[5] not in days[0]
+    assert days[1][0] == RELEASES[5]
+    assert max(tries_of(days).values()) <= 3
+    assert days[3:] == [[]] * 7
+    for name in RELEASES:
+        last = current_row(record, row(name).subject)
+        assert isinstance(last, Row)
+        assert isinstance(last.result, Concluded)
+
+
+@pytest.mark.parametrize("seen", [NO_STOP, HUNG], ids=["no control", "no result"])
+def test_six_releases_without_a_result_have_three_tries_each(seen: Conclusion) -> None:
+    _, days = daily(EMPTY, (SIDE,), {name: {CASE: seen} for name in RELEASES})
+    assert tries_of(days) == dict.fromkeys(RELEASES, 3)
+
+
+def test_a_failing_control_counts_as_a_try() -> None:
+    """The runner changed, so the prior fails too, and no release is at fault."""
+    lost: dict[str, Conclusion] = {CASE: NO_STOP}
+    record = grown(replace(row(RELEASES[0]), artifact=binary(Version(RELEASES[0]))))
+    _, days = daily(record, (SIDE,), dict.fromkeys(RELEASES, lost))
+    assert tries_of(days) == dict.fromkeys(RELEASES, 3) | {RELEASES[0]: 0}
+
+
+def test_a_case_without_a_control_does_not_lift_the_limit_of_another_one() -> None:
+    both: dict[str, Conclusion] = {CASE: NO_STOP, "twin": HUNG}
+    _, days = daily(EMPTY, (SIDE, TWIN), dict.fromkeys(RELEASES, both))
+    assert tries_of(days) == dict.fromkeys(RELEASES, 3)
+
+
+def test_a_control_that_appears_gives_three_more_tries() -> None:
+    """After three days without one, no version is left. Then a person starts one that matches."""
+    does = {name: {CASE: NO_STOP} for name in RELEASES}
+    record, days = daily(EMPTY, (SIDE,), does)
+    assert days[-1] == []
+    control = replace(row("0.190.0"), artifact=files(TWO))
+    found = candidates(grown(*record.rows, control), LISTING, [SIDE], LATER)
+    assert [each.version.text for each in found.chosen] == RELEASES[:5]

@@ -59,22 +59,51 @@ function hookRuns(raw: Any): Listing<HostRecord.HookRun> = new {
   }
 }
 
+function scope(raw: Any): Listing<HostRecord.Feature> = new {
+  for (feature in Check.array(raw)) { feature }
+}
+
+function other(raw: Dynamic): HostRecord.Other =
+  let (type = raw.getPropertyOrNull("type"))
+    if (type == "NONE")
+      Check.checked(raw, List("type")).toTyped(HostRecord.NoOther)
+    else if (type == "DIFFERENCE")
+      (Check
+        .checked(raw, List("type", "missing", "unexpected"))
+        .toTyped(HostRecord.OtherDifference)) {
+        missing = hookRuns(raw.missing)
+        unexpected = hookRuns(raw.unexpected)
+      }
+    else
+      throw("Another difference must be NONE or DIFFERENCE")
+
 function outcome(raw: Dynamic): HostRecord.Outcome =
   let (type = raw.getPropertyOrNull("type"))
     if (type == "CONFIRMED")
       Check.checked(raw, List("type")).toTyped(HostRecord.Confirmed)
     else if (type == "REGRESSED")
       (Check
-        .checked(raw, List("type", "missing", "unexpected", "scope"))
+        .checked(raw, List("type", "missing", "unexpected", "scope", "other"))
         .toTyped(HostRecord.Regressed)) {
         missing = hookRuns(raw.missing)
         unexpected = hookRuns(raw.unexpected)
-        scope = new Listing<HostRecord.Feature> { for (f in Check.array(raw.scope)) { f } }
+        scope = module.scope(raw.scope)
+        other = module.other(raw.other)
+      }
+    else if (type == "UNSTABLE")
+      (Check
+        .checked(raw, List("type", "missing", "unexpected", "scope"))
+        .toTyped(HostRecord.Unstable)) {
+        missing = hookRuns(raw.missing)
+        unexpected = hookRuns(raw.unexpected)
+        scope = module.scope(raw.scope)
       }
     else if (type == "INCONCLUSIVE")
       Check.checked(raw, List("type", "stop")).toTyped(HostRecord.Inconclusive)
+    else if (type == "WITHHELD")
+      Check.checked(raw, List("type", "reason")).toTyped(HostRecord.Withheld)
     else
-      throw("An outcome must be CONFIRMED, REGRESSED, or INCONCLUSIVE")
+      throw("An outcome must be CONFIRMED, REGRESSED, UNSTABLE, INCONCLUSIVE, or WITHHELD")
 
 function evidence(raw: Dynamic): HostRecord.Evidence =
   let (type = raw.getPropertyOrNull("type"))
@@ -125,7 +154,9 @@ function storedOutput(raw: Dynamic): HostRecord.StoredOutput = (
     .checked(raw, List("schemaVersion", "host", "version", "case", "basis", "observed"))
     .toTyped(HostRecord.StoredOutput)
 ) {
-  observed = hookRuns(raw.observed)
+  observed = new Listing<Listing<HostRecord.HookRun>> {
+    for (run in Check.array(raw.observed)) { hookRuns(run) }
+  }
 }
 
 output {

@@ -10,7 +10,17 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, override
 
-from xchg.hostrecord import Concluded, LiveHost, Row, Subject, Version, current_row
+from xchg.hostrecord import (
+    Concluded,
+    LiveHost,
+    NoControl,
+    Subject,
+    Version,
+    Withheld,
+    WithheldReason,
+    control_of,
+    rows_of,
+)
 from xchg.jsonvalue import Rejected, load, obj, text
 
 if TYPE_CHECKING:
@@ -24,6 +34,8 @@ MINIMUM_AGE = timedelta(hours=24)
 """Time for npm, or for the vendor, to take back a hostile release before the job runs it."""
 LIMIT = 5
 """The most versions of one host in one job."""
+MOST_TRIES = 3
+"""After so many tries without a result, only a person starts a version again."""
 
 _TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z")
 _PLATFORM = re.compile(
@@ -45,8 +57,12 @@ class Exclusion(StrEnum):
     UNDER_24_HOURS = "UNDER_24_HOURS"
     COVERED = "COVERED"
     """Each case of the host has a conclusive row for this version and the current basis."""
+    TRIED_THREE_TIMES = "TRIED_THREE_TIMES"
+    """Each open case has three tries. A person starts it again with `named`."""
+    CONTRADICTED = "CONTRADICTED"
+    """No case is open, and one contradicted the record. Another run would not settle it."""
     OVER_THE_LIMIT = "OVER_THE_LIMIT"
-    """Five older releases go first."""
+    """Five other releases go first: each has fewer tries, or as many and is older."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,9 +106,12 @@ class Excluded:
 @dataclass(frozen=True, slots=True)
 class Selection:
     chosen: tuple[Published, ...]
-    """The oldest first."""
+    """The fewest tries first, then the oldest."""
     excluded: tuple[Excluded, ...]
     """Every other name that the registry lists."""
+    contradicted: tuple[Subject, ...]
+    """Each contradiction of the host that the record holds for a current basis, whatever the registry
+    lists. The job is red as long as there is one, also when it runs nothing."""
 
 
 def read_listing(host: LiveHost, baseline: Pin, data: bytes) -> Listing:
@@ -147,23 +166,52 @@ def candidates(record: Record, listing: Listing, sides: Iterable[Side], now: Ins
     """Select the releases that the scheduled job runs, and say why it leaves out each other one.
 
     The date of publication decides and not the order of versions, because a fix for an older line
-    can appear later: `0.176.1` came after `0.177.0`.
+    can appear later: `0.176.1` came after `0.177.0`. Untried versions go first, so the ones without a
+    result cannot keep a new release out.
     """
     own = tuple(side for side in sides if side.proof.host is listing.host)
     if not own:
         raise Rejected("NO_CASES", f"No case has a side of {listing.host}")
     instant = datetime.fromisoformat(now.text)
-    chosen: list[Published] = []
     excluded = [Excluded(other, other.reason) for other in listing.others]
+    waiting: list[_Waiting] = []
     for release in sorted(listing.releases, key=lambda each: (each.at, each.version)):
         match _eligible(record, listing.baseline, own, instant, release):
             case Exclusion() as reason:
                 excluded.append(Excluded(release.version, reason))
-            case Published() if len(chosen) == LIMIT:
-                excluded.append(Excluded(release.version, Exclusion.OVER_THE_LIMIT))
-            case Published() as eligible:
-                chosen.append(eligible)
-    return Selection(tuple(chosen), tuple(excluded))
+            case _Waiting() as eligible:
+                waiting.append(eligible)
+    waiting.sort(key=lambda each: each.tries)
+    return Selection(
+        tuple(each.release for each in waiting[:LIMIT]),
+        (
+            *excluded,
+            *(Excluded(e.release.version, Exclusion.OVER_THE_LIMIT) for e in waiting[LIMIT:]),
+        ),
+        _contradicted(record, listing.host, own),
+    )
+
+
+_CONTRADICTION = Withheld(WithheldReason.RECORD_CONTRADICTED)
+
+
+def _contradicted(record: Record, host: LiveHost, sides: tuple[Side, ...]) -> tuple[Subject, ...]:
+    current = {(side.case, side.basis) for side in sides}
+    return tuple(
+        dict.fromkeys(
+            row.subject
+            for row in record.rows
+            if row.result == _CONTRADICTION
+            and row.subject.host is host
+            and (row.subject.case, row.subject.basis) in current
+        )
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Waiting:
+    release: Published
+    tries: int
 
 
 def _eligible(
@@ -172,26 +220,62 @@ def _eligible(
     sides: tuple[Side, ...],
     now: datetime,
     release: Published,
-) -> Published | Exclusion:
-    """The release itself, or the first reason against it."""
+) -> _Waiting | Exclusion:
+    """The release with its tries, or the first reason against it."""
     if "-" in release.version.text:
         return Exclusion.PRE_RELEASE
     if release.at <= baseline.at:
         return Exclusion.NOT_AFTER_BASELINE
     if now - release.at < MINIMUM_AGE:
         return Exclusion.UNDER_24_HOURS
-    if all(_covers(record, release, side) for side in sides):
-        return Exclusion.COVERED
-    return release
+    subjects = [Subject(release.host, release.version, s.case, s.basis) for s in sides]
+    standings = [_standing(record, subject) for subject in subjects]
+    tries = [standing.tries for standing in standings if isinstance(standing, _Tried)]
+    if not tries:
+        disputed = any(isinstance(standing, _Contradicted) for standing in standings)
+        return Exclusion.CONTRADICTED if disputed else Exclusion.COVERED
+    if min(tries) >= MOST_TRIES:
+        return Exclusion.TRIED_THREE_TIMES
+    return _Waiting(release, min(tries))
 
 
-def _covers(record: Record, release: Published, side: Side) -> bool:
-    subject = Subject(release.host, release.version, side.case, side.basis)
-    row = current_row(record, subject)
-    return isinstance(row, Row) and isinstance(row.result, Concluded)
+@dataclass(frozen=True, slots=True)
+class _Settled:
+    """The case has a conclusive row."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Contradicted:
+    """The case contradicted the record."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Tried:
+    """The case is open."""
+
+    tries: int
+
+
+def _standing(record: Record, subject: Subject) -> _Settled | _Contradicted | _Tried:
+    """How one case of a version stands at its current basis.
+
+    Each job leaves every open case one row: a result, or one without. So the rows without a result are
+    the tries, and the open case with the fewest counts for the version. That gives a new case, or a
+    new basis, its own three. `NO_CONTROL` says what was missing, so such a row does not count any more
+    once the case has a control.
+    """
+    rows = rows_of(record, subject)
+    if any(row.result == _CONTRADICTION for row in rows):
+        return _Contradicted()
+    if any(isinstance(row.result, Concluded) for row in rows):
+        return _Settled()
+    uncontrolled = isinstance(control_of(record, subject), NoControl)
+    lacking = Withheld(WithheldReason.NO_CONTROL)
+    return _Tried(sum(uncontrolled or row.result != lacking for row in rows))
 
 
 def named(listing: Listing, versions: Iterable[Version]) -> tuple[Published, ...]:
-    """The versions that a person asks for, each once, at any age, and also a pre-release."""
+    """The versions that a person asks for, each once: at any age, after any number of tries, and also
+    a pre-release."""
     releases = {release.version: release for release in listing.releases}
     return tuple(_listed(releases, version) for version in dict.fromkeys(versions))

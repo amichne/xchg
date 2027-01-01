@@ -44,6 +44,17 @@ typealias StopCode =
   | "UNREADABLE_LOG"
   | "CONVERSION_REJECTED"
 
+/// Why a case that ran, or that was to run, has no result.
+typealias WithheldReason =
+  "CONTROL_DIFFERED"
+  | "CONTROL_INCONCLUSIVE"
+  | "CONTROL_OTHER_FILES"
+  | "NO_CONTROL"
+  | "PRIOR_OUTPUT_MISSING"
+  | "PRIOR_OUTPUT_WRONG"
+  | "RECORD_CONTRADICTED"
+  | "OTHER_CASE_IN_DOUBT"
+
 /// Why nothing identifies the files of a host.
 typealias Gap = "LOCK_UNREADABLE" | "PACKAGE_MISSING" | "EXECUTABLE_MISSING"
 
@@ -156,7 +167,7 @@ class HookRun {
 }
 
 abstract class Outcome {
-  type: "CONFIRMED" | "REGRESSED" | "INCONCLUSIVE"
+  type: "CONFIRMED" | "REGRESSED" | "UNSTABLE" | "INCONCLUSIVE" | "WITHHELD"
 }
 
 /// The host ran the hooks that the case expects, and no other one.
@@ -164,26 +175,72 @@ class Confirmed extends Outcome {
   type: "CONFIRMED"
 }
 
+/// Whether a difference names a hook run, and each one as either missing or unexpected.
+const function isDifference(missing: Listing<HookRun>, unexpected: Listing<HookRun>): Boolean =
+  missing.length + unexpected.length > 0
+    && unexpected.every((run) -> !missing.toList().contains(run))
+
+const function covers(scope: Listing<Feature>, hooks: List<HookRun>): Boolean =
+  hooks.every((run) -> scope.toList().contains("HOOK_EVENT_\(run.event)"))
+
+/// Whether another run of the version differed in another way.
+abstract class Other {
+  type: "NONE" | "DIFFERENCE"
+}
+
+class NoOther extends Other {
+  type: "NONE"
+}
+
+class OtherDifference extends Other {
+  type: "DIFFERENCE"
+  missing: Listing<HookRun>
+  unexpected: Listing<HookRun>(isDifference(missing, this))
+}
+
+/// The host does something else than the case expects. When two runs differ in two ways, `other` has
+/// the second one. Their order has no meaning.
 class Regressed extends Outcome {
   type: "REGRESSED"
   missing: Listing<HookRun>
-  unexpected: Listing<HookRun>(
-    missing.length + length > 0
-      && every((run) -> !missing.toList().contains(run))
-  )
-  /// The features that the difference puts in doubt, also the event of each run above.
-  scope: Listing<Feature>(
-    isDistinct
-      && (missing.toList() + unexpected.toList()).every((run) ->
-        toList().contains("HOOK_EVENT_\(run.event)")
-      )
+  unexpected: Listing<HookRun>(isDifference(missing, this))
+  /// The features that a difference puts in doubt, also the event of each run above and in `other`.
+  scope: Listing<Feature>(isDistinct, covers(this, missing.toList() + unexpected.toList()))
+  other: Other(
+    !(this is OtherDifference)
+      || difference(missing, unexpected) != otherDifference(this as OtherDifference)
+        && covers(scope, hooksOf(this as OtherDifference))
   )
 }
+
+/// Of two runs, one did what the case expects, and the other one differed in this way.
+class Unstable extends Outcome {
+  type: "UNSTABLE"
+  missing: Listing<HookRun>
+  unexpected: Listing<HookRun>(isDifference(missing, this))
+  scope: Listing<Feature>(isDistinct, covers(this, missing.toList() + unexpected.toList()))
+}
+
+const function hooksOf(other: OtherDifference): List<HookRun> =
+  other.missing.toList() + other.unexpected.toList()
+
+const function otherDifference(other: OtherDifference): List =
+  difference(other.missing, other.unexpected)
+
+/// The order in a list has no meaning.
+const function difference(missing: Listing<HookRun>, unexpected: Listing<HookRun>): List =
+  List(runs(missing), runs(unexpected))
 
 /// The run says nothing about the hooks of the host.
 class Inconclusive extends Outcome {
   type: "INCONCLUSIVE"
   stop: StopCode
+}
+
+/// What ran does not count, because the runner or the record is in doubt.
+class Withheld extends Outcome {
+  type: "WITHHELD"
+  reason: WithheldReason
 }
 
 abstract class Evidence {
@@ -203,7 +260,7 @@ class SameArtifact extends Evidence {
   version: Version
 }
 
-/// The attempt gave no observation, so nothing is stored.
+/// The attempt gave no observation that counts, so nothing is stored.
 class NoOutput extends Evidence {
   type: "NO_OUTPUT"
 }
@@ -226,9 +283,9 @@ class Row {
   run: ActionsRun
   prior: Prior(!(this is PriorVersion) || below((this as PriorVersion).version, version))
   outcome: Outcome
-  /// There is no output exactly when the outcome is inconclusive.
+  /// There is no output exactly when the outcome is inconclusive or withheld.
   evidence: Evidence(
-    (this is NoOutput) == (outcome is Inconclusive),
+    (this is NoOutput) == (outcome is Inconclusive || outcome is Withheld),
     !(this is Ran) || (this as Ran).output == outputPath(host, version, `case`, basis),
     !(this is SameArtifact) || (this as SameArtifact).version != version,
   )
@@ -246,22 +303,32 @@ const function key(artifact: Artifact): Set<String> =
 const function runs(hooks: Listing<HookRun>): List<String> =
   hooks.toList().map((run) -> "\(run.event) \(run.marker)").sort()
 
-/// Whether two outcomes say the same. The order in a list has no meaning.
+const function differences(outcome: Regressed): Set =
+  let (first = difference(outcome.missing, outcome.unexpected))
+    if (outcome.other is OtherDifference)
+      Set(first, otherDifference(outcome.other as OtherDifference))
+    else
+      Set(first)
+
+/// Whether two outcomes say the same.
 const function sameOutcome(one: Outcome, other: Outcome): Boolean =
   if (one is Regressed && other is Regressed)
-    runs(one.missing) == runs(other.missing)
-      && runs(one.unexpected) == runs(other.unexpected)
+    differences(one) == differences(other) && one.scope.toSet() == other.scope.toSet()
+  else if (one is Unstable && other is Unstable)
+    difference(one.missing, one.unexpected) == difference(other.missing, other.unexpected)
       && one.scope.toSet() == other.scope.toSet()
   else
     one == other
 
-const function isConclusive(row: Row): Boolean = !(row.outcome is Inconclusive)
+const function isConclusive(row: Row): Boolean =
+  !(row.outcome is Inconclusive || row.outcome is Withheld)
 
 const function sameBinary(one: Row, other: Row): Boolean =
   !key(one.artifact).isEmpty && key(one.artifact) == key(other.artifact)
 
 /// Whether two conclusive rows of one case and basis can both be true. One version is one binary, and
-/// one version or one binary has one outcome.
+/// one version or one binary has one outcome. So `UNSTABLE` agrees with no other outcome: a later run
+/// that matches says nothing that it does not say.
 const function agree(one: Row, other: Row): Boolean =
   let (sameVersion = one.host == other.host && one.version == other.version)
     (!sameVersion
@@ -294,7 +361,7 @@ class HostRecord {
   /// Each published record has a higher one than the record before it.
   sequence: Int(isBetween(if (rows.isEmpty) 0 else 1, 9007199254740991))
   /// In the order in which they came. No row changes or goes away. The current row of a version, or
-  /// of a binary, is the first conclusive one, else the last inconclusive one.
+  /// of a binary, is the first conclusive one, else the last other one.
   rows: Listing<Row>(
     isDistinct,
     let (conclusive = toList().filter((row) -> isConclusive(row)))
@@ -310,6 +377,7 @@ class StoredOutput {
   version: Version
   `case`: Ir.Identity
   basis: Lock.Digest
-  /// Every hook that ran. A hook that ran twice is here twice.
-  observed: Listing<HookRun>
+  /// Every hook of each run that the row counts: one run, or two after a repeat. A hook that ran
+  /// twice in one run is there twice.
+  observed: Listing<Listing<HookRun>>(length.isBetween(1, 2))
 }

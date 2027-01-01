@@ -18,6 +18,7 @@ from xchg.hostrecord import (
     Commit,
     Concluded,
     Confirmed,
+    Difference,
     EventFeature,
     Executable,
     FileDigest,
@@ -29,6 +30,7 @@ from xchg.hostrecord import (
     Integrity,
     KnownBinary,
     LiveHost,
+    NoControl,
     NoIntegrity,
     NoKey,
     NoPrior,
@@ -49,9 +51,13 @@ from xchg.hostrecord import (
     Unchanged,
     Unidentified,
     UnknownBinary,
+    Unstable,
     Version,
+    Withheld,
+    WithheldReason,
     advance,
     append,
+    control_of,
     current_row,
     key_of,
     known_binary,
@@ -168,7 +174,7 @@ def test_only_one_digest_in_its_usual_form_is_an_integrity_value(text: str) -> N
 def test_a_stored_output_has_one_place_below_the_runs() -> None:
     subject = Subject(LiveHost.CODEX, Version("0.181.0-alpha.9"), CASE, BASIS)
     path = PurePosixPath(f"v1/runs/codex/0.181.0-alpha.9/{CASE}/{'a' * 64}.json")
-    assert output_path(subject) == StoredOutput(subject, Observation(())).path == path
+    assert output_path(subject) == StoredOutput(subject, (Observation(()),)).path == path
 
 
 def test_a_new_case_with_a_known_basis_gets_a_file_of_its_own() -> None:
@@ -238,6 +244,18 @@ ATTEMPTS = [
 ]
 
 
+def test_a_withheld_case_contradicts_nothing_and_stays() -> None:
+    """A later result is the normal way on, and a contradiction can follow a result."""
+    for reason in WithheldReason:
+        gone = replace(row("0.180.0"), result=Withheld(reason))
+        again = replace(gone, ran_at=Instant("2027-01-03T00:00:00Z"))
+        assert len(grown(gone, again, row("0.180.0")).rows) == 3
+        assert len(grown(row("0.180.0", REGRESSED), gone).rows) == 2
+        assert append(grown(gone), [gone]) == Unchanged((gone,))
+        assert current_row(grown(gone, row("0.180.0", TIMED_OUT), again), gone.subject) == again
+        assert current_row(grown(row("0.180.0"), gone), gone.subject) == row("0.180.0")
+
+
 @pytest.mark.parametrize("conclusive", [[], [row("0.180.0")], [row("0.180.0", REGRESSED)]])
 def test_an_inconclusive_attempt_contradicts_nothing(conclusive: list[Row]) -> None:
     rows = [*ATTEMPTS[:2], *conclusive, ATTEMPTS[2]]
@@ -290,6 +308,72 @@ def test_a_known_binary_is_a_version_that_ran() -> None:
     )
     assert known_binary(record, first.subject, first.artifact) == UnknownBinary()
     assert known_binary(record, next_one.subject, LOST) == UnknownBinary()
+
+
+START = Run(Event.SESSION_START, "start")
+BOTH = frozenset({EventFeature.HOOK_EVENT_STOP, EventFeature.HOOK_EVENT_SESSION_START})
+UNSTABLE = Unstable((STOP,), (), frozenset({EventFeature.HOOK_EVENT_STOP}))
+
+
+def test_an_unstable_version_keeps_its_one_outcome() -> None:
+    """A later run that matches is what an unstable host does too, so it takes nothing back."""
+    record = grown(row("0.180.0", UNSTABLE), row("0.180.0", TIMED_OUT))
+    assert append(record, [row("0.180.0", UNSTABLE)]) == Unchanged((row("0.180.0", UNSTABLE),))
+    for outcome in (Confirmed(), REGRESSED):
+        for version in ("0.180.0", "0.181.0"):
+            later = row(version, outcome)
+            assert code(lambda later=later: append(record, [later])) == "OUTCOME_CONFLICT"
+            assert code(lambda later=later: grown(later, record.rows[0])) == "OUTCOME_CONFLICT"
+    assert current_row(record, record.rows[0].subject) == record.rows[0]
+    assert prior_of(record, row("0.181.0").subject) == NoPrior()
+
+
+def test_a_regression_with_two_differences_has_no_order() -> None:
+    one, other = Difference((STOP,), ()), Difference((START,), ())
+    first = Regressed(one.missing, one.unexpected, BOTH, other)
+    second = Regressed(other.missing, other.unexpected, BOTH, one)
+    assert first == second
+    assert first != Regressed(one.missing, one.unexpected, BOTH)
+    record = grown(row("0.180.0", first))
+    assert isinstance(append(record, [row("0.180.0", second)]), Unchanged)
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda: Unstable((), (), BOTH),
+        lambda: Unstable((STOP,), (), frozenset()),
+        lambda: Regressed((STOP,), (), BOTH, Difference((STOP,), ())),
+        lambda: Regressed((STOP,), (), REGRESSED.scope, Difference((START,), ())),
+        lambda: Difference((), ()),
+        lambda: Difference((STOP,), (STOP,)),
+    ],
+)
+def test_an_outcome_of_two_runs_names_what_differed(make: Callable[[], object]) -> None:
+    assert code(make) == "INVALID_OUTCOME"
+
+
+@pytest.mark.parametrize("count", [0, 3])
+def test_a_stored_output_has_one_or_two_runs(count: int) -> None:
+    made = (Observation(()),) * count
+    assert code(lambda: StoredOutput(row("0.180.0").subject, made)) == "INVALID_OUTPUT"
+
+
+def test_the_control_is_the_prior_else_the_nearest_confirmed_version() -> None:
+    """`0.176.1` has no confirmed lower version, and a higher one tests the runner as well."""
+    stale = replace(row("0.176.2"), subject=replace(row("0.176.2").subject, basis=OTHER_BASIS))
+    lost = replace(row("0.176.3", REGRESSED), artifact=files(ONE))
+    record = grown(row("0.178.0"), row("0.177.0"), stale, lost)
+    for version, control in (
+        ("0.176.1", "0.177.0"),
+        ("0.177.5", "0.177.0"),
+        ("0.179.0", "0.178.0"),
+    ):
+        found = control_of(record, row(version).subject)
+        assert not isinstance(found, NoControl)
+        assert found.version == Version(control)
+    assert control_of(grown(stale, lost), row("0.179.0").subject) == NoControl()
+    assert control_of(grown(row("0.177.0")), row("0.177.0").subject) == NoControl()
 
 
 def test_a_newer_document_replaces_the_one_that_is_held() -> None:

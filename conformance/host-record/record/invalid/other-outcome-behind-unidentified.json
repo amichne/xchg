@@ -125,7 +125,10 @@
         "unexpected": [],
         "scope": [
           "HOOK_EVENT_STOP"
-        ]
+        ],
+        "other": {
+          "type": "NONE"
+        }
       },
       "evidence": {
         "type": "RAN",

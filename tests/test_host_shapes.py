@@ -22,7 +22,7 @@ def _enums(name: str) -> dict[str, frozenset[str]]:
 
 def test_no_closed_set_of_the_record_is_written_twice() -> None:
     owned = set(_enums(hostrecord.__name__).values())
-    assert len(owned) == 6
+    assert len(owned) == 7
     for path in (ROOT / "src/xchglive").glob("*.py"):
         for name, members in _enums(f"xchglive.{path.stem}").items():
             assert members not in owned, f"{path.name}: {name}"

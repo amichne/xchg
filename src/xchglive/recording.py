@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from xchg.paths import File
     from xchglive.feature import Proof
     from xchglive.livecase import Case, Session
-    from xchglive.report import Conclusion, Report
+    from xchglive.report import Conclusion, HostReport, Report
 
 _FORM = "xchg-basis/1"
 """Change it when the bytes that `basis_of` hashes change, so no old basis means something else."""
@@ -104,58 +104,108 @@ class Recorded:
 
 
 def record_report(report: Report, sides: Iterable[Side], context: Context) -> Recorded:
-    """State each entry of the report as a row, and keep every hook run that it observed."""
+    """State each entry of the report as a row, and keep every hook run that it observed.
+
+    It knows one run, so a difference is `REGRESSED` at once. The job takes its rows from `continuity`,
+    which asks for a control and a repeat first.
+    """
     known = {(side.case, side.proof.host): side for side in sides}
-    rows: list[record.Row] = []
-    outputs: list[record.StoredOutput] = []
+    made: list[Recorded] = []
     for entry in report.hosts:
-        if entry.host not in context.priors:
-            raise Rejected(
-                "PRIOR_NOT_STATED", f"Nothing says which version {entry.host} had before"
-            )
         for run in entry.runs:
             if (run.case, entry.host) not in known:
                 raise Rejected("UNKNOWN_CASE", f"No case {run.case} has a side of {entry.host}")
             side = known[run.case, entry.host]
-            subject = record.Subject(entry.host, entry.version, run.case, side.basis)
-            rows.append(
-                record.Row(
-                    subject,
-                    entry.artifact,
-                    context.commit,
-                    entry.provider,
-                    context.ran_at,
-                    context.run,
-                    context.priors[entry.host],
-                    _result(run.conclusion, side),
-                )
-            )
-            match run.conclusion:
-                case Matched(observed) | Differed(observed):
-                    outputs.append(record.StoredOutput(subject, observed))
-                case record.Inconclusive():
-                    pass
-    return Recorded(tuple(rows), tuple(outputs))
+            made.append(record_case(entry, side, run.conclusion, NotRepeated(), context))
+    return Recorded(
+        tuple(row for each in made for row in each.rows),
+        tuple(output for each in made for output in each.outputs),
+    )
 
 
-def _result(conclusion: Conclusion, side: Side) -> record.Result:
-    match conclusion:
-        case Matched(observed):
-            _check(conclusion, observed, side)
-            return record.Concluded(record.Confirmed(), record.Ran())
-        case Differed(observed, missing, unexpected):
-            _check(conclusion, observed, side)
-            scope = scope_of(side.proof, observed)
-            return record.Concluded(record.Regressed(missing, unexpected, scope), record.Ran())
+@dataclass(frozen=True, slots=True)
+class NotRepeated:
+    """The version ran the case once."""
+
+
+def record_case(
+    entry: HostReport,
+    side: Side,
+    first: Conclusion,
+    repeat: Conclusion | NotRepeated,
+    context: Context,
+) -> Recorded:
+    """The row of one case, from one run of a version or from two. `entry` says what ran."""
+    if entry.host not in context.priors:
+        raise Rejected("PRIOR_NOT_STATED", f"Nothing says which version {entry.host} had before")
+    subject = record.Subject(entry.host, entry.version, side.case, side.basis)
+    outcome = outcome_of(side, first, repeat)
+    match outcome:
         case record.Inconclusive():
-            return conclusion
+            result, outputs = outcome, ()
+        case record.Confirmed() | record.Regressed() | record.Unstable():
+            result = record.Concluded(outcome, record.Ran())
+            observed = tuple(
+                each.observed for each in (first, repeat) if isinstance(each, Matched | Differed)
+            )
+            outputs = (record.StoredOutput(subject, observed),)
+    row = record.Row(
+        subject,
+        entry.artifact,
+        context.commit,
+        entry.provider,
+        context.ran_at,
+        context.run,
+        context.priors[entry.host],
+        result,
+    )
+    return Recorded((row,), outputs)
 
 
-def _check(conclusion: Matched | Differed, observed: record.Observation, side: Side) -> None:
+def outcome_of(
+    side: Side, first: Conclusion, repeat: Conclusion | NotRepeated
+) -> record.Conclusive | record.Inconclusive:
+    """What one run of a case says, or two runs together.
+
+    A repeat can take back a match, and it can add a difference. A first run without a result stays
+    one, and a repeat without a result leaves a difference unproven.
+    """
+    check(side, first)
+    if not isinstance(repeat, NotRepeated):
+        check(side, repeat)
+    match first, repeat:
+        case (record.Inconclusive() as stopped, _) | (Differed(), record.Inconclusive() as stopped):
+            return stopped
+        case Matched(), Matched() | record.Inconclusive() | NotRepeated():
+            return record.Confirmed()
+        case (Matched(), Differed() as lost) | (Differed() as lost, Matched()):
+            return record.Unstable(lost.missing, lost.unexpected, _scope(side, lost))
+        case Differed() as lost, NotRepeated():
+            return record.Regressed(lost.missing, lost.unexpected, _scope(side, lost))
+        case Differed() as lost, Differed() as again:
+            other = record.Difference(again.missing, again.unexpected)
+            return record.Regressed(
+                lost.missing,
+                lost.unexpected,
+                _scope(side, lost) | _scope(side, again),
+                record.NoOtherDifference() if again.observed == lost.observed else other,
+            )
+
+
+def _scope(side: Side, lost: Differed) -> frozenset[record.Feature]:
+    return scope_of(side.proof, lost.observed)
+
+
+def check(side: Side, conclusion: Conclusion) -> None:
     """The report comes from a job that ran a host, so its word alone confirms nothing."""
-    proof = side.proof
-    if conclude(observed, against_expected(proof.host, proof.expected, observed)) != conclusion:
-        raise Rejected(
-            "REPORT_MISMATCH",
-            f"{proof.host} {side.case}: the observed hooks do not lead to this conclusion",
-        )
+    match conclusion:
+        case Matched(observed) | Differed(observed):
+            proof = side.proof
+            failures = against_expected(proof.host, proof.expected, observed)
+            if conclude(observed, failures) != conclusion:
+                raise Rejected(
+                    "REPORT_MISMATCH",
+                    f"{proof.host} {side.case}: the observed hooks do not lead to this conclusion",
+                )
+        case record.Inconclusive():
+            pass

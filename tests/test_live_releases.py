@@ -28,7 +28,7 @@ from xchglive.releases import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from xchg.hostrecord import Inconclusive, Record
+    from xchg.hostrecord import Inconclusive, Record, Row
     from xchg.hostrecord import Regressed as RegressedOutcome
 
 PACKAGE = "@openai/codex"
@@ -151,6 +151,48 @@ def test_a_covered_version_takes_no_place_of_the_five() -> None:
     record: Record = grown(row("0.180.0"))
     found = candidates(record, listing(times), [SIDE], LATER)
     assert chosen(found) == [f"0.18{day}.0" for day in range(1, 6)]
+
+
+def tries(version: str, count: int, case: str = CASE) -> list[Row]:
+    """One inconclusive row for each job, and two jobs can have the same page after a rerun."""
+    each = row(version, TIMED_OUT)
+    return [
+        replace(
+            each,
+            subject=replace(each.subject, case=case),
+            ran_at=Instant(f"2026-12-2{day}T00:00:00Z"),
+        )
+        for day in range(count)
+    ]
+
+
+def test_untried_versions_go_first_then_the_ones_with_fewer_tries() -> None:
+    times = {f"0.18{day}.0": f"2026-12-1{day}T00:00:00.000Z" for day in range(7)}
+    record = grown(*tries("0.180.0", 2), *tries("0.181.0", 1))
+    found = candidates(record, listing(times), [SIDE], LATER)
+    assert chosen(found) == ["0.182.0", "0.183.0", "0.184.0", "0.185.0", "0.186.0"]
+    assert reasons(found)["0.180.0"] is reasons(found)["0.181.0"] is Exclusion.OVER_THE_LIMIT
+    del times["0.186.0"], times["0.185.0"]
+    found = candidates(record, listing(times), [SIDE], LATER)
+    assert chosen(found)[-2:] == ["0.181.0", "0.180.0"]
+
+
+def test_after_three_tries_only_a_person_starts_a_version() -> None:
+    record = grown(*tries("0.178.0", 3))
+    found = candidates(record, LISTING, [SIDE], LATER)
+    assert chosen(found) == ["0.176.1"]
+    assert reasons(found)["0.178.0"] is Exclusion.TRIED_THREE_TIMES
+    assert [each.version.text for each in named(LISTING, [Version("0.178.0")])] == ["0.178.0"]
+
+
+def test_the_tries_of_a_case_count_for_its_basis_and_while_it_is_open() -> None:
+    record = grown(*tries("0.178.0", 3))
+    for side in (replace(SIDE, basis=OTHER_BASIS), replace(SIDE, case="new")):
+        assert "0.178.0" in chosen(candidates(record, LISTING, [SIDE, side], LATER))
+    new = replace(SIDE, case="new")
+    done = replace(row("0.178.0"), subject=replace(row("0.178.0").subject, case="new"))
+    found = candidates(grown(*record.rows, done), LISTING, [SIDE, new], LATER)
+    assert reasons(found)["0.178.0"] is Exclusion.TRIED_THREE_TIMES
 
 
 def test_only_the_cases_of_the_host_count() -> None:

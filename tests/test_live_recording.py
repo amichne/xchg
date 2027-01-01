@@ -160,7 +160,7 @@ def test_a_run_that_matched_is_a_confirmed_row_with_its_output() -> None:
         record.Integrity,
         record.NoIntegrity,
     ]
-    assert encode_output(output)["observed"] == HOOKS
+    assert encode_output(output)["observed"] == [HOOKS]
     assert output.subject == row.subject
 
 
@@ -171,7 +171,7 @@ def test_a_run_that_differed_is_a_regression_with_its_scope() -> None:
         record.Regressed((stop,), (), frozenset({record.EventFeature.HOOK_EVENT_STOP})),
         record.Ran(),
     )
-    assert [len(output.observed.runs) for output in found.outputs] == [3]
+    assert [[len(each.runs) for each in output.observed] for output in found.outputs] == [[3]]
 
 
 def test_an_inconclusive_run_stores_no_output() -> None:
