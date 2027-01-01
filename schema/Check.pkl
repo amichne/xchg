@@ -76,8 +76,10 @@ function model(raw: Dynamic): Ir.Model =
       throw("An agent model must be INHERIT or NATIVE")
 
 function agent(raw: Dynamic): Ir.Agent = (
-  checked(raw, placed + List("skills")).toTyped(Ir.Agent)
+  checked(raw, placed + List("description", "tools", "model", "skills")).toTyped(Ir.Agent)
 ) {
+  tools = module.tools(raw.tools)
+  model = module.model(raw.model)
   skills = array(raw.skills).toList()
 }
 

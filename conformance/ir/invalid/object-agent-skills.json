@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "origin": "claude",
   "name": "invalid",
   "plugins": [
@@ -15,6 +15,13 @@
           "kind": "AGENT",
           "name": "critic",
           "path": "agents/critic.md",
+          "description": "critic",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": {}
         }
       ]

@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from xchg import yamltext
+from xchg import agentfile, yamltext
 from xchg.findings import Code
 from xchg.hosts import HOSTS
-from xchg.ir import Agent, LocalSource, Marketplace, Plugin
+from xchg.ir import Agent, EveryTool, InheritedModel, LocalSource, Marketplace, Plugin
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,7 +25,14 @@ def projected(root: Path, document: str) -> tuple[str, list[tuple[Code, str]]]:
     """The prompt of an agent with this file, and the findings about the prompt."""
     (root / "kit/agents").mkdir(parents=True)
     _ = (root / "kit/agents/scout.md").write_bytes(document.encode())
-    agent = Agent("scout", "agents/scout.md", skills=())
+    agent = Agent(
+        "scout",
+        "agents/scout.md",
+        description=agentfile.description(document.encode(), "scout"),
+        tools=EveryTool(),
+        model=InheritedModel(),
+        skills=(),
+    )
     plugin = Plugin("kit", LocalSource("kit"), version="1.0.0", components=(agent,))
     projection = HOSTS["pi"].project(Marketplace("claude", "tools", (plugin,)), root)
     (prompt,) = [file.data for path, file in projection.files.items() if path.endswith(PROMPT)]

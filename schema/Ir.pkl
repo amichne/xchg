@@ -1,4 +1,4 @@
-/// The host-neutral marketplace IR, schema version 3.
+/// The host-neutral marketplace IR, schema version 4.
 ///
 /// This module is the language-neutral contract. Implementations decode IR JSON
 /// into their own types; the conformance suite checks that each one accepts and
@@ -237,6 +237,10 @@ typealias Model = InheritedModel | NativeModel
 
 class Agent extends Placed {
   kind: "AGENT"
+  /// When to use the agent, as a host reads it. It can have line breaks.
+  description: NonEmpty
+  tools: Tools
+  model: Model
   /// The names of the skills that the agent preloads, in the order of its author. Each is a
   /// `SKILL` component of the same plugin. A `List` has no default, so a document must state
   /// an empty one.
@@ -309,7 +313,7 @@ class Provenance {
 
 class Marketplace {
   type: "XCHG_MARKETPLACE"
-  schemaVersion: Int(this == 3)
+  schemaVersion: Int(this == 4)
   /// The host whose conventions the referenced payload bytes follow.
   origin: Identity
   name: Identity

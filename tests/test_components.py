@@ -11,7 +11,9 @@ from xchg.ir import (
     Agent,
     Command,
     Component,
+    EveryTool,
     Hooks,
+    InheritedModel,
     Instruction,
     LocalSource,
     Marketplace,
@@ -26,6 +28,9 @@ if TYPE_CHECKING:
     from xchg.hosts.base import Projection
     from xchg.jsonvalue import JsonObject
 
+AGENT = Agent(
+    "x", "parts/x", description="Works.", tools=EveryTool(), model=InheritedModel(), skills=()
+)
 NO_HOOKS = '{"hooks": {}}'
 
 
@@ -84,9 +89,9 @@ def test_a_directory_between_hosts_that_share_a_root_variable_is_kept(
 @pytest.mark.parametrize(
     ("origin", "target", "components"),
     [
-        ("claude", "copilot", (Agent("x", "parts/x", skills=()),)),
-        ("claude", "pi", (Agent("x", "parts/x", skills=()),)),
-        ("pi", "pi", (Agent("x", "parts/x", skills=()),)),
+        ("claude", "copilot", (AGENT,)),
+        ("claude", "pi", (AGENT,)),
+        ("pi", "pi", (AGENT,)),
         ("claude", "claude", (Hooks("h", "h.json"), Hooks("x", "parts/x"))),
         ("claude", "codex", (Hooks("x", "parts/x"),)),
         ("codex", "copilot", (Hooks("x", "parts/x"),)),

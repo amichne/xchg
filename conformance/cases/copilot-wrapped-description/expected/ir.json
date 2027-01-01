@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "origin": "copilot",
   "name": "example-tools",
   "owner": {
@@ -36,6 +36,13 @@
           "kind": "AGENT",
           "name": "scout",
           "path": "agents/scout.agent.md",
+          "description": "Look for earlier work, and report where it is.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": []
         }
       ],

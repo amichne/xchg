@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import TYPE_CHECKING, Protocol
 
-from xchg import hookformat, invocation, lock, preload, skillfacts
+from xchg import agentfile, hookformat, invocation, lock, preload, skillfacts
 from xchg.discovery import HostName, Named, found
 from xchg.findings import Code, Finding
 from xchg.hookformat import Format
@@ -23,7 +23,9 @@ from xchg.ir import (
     Agent,
     Component,
     ComposedSource,
+    EveryTool,
     Hooks,
+    InheritedModel,
     Kind,
     LocalSource,
     Marketplace,
@@ -1221,7 +1223,15 @@ def skill_at(files: Mapping[str, File], path: str, convention: Convention, plugi
 
 def agent_at(files: Mapping[str, File], name: str, path: str, plugin: str) -> Agent:
     """Ingest one agent file of a host that reads the preloaded skills from its frontmatter."""
-    return Agent(name, path, skills=preload.names(files[path].data, f"{plugin}: {path}"))
+    data = files[path].data
+    return Agent(
+        name,
+        path,
+        description=agentfile.description(data, name),
+        tools=EveryTool(),
+        model=InheritedModel(),
+        skills=preload.names(data, f"{plugin}: {path}"),
+    )
 
 
 def skills_in(

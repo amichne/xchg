@@ -12,7 +12,17 @@ from xchg import ir, preload
 from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.hosts.claude import Claude
-from xchg.ir import Agent, ComposedSource, FileRef, Invocation, LocalSource, Marketplace, Plugin
+from xchg.ir import (
+    Agent,
+    ComposedSource,
+    EveryTool,
+    FileRef,
+    InheritedModel,
+    Invocation,
+    LocalSource,
+    Marketplace,
+    Plugin,
+)
 from xchg.jsonvalue import Rejected
 from xchg.normal import check
 from xchg.paths import Memory
@@ -514,7 +524,14 @@ def test_an_agent_directory_cannot_state_a_list(target: str, tmp_path: Path) -> 
         (tmp_path / path).parent.mkdir(parents=True)
         _ = (tmp_path / path).write_text("---\nname: a\n---\n")
     review = ir.Skill("review", "skills/review", invocation=Invocation.IMPLICIT, governs=())
-    team = Agent("team", "agents/team", skills=("review",))
+    team = Agent(
+        "team",
+        "agents/team",
+        description="Works.",
+        tools=EveryTool(),
+        model=InheritedModel(),
+        skills=("review",),
+    )
     source = Marketplace(
         "claude", "tools", (Plugin("kit", LocalSource("kit"), components=(review, team)),)
     )

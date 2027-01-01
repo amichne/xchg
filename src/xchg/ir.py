@@ -23,6 +23,7 @@ from xchg.jsonvalue import (
     member,
     obj,
     optional_text,
+    string,
     text,
     texts,
 )
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
     from xchg.governs import GovernedAction
 
 TYPE = "XCHG_MARKETPLACE"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 MAX_IR_DEPTH = MAX_DEPTH + 5
 """The depth of the deepest IR that ingest prints.
 
@@ -195,11 +196,19 @@ type Model = InheritedModel | NativeModel
 @dataclass(frozen=True, slots=True)
 class Agent(_Placed):
     kind: ClassVar[Kind] = Kind.AGENT
+    description: str = field(kw_only=True)
+    """When to use the agent, as a host reads it. It is not empty, and it can have line breaks."""
+    tools: Tools = field(kw_only=True)
+    model: Model = field(kw_only=True)
     skills: tuple[str, ...] = field(kw_only=True)
     """The names of the skills that the agent preloads, in the order of its author.
 
     `Plugin` admits only names of its own skills, each once. It may be empty.
     """
+
+    def __post_init__(self) -> None:
+        if not self.description:
+            raise Rejected("EMPTY_DESCRIPTION", f"agent {self.path!r} has an empty description")
 
 
 @dataclass(frozen=True, slots=True)
@@ -473,6 +482,9 @@ def _component_json(component: Component) -> JsonObject:
             result["invocation"] = component.invocation.value
             result["governs"] = governs.encode(component.governs)
         case Agent():
+            result["description"] = component.description
+            result["tools"] = tools_json(component.tools)
+            result["model"] = model_json(component.model)
             result["skills"] = list[Json](component.skills)
         case Command() | Hooks() | Mcp() | Instruction():
             pass
@@ -593,8 +605,14 @@ def _component(value: Json, where: str) -> Component:
             governed = governs.decode(raw.get("governs"), where + ".governs")
             return Skill(*placed, invocation=invocation, governs=governed)
         case Kind.AGENT:
-            placed = _placed(raw, where, {"skills"})
-            return Agent(*placed, skills=texts(raw.get("skills"), where + ".skills"))
+            placed = _placed(raw, where, {"description", "tools", "model", "skills"})
+            return Agent(
+                *placed,
+                description=string(raw.get("description"), where + ".description"),
+                tools=tools(raw.get("tools"), where + ".tools"),
+                model=model(raw.get("model"), where + ".model"),
+                skills=texts(raw.get("skills"), where + ".skills"),
+            )
         case Kind.COMMAND:
             return Command(*_placed(raw, where))
         case Kind.HOOKS:

@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "origin": "claude",
   "name": "example-tools",
   "owner": {
@@ -34,6 +34,13 @@
           "kind": "AGENT",
           "name": "critic",
           "path": "agents/critic.md",
+          "description": "Find what a change misses.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": [
             "review",
             "plan"
@@ -43,6 +50,13 @@
           "kind": "AGENT",
           "name": "navigator",
           "path": "agents/navigator.md",
+          "description": "Keep a change on its plan.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": [
             "plan"
           ]
@@ -51,6 +65,13 @@
           "kind": "AGENT",
           "name": "scout",
           "path": "agents/scout.md",
+          "description": "Look for earlier work.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": []
         }
       ],

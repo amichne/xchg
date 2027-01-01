@@ -199,9 +199,9 @@ eight codes:
 **One type per component kind.** Every component has a name, a path, and, in a
 composed plugin, a source. Anything else is a fact of one kind and a required field on
 that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two: `invocation` and `governs`.
-`AGENT` has one: `skills`. A document that omits one, or that gives one to another kind, does
-not decode. Schema version 2 introduced the facts of a skill, and version 3 the one of an
-agent. Documents of an earlier version are rejected, because a reader cannot know what they
+`AGENT` has four: `description`, `tools`, `model`, and `skills`. A document that omits one, or that
+gives one to another kind, does not decode. Schema version 2 introduced the facts of a skill,
+version 3 the skills of an agent, and version 4 its other three facts. Documents of an earlier version are rejected, because a reader cannot know what they
 left out.
 
 **Invocation policy.** Ingest parses the policy once from the file that the host reads:

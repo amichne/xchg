@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "origin": "claude",
   "name": "example-tools",
   "owner": {
@@ -20,6 +20,13 @@
           "name": "reviewer",
           "path": "agents/reviewer.md",
           "source": "source/reviewer.md",
+          "description": "Reviews a release.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": []
         }
       ],
