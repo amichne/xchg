@@ -1,0 +1,17 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "copilot",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".github/plugin/review-kit",
+      "files": {
+        "agents/x.md": "sha256:99320361b02ad74a0a92a40433259f66f3d236c37d7f94000cc1662d06e659a6",
+        "plugin.json": "sha256:f67081befcdb8738aa14716c3aac64c06b5ad4f607523a44e4e5fef2857f546d"
+      },
+      "executables": []
+    }
+  ]
+}

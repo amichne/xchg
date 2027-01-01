@@ -1,0 +1,20 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": "plugins/review-kit",
+      "files": {
+        ".claude-plugin/plugin.json": "sha256:f67081befcdb8738aa14716c3aac64c06b5ad4f607523a44e4e5fef2857f546d",
+        "agents/colon.md": "sha256:6b42493a1705781cf69f342ab7aaf3972601d1689ffa20353f7061304174334f",
+        "agents/string.md": "sha256:7c3c3071e371a91d0905803e9a1073491460f0fe6331aaadf82edd69b8fa5caa",
+        "agents/tab.md": "sha256:e4e6024ffbd728209344c46dc8791a917bd0706ef0b3dd80ff9d996a61e68794",
+        "agents/y.md": "sha256:310e558d77a72169a9fccb55c3ba486d4f7d05b8ee742ab48d2fed25f6292ba4"
+      },
+      "executables": []
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 5,
+  "origin": "copilot",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "extensions": {
+    "copilot": {
+      "marketplace": {
+        "metadata": {
+          "pluginRoot": ".github/plugin"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".github/plugin/review-kit"
+      },
+      "version": "1.0.0",
+      "description": "Review a change.",
+      "components": [
+        {
+          "kind": "AGENT",
+          "name": "y",
+          "path": "agents/y.md",
+          "description": "Look around.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        }
+      ],
+      "extensions": {
+        "copilot": {
+          "entry": {
+            "version": "1.0.0"
+          },
+          "agents": "DEFAULT"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No amp field holds this copilot value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Amp catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/edge.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/merge.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/quoted-key.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/space.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/tab.md",
+    "detail": "Amp bundles do not register AGENT components"
+  }
+]

@@ -1,0 +1,98 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "interface.displayName",
+    "detail": "Title-cased marketplace name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No codex field holds this copilot value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Codex marketplaces have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "agents/merge.md",
+    "detail": "The file states the name that the agent has in the IR, because xchg cannot read the one in agents/merge.md: frontmatter: '<<: {a: b}' can hold another key"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "entry.category",
+    "detail": "Productivity"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "entry.policy",
+    "detail": "Codex default policy"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "manifest.interface",
+    "detail": "From shared metadata"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/edge.md",
+    "detail": "Agent 'edge' has the key 'hint' of copilot, which xchg does not write for codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/merge.md",
+    "detail": "Agent 'merge' can have keys of copilot that codex does not read, and xchg cannot tell them: '<<: {a: b}' is not a plain 'key: value' line"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/quoted-key.md",
+    "detail": "Agent 'quoted-key' has the key 'meta' of copilot, which xchg does not write for codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/space.md",
+    "detail": "Agent 'space' has the key 'hint' of copilot, which xchg does not write for codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/edge.md",
+    "detail": "Codex registers no agent from a plugin. 'agents/edge.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/merge.md",
+    "detail": "Codex registers no agent from a plugin. 'agents/merge.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/quoted-key.md",
+    "detail": "Codex registers no agent from a plugin. 'agents/quoted-key.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/space.md",
+    "detail": "Codex registers no agent from a plugin. 'agents/space.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/tab.md",
+    "detail": "Codex registers no agent from a plugin. 'agents/tab.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
+  }
+]

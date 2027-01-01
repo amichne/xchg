@@ -774,7 +774,7 @@ Each of these headers stood in a file of `agents/`, beside a valid file that reg
 | Two `description` lines | None | "duplicate entry with key" | m3 |
 | No closing `---` | None | "missing or malformed YAML frontmatter" | m7 |
 | `description: Valid with CRLF.`, in a file with CRLF line ends | The agent | None | b |
-| A UTF-8 byte order mark before the first `---` | The agent | None | bom |
+| A UTF-8 byte order mark before the first `---`, also with `tools: [read]` | The agent | None | bom, bomtools |
 
 Copilot takes a plain value for a text or for another kind. It registered an agent with a text as its
 `description`, and none with another kind. These runs are also with Copilot CLI 1.0.129 from 2027-01-01:
@@ -819,6 +819,52 @@ runs, also with Copilot CLI 1.0.129 from 2027-01-01, had a good `description` be
 | `other:` with a tab before its value | The agent | k09 |
 | `glob: **/*.md` | None | k14 |
 | `glob: "**/*.md"` | The agent | k15 |
+| `tools: [`, `  read`, and `]` at the left edge, each on a line | The agent | 6-m01 |
+| `tools: [`, `  read,`, `  search`, and `]` after two spaces, each on a line | The agent | 6-m02 |
+| `meta: {"a":1}`, `meta: {"a": 1}`, `meta: {a: 1, "b": [x, "y"]}`, `meta: {"a":1,"b":2}` | The agent | 6-m03, 6-m04, 6-m05, 7-n06 |
+| `hint: [a b]` with a no-break space between the letters | The agent | 6-m06 |
+| `hint: [ 'b]` with a no-break space before the quote, above `description: Works.` | The agent, with the description `Works.` | 7-n07 |
+| `tools: [read, search,]`, `tools: [read, search] # both`, `tools: !!seq [read]` | The agent | 6-m08, 6-m09, 6-m16 |
+| `tools:` with `- read` and `- search` below it, at the left edge | The agent | 6-m11 |
+| `url: [https://example.com/a, ./a/b.md]` | The agent | 6-m12 |
+| `<<: {a: b}`, `<<: {<<: 3}`, `x: {<<: 3}` | The agent | 6-m15, 7-n01, 7-n02 |
+| `hint: [a, b]: c` | None | 6-m10 |
+| `map:`, and below it `key: value` after a tab | None | 6-m14 |
+
+Three more runs had only the `description`. With a tab between `&a` and the text, Copilot registered the agent
+with that text (6-m07). With a tab before `description:` (6-m13), and with `description: "Works.` (6-m17), it
+registered none.
+
+xchg is stricter than Copilot for these headers. It cannot say what Copilot does with them, by the rules below, so an
+ingest rejects with `UNDECIDABLE_AGENTS`. Each run but the last had `description: Works.` above the line:
+
+| Line | Registered | Run |
+| --- | --- | --- |
+| `<<: 3`, `<<: [a]` | The agent | 7-n03, 7-n11 |
+| `<<: {description: Other.}` | The agent, with the description `Works.` | 7-n04 |
+| `x:`, and below it an item after 33 or 60 dashes | The agent | 7-n08, 7-n09 |
+| `x:` with `a` in 40 pairs of square brackets | The agent | 7-n10 |
+| Only `<<: {description: Other.}` | None | 7-n05 |
+
+A ninth set has a line that starts with `#` below an open bracket, with Copilot CLI 1.0.129 from 2027-01-01. In a string in
+quotes, that line is text. Copilot registered the agent for `x: ["a`, `  # b`, `  d"]` above or below the `description`, for
+the same lines with single quotes, for `x: {k: "a`, `  # b`, `  d"}`, and for `x: [a,`, `  # b`, `  d]`, where the line is a comment
+(9-q02, q03, q04, q07, q08). It registered none for `x: ["a`, `  # b" c`, `  d"]`, because the string ends before ` c` (9-q01).
+xchg cannot say that one. Two more runs had a no-break space. After `a: &a x`, Copilot registered none for `hint: *a b` with that space
+before the `b` (9-q05). A `description` that starts with it registered, and it is a part of the text (9-q06).
+
+An eighth set has 49 files, with U+00A0, U+3000, U+2003, U+0085, U+2028, U+2029, and U+FEFF in seven places each:
+
+| Place | U+00A0, U+3000, U+2003 | U+0085, U+2028, U+2029 | U+FEFF |
+| --- | --- | --- | --- |
+| After the bracket of `hint: ['b]`, above a `description` | The agent | None | The agent |
+| At the end of a plain `description`, or at the start of one in quotes | The agent | The agent | The agent |
+| Between `a` and `description: Works.` on a line of `hint:` | None | The agent | None |
+| Before `description:` at the start of its line | None | The agent | The agent |
+| In the place of the space after `description:`, or before its colon | None | None | None |
+
+So the first three are characters of a text, also before a quote. Copilot kept them in the `description`, and the IR has the same text.
+xchg decides their first three rows. It cannot say the rest, which is every file with one of the other four characters.
 
 A `description` with a tab after it or in it registered too (runs k07 and k08). The log of the runs does not show
 which text Copilot has for the tab in it. xchg keeps the tab, as `yamltext.py` reads it.
@@ -835,28 +881,55 @@ say.
 
 - **Registers**: each value has a form that xchg knows, `description` is a text, also an empty one, and so is a
   `name`. The forms are plain, quoted, and block text, lists and maps in brackets or on lines of their own, each in
-  another one too, and one anchor or `!!str` before the value of a top-level key. `copilotflow.py` reads the
-  brackets. A word there can start with each character that is no mark of YAML, and with `-`.
+  another one too. Before the value of a top-level key, one anchor, `!!str` before a text, or `!!seq` before a `[` can
+  stand. The bracket that ends a value can stand alone at the left edge. `copilotflow.py` reads the
+  brackets. A word there can start with each character that is no mark of YAML, and with `-`. `SPACES` in `yamlspan.py` says what
+  a space is for each reader of a header: the space, the tab, and the line break of YAML. Each other character that looks
+  like a space, such as a no-break space, is a part of a word. A merge `<<` counts as another key when its value is one map in braces without `name`,
+  `description`, or a backslash.
 - **Passed over**: no frontmatter, no closing line, no `description`, a `description` or `name` that is null,
   a boolean, a number, a list, or a map, and a top-level key that stands twice. Also a key with a plain
   value that has `: ` or ends with `:`, or with a value that is `-` or `?` alone or before a space. So is a value that
   starts with `@`, a backtick, or `%`, with a `*` that no name of an alias follows, such as `**/*.md`, or with an alias
-  in a header without `&`.
+  in a header without `&`. So is a string or a bracket that ends on the line of its key with `: ` after it, a string of
+  a top-level key that no line of the header closes, and a tab before the first key or before the first content below a key.
 - **Cannot say**: everything else. A doubt in one place counts for the whole header. These forms have one:
   - a file that is not UTF-8, a first or last `---` with a space or text beside it, another line that starts with
     `---` or `...`, and two byte order marks;
-  - a tab before the content of a line, and a control character, a line break of YAML 1.1, or a byte order
-    mark in the header;
-  - a top-level line that is no plain `key: value`, such as a merge, an explicit key, or `<example>`, and a line that is
-    less deep than the first one of its block;
-  - an alias beside an `&`, an anchor that stands twice, has no value, or is not at a top-level key, two
-    marks before one value, `!!str` before a bracket, and another tag;
-  - a string or a bracket that does not end, text after one, an escape that YAML does not have, and a plain text with `: `
-    on a later line;
-  - in brackets, a pair in a list, a key without a colon, a `-` alone, a `#`, a `?` or `:` before a mark, and more
-    than 32 levels;
-  - an inner map that states a key twice;
-  - a plain `description` or `name` that is `UNMEASURED`.
+  - a control character, a line break of YAML 1.1, a byte order mark, or another character that YAML refuses in the
+    header;
+  - a tab between a dash and its item, on a line without content, before a later line of a value, and before a line
+    of a block whose first line has an indent;
+  - a line, at the top or in an inner map, that is no plain `key: value`, such as an explicit key, `<example>`, a key
+    with an escape, or a list as a key;
+  - a line that is less deep than the first one of its block, a line in a list that is no item, and an item or a deeper line
+    above the first key;
+  - a merge with another value than a map in braces, with `name`, `description`, or a backslash in it, and two merges;
+  - an inner map that states a key twice, and more than 32 lists and maps in each other, on lines of their own and in brackets
+    together;
+  - an alias beside an `&`, an alias with an unusual character in its name, an anchor that stands twice, has no value, or
+    is not at a top-level key, and two marks before one value;
+  - a tag that is not at a top-level key, `!!str` before a bracket or without a value, `!!seq` before something else than a
+    `[`, and each other tag, also `!!map`;
+  - a string that stays open in an inner map, a list, or brackets, a string that only a line of a later key closes,
+    text after a string other than `: `, and an escape that YAML does not have or that gives half a character;
+  - a plain text with `: ` on a later line, with text below its comment, or with a mark of YAML at its start that no rule above
+    has, such as `]` or `,`;
+  - a block text with a line that is less deep than its first one, or with a deeper blank line above that;
+  - a list or a map in brackets that does not end, that has text after it other than `: `, or that has a line at the left edge
+    with more than its last bracket, or a line with `#` first there in a string;
+  - in brackets, a pair in a list, a key without a colon on its line or twice, a comment in the middle of a word, an empty item, a `-` alone, an anchor, a tag, a `#`, a `?` or
+    `:` before a mark, another mark of YAML at the start of a word, and a string with such an escape;
+  - a plain `description` or `name` that is `UNMEASURED`, and a `description` of which xchg cannot read the text.
+
+The verdict is only about the header. Copilot registers a file with a wrapped `tools` list, a comma after the last tool, or
+`!!seq`, but xchg does not read the tools there, so an ingest rejects with `UNDECIDABLE_TOOLS`.
+
+`unmarked` in `copilotheader.py` is the one place that removes a byte order mark, and only the first one. The judge, an
+ingest, and a projection from Copilot read each agent file through it. So the description, the tools, and the instructions are
+the same as without the mark. A projection to Copilot writes the bytes of the author with the mark, because Copilot
+reads past it. A header that xchg writes has none. Another host gets the file without the mark, because no run shows that
+it reads past one, and a `REWRITTEN` finding says so.
 
 Copilot registers an agent with an empty `description`. `Agent.description` in the IR is never empty, so it has the
 name of the agent. Ingest has no findings. A projection to Claude, Codex, or Pi writes the name and reports it as

@@ -1,0 +1,50 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No claude field holds this copilot value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/edge.md",
+    "detail": "Agent 'edge' has the key 'hint' of copilot, which xchg does not write for claude"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/merge.md",
+    "detail": "Agent 'merge' can have keys of copilot that claude does not read, and xchg cannot tell them: '<<: {a: b}' is not a plain 'key: value' line"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/quoted-key.md",
+    "detail": "Agent 'quoted-key' has the key 'meta' of copilot, which xchg does not write for claude"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/space.md",
+    "detail": "Agent 'space' has the key 'hint' of copilot, which xchg does not write for claude"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/edge.md",
+    "detail": "Wrote the header of the agent from the IR, without the other keys of the file"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/quoted-key.md",
+    "detail": "Wrote the header of the agent from the IR, without the other keys of the file"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/space.md",
+    "detail": "Wrote the header of the agent from the IR, without the other keys of the file"
+  }
+]

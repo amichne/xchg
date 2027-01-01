@@ -1,0 +1,21 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".agents/plugins/review-kit",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:9f4bc99c0975479f533d740a865ab118d9ca946f008a3aa43ad28701c05283df",
+        "agents/edge.toml": "sha256:aeb63137d5299af0a7679398f32179d965f88dc249e4f4a6b154986ce2754ac3",
+        "agents/merge.toml": "sha256:0cabec133b52526d79405be8901b9c41ae921a6edb68cbb7d7d57228c9a539f0",
+        "agents/quoted-key.toml": "sha256:bedf2733f0e3cfbb79f3907072f0cb1fe2d4a8ae6ae0ee3b19815976070e5a38",
+        "agents/space.toml": "sha256:5b0b828acb8f45e4e91ad4979ee4f26d48ae3f95533638f03e6ed204c9902ebb",
+        "agents/tab.toml": "sha256:6824f928b3cb2efea50ba512c5c30cd6fb32892c49dfe987028f24d7897af1e8"
+      },
+      "executables": []
+    }
+  ]
+}
