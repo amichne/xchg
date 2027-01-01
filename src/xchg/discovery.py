@@ -16,6 +16,7 @@ from xchg import copilotheader
 from xchg.copilotheader import Doubtful, PassedOver, Registers
 from xchg.ir import Kind
 from xchg.jsonvalue import Rejected
+from xchg.layout import LAYOUTS
 from xchg.paths import relative
 
 if TYPE_CHECKING:
@@ -33,10 +34,19 @@ class HookPlace(StrEnum):
     AGENT_PLUGINS = "com.github.copilot/hooks/hooks.json"
 
 
+CLAUDE_MANIFEST = ".claude-plugin/plugin.json"
+CODEX_MANIFEST = ".codex-plugin/plugin.json"
+COPILOT_MANIFEST = "plugin.json"
+"""The one of Copilot's manifests that xchg reads and writes."""
+PACKAGE = "package.json"
+"""The manifest of a plugin for Amp and for Pi."""
+AMP_ENTRYPOINT = "index.js"
+PI_ENTRYPOINT = "native.ts"
 CLAUDE_AGENTS = "agents"
 CLAUDE_SKILLS = "skills"
 CLAUDE_HOOKS = HookPlace.HOOKS.value
 CLAUDE_MCP = ".mcp.json"
+CLAUDE_LSP = ".lsp.json"
 CODEX_HOOKS = HookPlace.HOOKS.value
 COPILOT_AGENTS = "agents"
 """The directory that Copilot scans by default, and the field of a legacy manifest that replaces it."""
@@ -48,6 +58,8 @@ COPILOT_HOOKS = HookPlace.ROOT.value
 """The one that xchg writes."""
 COPILOT_LEGACY_HOOKS = (COPILOT_HOOKS, HookPlace.HOOKS.value)
 """The page joins both with "or", and does not say what Copilot does with two files."""
+COPILOT_AGENT_PLUGINS_MCP = "mcp.json"
+"""The fixed file of an Agent Plugins manifest. xchg only copies it."""
 COPILOT_AGENT_PLUGINS_HOOKS = HookPlace.AGENT_PLUGINS.value
 
 
@@ -170,6 +182,49 @@ COPILOT_BEFORE_LEGACY_ROOT = ".plugin/plugin.json"
 It reads `.github/plugin/plugin.json` and `.claude-plugin/plugin.json` after that one, and each of them
 after an Agent Plugins manifest at the root.
 """
+
+
+def manifests(host: HostName) -> tuple[str, ...]:
+    """The files in a plugin that tell the host what the plugin has, with a generated entrypoint."""
+    match host:
+        case HostName.CLAUDE:
+            return (CLAUDE_MANIFEST,)
+        case HostName.CODEX:
+            return (CODEX_MANIFEST,)
+        case HostName.COPILOT:
+            return (
+                COPILOT_BEFORE_LEGACY_ROOT,
+                COPILOT_MANIFEST,
+                ".github/plugin/plugin.json",
+                CLAUDE_MANIFEST,
+            )
+        case HostName.AMP:
+            return (AMP_ENTRYPOINT, PACKAGE)
+        case HostName.PI:
+            return (PACKAGE, PI_ENTRYPOINT)
+
+
+def server_files(host: HostName) -> tuple[str, ...]:
+    """The files of servers that the host reads by itself, when no manifest names them."""
+    match host:
+        case HostName.CLAUDE:
+            return (CLAUDE_MCP, CLAUDE_LSP)
+        case HostName.COPILOT:
+            return (COPILOT_AGENT_PLUGINS_MCP,)
+        case HostName.CODEX | HostName.AMP | HostName.PI:
+            return ()
+
+
+def readers(path: str, marketplace: str) -> tuple[HostName, ...]:
+    """The hosts that read a manifest, a marketplace file or servers at this path in a plugin.
+
+    A plugin can be the root of its repository, so the marketplace files count too.
+    """
+    return tuple(
+        host
+        for host in HostName
+        if path in (*manifests(host), *server_files(host), *LAYOUTS[host].files(marketplace))
+    )
 
 
 def copilot_preferred(files: Container[str], manifest: JsonObject) -> str | None:
@@ -468,6 +523,87 @@ def hooks_rule(host: HostName, manifest: JsonObject) -> HooksRule:
             return _copilot_rule(manifest)
         case HostName.CLAUDE | HostName.AMP | HostName.PI:
             return HooksKey.ABSENT
+
+
+@dataclass(frozen=True, slots=True)
+class NoKeptHooks:
+    """No `hooks` value of the manifest says what the host loads. xchg can write one."""
+
+
+@dataclass(frozen=True, slots=True)
+class KeptFiles:
+    """The value makes the host load the files at these paths."""
+
+    named: frozenset[str]
+    default: frozenset[str] = frozenset()
+    """Files that the host loads too, whatever the value is."""
+
+    def differing(self, paths: frozenset[str]) -> frozenset[str]:
+        """The paths at which the host loads a file and `paths` has none, or the other way."""
+        return (self.named - paths) | (paths - self.named - self.default)
+
+
+@dataclass(frozen=True, slots=True)
+class KeptOther:
+    """The value does not only name files, or xchg does not model what it does."""
+
+
+type KeptHooks = NoKeptHooks | KeptFiles | KeptOther
+
+
+def kept_hooks(host: HostName, manifest: JsonObject) -> KeptHooks:
+    """The hook files that the `hooks` value of this manifest makes its host load."""
+    try:
+        match host:
+            case HostName.CLAUDE:
+                return _claude_kept(manifest)
+            case HostName.CODEX:
+                return _codex_kept(manifest)
+            case HostName.COPILOT:
+                return _copilot_kept(manifest)
+            case HostName.AMP | HostName.PI:
+                return NoKeptHooks()
+    except Rejected:  # `relative` rejects a path that is not in the plugin.
+        return KeptOther()
+
+
+def _claude_kept(manifest: JsonObject) -> KeptHooks:
+    """Claude loads what the value names beside the default file.
+
+    Its page wants each path to start with `./`, and no run shows what it does with another one.
+    """
+    if "hooks" not in manifest:
+        return NoKeptHooks()
+    value = manifest["hooks"]
+    items = value if isinstance(value, list) else [value]
+    spelled = [item for item in items if isinstance(item, str) and item.startswith("./")]
+    if len(spelled) != len(items):
+        return KeptOther()
+    return KeptFiles(frozenset(map(relative, spelled)), frozenset({CLAUDE_HOOKS}))
+
+
+def _codex_kept(manifest: JsonObject) -> KeptHooks:
+    match codex_hooks(manifest):
+        case CodexDefault():
+            return NoKeptHooks()
+        case CodexPaths(paths):
+            return KeptFiles(frozenset(paths))
+        case CodexEmpty() | CodexUnmodeled():
+            return KeptOther()
+
+
+def _copilot_kept(manifest: JsonObject) -> KeptHooks:
+    """An Agent Plugins manifest has no `hooks` field, and Copilot ignores a value there."""
+    match hooks_rule(HostName.COPILOT, manifest):
+        case HooksKey.ABSENT | FixedHooks():
+            return NoKeptHooks()
+        case HooksKey.REPLACES:
+            value = manifest["hooks"]
+            return (
+                KeptFiles(frozenset({relative(value)})) if isinstance(value, str) else KeptOther()
+            )
+        case HooksKey.UNDOCUMENTED:
+            return KeptOther()
 
 
 def _copilot_rule(manifest: JsonObject) -> HooksRule:

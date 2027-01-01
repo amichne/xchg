@@ -1,0 +1,15 @@
+{
+  "name": "tools",
+  "interface": {
+    "displayName": "Tools"
+  },
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "source": "local",
+        "path": "./kit"
+      }
+    }
+  ]
+}

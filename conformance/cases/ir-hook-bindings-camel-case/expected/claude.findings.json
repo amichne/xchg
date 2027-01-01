@@ -1,0 +1,26 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Claude requires an owner; used the name"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "hooks/turns.json:bindings[0]",
+    "detail": "MISSING_ROWS PAYLOAD CAMEL_CASE: xchg knows no claude form for this, so the target file has no such entry"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "hooks/turns.json:bindings[1]",
+    "detail": "MISSING_ROWS PAYLOAD CAMEL_CASE, TOOL SHELL CAMEL_CASE: xchg knows no claude form for this, so the target file has no such entry"
+  },
+  {
+    "plugin": "kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "rules.md",
+    "detail": "Claude plugins do not register INSTRUCTION components"
+  }
+]

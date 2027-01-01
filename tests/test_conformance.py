@@ -26,6 +26,7 @@ from support import (
 )
 
 from xchg import invocation, ir
+from xchg.discovery import CLAUDE_HOOKS, COPILOT_HOOKS
 from xchg.findings import Code, Finding
 from xchg.hosts import HOSTS, amp, claude, codex, copilot, pi
 from xchg.hosts.base import skill_at
@@ -347,6 +348,23 @@ def names(finding: Finding, component: ir.Component, *, stored: bool) -> bool:
     return written and kind in WRITTEN and WRITTEN[kind] in finding.detail
 
 
+ONE_DOCUMENT = {"claude": CLAUDE_HOOKS, "copilot": COPILOT_HOOKS}
+"""Where a host gets one hook file for several components, or for each component of another host."""
+
+
+def states_bindings(origin: ir.Plugin, component: ir.Component, target: str) -> bool:
+    """Whether a hook file holds only bindings of the source, which an ingest reads as `HOOKS`.
+
+    A document that also has the hooks of a file is no such one, so a finding must name it.
+    `test_project_hook_bindings.py` accounts for every hook in such a file.
+    """
+    bindings = {hooks.path for hooks in origin.of(ir.HookBindings)}
+    if not isinstance(component, ir.Hooks) or not bindings:
+        return False
+    merged = component.path == ONE_DOCUMENT.get(target) and not origin.of(ir.Hooks)
+    return merged or component.path in bindings
+
+
 def silent_activations(case: Path, target: str) -> set[str] | None:
     """The components that only the target registers and no finding names.
 
@@ -367,6 +385,7 @@ def silent_activations(case: Path, target: str) -> set[str] | None:
             f"{plugin.name}: {component.kind.value} {component.path}"
             for component in plugin.components
             if (component.kind, component.path) not in known
+            and not states_bindings(origins[plugin.name], component, target)
             and not any(names(f, component, stored=component.path in files) for f in findings)
         }
     return silent

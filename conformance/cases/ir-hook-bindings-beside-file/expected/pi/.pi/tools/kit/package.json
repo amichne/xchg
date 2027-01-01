@@ -1,0 +1,16 @@
+{
+  "name": "tools-pi-kit",
+  "version": "1.0.0",
+  "description": "Hooks in a file and hooks that no file states.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [],
+    "extensions": [
+      "./native.ts"
+    ]
+  }
+}

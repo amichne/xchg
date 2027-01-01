@@ -1,0 +1,6 @@
+{
+  "name": "kit",
+  "version": "1.0.0",
+  "description": "A stored file at the path of the hooks.",
+  "hooks": "./hooks/turns.json"
+}

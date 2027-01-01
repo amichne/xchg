@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "echo start"
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "echo shell",
+        "matcher": "bash"
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "bash": "echo stop",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}

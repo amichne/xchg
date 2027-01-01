@@ -1,0 +1,19 @@
+{
+  "name": "kit",
+  "version": "1.0.0",
+  "description": "Hooks in a file and hooks that no file states.",
+  "hooks": [
+    "./hooks/native.json",
+    "./hooks/review.hooks.json"
+  ],
+  "interface": {
+    "displayName": "Kit",
+    "shortDescription": "Hooks in a file and hooks that no file states.",
+    "longDescription": "Hooks in a file and hooks that no file states.",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ]
+  }
+}

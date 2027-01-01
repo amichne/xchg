@@ -126,6 +126,7 @@
   "hook-bindings-shared-path.json": "DUPLICATE_HOOKS",
   "hook-bindings-shared-path-hooks.json": "DUPLICATE_HOOKS",
   "hook-bindings-shared-path-mcp.json": "DUPLICATE_HOOKS",
+  "hook-bindings-path-in-files.json": "OUTPUT_CONFLICT",
   "hook-bindings-shared-path-composed.json": "DUPLICATE_HOOKS",
   "hook-bindings-version-2.json": "UNSUPPORTED_HOOK_BINDINGS",
   "hook-bindings-version-4.json": "UNSUPPORTED_HOOK_BINDINGS",
