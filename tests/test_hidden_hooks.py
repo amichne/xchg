@@ -1,7 +1,7 @@
 """Without `plugin.json`, the hooks of a catalog entry hide `hooks/hooks.json` from Claude.
 
-With a `plugin.json` Claude loads both, whatever its `hooks` key says. So the file that an agent
-without a tool needs would start hooks that did not run. docs/evaluation.md has the measurement.
+With a `plugin.json` Claude lists both, whatever its `hooks` key says. So the file that an agent
+without a tool needs would uncover hooks. docs/evaluation.md has the measurement.
 """
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ def claude(source: Marketplace, root: Path) -> Projection:
 
 
 @pytest.mark.parametrize("registered", [True, False])
-def test_a_new_manifest_does_not_start_the_hooks_that_an_entry_hides(
+def test_a_new_manifest_does_not_uncover_the_hooks_that_an_entry_hides(
     tmp_path: Path, *, registered: bool
 ) -> None:
     source = composed(tmp_path, document("Stop"), NoTool(), file=FILE, registered=registered)
@@ -80,13 +80,14 @@ def test_a_new_manifest_does_not_start_the_hooks_that_an_entry_hides(
     assert outcome.value.code == "HIDDEN_HOOKS"
     assert outcome.value.message == (
         "kit: agent 'agents/critic.md' has no tool, so Claude needs a plugin.json, and with one "
-        "Claude would also start hooks/hooks.json, which the hooks of the entry hide"
+        "'claude plugin details' of Claude Code 2.1.358 also lists the hooks of hooks/hooks.json, "
+        "which the hooks of the entry hide"
     )
 
 
 @pytest.mark.parametrize("hooks", [{}, "./other.json", [document("Stop")]])
 def test_an_entry_that_hides_nothing_gets_its_manifest(hooks: Json, tmp_path: Path) -> None:
-    """Claude loads the file beside each of these, with and without a `plugin.json`."""
+    """Claude lists the hooks of the file, with and without a `plugin.json`, and no other ones."""
     source = composed(tmp_path, hooks, NoTool(), file=FILE, registered=False)
     assert MANIFEST in claude(source, tmp_path).files
 

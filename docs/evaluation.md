@@ -554,14 +554,14 @@ skills:
   So Claude does read some servers of an entry beside a `plugin.json`, against the vendor text. In the
   new file the inline servers of both fields were listed beside those of the default files, as they
   were without a `plugin.json`, and so was an MCP file that the field names.
-- The new `plugin.json` can start hooks that did not run. `claude plugin details` of Claude Code
+- The new `plugin.json` can uncover hooks that the entry hides. `claude plugin details` of Claude Code
   2.1.358 listed these events for a plugin with `SessionStart` in `hooks/hooks.json`:
 
   | `hooks` of the entry | Without `plugin.json` | With one |
   | --- | --- | --- |
   | an object with `Stop` | `Stop` | `SessionStart`, `Stop` |
   | none, or `{}` | `SessionStart` | `SessionStart` |
-  | a path or a list, which Claude reports as an error | `SessionStart` | `SessionStart` for a path; a list was not measured |
+  | a path or a list, which Claude reports as an error | `SessionStart` | `SessionStart` |
 
   No form of `plugin.json` keeps the first row as it was. Its `hooks` key adds to the default file: both
   events were listed for `{}`, `[]`, an object, and the path of another file. So a plugin in the first

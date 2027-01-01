@@ -342,8 +342,8 @@ def _manifest(
                 raise Rejected(
                     "HIDDEN_HOOKS",
                     f"{plugin.name}: agent {withheld[0]!r} has no tool, so Claude needs a "
-                    f"plugin.json, and with one Claude would also start {CLAUDE_HOOKS}, which the "
-                    "hooks of the entry hide",
+                    "plugin.json, and with one 'claude plugin details' of Claude Code 2.1.358 also "
+                    f"lists the hooks of {CLAUDE_HOOKS}, which the hooks of the entry hide",
                 )
     else:
         entry.update(registration)
