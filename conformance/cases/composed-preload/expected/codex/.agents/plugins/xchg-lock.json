@@ -9,10 +9,10 @@
       "path": ".agents/plugins/review-kit",
       "files": {
         ".codex-plugin/plugin.json": "sha256:2673a1695fb929440905785d4df2f055a32572915ef2dd0335a575df590217c7",
-        "agents/absent.md": "sha256:0aec63b5230980493b9caa3dd635d9374fe70329a47b5674da06e3e46b04d59f",
-        "agents/agrees.md": "sha256:ea892e77ca299dd1d220ea7520d14f49f2ce1843221612e79111e82fcfcc7d4e",
-        "agents/differs.md": "sha256:2a69a27fb5975111b9ac782fa040b54042fddb730a0b2722c3d09fd8842ebfaa",
-        "agents/emptied.md": "sha256:b8bdb42ec39e30b4655ee1ddbcab498a2042e045486660b0c87f866ed4e6e9ee",
+        "agents/absent.toml": "sha256:a35db958387ad6d5cd12d1b3bf75376510b4b45645fa980aa5922c32d5ce5003",
+        "agents/agrees.toml": "sha256:c015e8a910ab6cb37caed3a25cfd7b1127249eea443d04c1dae2e0f43b62b972",
+        "agents/differs.toml": "sha256:7793d1e98cb475c2a1cad8dbdd08764999b97d6976a7cc7beef4bd6c3364b279",
+        "agents/emptied.toml": "sha256:c8ecc30f0eb1340d2e50e15dc3676f6ee1c98ab35a13582fd63a6b7e6a13d68b",
         "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
         "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
       },

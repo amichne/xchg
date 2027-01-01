@@ -206,7 +206,7 @@ eight codes:
 | --- | --- |
 | `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, the description of a Pi prompt that xchg cannot read, or the policy of a skill that only the target registers; an agent file states the name of the agent as its description; only the target registers a stored file; or a skill's `skill.json` was written |
 | `DROPPED` | A value has no slot on the target, such as the skills that an agent preloads on Codex or the model of another host, or the target cannot hold a hook |
-| `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
+| `REFERENCE_ONLY` | The files are in the output, but the target does not register them, such as the agent files that xchg writes for Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
 | `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, its `skill.json`, or the header of an agent file; or a hook that the target file holds can do something else there |
 | `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex, or `Grep` without `Glob` for an agent on Copilot; the nearest one was written |
@@ -594,10 +594,11 @@ skills:
   and `./agents/./critic.md` reject with `UNDECIDABLE_AGENT_LIST`. So does a plugin in which the path
   of an agent with tools differs from it only in letter case.
 - The model of another host has no slot. It is `DROPPED` with its name.
-- Codex, Amp, and Pi have no agent file that xchg knows. `tools` other than `EVERY` and `model`
+- On Codex, Amp, and Pi no file in a plugin registers an agent. `tools` other than `EVERY` and `model`
   other than `INHERIT` are `DROPPED` there, one finding for each, and the finding for the tools says
   that the agent gets every tool. The same is true for a `disallowedTools` key of an agent
-  of Claude with `EVERY` tool. Their files stay as they were without the facts.
+  of Claude with `EVERY` tool. Amp gets a copy of the file, and Pi a copy and a prompt.
+  [Agent files of Codex](#agent-files-of-codex) has what Codex gets.
 - Pi takes the description of a prompt from the IR. It reads the agent file only for its body and to
   say in a `DERIVED` finding why the description is the name of the agent.
 - `model: inherit` does not reach another host. The pages of Copilot do not have the word.
@@ -615,7 +616,57 @@ skills:
 - A directory that is an agent cannot state `tools`, `model`, or `skills`. It rejects with
   `INVALID_SHAPE` when it must.
 
-**Limits.** An agent of Claude with `disallowedTools` and no `tools` is `EVERY` in the IR, and only
+### Agent files of Codex
+
+Codex reads an agent from a TOML file, and not from a plugin. So a projection writes each agent in
+that form, and an installer outside xchg puts the file in place:
+
+```toml
+name = "critic"
+description = "Find what a change misses."
+developer_instructions = "# Critic\n\nRead the change.\n"
+```
+
+Run with Codex CLI 0.180.0 and a scripted model provider, 2027-01-01:
+
+| Place of the file | Registered |
+| --- | --- |
+| `agents/*.toml`, `agents/*.agent.toml`, and `agents/*.md` of a plugin, with and without an `agents` value in the manifest | No |
+| `$CODEX_HOME/agents/*.toml`, also `*.agent.toml` | Yes, and a request of the agent had its instructions |
+| `.codex/agents/*.toml` of a trusted project | The same. An untrusted project registers none |
+| `[agents.<name>] config_file` in the configuration | The same |
+| A Markdown file in `agents/` of `$CODEX_HOME` or of the project | No |
+
+`agenttoml.py` is the one writer of the file, and this is the rule:
+
+- The file has the path of the agent with `.toml` for `.md`, so `agents/critic.agent.md` gives
+  `agents/critic.agent.toml`. A path that does not end with `.md`, such as a directory, rejects with
+  `INVALID_SHAPE`. A stored file at the new path with other bytes rejects with `OUTPUT_CONFLICT`.
+- It takes the place of the Markdown file, which Codex does not read. The Markdown file stays when
+  another component, a skill directory that Codex scans, or a kept manifest path has it too.
+- `name` follows the rule for a written header: the IR for a composed plugin, and for a local one
+  the name that the file states. When xchg cannot read that one, the file has the name in the IR, with
+  a `DERIVED` finding. `description` is the one in the IR.
+- `developer_instructions` is the text below the header without the white space around it, and with one
+  line break at the end, as in a Pi prompt. So an agent without text gives `"\n"`. When xchg cannot
+  tell where the header ends, it is the whole file.
+- Each value is a basic string on one line. It is the JSON string of the value, except that U+007F is
+  written as `\u007f`, because TOML does not allow it as it is. A test reads every Unicode character
+  back with `tomllib`.
+- The file never has a tool limit, a `model`, or a `[features]` table. Each agent has one
+  `REFERENCE_ONLY` finding with the places where Codex registers the file. `DROPPED` findings name the
+  tools, the model, the preloaded skills, and each other key of the header, because no copy of the
+  header is left.
+- Ingest gives no `AGENT` component for a TOML file below `agents/` of a Codex plugin, because Codex
+  does not load it from there. Every projection copies it with its bytes. The
+  `codex-stored-agent-file` case has one.
+
+No run has loaded a file that xchg wrote, an agent with empty instructions, a name with characters
+other than letters and `_`, or two agents with one name.
+
+### Limits of agent files
+
+An agent of Claude with `disallowedTools` and no `tools` is `EVERY` in the IR, and only
 the finding of a projection to another host names the key. No Claude or Copilot session has loaded a written file.
 
 ### Preloaded skills
@@ -708,7 +759,8 @@ with one plain name on each line, and a list in brackets on one line.
 either form, keeps it. A list with a name that the file cannot state as plain text, such as `true`,
 rejects with `UNDECIDABLE_PRELOAD`. A host
 without a slot gets one `DROPPED` finding for each agent that preloads a skill, with the agent and
-the names, and the agent file is copied as it is. Codex and Amp do not register it. Pi registers a
+the names. Codex gets [a file of its own form](#agent-files-of-codex), and the agent file is copied as
+it is to the others. Codex and Amp do not register the agent. Pi registers a
 prompt that xchg converts from it, and the prompt does not hold the list.
 
 A host finds a preloaded skill by its name. When the target registers no such skill of the plugin,

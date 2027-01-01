@@ -1,0 +1,74 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "interface.displayName",
+    "detail": "Title-cased marketplace name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Codex marketplaces have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "entry.category",
+    "detail": "Productivity"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "entry.policy",
+    "detail": "Codex default policy"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "manifest.interface",
+    "detail": "From shared metadata"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/limited.md",
+    "detail": "Agent 'limited' has the key 'color' of claude, which xchg does not write for codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/limited.md",
+    "detail": "Agent 'limited' may use only READ, SEARCH: xchg knows no codex field for the tools, so the agent gets every tool on codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/limited.md",
+    "detail": "Agent 'limited' preloads review: xchg knows no codex field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/limited.md",
+    "detail": "Agent 'limited' runs on the claude model 'opus': xchg knows no codex field for the model, so codex chooses it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/free.agent.md",
+    "detail": "Codex registers no agent from a plugin. 'agents/free.agent.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/limited.md",
+    "detail": "Codex registers no agent from a plugin. 'agents/limited.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/silent.md",
+    "detail": "Codex registers no agent from a plugin. 'agents/silent.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
+  }
+]

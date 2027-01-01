@@ -39,6 +39,12 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/maker.agent.md",
+    "detail": "Agent 'maker' has the key 'target' of copilot, which xchg does not write for codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/maker.agent.md",
     "detail": "Agent 'maker' may use only READ, SEARCH, FILE_EDIT, SHELL: xchg knows no codex field for the tools, so the agent gets every tool on codex"
   },
   {
@@ -69,30 +75,30 @@
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/helper.agent.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/helper.agent.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/maker.agent.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/maker.agent.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/reader.agent.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/reader.agent.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/researcher.agent.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/researcher.agent.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/star.agent.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/star.agent.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   }
 ]

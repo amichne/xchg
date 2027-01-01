@@ -59,6 +59,14 @@ def body(document: str) -> str:
             return "".join(lines[end + 1 :])
 
 
+def instructions(document: str) -> str:
+    """The body for a host that gets it in a file of another form, without the space around it.
+
+    A file without a body gives one line break.
+    """
+    return body(document).strip() + "\n"
+
+
 def frame(document: str) -> Frame:
     """Where the frontmatter is. It has one YAML document, and its last line can end in spaces."""
     found = split(_with_plain_end(document))

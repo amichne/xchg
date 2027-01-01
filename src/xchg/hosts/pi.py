@@ -434,7 +434,7 @@ class Pi:
             source = component_file(files, agent, plugin.name).data
             document = utf8(source, f"{plugin.name}: {agent.path}")
             reading = agentfile.described(source)
-            body = agentfile.body(document).strip() + "\n"
+            body = agentfile.instructions(document)
             converted = f"Converted {agent.path} to a Pi prompt that keeps only its description"
             if agent.description == agent.name:
                 match reading:

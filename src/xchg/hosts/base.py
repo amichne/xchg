@@ -1003,11 +1003,7 @@ class Builder:
             case agentheader.Unchanged():
                 return
             case agentheader.Untold(reason):
-                detail = (
-                    f"Agent {agent.name!r} can have keys of {origin.name} that "
-                    f"{self.target.name} does not read, and xchg cannot tell them: {reason}"
-                )
-                self.note(plugin.name, Code.DROPPED, agent.path, detail)
+                self._lose_untold(plugin, origin, agent, reason)
                 return
             case agentheader.Written(data=data, differs=differs, dropped=dropped):
                 stating.state(agent, agent.path, File(data, file.mode))
@@ -1019,6 +1015,32 @@ class Builder:
         detail = f"Wrote the header of the agent from the IR, {reason}"
         self.note(plugin.name, Code.REWRITTEN, agent.path, detail)
         self._lose_keys(plugin, origin, agent, dropped)
+        self._note_description(plugin, agent, file)
+
+    def leave_header(self, plugin: Plugin, agent: Agent, file: File) -> None:
+        """Report what the target loses with the header of an agent that it gets in another form.
+
+        `unpack` already reported the facts of the IR, and the denied tools of a host that has them.
+        """
+        origin = CONVENTIONS[self.market.origin]
+        match agentheader.other_keys(file.data):
+            case agentheader.Untold(reason):
+                self._lose_untold(plugin, origin, agent, reason)
+            case keys:
+                reported = {agenttools.DENIED} if _reads_denials(origin) else set[str]()
+                left = tuple(key for key in keys if key not in reported)
+                self._lose_keys(plugin, origin, agent, left)
+        self._note_description(plugin, agent, file)
+
+    def _lose_untold(self, plugin: Plugin, origin: Convention, agent: Agent, reason: str) -> None:
+        detail = (
+            f"Agent {agent.name!r} can have keys of {origin.name} that "
+            f"{self.target.name} does not read, and xchg cannot tell them: {reason}"
+        )
+        self.note(plugin.name, Code.DROPPED, agent.path, detail)
+
+    def _note_description(self, plugin: Plugin, agent: Agent, file: File) -> None:
+        """Report a written description that is only the name, because the source states none."""
         if agent.description == agent.name:
             match agentfile.described(file.data):
                 case Text():
@@ -1260,17 +1282,18 @@ class Builder:
         return SharedFile(after, mode)
 
     def _shared(self, plugin: Plugin, path: str) -> bool:
-        """Whether something else than a hook component names a file, or a directory that holds it.
+        """Whether something else than a hook component names a file, or a directory that holds it."""
+        others = (c.path for c in plugin.components if not isinstance(c, Hooks))
+        return self.named_by(plugin, path, others)
 
-        That is another component, or a path that the IR keeps for the manifest or the entry of
-        the target. A value is a path in a field that the target reads as one, in any spelling.
-        In another field only a string that starts with `./` is one, so a category is none.
+    def named_by(self, plugin: Plugin, path: str, components: Iterable[str]) -> bool:
+        """Whether a path of a component or a kept path names a file, or a directory that holds it.
+
+        The IR keeps paths for the manifest or the entry of the target. A value is a path in a
+        field that the target reads as one, in any spelling. In another field only a string that
+        starts with `./` is one, so a category is none.
         """
-        components = [
-            PluginPath.of_key(component.path)
-            for component in plugin.components
-            if not isinstance(component, Hooks)
-        ]
+        named = [PluginPath.of_key(component) for component in components]
         kept = (
             section(plugin.extensions, self.target.name, part) for part in ("manifest", "entry")
         )
@@ -1282,7 +1305,7 @@ class Builder:
             if isinstance(item, str) and (key in self.target.path_fields or item.startswith("./"))
         ]
         file = PluginPath.of_key(path)
-        return any(named is not None and file.within(named) for named in (*components, *values))
+        return any(place is not None and file.within(place) for place in (*named, *values))
 
     def _merged(self, plugin: Plugin, origin: Convention, files: dict[str, File]) -> File:
         """One document for all hook files of a pair of hosts that has no `HookRoute`."""
