@@ -24,6 +24,7 @@ from xchg.hosts.base import (
     Builder,
     Common,
     Convention,
+    NoHookFile,
     Projection,
     component_file,
     kept_keys,
@@ -281,7 +282,7 @@ class Amp:
         files = build.payload(market, plugin, root, Named())
         for key, file in files.items():
             build.put(place, key, file)
-        build.report_found(plugin, files, Named())
+        build.report_found(plugin, files, Named(), NoHookFile.NO_HOOK_FILE)
         package: JsonObject = {"type": "module"}
         if plugin.version is not None:
             package["version"] = plugin.version

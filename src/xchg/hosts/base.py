@@ -12,6 +12,7 @@ from xchg import (
     agentheader,
     agentlist,
     agenttools,
+    claudehooks,
     headerkey,
     hookformat,
     invocation,
@@ -21,7 +22,21 @@ from xchg import (
 )
 from xchg.agentlist import Fate, fate
 from xchg.agenttools import EmptyList, NoAgentFile, ToolTable
-from xchg.discovery import HostName, Named, found, registers_agent
+from xchg.claudehooks import InlineHooks, Manifest, NoInlineHooks, NoManifest
+from xchg.discovery import (
+    CLAUDE_HOOKS,
+    COPILOT_HOOKS,
+    FixedHooks,
+    HookFile,
+    HooksKey,
+    HooksRule,
+    HostName,
+    Named,
+    found,
+    hooks_rule,
+    registers_agent,
+    with_manifest,
+)
 from xchg.findings import Code, Finding
 from xchg.frontmatter import Unframed
 from xchg.headerkey import Absent, Found, Opaque, Undecidable
@@ -392,6 +407,8 @@ class RegisteredHooks:
 
     paths: tuple[str, ...]
     """Each hook file that the projection writes for the target."""
+    own: frozenset[str]
+    """These, and each file that a hook component names and that is left without a hook."""
     manifest: JsonObject
     """The manifest fields that the IR keeps for the target. `hooks` names no other hook file."""
 
@@ -612,6 +629,8 @@ class Builder:
             self._state_facts(plugin, skill, stating)
         agents = self._state_agents(plugin, origin, named, stating)
         self._note_unlisted(plugin, result)
+        self._note_hidden_hooks(plugin, result)
+        self._note_events_of_origin(plugin, tree)
         return Payload(result, hooks, agents)
 
     def _note_unlisted(self, plugin: Plugin, files: Mapping[str, File]) -> None:
@@ -632,6 +651,57 @@ class Builder:
                     "does not register it, and xchg carries it as a file"
                 )
                 self.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
+
+    def _note_hidden_hooks(self, plugin: Plugin, files: Mapping[str, File]) -> None:
+        """Report a stored hook file that the inline hooks of the Claude entry replace.
+
+        An ingest gives no component for it and has no findings, so each projection tells.
+        """
+        if CLAUDE.name not in {self.market.origin, self.target.name}:
+            return
+        entry = section(plugin.extensions, CLAUDE.name, "entry") or {}
+        hooks = claudehooks.read(claude_manifest(plugin), entry)
+        known = {component.path for component in plugin.of(Hooks)}
+        stored = CLAUDE_HOOKS in files and CLAUDE_HOOKS not in known
+        if stored and hooks.default is HookFile.REPLACED:
+            detail = (
+                "The inline hooks of the catalog entry replace this file on Claude, which has no "
+                "plugin.json for the plugin, so Claude does not load it, and xchg carries it as a "
+                "file"
+            )
+            self.note(plugin.name, Code.REFERENCE_ONLY, CLAUDE_HOOKS, detail)
+
+    def _note_events_of_origin(self, plugin: Plugin, files: Mapping[str, File]) -> None:
+        """The report of `note_replaced_events` about a Claude source, for another target."""
+        if self.market.origin != CLAUDE.name or self.target == CLAUDE:
+            return
+        entry = section(plugin.extensions, CLAUDE.name, "entry") or {}
+        paths = [component.path for component in plugin.of(Hooks)]
+        self.note_replaced_events(plugin, files, paths, claude_manifest(plugin), entry)
+
+    def note_replaced_events(
+        self,
+        plugin: Plugin,
+        files: Mapping[str, File],
+        paths: Iterable[str],
+        manifest: Manifest,
+        entry: JsonObject,
+    ) -> None:
+        """Report the events of each hook file for which Claude runs only the hooks of the entry."""
+        for path in paths:
+            events = claudehooks.replaced(manifest, entry, _events(files, path))
+            if not events:
+                continue
+            detail = (
+                f"The catalog entry also has hooks for {', '.join(events)}, and beside a "
+                "plugin.json Claude runs only those of the entry for such an event, so it does not "
+                "run the ones of this file"
+            )
+            if self.target == CLAUDE:
+                self.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
+            else:
+                detail += ", but xchg takes the whole file as hooks of the plugin and carries them"
+                self.note(plugin.name, Code.DERIVED, path, detail)
 
     def _authored_hooks(
         self, plugin: Plugin, origin: Convention, files: Mapping[str, File]
@@ -667,19 +737,29 @@ class Builder:
             )
         return stored
 
-    def report_found(self, plugin: Plugin, stored: Iterable[str], named: Named) -> None:
+    def report_found(
+        self,
+        plugin: Plugin,
+        stored: Iterable[str],
+        named: Named,
+        hooks: RegisteredHooks | NoHookFile,
+    ) -> None:
         """Report each stored file that only the target registers, because of where it is.
 
         `stored` is what `payload` returned, without the files that the host module writes.
         `payload` itself reports the skills, because it also states their policy. The host
         module calls this after it put the files, so a file that the output lacks is one that the
         target cannot register.
+
+        A hook file is different: it would start hooks on the target that nothing states, so it
+        rejects. `hooks` is what `register_hooks` returned.
         """
         written = self._written(plugin, stored)
+        self._refuse_stored_hooks(plugin, written, named, hooks)
         registered = {(component.kind, component.path) for component in plugin.components}
         for kind in Kind:
             for path in found(written, self.target.name, kind, named):
-                if kind is not Kind.SKILL and (kind, path) not in registered:
+                if kind not in {Kind.SKILL, Kind.HOOKS} and (kind, path) not in registered:
                     detail = (
                         "The target registers this file because of its location, but the source "
                         f"has no {kind.value} component at this path"
@@ -687,6 +767,23 @@ class Builder:
                     if kind is Kind.AGENT:
                         detail += self._stored_preload(plugin, path, written, named)
                     self.note(plugin.name, Code.DERIVED, f"{kind.value} {path}", detail)
+
+    def _refuse_stored_hooks(
+        self,
+        plugin: Plugin,
+        written: Mapping[str, File],
+        named: Named,
+        hooks: RegisteredHooks | NoHookFile,
+    ) -> None:
+        own = () if isinstance(hooks, NoHookFile) else hooks.own
+        for path in found(written, self.target.name, Kind.HOOKS, named):
+            if path not in own:
+                raise Rejected(
+                    "STORED_HOOKS",
+                    f"{plugin.name}: {self.target.name} loads hooks from {path} by default, but "
+                    "xchg registers no hooks there for the plugin, and "
+                    f"{_keeps_no_default(self.target.name, named.hooks)}",
+                )
 
     def _written(self, plugin: Plugin, stored: Iterable[str]) -> dict[str, File]:
         """The stored files of a plugin that the output holds, by their paths in the plugin."""
@@ -1038,15 +1135,17 @@ class Builder:
         match form:
             case InPlace():
                 paths = self._hooks_in_place(plugin, payload)
+                own = frozenset(component.path for component in plugin.of(Hooks))
             case OneDocument():
                 paths = self._hooks_in_one(plugin, form, payload)
+                own = frozenset(paths)
         manifest = dict(section(plugin.extensions, self.target.name, "manifest") or {})
         if self.market.origin != self.target.name:
             translated = {component.path for component in plugin.of(Hooks)}
-            own = (payload.files.keys() - translated) | set(paths)
-            self._keep_named(plugin, "manifest", manifest, own)
-            self._keep_named(plugin, "entry", entry, own)
-        return RegisteredHooks(paths, manifest)
+            nameable = (payload.files.keys() - translated) | set(paths)
+            self._keep_named(plugin, "manifest", manifest, nameable)
+            self._keep_named(plugin, "entry", entry, nameable)
+        return RegisteredHooks(paths, own, manifest)
 
     def _keep_named(self, plugin: Plugin, part: str, fields: JsonObject, own: set[str]) -> None:
         """Remove each path from `hooks` that is not in `own`. An inline value names no path."""
@@ -1325,12 +1424,21 @@ class Builder:
                     continue
                 for key, value in sorted(values.items()):
                     if redundant.get(key, object()) != value:
-                        self.note(
-                            owner,
-                            Code.DROPPED,
-                            f"{host}.{section}.{key}",
-                            f"No {self.target.name} field holds this {host} value",
-                        )
+                        detail = f"No {self.target.name} field holds this {host} value"
+                        if (host, section, key) == (CLAUDE.name, "entry", claudehooks.HOOKS):
+                            detail = self._lost_inline_hooks(values, detail)
+                        self.note(owner, Code.DROPPED, f"{host}.{section}.{key}", detail)
+
+    def _lost_inline_hooks(self, entry: JsonObject, plain: str) -> str:
+        """What the loss of the `hooks` of a Claude entry means. Only an inline one runs there."""
+        match claudehooks.inline(entry):
+            case InlineHooks(events=events):
+                return (
+                    f"Claude runs these inline hooks, for {', '.join(events)}, and they do not run "
+                    f"on {self.target.name}: {plain[0].lower()}{plain[1:]}"
+                )
+            case NoInlineHooks():
+                return plain
 
 
 def _compose(plugin: Plugin, root: Path) -> dict[str, File]:
@@ -1391,6 +1499,28 @@ def section(extensions: JsonObject, host: str, name: str) -> JsonObject | None:
         return None
     value = sections.get(name)
     return value if isinstance(value, dict) else None
+
+
+def claude_manifest(plugin: Plugin) -> Manifest:
+    """The fields that the IR keeps for `plugin.json`, or that the plugin has no such file."""
+    sections = plugin.extensions.get(CLAUDE.name)
+    if isinstance(sections, dict) and sections.get("manifestless") is True:
+        return NoManifest.NO_MANIFEST
+    return section(plugin.extensions, CLAUDE.name, "manifest") or {}
+
+
+def _keeps_no_default(target: HostName, rule: HooksRule) -> str:
+    """Why the manifest of the projection does not keep its host from a default hook file."""
+    match target:
+        case HostName.CLAUDE:
+            return "no manifest keeps Claude from that"
+        case HostName.COPILOT if isinstance(rule, FixedHooks):
+            return "no field of an Agent Plugins manifest replaces the default"
+        case HostName.CODEX | HostName.COPILOT | HostName.AMP | HostName.PI:
+            return (
+                "the projection has no 'hooks' value for the manifest, which would replace the "
+                "default"
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1512,6 +1642,92 @@ def agent_at(
         model=agentfile.model(data, table.host, where),
         skills=preload.names(data, where),
     )
+
+
+def default_hooks(
+    files: Mapping[str, File], host: Convention, manifest: JsonObject, plugin: str
+) -> list[str]:
+    """The hook file that Codex or Copilot loads although the manifest does not name it, if any."""
+    named = with_manifest(Named(), host.name, manifest)
+    paths = found(files, host.name, Kind.HOOKS, named)
+    if paths and named.hooks is HooksKey.UNDOCUMENTED:
+        raise Rejected(
+            "UNDECIDABLE_HOOKS",
+            f"{plugin}: no page of {host.name} says whether this 'hooks' value of the manifest "
+            f"replaces {paths[0]}",
+        )
+    if len(paths) > 1:
+        raise Rejected(
+            "UNDECIDABLE_HOOKS",
+            f"{plugin}: {host.name} loads {' or '.join(sorted(paths))} by default, and xchg does not "
+            f"model a plugin that has both; Copilot CLI 1.0.129 ran only {COPILOT_HOOKS}",
+        )
+    return paths
+
+
+class HooksNamed(Enum):
+    """How the manifest of a plugin comes to its hook files."""
+
+    STATED = "STATED"
+    """The manifest names them."""
+    DEFAULT = "DEFAULT"
+    """It names none, and the host loads the one file at its default place."""
+
+
+def mark_default(extension: JsonObject, host: Convention, manifest: JsonObject) -> None:
+    """Keep in the IR that the author named no hook file. `hooks_named` reads it.
+
+    An Agent Plugins manifest can name none, so its format already says it.
+    """
+    match hooks_rule(host.name, manifest):
+        case HooksKey():
+            extension["hooks"] = HooksNamed.DEFAULT.value
+        case FixedHooks():
+            pass
+
+
+def hooks_named(plugin: Plugin, host: Convention) -> HooksNamed:
+    """How the IR says that the manifest of this host comes to the hook components.
+
+    A mark that the rest of the IR contradicts rejects, so a manifest without `hooks` never leaves a
+    component unregistered.
+    """
+    manifest = section(plugin.extensions, host.name, "manifest") or {}
+    named = with_manifest(Named(), host.name, manifest)
+    sections = plugin.extensions.get(host.name)
+    if not isinstance(sections, dict) or "hooks" not in sections:
+        match named.hooks:
+            case HooksKey():
+                return HooksNamed.STATED
+            case FixedHooks():
+                return HooksNamed.DEFAULT
+    where = f"{plugin.name}: extensions.{host.name}.hooks"
+    if sections["hooks"] != HooksNamed.DEFAULT.value:
+        raise Rejected("INVALID_EXTENSION", f"{where} must be {HooksNamed.DEFAULT.value!r}")
+    if named.hooks is not HooksKey.ABSENT:
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{where} says that the manifest has no 'hooks', but the IR keeps one for it",
+        )
+    paths = {component.path for component in plugin.of(Hooks)}
+    if len(paths) != 1 or not found(paths, host.name, Kind.HOOKS, named):
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{where} says that {host.name} loads the hook component by default, but the plugin "
+            "has not exactly one, at such a place",
+        )
+    return HooksNamed.DEFAULT
+
+
+def _events(files: Mapping[str, File], path: str) -> tuple[str, ...]:
+    """The events of a Claude hook file. One that xchg cannot read rejects elsewhere, or is copied."""
+    file = files.get(path)
+    match NotJson.NOT_JSON if file is None else _parsed(file.data, path):
+        case Parsed(value=dict() as document):
+            hooks = document.get("hooks")
+            return tuple(hooks) if isinstance(hooks, dict) else ()
+        case Parsed() | NotJson() | Rejected():
+            return ()
 
 
 def skills_in(

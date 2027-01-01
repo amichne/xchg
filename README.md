@@ -133,16 +133,24 @@ loads them.
 | `UNREAD` | `check` only: xchg does not model a value of a registered hook file |
 
 Some hosts register a file only because of where it is. A Codex plugin that stores
-`hooks/hooks.json` without naming it in the manifest has no such hook, but Claude runs it.
-Each stored agent, command, hook, or MCP file that a projection turns on this way gets a
-`DERIVED` finding whose subject is the kind and the path:
+`agents/reviewer.md` has no such agent, but Claude registers it. Each stored agent, command, or
+MCP file that a projection turns on this way gets a `DERIVED` finding whose subject is the kind
+and the path:
 
 ```json
-{"plugin": "release-kit", "code": "DERIVED", "subject": "HOOKS hooks/hooks.json",
- "detail": "The target registers this file because of its location, but the source has no HOOKS component at this path"}
+{"plugin": "release-kit", "code": "DERIVED", "subject": "AGENT agents/reviewer.md",
+ "detail": "The target registers this file because of its location, but the source has no AGENT component at this path"}
 ```
 
 To keep such a file off, move or remove it in the source. xchg copies it either way.
+
+A hook file is the exception, because a hook runs a command. Claude and Codex load `hooks/hooks.json`
+when no manifest value replaces it, and so does Copilot with a legacy manifest, which may also have
+the file at `hooks.json`. With an Agent Plugins manifest, Copilot loads
+`com.github.copilot/hooks/hooks.json`. With version 1.1.0 of that manifest it also loads a root
+`hooks.json`, which xchg does not model and rejects with `UNSUPPORTED_HOOKS`. A projection that would leave a stored hook file at such a
+place, where the target loads it and the IR has no hook component, rejects with `STORED_HOOKS`.
+`docs/evaluation.md` has the places of each host and the values that replace them.
 
 Between Claude, Codex, and Copilot a projection translates each registered hook file entry by entry.
 The target file has the target's names for events, tools, and the plugin root. Each entry that the

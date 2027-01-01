@@ -1,0 +1,18 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": "plugins/review-kit",
+      "files": {
+        ".claude-plugin/plugin.json": "sha256:6b75a2d2303ddadf965f518b286c0f33673ff7f87313a4b9b28a857b4cd96ca1",
+        "com.github.copilot/hooks/hooks.json": "sha256:c5aa34d25edf2d8fc6013014aa563b3ce2fc536427d88d42159862b9e062a322",
+        "hooks.json": "sha256:f5867d1f9badb75d72d1131f1b4caf9b56fc797df03972e3cadf7dbbf0da6870"
+      },
+      "executables": []
+    }
+  ]
+}

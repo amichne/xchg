@@ -11,12 +11,25 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, assert_never
 
 from xchg import agenttools
-from xchg.discovery import Named, found
+from xchg.discovery import (
+    COPILOT_AGENT_PLUGINS_HOOKS,
+    COPILOT_HOOKS,
+    CopilotManifest,
+    FixedHooks,
+    Named,
+    component_at,
+    copilot_manifest,
+    copilot_portable,
+    copilot_preferred,
+    found,
+    with_manifest,
+)
 from xchg.findings import Code
 from xchg.hosts.base import (
     COPILOT,
     Builder,
     Convention,
+    HooksNamed,
     InPlace,
     OneDocument,
     Payload,
@@ -25,9 +38,12 @@ from xchg.hosts.base import (
     SkillsScan,
     agent_at,
     common,
+    default_hooks,
+    hooks_named,
     kept_keys,
     locked,
     manifest_fields,
+    mark_default,
     modeled,
     plugin_from,
     redundant_fields,
@@ -67,6 +83,7 @@ from xchg.jsonvalue import (
 from xchg.paths import File, read_required, read_tree, relative
 
 if TYPE_CHECKING:
+    from collections.abc import Container, Mapping
     from pathlib import Path
 
     from xchg.hosts.base import Place
@@ -74,7 +91,6 @@ if TYPE_CHECKING:
 
 CATALOG = COPILOT.layout.catalog
 MANIFEST = "plugin.json"
-HOOKS = "hooks.json"
 
 
 class Copilot:
@@ -131,6 +147,14 @@ class Copilot:
         shared = common(manifest)
         consumed = {"name", *shared.consumed}
         components = _components(name, files, manifest, consumed)
+        _supported(name, manifest)
+        _read_first(name, files, manifest)
+        _no_portable(name, files, manifest)
+        by_default = default_hooks(files, COPILOT, manifest, name)
+        if by_default:
+            _ranked(name, entry, by_default[0])
+            mark_default(extension, COPILOT, manifest)
+        components += [Hooks(_stem(path), path) for path in by_default]
         manifest_extras = without(manifest, consumed)
         if manifest_extras:
             extension["manifest"] = manifest_extras
@@ -203,17 +227,29 @@ class Copilot:
         stored = tuple(files)
         registration = self._registration(build, plugin, skills)
         hooks = self._hooks(build, market, plugin, payload, entry)
-        for path in hooks.paths:
-            registration["hooks"] = "./" + path
+        _nameable(plugin, hooks)
+        match hooks_named(plugin, COPILOT):
+            case HooksNamed.STATED:
+                for path in hooks.paths:
+                    registration["hooks"] = "./" + path
+            case HooksNamed.DEFAULT:
+                for path in hooks.paths:
+                    _ranked(plugin.name, entry, path)
         for key, file in files.items():
             build.put(place, key, file)
         manifest = manifest_fields(plugin)
         manifest.update(registration)
         manifest.update(without(hooks.manifest, set(manifest)))
+        _read_first(plugin.name, files, manifest)
+        _no_portable(plugin.name, files, manifest)
+        _names_a_file(plugin.name, files, manifest)
         build.put_json(place, MANIFEST, manifest)
-        build.report_found(
-            plugin, stored, Named(skills=skills.directory, agents=_directory(manifest, "agents"))
+        named = Named(
+            skills=skills.directory,
+            agents=_directory(manifest, "agents"),
         )
+        named = with_manifest(named, COPILOT.name, manifest)
+        build.report_found(plugin, stored, named, hooks)
         return entry
 
     def _registration(self, build: Builder, plugin: Plugin, skills: SkillsScan) -> JsonObject:
@@ -257,11 +293,92 @@ class Copilot:
             raise Rejected("INVALID_SHAPE", f"{plugin.name}: Copilot accepts one hooks file")
         if market.origin == COPILOT.name or not hooks:
             return build.register_hooks(plugin, payload, InPlace.IN_PLACE, entry)
-        if HOOKS in payload.files:
-            raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {HOOKS} is not a hook file")
+        if COPILOT_HOOKS in payload.files:
+            raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {COPILOT_HOOKS} is not a hook file")
         files = len({component.path for component in hooks})
         detail = f"Translated {files} hook file(s) to Copilot's single hooks document"
-        return build.register_hooks(plugin, payload, OneDocument(HOOKS, detail), entry)
+        return build.register_hooks(plugin, payload, OneDocument(COPILOT_HOOKS, detail), entry)
+
+
+def _supported(plugin: str, manifest: JsonObject) -> None:
+    """Reject a manifest that Copilot rejects, because then it loads nothing of the plugin."""
+    match copilot_manifest(manifest):
+        case (
+            CopilotManifest.LEGACY
+            | CopilotManifest.AGENT_PLUGINS_1_0
+            | CopilotManifest.AGENT_PLUGINS_1_1
+        ):
+            return
+        case CopilotManifest.UNSUPPORTED:
+            raise Rejected(
+                "UNSUPPORTED_MANIFEST",
+                f"{plugin}: copilot supports versions 1.0.0 and 1.1.0 of Agent Plugins and rejects "
+                f"a plugin with another one, and its manifest has the '$schema' "
+                f"{manifest['$schema']!r}",
+            )
+
+
+def _read_first(plugin: str, files: Container[str], manifest: JsonObject) -> None:
+    """Reject a plugin in which Copilot reads another manifest than the one at the root."""
+    preferred = copilot_preferred(files, manifest)
+    if preferred is not None:
+        raise Rejected(
+            "UNSUPPORTED_MANIFEST",
+            f"{plugin}: copilot reads {preferred} before a legacy {MANIFEST} at the root, so "
+            f"{preferred} says what copilot loads, and xchg reads only the one at the root",
+        )
+
+
+def _no_portable(plugin: str, files: Container[str], manifest: JsonObject) -> None:
+    """Reject a hook file that Copilot can load in a form that xchg does not model."""
+    path = copilot_portable(files, manifest)
+    if path is not None:
+        raise Rejected(
+            "UNSUPPORTED_HOOKS",
+            f"{plugin}: with an Agent Plugins 1.1.0 manifest, copilot also loads a {path} at the root "
+            "in the portable form, which xchg does not model",
+        )
+
+
+def _names_a_file(plugin: str, files: Mapping[str, File], manifest: JsonObject) -> None:
+    """Reject a `hooks` path of a legacy manifest without a file, beside a default hook file.
+
+    Copilot then loads the default file, so such a value does not replace it.
+    """
+    value = manifest.get("hooks")
+    legacy = copilot_manifest(manifest) is CopilotManifest.LEGACY
+    absent = legacy and isinstance(value, str) and relative(value) not in files
+    if absent and found(files, COPILOT.name, Kind.HOOKS, Named()):
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{plugin}: extensions.copilot.manifest.hooks names {value!r}, where the output has no "
+            "file, and Copilot CLI 1.0.129 then loads the default hook file",
+        )
+
+
+def _ranked(plugin: str, entry: JsonObject, path: str) -> None:
+    """Reject a hook file that Copilot loads by default when the catalog entry has hooks too."""
+    if "hooks" in entry:
+        raise Rejected(
+            "UNDECIDABLE_HOOKS",
+            f"{plugin}: the page of copilot documents a 'hooks' value in the catalog entry, and xchg "
+            f"does not model one beside {path}; Copilot CLI 1.0.129 ignored the value",
+        )
+
+
+def _nameable(plugin: Plugin, hooks: RegisteredHooks) -> None:
+    """Reject hooks that the manifest in the IR cannot make Copilot load."""
+    _supported(plugin.name, hooks.manifest)
+    named = with_manifest(Named(), COPILOT.name, hooks.manifest)
+    for path in hooks.paths:
+        loads = component_at(COPILOT.name, Kind.HOOKS, path, named) == path
+        if isinstance(named.hooks, FixedHooks) and not loads:
+            raise Rejected(
+                "UNSUPPORTED_MANIFEST",
+                f"{plugin.name}: an Agent Plugins manifest of copilot cannot name {path}, and "
+                "copilot loads the hooks that xchg can write only from "
+                f"{COPILOT_AGENT_PLUGINS_HOOKS}",
+            )
 
 
 def _spelled(place: Place, plugin_root: str | None) -> str:
@@ -310,7 +427,7 @@ def _components(
         *(agent_at(files, _agent_name(key), key, agenttools.COPILOT, plugin) for key in agents),
     ]
     hooks = manifest.get("hooks")
-    if isinstance(hooks, str):
+    if isinstance(hooks, str) and copilot_manifest(manifest) is CopilotManifest.LEGACY:
         consumed.add("hooks")
         path = relative(hooks)
         components.append(Hooks(_stem(path), path))

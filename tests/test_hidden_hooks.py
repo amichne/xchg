@@ -88,7 +88,7 @@ def test_a_new_manifest_does_not_uncover_the_hooks_that_an_entry_hides(
 @pytest.mark.parametrize("hooks", [{}, "./other.json", [document("Stop")]])
 def test_an_entry_that_hides_nothing_gets_its_manifest(hooks: Json, tmp_path: Path) -> None:
     """Claude lists the hooks of the file, with and without a `plugin.json`, and no other ones."""
-    source = composed(tmp_path, hooks, NoTool(), file=FILE, registered=False)
+    source = composed(tmp_path, hooks, NoTool(), file=FILE, registered=True)
     assert MANIFEST in claude(source, tmp_path).files
 
 

@@ -1,0 +1,6 @@
+{
+  "name": "review-kit",
+  "version": "1.0.0",
+  "description": "Review helpers.",
+  "hooks": "./com.github.copilot/hooks/hooks.json"
+}

@@ -21,6 +21,13 @@
       },
       "version": "1.0.0",
       "description": "Release helpers.",
+      "components": [
+        {
+          "kind": "HOOKS",
+          "name": "hooks",
+          "path": "hooks/hooks.json"
+        }
+      ],
       "extensions": {
         "codex": {
           "entry": {
@@ -30,6 +37,7 @@
             },
             "category": "Productivity"
           },
+          "hooks": "DEFAULT",
           "manifest": {
             "interface": {
               "displayName": "Release Kit",
