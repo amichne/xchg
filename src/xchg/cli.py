@@ -10,14 +10,25 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from xchg import ir, lock
+from xchg.hostcheck import (
+    HostRefused,
+    Need,
+    NoQuestion,
+    Question,
+    bundled,
+    hosts_json,
+    question,
+    verified,
+)
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import JsonObject, Rejected, dumps, load
 from xchg.normal import check
 from xchg.publish import fresh_target, publish
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
+    from xchg.hostcheck import RecordSource
     from xchg.hosts.base import Projection
 
 
@@ -69,7 +80,27 @@ def _parser() -> argparse.ArgumentParser:
         for flag in flags:
             dest, choices, usage = options[flag]
             _ = command.add_argument(flag, required=True, dest=dest, choices=choices, help=usage)
+        if name in {Command.PROJECT, Command.CONVERT}:
+            _add_host_version(command)
     return parser
+
+
+def _add_host_version(command: argparse.ArgumentParser) -> None:
+    _ = command.add_argument(
+        "--host-version",
+        action="append",
+        default=[],
+        metavar="HOST=X.Y.Z",
+        help="Say what the record of live runs proves for this version of the target host",
+    )
+    _ = command.add_argument(
+        "--require-validated",
+        action="store_const",
+        const=Need.VALIDATED,
+        default=Need.REPORT,
+        dest="need",
+        help="Reject unless the record validates the tree for --host-version",
+    )
 
 
 def _source(value: str) -> Path:
@@ -79,18 +110,29 @@ def _source(value: str) -> Path:
     return path.resolve()
 
 
-def _write(market: ir.Marketplace, target_host: str, source: Path, out: str) -> JsonObject:
-    target = fresh_target(out, source)
-    projection: Projection = HOSTS[target_host].project(market, source)
+def _write(
+    market: ir.Marketplace,
+    source: Path,
+    args: argparse.Namespace,
+    asked: Question | NoQuestion,
+) -> JsonObject:
+    target = fresh_target(args.out, source)
+    projection: Projection = HOSTS[args.target].project(market, source)
+    match asked:
+        case NoQuestion():
+            hosts: JsonObject = {}
+        case Question():
+            hosts = hosts_json(verified(asked, projection.files))
     publish(projection.files, target)
     return {
         "type": "PROJECTED",
         "from": market.origin,
-        "to": target_host,
+        "to": args.target,
         "plugins": len(market.plugins),
         "files": len(projection.files),
         "out": str(target),
         "findings": [f.to_json() for f in projection.findings],
+        **hosts,
     }
 
 
@@ -116,28 +158,38 @@ def _read_ir(path: Path) -> ir.Marketplace:
     return ir.decode(load(data, "IR file", ir.MAX_IR_DEPTH))
 
 
-def run(argv: Sequence[str]) -> bytes:
+def run(argv: Sequence[str], record: Callable[[], RecordSource]) -> bytes:
+    """Run one command. Only a question about a host version calls `record`."""
     args = _parser().parse_args(argv)
-    source = _source(args.source)
     match Command(args.command):
         case Command.INGEST:
-            outcome = ir.encode(HOSTS[args.origin].ingest(source))
+            outcome = ir.encode(HOSTS[args.origin].ingest(_source(args.source)))
         case Command.CHECK:
-            outcome = check(HOSTS[args.origin], source).to_json()
+            outcome = check(HOSTS[args.origin], _source(args.source)).to_json()
         case Command.VERIFY:
-            outcome = _verify(args.origin, source)
+            outcome = _verify(args.origin, _source(args.source))
         case Command.PROJECT:
-            outcome = _write(_read_ir(Path(args.ir)), args.target, source, args.out)
+            asked = question(args.host_version, args.need, args.target, record)
+            source = _source(args.source)
+            outcome = _write(_read_ir(Path(args.ir)), source, args, asked)
         case Command.CONVERT:
-            outcome = _write(HOSTS[args.origin].ingest(source), args.target, source, args.out)
+            asked = question(args.host_version, args.need, args.target, record)
+            source = _source(args.source)
+            outcome = _write(HOSTS[args.origin].ingest(source), source, args, asked)
     return dumps(outcome)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, record: Callable[[], RecordSource] = bundled) -> int:
     try:
-        output = run(sys.argv[1:] if argv is None else argv)
+        output = run(sys.argv[1:] if argv is None else argv, record)
     except Rejected as rejection:
-        outcome = {"type": "REJECTED", "code": rejection.code, "message": rejection.message}
+        outcome: JsonObject = {
+            "type": "REJECTED",
+            "code": rejection.code,
+            "message": rejection.message,
+        }
+        if isinstance(rejection, HostRefused):
+            outcome |= hosts_json(rejection.answer)
         print(json.dumps(outcome), file=sys.stderr)
         return 1
     except OSError as error:
