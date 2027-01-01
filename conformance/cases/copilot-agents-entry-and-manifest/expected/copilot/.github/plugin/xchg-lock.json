@@ -1,0 +1,19 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "copilot",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".github/plugin/review-kit",
+      "files": {
+        "agents/x.agent.md": "sha256:4eda6a7f242800daedeccd38ddb9ad11c91dc53ed1afeced7af25451462e31bf",
+        "agents/y.md": "sha256:f49d4e8fa3daeeb7938ae49fbe4a17d3916021f84d20c007dbbacdc85e3d53f6",
+        "custom/z.md": "sha256:3cc68c3f66aaf210fb55e4582be1c4a4b1904dc588cce5b09bb5461c8886171c",
+        "plugin.json": "sha256:70e793b49ed609de4b52df81d8b1ecab3074c161c713cf7172a46d26f195e6e6"
+      },
+      "executables": []
+    }
+  ]
+}

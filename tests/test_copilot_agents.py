@@ -323,6 +323,22 @@ def test_the_entry_registers_no_agent(entry: Json, tmp_path: Path) -> None:
     assert ("DROPPED", "copilot.entry.agents") in [(f.code.value, f.subject) for f in findings]
 
 
+@pytest.mark.parametrize("target", ["claude", "codex", "amp", "pi"])
+def test_the_value_of_the_entry_is_lost_also_beside_the_same_in_the_manifest(
+    target: str, tmp_path: Path
+) -> None:
+    source = copilot(tmp_path, {"agents": "./agents"}, X, Y)
+    path = tmp_path / ".github/plugin/marketplace.json"
+    catalog = json.loads(path.read_bytes())
+    catalog["plugins"][0] |= {"agents": "./agents", "version": "1.0.0"}
+    _ = path.write_text(json.dumps(catalog))
+    market = HOSTS["copilot"].ingest(source)
+    findings = HOSTS[target].project(market, source).findings
+    lost = [f.subject for f in findings if f.code.value == "DROPPED" and f.plugin]
+    assert "copilot.entry.agents" in lost
+    assert "copilot.manifest.agents" not in lost
+
+
 @pytest.mark.parametrize("version", ["1.0.0", "1.1.0"])
 @pytest.mark.parametrize("field", ["absent", ["./custom/z.md"], "./agents", 1])
 def test_an_agent_plugin_has_its_agents_in_one_directory(

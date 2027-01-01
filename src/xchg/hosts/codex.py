@@ -31,6 +31,7 @@ from xchg.hosts.base import (
     HooksNamed,
     InPlace,
     Projection,
+    Redundant,
     SkillsScan,
     common,
     component_file,
@@ -168,7 +169,7 @@ class Codex:
         for field, value in (("owner", market.owner), ("description", market.description)):
             if value is not None:
                 build.note("", Code.DROPPED, field, "Codex marketplaces have no such field")
-        build.dropped("", market.extensions, {})
+        build.dropped("", market.extensions, Redundant())
         entries: list[Json] = []
         for plugin in market.plugins:
             entry = self._project_plugin(build, market, plugin, root)
