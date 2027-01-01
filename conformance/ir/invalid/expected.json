@@ -60,5 +60,7 @@
   "object-agent-skills.json": "INVALID_SHAPE",
   "empty-agent-skill-name.json": "INVALID_SHAPE",
   "skill-with-skills.json": "UNKNOWN_FIELD",
-  "version-2.json": "UNSUPPORTED_IR"
+  "version-2.json": "UNSUPPORTED_IR",
+  "duplicate-agent-path.json": "DUPLICATE_AGENT",
+  "remote-with-components.json": "INVALID_SHAPE"
 }

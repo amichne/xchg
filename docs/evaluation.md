@@ -361,7 +361,10 @@ different guarantee:
 An agent can start with the whole text of some skills in its context. `Agent.skills` holds their
 names in the order of the author. Each name is the name of a `SKILL` component of the same plugin,
 and no name is there twice. `Plugin` checks both when it is built, so ingest and the IR decoder
-reject the same lists, with `UNKNOWN_PRELOAD` and `DUPLICATE_PRELOAD`. `Ir.pkl` has the same rules.
+reject the same lists, with `UNKNOWN_PRELOAD` and `DUPLICATE_PRELOAD`. One file states one list, so
+two `AGENT` components of a plugin never share a path; the decoder rejects them with
+`DUPLICATE_AGENT`. A `REMOTE` plugin has no components, because xchg never fetches it, so it has no
+list to lose. A document that gives it one rejects with `INVALID_SHAPE`. `Ir.pkl` has the same rules.
 
 The documentation of the hosts was read on 2027-01-01. No host session ran, so each row is a
 documentation fact.
@@ -410,9 +413,9 @@ prompt that xchg converts from it, and the prompt does not hold the list.
 A host finds a preloaded skill by its name. When the target registers no such skill of the plugin,
 because it does not look in that directory, the name leaves the file with a `DROPPED` finding. So
 the projection ingests on its target. When the target does not register the agent itself, because
-of its directory, the `DROPPED` finding names the whole list. An agent file that only the target registers has no list in
-the IR. Its `DERIVED` finding names what it preloads, and a list that ingest would reject rejects
-the projection with the same code.
+of its directory, the `DROPPED` finding names the whole list. An agent file that only the target
+registers has no list in the IR. Its `DERIVED` finding names what it preloads, and a list that
+ingest would reject rejects the projection with the same code.
 
 **Limits.**
 

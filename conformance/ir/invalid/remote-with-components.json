@@ -1,0 +1,36 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 3,
+  "origin": "claude",
+  "name": "invalid",
+  "plugins": [
+    {
+      "name": "solo",
+      "source": {
+        "type": "REMOTE",
+        "host": "codex",
+        "spec": {
+          "source": "github",
+          "repo": "example/solo"
+        }
+      },
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "critic",
+          "path": "agents/critic.md",
+          "skills": [
+            "review"
+          ]
+        }
+      ]
+    }
+  ]
+}

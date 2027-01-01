@@ -19,7 +19,7 @@ catalogs name only directories below their own tree. An IR file with origin `amp
 can state another directory; such a plugin goes to the conventional one, with a `DERIVED`
 finding.
 
-An IR plugin is either a directory (`LOCAL`), a host-native remote spec (`REMOTE`),
+An IR plugin is either a directory (`LOCAL`), a host-native remote spec without components (`REMOTE`),
 or `COMPOSED` from files anywhere under the marketplace root. A composed plugin
 lets a producer reference shared primitives without first building a plugin
 directory. See [`conformance/cases/composed-basic`](conformance/cases/composed-basic).
@@ -265,12 +265,13 @@ skills:
 
 An agent file without the key preloads nothing. It rejects only when xchg cannot read its
 frontmatter and the word `skills` is where a YAML reader could find a key. A list that the IR
-cannot hold rejects, and the message names the file:
+cannot hold rejects, and the message names the file or the agent:
 
 | Code | Meaning |
 | --- | --- |
 | `UNKNOWN_PRELOAD` | A name is no skill that the same plugin registers |
 | `DUPLICATE_PRELOAD` | The list holds a name twice |
+| `DUPLICATE_AGENT` | An IR file states two agents at one path, so one file would hold two lists |
 | `UNDECIDABLE_PRELOAD` | `skills` has another form, such as `review, plan`, a quoted name, or a name that YAML reads as another type, such as `true`; or xchg cannot read the frontmatter around it without a guess |
 
 A skill that Claude or Copilot does not register after a projection, because of its directory,

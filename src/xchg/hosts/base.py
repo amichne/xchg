@@ -34,7 +34,7 @@ from xchg.ir import (
     Skill,
     Source,
     admit_preloads,
-    distinct_skills,
+    distinct_paths,
     person,
     person_json,
 )
@@ -1182,7 +1182,7 @@ def plugin_from(
         repository=shared.repository,
         license=shared.license,
         keywords=shared.keywords,
-        components=distinct_skills(
+        components=distinct_paths(
             tuple(sorted(components, key=lambda c: (list(Kind).index(c.kind), c.path))), name
         ),
         extensions=extensions,

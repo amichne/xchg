@@ -158,7 +158,8 @@ class LocalSource {
   path: RelativePath(!split("/").contains(".git"))
 }
 
-/// A host-native source spec, carried verbatim and never fetched.
+/// A host-native source spec, carried verbatim and never fetched. So its plugin has no
+/// components.
 class RemoteSource {
   type: "REMOTE"
   host: Identity
@@ -238,11 +239,14 @@ class Plugin {
   license: NonEmpty?
   keywords: Listing<NonEmpty>
   /// A COMPOSED plugin's components all name a source; any other plugin's never do.
-  /// Two skills never share a path: one directory has one invocation policy.
+  /// Two skills never share a path: one directory has one invocation policy. Nor do two
+  /// agents: one file has one list of preloaded skills.
   components: Listing<Component>(
     if (source is ComposedSource) toList().every((c) -> c.source != null)
     else toList().every((c) -> c.source == null),
+    isEmpty || !(source is RemoteSource),
     toList().filterIsInstance(Skill).isDistinctBy((s) -> s.path),
+    toList().filterIsInstance(Agent).isDistinctBy((a) -> a.path),
     preloadsOwnSkills(toList())
   )
   files: Listing<FileRef>(isEmpty || source is ComposedSource)
