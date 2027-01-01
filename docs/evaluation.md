@@ -789,6 +789,9 @@ projection, and the `HIDDEN_HOOKS` rule ask them. This was measured with Claude 
 - Without a `plugin.json`, a projection to Claude never writes the path of a hook file into the entry.
   The inline hooks of the entry stay, and a component that Claude then does not load is
   `REFERENCE_ONLY`. The `ir-entry-hooks` case has one.
+- A file `.claude-plugin/plugin.json` that such a plugin stores would change what Claude loads, so it
+  rejects with `OUTPUT_CONFLICT`. Only an IR document of another origin gets there. The
+  `ir-stored-claude-manifest` case has one.
 
 One exception of the last row is a known limit. With a `plugin.json`, an event that the entry also has
 runs only the hooks of the entry. xchg still takes the whole file as a component, so another host
@@ -1691,7 +1694,7 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
 | Claude | 34 | 26 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
-| Codex | 37 | 27 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
+| Codex | 38 | 28 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
 | Copilot | 12 | 10 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
@@ -1766,6 +1769,7 @@ The files that reject are not in these totals.
 | `ir-shared-hook-file-collision/input/.agents/plugins/review-kit/kit.json` | 3 | 1 | `EXTRA_FIELD` 2 |
 | `ir-shared-hook-file-directory/expected/codex/.agents/plugins/review-kit/style/kit.json` | 0 | 0 | none |
 | `ir-shared-hook-file-directory/input/plugins/review-kit/style/kit.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
+| `ir-stored-claude-manifest/input/source/stored.json` | 1 | 1 | none |
 | `pi-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `pi-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `pi-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |

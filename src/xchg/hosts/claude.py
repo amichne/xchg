@@ -312,7 +312,13 @@ class Claude:
             case dict():
                 build.put_json(place, MANIFEST, manifest)
             case NoManifest():
-                pass
+                if MANIFEST in files:
+                    raise Rejected(
+                        "OUTPUT_CONFLICT",
+                        f"{plugin.name}: the IR says that the catalog entry is the manifest on "
+                        f"Claude, but the plugin stores {MANIFEST}, which would change what Claude "
+                        "loads",
+                    )
         named = _named(manifest, entry)
         _unregistered(build, plugin, skills, payload, _unloaded(named.claude_hooks, hooks.paths))
         build.report_found(plugin, stored, named)
