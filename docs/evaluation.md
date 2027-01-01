@@ -774,14 +774,19 @@ must read them. The `codex-unread-hooks` case has three `UNREAD` findings in two
 `read` in `src/xchg/claudehooks.py` is the one reading of the entry. An ingest, `check`, each
 projection, and the `HIDDEN_HOOKS` rule ask them. This was measured with Claude Code 2.1.358, by
 `claude plugin details`, which lists hooks, and by `claude --init-only`, which runs those of
-`SessionStart` and `Setup`. "Runs" means that one of them showed it:
+`SessionStart` and `Setup`. Each cell below was seen in a run, except the two that say otherwise:
 
 | `plugin.json` | `hooks` of the entry | `hooks/hooks.json` | Another hook file |
 | --- | --- | --- | --- |
-| absent | none, or `{}` | Runs | Nothing can name it |
+| absent | none, or `{}` | Runs | Nothing can name it, so there was no run |
 | absent | a path or a list, which Claude reports as an error | Runs | Is refused |
-| absent | an object with an event, also with an empty list | Is replaced | Is replaced |
-| present | any of these | Runs, except an event that the object of the entry has too | Runs when `plugin.json` names it, with the same exception |
+| absent | an object with an event, also with an empty list | Is replaced | Nothing can name it, so there was no run |
+| present | any of these | Runs, except an event that the object of the entry has too | Runs when `plugin.json` names it, with the same exception. Seen with an object in the entry |
+
+With a `plugin.json`, a path or a list in the entry is an error too, and with `strict: false` in the
+entry a `hooks` object, also `{}`, keeps the whole plugin from loading: "Plugin p has conflicting
+manifests". The vendor page says the same. xchg does not model that, and reads such a plugin as if the
+key were absent.
 
 - A replaced `hooks/hooks.json` is no component for an ingest. The file is copied, and `check` and each
   projection report it as `REFERENCE_ONLY`. The `claude-entry-hooks` case has one.
