@@ -12,8 +12,8 @@
 #
 # The command gets the loopback interface alone, no process besides its own, and a new empty home.
 # src/sandboxprobe.py runs first, and the command starts only when every check of it holds. When the
-# command ends, each process that it left ends too, and its home, shared memory, semaphores, and
-# message queues are gone. docs/evaluation.md says what this does not prove.
+# command ends, each process that it left ends too, and its home, shared memory, semaphores,
+# message queues, and keys are gone. docs/evaluation.md says what this does not prove.
 set -eu
 
 PLACE=/run/xchg-live # Everything that the command gets is here, in a /run of its own.
@@ -21,6 +21,19 @@ PLACE=/run/xchg-live # Everything that the command gets is here, in a /run of it
 stop() {
     echo "sandbox: outcome=$*" >&2
     exit 2
+}
+
+# A mount that stays writable could pass the probe, which does not look everywhere. So only the old
+# /proc and what systemd mounts below it may stay as they are: `inside` removes both. Images leave /opt
+# and /usr/share writable for everybody, and later steps run node and uv from /opt.
+every_mount_read_only() {
+    targets=$(findmnt -rno TARGET)
+    echo "$targets" | while read -r target; do
+        case "$target" in
+            /proc | /proc/sys/fs/binfmt_misc) ;;
+            *) mount -o remount,bind,ro "$target" || stop "NOT_READ_ONLY $target" ;;
+        esac
+    done
 }
 
 # As root, in the new namespaces. This shell is process 1 and stays, so a signal of the command
@@ -35,24 +48,15 @@ inside() {
     # A mount of this type still shows the message queues outside. A new queue needs no mount.
     findmnt -rn -t mqueue -o TARGET | while read -r target; do umount "$target"; done
 
-    # A mount that stays writable could pass the probe, which does not look everywhere. So only the
-    # old /proc and what systemd mounts below it may stay as they are: both are gone below.
-    # Images leave /opt and /usr/share writable for everybody, and later steps run node and uv from
-    # /opt, so every mount becomes read-only.
-    targets=$(findmnt -rno TARGET)
-    echo "$targets" | while read -r target; do
-        case "$target" in
-            /proc | /proc/sys/fs/binfmt_misc) ;;
-            *) mount -o remount,bind,ro "$target" || stop "NOT_READ_ONLY $target" ;;
-        esac
-    done
+    every_mount_read_only
 
     # The new /run hides the sockets of the system, because a network namespace does not separate a
-    # socket that has a path. The probe needs three things from outside, and /proc still shows them.
+    # socket that has a path. The probe needs facts from outside, and /proc still shows them.
     mount -t tmpfs -o mode=755,nosuid,nodev tmpfs /run
     mkdir -p "$PLACE/checkout" "$PLACE/hosts" "$PLACE/python" "$PLACE/home" "$PLACE/outside"
     cat "/proc/$outer/net/unix" > "$PLACE/outside/sockets"
     readlink "/proc/$outer/ns/ipc" > "$PLACE/outside/ipc"
+    readlink "/proc/$outer/ns/user" > "$PLACE/outside/user"
     : > "$PLACE/outside/net"
     mount --bind "/proc/$outer/ns/net" "$PLACE/outside/net"
 
@@ -84,8 +88,10 @@ inside() {
 }
 
 # uv keeps its cache in the new home. It needs no network: the scripts have no dependencies.
+# The keyrings come first, because setpriv gives up what the new user namespace needs.
 as_user() {
-    setpriv --reuid "$user" --regid "$(id -g "$user")" --clear-groups --inh-caps=-all \
+    /usr/bin/python3 -I src/sandboxkeys.py enter "$(id -u "$user")" "$(id -g "$user")" \
+        setpriv --reuid "$user" --regid "$(id -g "$user")" --clear-groups --inh-caps=-all \
         --bounding-set=-all --no-new-privs \
         env -i HOME="$PLACE/home" PATH="$path" XCHG_LIVE_HOSTS="$PLACE/hosts" UV_OFFLINE=1 \
         UV_PYTHON_INSTALL_DIR="$PLACE/python" "$@"
@@ -129,6 +135,7 @@ owner=$(stat -c %u:%g "$hosts")
 # The files belong to USER only while the command runs. Later steps and the cache need the owner back.
 if [ "$mode" = prepare ]; then chown -RPh "$(id -u "$user"):$(id -g "$user")" "$hosts"; fi
 status=0
-unshare --net --mount --ipc --pid --fork --kill-child sh "$0" --inside "$$" "$@" || status=$?
+/usr/bin/python3 -I "$1/src/sandboxkeys.py" mark \
+    unshare --net --mount --ipc --pid --fork --kill-child sh "$0" --inside "$$" "$@" || status=$?
 if [ "$mode" = prepare ]; then chown -RPh "$owner" "$hosts"; fi
 exit "$status"

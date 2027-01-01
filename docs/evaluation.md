@@ -2997,8 +2997,13 @@ stops with `NOT_READ_ONLY` when a mount does not become read-only. Only the old 
 - The command has an IPC namespace. Its System V shared memory, semaphores, and message queues, and its
   POSIX message queues, are gone with it. The sandbox has no `/dev/mqueue`, because that mount would
   still show the queues outside. POSIX shared memory and semaphores are files in the private `/dev/shm`.
-- No namespace here covers the keyring that the kernel keeps for a user. A key that one command stores
-  there can be read by the next one, because both run as the same user in the same user namespace.
+- The command has keyrings of its own. `src/sandboxkeys.py` starts it in a user namespace, because the
+  kernel keeps the user keyrings of each user namespace apart, and in a new session keyring, because the
+  one of `sudo` is shared with the steps outside. Only root and the user of the command exist in that
+  namespace. Another user for each mode would not be enough: the keyring of a user stays after its last
+  process, and a key that allows it can be read by every user that knows its serial number. The kernel
+  removes the keys with the namespace, about 0.1 seconds after the command in a local run. That is
+  before the probe of a next command is done.
 
 `bin/live --install download` runs outside, because it needs the registry. It starts no binary of a
 host, and npm runs no script of a package, because `command` in `src/xchglive/install.py` always passes
@@ -3011,13 +3016,16 @@ handle on the network namespace outside, and the kernel must refuse to enter it;
 handle before the command starts. Process 1 would be no target for that: it is in the sandbox itself.
 The check `processes` lists `/proc`, and accepts only the line from process 1 down to the probe and what
 the probe started. The check `ipc` compares the name of the probe's own IPC namespace with the one that
-the script recorded outside, and accepts only another name. The probe connects to each Unix socket in
-the kernel's list from outside the namespace, and to each socket file that it finds below `/run`,
-`/var`, `/tmp`, and `/dev`. It tries to write into `.github`, the hosts, the directory of `uv`, and each
-mount that is not read-only. The write into the hosts must fail in `run` and succeed in `prepare`. A
-walk goes eight directories deep and ends after 30 seconds. The check `mount-flags` reads `nosuid` and
-`nodev` of those five mounts from the kernel. The last line of a probe that holds is
-`probe: outcome=HELD checks=16`. The step fails if something gets out, or if a check gives no clear answer.
+the script recorded outside, and accepts only another name. It also accepts no mount that shows message
+queues. The check `keyrings` does the same for the user namespace. It also accepts only a session
+keyring that is empty and does not lead to the key that the script put into the one outside, and no
+other key in `/proc/keys`. The probe connects to each Unix socket in the kernel's list from outside the
+namespace, and to each socket file that it finds below `/run`, `/var`, `/tmp`, and `/dev`. It tries to
+write into `.github`, the hosts, the directory of `uv`, and each mount that is not read-only. The write
+into the hosts must fail in `run` and succeed in `prepare`. A walk goes eight directories deep and ends
+after 30 seconds. The check `mount-flags` reads `nosuid` and `nodev` of those five mounts from the
+kernel. The last line of a probe that holds is `probe: outcome=HELD checks=17`. The step fails if
+something gets out, or if a check gives no clear answer.
 
 The probe shows what the sandbox refuses before a host starts. It does not make a hostile host's result
 true: the hosts of one command run as the same user as `bin/live`, so such a host could change that

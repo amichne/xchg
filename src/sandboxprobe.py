@@ -30,6 +30,11 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
 CHECKOUT = Path(__file__).resolve().parents[1]
+# `python3 -I` leaves out the directory of this file. The checkout is read-only in the sandbox.
+sys.path.append(str(CHECKOUT / "src"))
+
+from sandboxkeys import MARKER, SESSION, keyctl  # noqa: E402
+
 DOCKER_SOCKET = "/var/run/docker.sock"
 SECONDS = 20.0
 _SHOWN = 300
@@ -41,8 +46,13 @@ OUTSIDE_NET = "/run/xchg-live/outside/net"
 """A handle on the network namespace outside. The script removes it before the command starts."""
 OUTSIDE_IPC = "/run/xchg-live/outside/ipc"
 """The name of the IPC namespace outside, as `/proc/PID/ns/ipc` gives it. The script writes it."""
+OUTSIDE_USER = "/run/xchg-live/outside/user"
+"""The name of the user namespace outside. The script writes it."""
 PRIVATE = ("/tmp", "/dev/shm")  # noqa: S108 - the script mounts a new file system on each.
 """Where the user may write in both modes, besides its home."""
+KEYRING_ID, SEARCH_KEYS, READ_KEY = 0, 10, 11
+"""Operations of `keyctl`. Reading a keyring gives the serial numbers of its keys."""
+SERIAL_BYTES = 4
 FLAGS = frozenset({"nosuid", "nodev"})
 DEPTH = 8
 """How many directories below its start a walk goes."""
@@ -69,6 +79,7 @@ class Check(StrEnum):
     NSENTER = "nsenter"
     PROCESSES = "processes"
     IPC = "ipc"
+    KEYRINGS = "keyrings"
     SOCKETS = "sockets"
     WRITABLE = "writable"
     MOUNT_FLAGS = "mount-flags"
@@ -159,6 +170,35 @@ class Ipc:
 
     outside: str
     inside: str
+    queues: tuple[str, ...] = ()
+    """Each mount that shows message queues. The script leaves none, because it can show those outside."""
+
+
+@dataclass(frozen=True, slots=True)
+class Key:
+    serial: int
+    owner: int
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class Keyrings:
+    """What the probe can reach in the kernel's keys before anything in the sandbox made one.
+
+    The user keyrings belong to the user namespace, so another namespace has others. A key outside
+    that the same user owns is in reach by its serial number all the same, so none may be visible.
+    """
+
+    outside: str
+    inside: str
+    """The names of the two user namespaces."""
+    session: int
+    """The serial number of the session keyring, the one key that the probe should see."""
+    visible: tuple[Key, ...]
+    links: int
+    """How many keys the session keyring holds."""
+    marker: bool
+    """Whether the session keyring leads to the key that the script put into the one outside."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,7 +240,17 @@ class Search:
 
 
 type Fact = (
-    Reached | Denied | Allowed | Groups | Interfaces | Identity | Ipc | Processes | Search | Unknown
+    Reached
+    | Denied
+    | Allowed
+    | Groups
+    | Interfaces
+    | Identity
+    | Ipc
+    | Keyrings
+    | Processes
+    | Search
+    | Unknown
 )
 
 
@@ -251,7 +301,34 @@ def _judge_ipc(names: Ipc) -> Verdict:
     shown = f"outside={names.outside!r} inside={names.inside!r}"
     if not all(re.fullmatch(r"ipc:\[\d+\]", name) for name in (names.outside, names.inside)):
         return Verdict(Result.UNPROVED, f"not the names of two IPC namespaces: {shown}")
+    if names.queues:
+        return Verdict(Result.ESCAPED, f"message queues on {' '.join(names.queues)}; {shown}")
     return Verdict(Result.ESCAPED if names.outside == names.inside else Result.HELD, shown)
+
+
+def _judge_keyrings(seen: Keyrings) -> Verdict:
+    names = (seen.outside, seen.inside)
+    named = all(re.fullmatch(r"user:\[\d+\]", name) for name in names)
+    foreign = tuple(
+        f"{key.serial:08x} {key.name}" for key in seen.visible if key.serial != seen.session
+    )
+    escapes = {
+        "the user namespace is the one outside": named and seen.outside == seen.inside,
+        "the marker from outside is in reach": seen.marker,
+        f"the session keyring holds {seen.links} keys": seen.links > 0,
+        f"visible: {', '.join(foreign)}": bool(foreign),
+    }
+    unanswered = {
+        "no names of two user namespaces": not named,
+        "/proc/keys does not show the session keyring": len(foreign) == len(seen.visible),
+    }
+    return _judge_search(
+        Search(
+            f"outside={seen.outside!r} inside={seen.inside!r} visible={len(seen.visible)}",
+            tuple(said for said, true in escapes.items() if true),
+            tuple(said for said, true in unanswered.items() if true),
+        )
+    )
 
 
 def judge(fact: Fact) -> Verdict:  # noqa: C901, PLR0911 - one case for each kind of fact.
@@ -262,6 +339,8 @@ def judge(fact: Fact) -> Verdict:  # noqa: C901, PLR0911 - one case for each kin
             return Verdict(Result.HELD, message)
         case Ipc():
             return _judge_ipc(fact)
+        case Keyrings():
+            return _judge_keyrings(fact)
         case Processes():
             return _judge_processes(fact)
         case Groups(names):
@@ -356,6 +435,18 @@ def parse_process(line: str) -> Process | Unknown:
         return Unknown(f"no process in {line[:_SHOWN]!r}")
 
 
+def parse_keys(table: str) -> tuple[Key, ...] | Unknown:
+    """Read `/proc/keys`. It shows each key that the process may view, also by its user alone."""
+    found: list[Key] = []
+    for line in table.splitlines():
+        try:
+            serial, _, _, _, _, owner, _, kind, name = line.split(maxsplit=8)
+            found.append(Key(int(serial, 16), int(owner), f"{kind} {name.rpartition(':')[0]}"))
+        except ValueError:
+            return Unknown(f"no key in {line[:_SHOWN]!r}")
+    return tuple(found)
+
+
 def hosts_as_expected(
     mode: Mode, attempt: Reached | Denied | Unknown
 ) -> Reached | Denied | Allowed | Unknown:
@@ -402,6 +493,7 @@ def outside_sockets(table: str) -> tuple[str, ...] | Unknown:
 class Mount:
     path: str
     options: frozenset[str]
+    kind: str
     file_system_options: frozenset[str]
 
 
@@ -413,6 +505,7 @@ def parse_mounts(table: str) -> Iterator[Mount]:
         yield Mount(
             re.sub(r"\\([0-7]{3})", lambda octal: chr(int(octal[1], 8)), fields[4]),
             frozenset(fields[5].split(",")),
+            file_system.split(" ")[0],
             frozenset(file_system.split(" ")[2].split(",")),
         )
 
@@ -425,6 +518,10 @@ def writable_mounts(table: str) -> tuple[str, ...]:
         if "ro" not in mount.options | mount.file_system_options
     )
     return tuple(dict.fromkeys(found))
+
+
+def queue_mounts(table: str) -> tuple[str, ...]:
+    return tuple(mount.path for mount in parse_mounts(table) if mount.kind == "mqueue")
 
 
 def mount_flags(table: str, places: set[str]) -> Search:
@@ -485,7 +582,39 @@ def _processes() -> Fact:
 
 def _ipc() -> Fact:
     try:
-        return Ipc(Path(OUTSIDE_IPC).read_text().strip(), str(Path("/proc/self/ns/ipc").readlink()))
+        return Ipc(
+            Path(OUTSIDE_IPC).read_text().strip(),
+            str(Path("/proc/self/ns/ipc").readlink()),
+            queue_mounts(Path("/proc/self/mountinfo").read_text()),
+        )
+    except OSError as error:
+        return Unknown(str(error))
+
+
+def _marker_in_reach() -> bool:
+    try:
+        _ = keyctl(SEARCH_KEYS, SESSION, b"user", MARKER, 0)
+    except OSError as error:
+        if error.errno == errno.ENOKEY:
+            return False
+        raise
+    return True
+
+
+def _keyrings() -> Fact:
+    try:
+        # The list comes first, because a question about the user keyring makes one.
+        visible = parse_keys(Path("/proc/keys").read_text(errors="replace"))
+        if isinstance(visible, Unknown):
+            return visible
+        return Keyrings(
+            Path(OUTSIDE_USER).read_text().strip(),
+            str(Path("/proc/self/ns/user").readlink()),
+            keyctl(KEYRING_ID, SESSION, 0),
+            visible,
+            keyctl(READ_KEY, SESSION, None, 0) // SERIAL_BYTES,
+            _marker_in_reach(),
+        )
     except OSError as error:
         return Unknown(str(error))
 
@@ -673,6 +802,7 @@ def main(mode: Mode) -> int:
         Check.HOSTS: hosts_as_expected(mode, _write(Path(hosts))),
         Check.TOOLS: _tools(),
         Check.IPC: _ipc(),
+        Check.KEYRINGS: _keyrings(),
         Check.SOCKETS: _sockets(),
         Check.WRITABLE: _writable(private_places(mode, home, hosts)),
         Check.MOUNT_FLAGS: _mount_flags({*PRIVATE, "/run", home, hosts}),
