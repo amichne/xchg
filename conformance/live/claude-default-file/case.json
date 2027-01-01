@@ -1,0 +1,68 @@
+{
+  "origin": "claude",
+  "targets": [
+    "codex",
+    "copilot"
+  ],
+  "session": {
+    "type": "SHELL",
+    "command": "true"
+  },
+  "expected": {
+    "claude": [
+      {
+        "event": "SESSION_START",
+        "marker": "kit-start"
+      },
+      {
+        "event": "PROMPT_SUBMIT",
+        "marker": "kit-prompt"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "kit-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "kit-stop"
+      }
+    ],
+    "codex": [
+      {
+        "event": "SESSION_START",
+        "marker": "kit-start"
+      },
+      {
+        "event": "PROMPT_SUBMIT",
+        "marker": "kit-prompt"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "kit-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "kit-stop"
+      }
+    ],
+    "copilot": [
+      {
+        "event": "SESSION_START",
+        "marker": "kit-start"
+      },
+      {
+        "event": "PROMPT_SUBMIT",
+        "marker": "kit-prompt"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "kit-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "kit-stop"
+      }
+    ]
+  },
+  "differences": []
+}

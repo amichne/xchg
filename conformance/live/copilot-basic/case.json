@@ -1,0 +1,79 @@
+{
+  "origin": "copilot",
+  "targets": [
+    "claude",
+    "codex"
+  ],
+  "session": {
+    "type": "SHELL",
+    "command": "true"
+  },
+  "expected": {
+    "copilot": [
+      {
+        "event": "SESSION_START",
+        "marker": "greet"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "greet-tool"
+      }
+    ],
+    "claude": [],
+    "codex": []
+  },
+  "differences": [
+    {
+      "target": "claude",
+      "side": "ORIGIN_ONLY",
+      "run": {
+        "event": "SESSION_START",
+        "marker": "greet"
+      },
+      "finding": {
+        "plugin": "pair",
+        "code": "DROPPED",
+        "subject": "hooks.json:sessionStart[0].powershell"
+      }
+    },
+    {
+      "target": "claude",
+      "side": "ORIGIN_ONLY",
+      "run": {
+        "event": "PRE_TOOL",
+        "marker": "greet-tool"
+      },
+      "finding": {
+        "plugin": "pair",
+        "code": "DROPPED",
+        "subject": "hooks.json:preToolUse[0]"
+      }
+    },
+    {
+      "target": "codex",
+      "side": "ORIGIN_ONLY",
+      "run": {
+        "event": "SESSION_START",
+        "marker": "greet"
+      },
+      "finding": {
+        "plugin": "pair",
+        "code": "DROPPED",
+        "subject": "hooks.json:sessionStart[0].powershell"
+      }
+    },
+    {
+      "target": "codex",
+      "side": "ORIGIN_ONLY",
+      "run": {
+        "event": "PRE_TOOL",
+        "marker": "greet-tool"
+      },
+      "finding": {
+        "plugin": "pair",
+        "code": "DROPPED",
+        "subject": "hooks.json:preToolUse[0]"
+      }
+    }
+  ]
+}

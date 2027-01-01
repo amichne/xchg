@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/record.sh\" greet",
+        "powershell": "& \"$env:PLUGIN_ROOT/hooks/record.ps1\" greet",
+        "timeoutSec": 15
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/record.sh\" greet-tool",
+        "matcher": "bash"
+      }
+    ]
+  }
+}

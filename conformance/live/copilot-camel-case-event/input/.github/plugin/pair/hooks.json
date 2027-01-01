@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/record.sh\" pair-start"
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/record.sh\" pair-tool",
+        "matcher": "bash"
+      }
+    ]
+  }
+}

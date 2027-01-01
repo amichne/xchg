@@ -309,6 +309,17 @@ its whole list.
 bin/check   # uv sync, ruff format and lint, strict pyright, pytest
 ```
 
+`bin/live` converts the cases of `conformance/live`, runs them on the real Claude, Codex, and Copilot
+binaries with a fake model provider, and compares which hooks ran. It needs Node.js and about 1 GB:
+
+```sh
+export XCHG_LIVE_HOSTS=/path/for/the/binaries
+bin/live --install   # the exact versions of conformance/live/versions.json, from npm
+bin/live
+```
+
+[Live runs](docs/evaluation.md#live-runs) says what this proves and what it does not.
+
 The tests need Pkl 0.32 or later on `PATH`, or `PKL_BIN` set to its path. CI pins
 0.33.0. One test needs Go; without it on `PATH` that test is skipped, except in CI. To
 regenerate the goldens after an intended change, run
