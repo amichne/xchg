@@ -57,7 +57,9 @@ JAVASCRIPT_TESTS = {
     + entries("invalid/expected.json")
     + entries("invalid-bytes/expected.json")
     + entries("bounds.json"),
-    "factory.test.mjs": 8,
+    "decisions.test.mjs": 154,
+    "factory.test.mjs": 16,
+    "hooks.test.mjs": 113,
 }
 """How many tests each file has. Node counts a file without a test as one that passes."""
 

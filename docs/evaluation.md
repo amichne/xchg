@@ -2743,8 +2743,9 @@ sends, and its files hold no session source and no status message.
 xchg will serve the hooks, instructions, and MCP servers of a plugin on Pi with an extension that it
 owns. The extension is one JavaScript file with the same bytes in every package, and a data file,
 `xchg/plugin.json`, that says what one plugin gives to it. This section is the contract of the data
-file. The JavaScript file is `src/xchg/piruntime/extension.mjs`. It reads and checks the data file,
-and serves nothing from it yet. No projection ships either file yet, and no run of Pi covers them.
+file. The JavaScript file is `src/xchg/piruntime/extension.mjs`. It reads and checks the data file
+and [runs its hooks](#what-the-pi-extension-does-with-a-hook). It serves no instruction and no MCP
+server yet. No projection ships either file yet, and no run of Pi covers them.
 
 `schema/PiExtension.pkl` is the contract, schema version 1, and `src/xchg/piextension.py` has the
 types and the only Python codec. `read` in the JavaScript file is the third reader. All three give
@@ -2913,6 +2914,180 @@ takes the grammar from `JSON.parse` and then walks the same text for what that h
 | `1.0` or `1e0` for an integer | gives 1 |
 
 Python and Pkl refuse each of these files. U+FFFD itself is legal.
+
+## What the Pi extension does with a hook
+
+The extension runs the command of a hook as Claude Code runs it, and turns the answer into what Pi
+can do. No run of the real Pi covers this code yet. Its tests replay events to it, and run real
+shell scripts. `tests/piruntime/fixtures/recorded.json` holds the events that Pi 1.12.0 gave in lab
+runs on 2027-01-01. `from-source.json` next to it holds those that no run recorded, with shapes from
+the type declarations of that version.
+
+The rules for the answer are those of the page `https://code.claude.com/docs/en/hooks.md`, read on
+2027-01-01. `tests/piruntime/decisions.test.mjs` has one row for each result of a command, with the
+lines of that page. They are what the vendor documents, and no run of Claude here confirms them.
+
+### Events of Pi
+
+| Event | Pi event | Fields of the payload |
+| --- | --- | --- |
+| `SESSION_START` | `session_start`, and `session_compact` for `COMPACT` | `source` |
+| `PROMPT_SUBMIT` | `input`; `before_agent_start` adds the context | `prompt` |
+| `PRE_TOOL` | `tool_call`; `tool_result` adds the context | `tool_name`, `tool_input`, `tool_use_id` |
+| `STOP` | `agent_before_settle` with the outcome `completed` | `stop_hook_active`, `last_assistant_message` |
+
+Each payload also has `session_id`, `transcript_path`, `cwd`, and `hook_event_name` with the name of
+Claude Code, such as `PreToolUse`. The transcript is the session file of Pi, in the form of Pi. The
+path is empty for a session that Pi does not save. The factory registers handlers only for the
+events that the hooks of the data file need.
+
+- Sources: `startup` is `STARTUP`, `resume` is `RESUME`, `new` is `CLEAR`, and `fork` is `FORK`. A
+  `startup` whose session already holds a message is `RESUME`, because Pi reports that for a session
+  that its command line resumes. A `reload` runs no hook.
+- An input that an extension sends runs no hook.
+- `write` is `Write`, and `bash` is `Bash` with its timeout in milliseconds. `edit` is one `Edit`
+  for each item of `edits`. Another tool runs no hook. `file_path` is the file that Pi changes, see
+  [below](#the-file-of-a-call).
+- `stop_hook_active` is true when a stop hook of any xchg extension made the model continue since
+  the last prompt.
+- In a child session only `PRE_TOOL` hooks run. A child is a process with `PI_SUBAGENT_CHILD=1`, or
+  a session whose file is in the directory that has the name of its parent's file. The second is how
+  `pi-subagents` 0.91.0 stores its sessions, which it does not document.
+
+The hooks of one call run at the same time, as on Claude Code. The items of an `edit` come one after
+the other, up to the first that a hook blocks. The outcome follows from all results in the order of
+the data file, so it does not depend on which hook ends first.
+
+### The file of a call
+
+The extension finds the file by the rule of Pi 1.12.0, read from its `paths.js`, `path-utils.js`,
+`write.js`, and `edit.js`. No run compares the two, and another version of Pi can have another rule.
+
+- For both tools, `~` and a path that starts with `~/` are in the home directory, a path that starts
+  with `file://` is the path of that URL, and each other path starts at the directory of the
+  session. `write` takes this place and no other spelling.
+- `edit` takes the first spelling that names an entry, also a link without a target. It tries the
+  path as written; with U+202F before `AM.` or `PM.`; in the form NFD; with U+2019 for each `'`; and
+  with both of the last two. Then it tries the same five with a plain space for each Unicode space.
+  For a `file://` URL it changes the decoded segments. At an error other than `ENOENT` it stops.
+- When `edit` finds another spelling than the written one, the extension puts the found path into
+  the call. So an entry that appears after the hooks ran does not give the call another file.
+- When there are other spellings and none names an entry, the call blocks with
+  `FILE_PATH_UNCERTAIN`. A URL that names no local file blocks with `FILE_URL_UNREADABLE`.
+- This also blocks an `edit` that could succeed. Pi asks about all parallel calls of one answer
+  before it runs any. So with `write it's.txt` and `edit it's.txt` in one answer, the file does not
+  exist yet when the hooks see the `edit`. The reason tells the model to create the file first, and
+  to edit it in a later call.
+- A hook gets the path of a symbolic link and not its target, and `edit` and `write` change the
+  target. A guard that protects a file by its path has to resolve the links itself.
+- A call without the input that its tool needs blocks with `TOOL_CALL_UNREADABLE`: an `edit` without
+  a path, without an item, or with an item without both texts; a `write` without a path or content;
+  a `bash` without a command or with a timeout that is no number. These three blocks need a hook for
+  the tool.
+- Two differences stay. When another process, or another call of the same answer, removes the found
+  file before `edit` looks, `edit` can take a later spelling. And an extension that runs after this
+  one can change the call.
+
+### Results of a command
+
+| Result | `PRE_TOOL` | `PROMPT_SUBMIT` | `SESSION_START` | `STOP` |
+| --- | --- | --- | --- | --- |
+| Exit 0 without output | runs | continues | continues | stops |
+| Exit 0 with a text | runs, text not used | text is context | text is context | stops, text not used |
+| Exit 2 | blocks, the model reads stderr | refused, the user reads stderr | the user reads stderr | continues with stderr |
+| `additionalContext` | follows the result of the tool | context | context | continues with it |
+| `systemMessage` | the user reads it | the user reads it | the user reads it | the user reads it |
+| `decision: "block"` | blocks with `reason` | refused, the user reads `reason` | not used | continues with `reason` |
+| `continue: false` | runs, then the turn ends | refused | the user reads `stopReason` | stops |
+| `permissionDecision: "deny"` | blocks with its reason | | | |
+| `permissionDecision: "ask"` | asks the user, and blocks where no user can answer | | | |
+| `permissionDecision: "defer"`, `updatedInput` | blocks with `HOOK_OUTPUT_UNSUPPORTED` | | | |
+| `permissionDecision: "allow"`, `decision: "approve"` | runs | | | |
+| Failure | blocks | the user reads the cause, continues | the user reads the cause, continues | the user reads the cause, stops |
+
+- Output is JSON only when it is one object with nothing but whitespace around it. Its fields then
+  decide with every exit code. With exit 2 the refusal also stays, except that `continue: false`
+  lets the model stop. A reason in the JSON takes the place of stderr.
+- Of several decisions, a refusal wins over `ask`, and `ask` over `allow`. The reason holds each
+  refusal. Each `additionalContext` is delivered, and for a blocked call it follows the reason.
+- A guard must print the JSON alone. After a line of text, `"deny"` is part of a plain text, and the
+  call runs, as on Claude Code. Before one, it is a failure, and the call blocks.
+- "The user reads" is a notification of Pi, or standard error in a session without a user interface.
+- An unknown field is not used. A `hookSpecificOutput` must name its event in `hookEventName`.
+- After 8 continuations in a row without a tool call, the model stops, and the user reads that. The
+  continuations of all xchg extensions count together.
+- A turn that ends at a blocked call gives the model the text of Pi in place of the reason, so the
+  user reads the reason.
+
+### Failures
+
+A hook fails when its command does not start, a signal ends it, its time is over, its session ends
+first, the user interrupts the turn, it writes more than 1 MiB to both streams together, it ends
+with a code other than 0 and 2 and without one valid object, or it ends with 0 or such a code and
+its JSON is invalid.
+
+**A hook that fails before a tool blocks the call on Pi.** The reason names the hook and the cause.
+Claude Code lets the call run unless the hook sets `onFailure`. This is a decision of xchg: a guard
+that did not decide allows nothing. Two texts also fail only before a tool, where Claude Code reads
+them as plain text: one that starts with `{` and does not end with `}`, and lines of JSON objects
+that set no field. An error in the extension itself blocks the call too. In each other event the
+user reads the cause, and Pi continues.
+
+An interpreter that does not find its script ends with 2. As on Claude Code, that is a failure and
+no refusal for `PROMPT_SUBMIT` and `STOP`, when the command printed nothing and its stderr says
+`No such file` or `can't open`.
+
+### Process
+
+- The command runs with `/bin/sh -c` in the directory of the session, and gets the payload on
+  standard input. It inherits the whole environment of Pi, and that includes the provider keys that
+  Pi holds. `XCHG_PLUGIN_ROOT`, `PLUGIN_ROOT`, and `CLAUDE_PLUGIN_ROOT` are the directory of the
+  plugin, and `CLAUDE_PROJECT_DIR` is the directory of the session.
+- The contract of the hook bindings states no default for an absent `timeout`. The extension takes
+  those of Claude Code: 30 seconds for `PROMPT_SUBMIT`, and 600 for the other events. At the end of
+  the time it kills the process group of the command.
+- The extension also kills the groups of its running commands when Pi reports `session_shutdown`,
+  and when the process of Pi exits. A command still survives when Pi ends without an exit of Node:
+  by `SIGKILL`, by a crash of Node itself, or by a signal that Pi does not handle, such as `SIGINT`
+  in print mode.
+- An interrupt of the turn, as by Esc, kills the group too. Pi gives `ctx.signal` to a handler while
+  the model or its tools work. That covers each `tool_call`, a `session_compact` between two
+  requests of a turn, and an `input` that joins a running turn. The call then blocks. After the
+  other two Pi continues. Esc while the hook of a prompt runs ends the hook, and Pi accepts the
+  prompt; for a prompt after Esc the hook runs and decides, also while the old turn winds down.
+- Pi 1.12.0 gives no signal to `agent_before_settle`, and none to a `session_compact` before the
+  first request of a turn, after its last one, or by `/compact`. An interrupt does not stop those
+  hooks. To quit or to change the session, Pi first waits for such a handler, and only then reports
+  `session_shutdown`. So it stalls until the hooks end: for each plugin at most the longest timeout
+  of its hooks for the event, which is 600 seconds without a stated one, and the plugins come one
+  after the other. A second `SIGTERM` ends the print mode at once.
+- Pi waits for no hook of `session_start`, or of an `input` outside a turn. `session_shutdown` ends
+  them.
+- A process that leaves the group with `setsid` survives the timeout, an interrupt, and the end of
+  Pi.
+- When the shell of a command ends and its group is empty, the extension sends that group no signal
+  again, because the system can give its ID to another program. One case remains: a group that still
+  has a process then, and becomes empty later while another group holds the output open. A kill in
+  that time can reach a program that got the same ID.
+- A text of a hook has at most 10,000 characters. Claude Code saves a longer one to a file and gives
+  the model the path. The extension saves nothing: it keeps the first 10,000 characters and adds a
+  line with the whole number and the limit. The page states the limit for context, `systemMessage`,
+  and plain output. The extension applies it to reasons and causes too.
+
+### Not served
+
+- `updatedInput` and `defer`.
+- Events that the hook bindings do not model, such as `PostToolUse`.
+- `CLAUDE_ENV_FILE` and `CLAUDE_PLUGIN_DATA`, which the extension does not set. A value that Pi
+  itself has stays.
+- The transcript in the form of Claude Code, and fields that Pi cannot give, such as
+  `permission_mode`, `prompt_id`, and `agent_id`.
+- `suppressOriginalPrompt`, `terminalSequence`, `initialUserMessage`, `sessionTitle`, `watchPaths`,
+  and `reloadSkills`.
+- A hook that leaves a process in the background with its output open. Claude Code waits for at most
+  10 seconds after the command ends. The extension waits until the time of the hook is over, and the
+  hook then fails.
+- Windows, and the PowerShell tool of Pi.
 
 ## Live runs
 

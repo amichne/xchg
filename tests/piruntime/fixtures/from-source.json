@@ -1,0 +1,70 @@
+{
+  "note": [
+    "No run recorded these. Their shapes are from extensions/types.d.ts and the tools of Pi 1.12.0, which the tests rely on and do not prove."
+  ],
+  "events": {
+    "edit with two items": {
+      "source": "core/tools/edit.js: edits is a list",
+      "event": {
+        "type": "tool_call",
+        "toolName": "edit",
+        "toolCallId": "call_4",
+        "input": {
+          "path": "a.txt",
+          "edits": [
+            {
+              "oldText": "beta",
+              "newText": "gamma"
+            },
+            {
+              "oldText": "one",
+              "newText": "two"
+            }
+          ]
+        }
+      }
+    },
+    "input of an extension": {
+      "source": "InputSource",
+      "event": {
+        "type": "input",
+        "text": "do the steps",
+        "source": "extension"
+      }
+    },
+    "input while the model works": {
+      "source": "InputEvent.streamingBehavior",
+      "event": {
+        "type": "input",
+        "text": "do the steps",
+        "source": "interactive",
+        "streamingBehavior": "steer"
+      }
+    },
+    "before_agent_start of a message": {
+      "source": "BeforeAgentStartCustomEvent, without the message and the system prompt",
+      "event": {
+        "type": "before_agent_start",
+        "messageType": "custom"
+      }
+    },
+    "settle aborted": {
+      "source": "AgentActivityOutcome",
+      "event": {
+        "type": "agent_before_settle",
+        "outcome": "aborted",
+        "entries": [],
+        "continue": false
+      }
+    },
+    "settle error": {
+      "source": "AgentActivityOutcome",
+      "event": {
+        "type": "agent_before_settle",
+        "outcome": "error",
+        "entries": [],
+        "continue": false
+      }
+    }
+  }
+}
