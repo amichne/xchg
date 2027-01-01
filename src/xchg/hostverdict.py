@@ -23,11 +23,13 @@ from xchg.discovery import (
     CodexPaths,
     CodexUnmodeled,
     FixedHooks,
+    HookPlace,
     HooksKey,
     HostName,
     Named,
     codex_hooks,
     found,
+    hook_places,
     hooks_rule,
     registers_agent,
 )
@@ -132,11 +134,11 @@ class ManifestHooks(StrEnum):
 
 
 class FilePlace(StrEnum):
-    """Where a hook file is. Each path at which a host looks without being told has its own name."""
+    """Where a hook file is: each `HookPlace` of `discovery`, or another path."""
 
-    ROOT = "hooks.json"
-    HOOKS = "hooks/hooks.json"
-    COPILOT = "com.github.copilot/hooks/hooks.json"
+    ROOT = HookPlace.ROOT.value
+    HOOKS = HookPlace.HOOKS.value
+    COPILOT = HookPlace.AGENT_PLUGINS.value
     ELSEWHERE = "ELSEWHERE"
     """At a path that only a manifest leads to."""
 
@@ -360,7 +362,11 @@ PAYLOAD_DIRECTORY = "hooks"
 
 
 def _by_place(path: str) -> Unproven:
-    """What a file is by its name or its directory on some host, whether this one looks or not."""
+    """What a file is by its name or its directory on some host, whether this one looks or not.
+
+    This is no copy of the places in `discovery`: it says which name an unproven file gets. Such a file
+    denies `VALIDATED` with any of the names.
+    """
     *folders, name = path.split("/")
     if "skills" in folders or name == "SKILL.md":
         return Unproven.SKILL
@@ -383,7 +389,7 @@ def _hook_documents(
     host: LiveHost, loaded: frozenset[str], files: Mapping[str, File]
 ) -> dict[str, File]:
     """Each file of the layout, at its path."""
-    places = loaded | {place.value for place in _looked_at(host)}
+    places = loaded | {place.value for place in hook_places(HostName(host.value))}
     return {path: files[path] for path in sorted(places) if path in files}
 
 
@@ -846,28 +852,26 @@ def _manifest_hooks(host: LiveHost, plugin: Plugin, manifest: JsonObject) -> Man
             return ManifestHooks.OTHER
 
 
-def _looked_at(host: LiveHost) -> frozenset[FilePlace]:
-    """Each place where the host looks for a hook file by itself, with any form of a manifest."""
-    match host:
-        case LiveHost.CLAUDE | LiveHost.CODEX:
-            return frozenset({FilePlace.HOOKS})
-        case LiveHost.COPILOT:
-            return frozenset({FilePlace.ROOT, FilePlace.HOOKS, FilePlace.COPILOT})
+def _file_place(place: HookPlace) -> FilePlace:
+    """A place that `discovery` adds fails type checking here until it has a name in the table of the cases."""
+    match place:
+        case HookPlace.ROOT:
+            return FilePlace.ROOT
+        case HookPlace.HOOKS:
+            return FilePlace.HOOKS
+        case HookPlace.AGENT_PLUGINS:
+            return FilePlace.COPILOT
 
 
 def _hook_files(
     host: LiveHost, loaded: set[str], files: Mapping[str, File]
 ) -> tuple[HookFile, ...]:
     """The files of a `Layout`. `loaded` are the paths that the ingest of the host registers."""
-    looked_at = _looked_at(host)
-
-    def place_of(path: str) -> FilePlace:
-        return next((place for place in looked_at if place.value == path), FilePlace.ELSEWHERE)
-
-    here = (place for place in looked_at if place.value in files and place.value not in loaded)
+    looked_at = {place.value: _file_place(place) for place in hook_places(HostName(host.value))}
+    here = (path for path in looked_at if path in files and path not in loaded)
     return (
-        *(HookFile(place_of(path), FileState.LOADED) for path in loaded),
-        *(HookFile(place, _state(host, files[place.value].data)) for place in here),
+        *(HookFile(looked_at.get(path, FilePlace.ELSEWHERE), FileState.LOADED) for path in loaded),
+        *(HookFile(looked_at[path], _state(host, files[path].data)) for path in here),
     )
 
 
@@ -1515,7 +1519,11 @@ def _unverified(
 
 
 def _same_doubt(doubt: Doubt) -> tuple[str, object]:
-    """What is equal for two doubts that say one thing, from two versions or from two binaries."""
+    """What is equal for two doubts that say one thing, from two versions or from two binaries.
+
+    `HostVerdict.pkl` and `hostverdictjson.py` ask for less of two unstable cases: another version. Here one
+    outcome at two versions of a binary is one doubt, and the first row stands for both.
+    """
     match doubt:
         case UnstableCase(row, outcome):
             return row.subject.case, outcome

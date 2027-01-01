@@ -3254,6 +3254,10 @@ Reasons 5 to 7 have an item in `doubts` for each case:
 | `UNSTABLE` | the case, every feature in the scope of the row, the difference, the version of the row, and the run |
 | `CONTRADICTED` | the case; `held`, which is the outcome in doubt: the one of this version, else the first one that the record has for the same binary at another version, as `CONFIRMED`, `REGRESSED`, or `UNSTABLE`, or `NONE` when it has none; and `by`, the version and the run that say otherwise. The version can be another one with the same binary |
 
+A contradicted case is there once for each `held`. So a run of one binary that contradicts the row of another
+binary at the same version gives two doubts when the verdict is about that version: one with the outcome of
+the other binary, and one with `NONE` for the binary that ran.
+
 A withheld or contradicted case, and a case that is unstable in a feature that the tree uses, count against
 each tree, also when another case is confirmed. A withheld row and a contradiction have no scope, so nothing
 bounds the doubt. When the contradicted case holds a regression in other features, `REGRESSED_ELSEWHERE`

@@ -24,22 +24,31 @@ if TYPE_CHECKING:
     from xchg.jsonvalue import Json, JsonObject
     from xchg.paths import File
 
+
+class HookPlace(StrEnum):
+    """Each path in a plugin at which some host looks for a hook file by itself."""
+
+    ROOT = "hooks.json"
+    HOOKS = "hooks/hooks.json"
+    AGENT_PLUGINS = "com.github.copilot/hooks/hooks.json"
+
+
 CLAUDE_AGENTS = "agents"
 CLAUDE_SKILLS = "skills"
-CLAUDE_HOOKS = "hooks/hooks.json"
+CLAUDE_HOOKS = HookPlace.HOOKS.value
 CLAUDE_MCP = ".mcp.json"
-CODEX_HOOKS = "hooks/hooks.json"
+CODEX_HOOKS = HookPlace.HOOKS.value
 COPILOT_AGENTS = "agents"
 """The directory that Copilot scans by default, and the field of a legacy manifest that replaces it."""
 COPILOT_ROOT = "./"
 """The value that names the root of the plugin as the directory of its agents."""
 COPILOT_AGENT_PLUGINS_AGENTS = "com.github.copilot/agents"
 """The one directory that Copilot scans with an Agent Plugins manifest."""
-COPILOT_HOOKS = "hooks.json"
+COPILOT_HOOKS = HookPlace.ROOT.value
 """The one that xchg writes."""
-COPILOT_LEGACY_HOOKS = (COPILOT_HOOKS, "hooks/hooks.json")
+COPILOT_LEGACY_HOOKS = (COPILOT_HOOKS, HookPlace.HOOKS.value)
 """The page joins both with "or", and does not say what Copilot does with two files."""
-COPILOT_AGENT_PLUGINS_HOOKS = "com.github.copilot/hooks/hooks.json"
+COPILOT_AGENT_PLUGINS_HOOKS = HookPlace.AGENT_PLUGINS.value
 
 
 class HostName(StrEnum):
@@ -178,13 +187,18 @@ def copilot_preferred(files: Container[str], manifest: JsonObject) -> str | None
 
 def copilot_portable(files: Container[str], manifest: JsonObject) -> str | None:
     """The hook file that Copilot can load in the portable form, which xchg does not model, or None."""
-    match copilot_manifest(manifest):
+    places = _portable_places(copilot_manifest(manifest))
+    return next((path for path in places if path in files), None)
+
+
+def _portable_places(form: CopilotManifest) -> tuple[str, ...]:
+    match form:
         case CopilotManifest.AGENT_PLUGINS_1_1:
-            return COPILOT_HOOKS if COPILOT_HOOKS in files else None
+            return (COPILOT_HOOKS,)
         case (
             CopilotManifest.LEGACY | CopilotManifest.AGENT_PLUGINS_1_0 | CopilotManifest.UNSUPPORTED
         ):
-            return None
+            return ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -458,12 +472,22 @@ def hooks_rule(host: HostName, manifest: JsonObject) -> HooksRule:
 
 def _copilot_rule(manifest: JsonObject) -> HooksRule:
     """Copilot alone reads the format of a manifest from its `$schema`."""
-    match copilot_manifest(manifest):
-        case CopilotManifest.LEGACY:
+    rule = _without_hooks_value(copilot_manifest(manifest))
+    match rule:
+        case FixedHooks():
+            return rule
+        case HooksKey():
             if "hooks" not in manifest:
-                return HooksKey.ABSENT
+                return rule
             documented = _copilot_documents(manifest["hooks"])
             return HooksKey.REPLACES if documented else HooksKey.UNDOCUMENTED
+
+
+def _without_hooks_value(form: CopilotManifest) -> HooksRule:
+    """The rule for a manifest of Copilot in this format that has no `hooks`."""
+    match form:
+        case CopilotManifest.LEGACY:
+            return HooksKey.ABSENT
         case CopilotManifest.AGENT_PLUGINS_1_0 | CopilotManifest.AGENT_PLUGINS_1_1:
             return FixedHooks((COPILOT_AGENT_PLUGINS_HOOKS,))
         case CopilotManifest.UNSUPPORTED:
@@ -585,6 +609,33 @@ def _default_hooks(rule: HooksRule, paths: tuple[str, ...]) -> Location:
             return Nowhere()
         case HooksKey.ABSENT | HooksKey.UNDOCUMENTED:
             return Files(paths)
+
+
+def hook_places(host: HostName) -> frozenset[HookPlace]:
+    """Every place where the host looks for a hook file by itself, under any form of its manifest.
+
+    It asks `location` for each rule without a `hooks` value, because such a value adds no place of this kind.
+    """
+    match host:
+        case HostName.COPILOT:
+            rules = [_without_hooks_value(form) for form in CopilotManifest]
+            portable = [path for form in CopilotManifest for path in _portable_places(form)]
+        case HostName.CLAUDE | HostName.CODEX | HostName.AMP | HostName.PI:
+            rules, portable = [HooksKey.ABSENT], list[str]()
+    paths = (
+        path for rule in rules for path in _fixed(location(host, Kind.HOOKS, Named(hooks=rule)))
+    )
+    return frozenset(HookPlace(path) for path in (*paths, *portable))
+
+
+def _fixed(where: Location) -> tuple[str, ...]:
+    match where:
+        case Files(paths):
+            return paths
+        case Nowhere():
+            return ()
+        case MarkdownBelow() | SkillsIn() | ClaudeAgents():
+            raise AssertionError(f"{where} is no place of a hook file")
 
 
 def registers_agent(host: HostName, key: str, named: Named) -> bool:

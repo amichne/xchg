@@ -1,7 +1,8 @@
 """Reads a verdict of `hostverdict.py` again. `HostVerdict.pkl` accepts the same documents.
 
 `encode_verdict` writes each row of the record as the few things that a reader needs, so a document
-gives these values and not the ones of `judge`, which hold the whole rows.
+gives these values and not the ones of `judge`, which hold the whole rows. Only tests call `decode_verdict` so far:
+they hold `HostVerdict.pkl` and Python to the same documents.
 """
 
 from __future__ import annotations
@@ -143,7 +144,8 @@ def _once(keys: Iterable[Hashable], where: str) -> None:
 
 
 def _key(doubt: StatedDoubt) -> tuple[_DoubtType, str, Hashable]:
-    """Two binaries of one version can put one case in doubt in two ways."""
+    """What no two doubts of a document share, as `doubtKey` in `HostVerdict.pkl`. Two binaries of one version
+    can put one case in doubt in two ways."""
     match doubt:
         case StatedWithheld(case, reason, source):
             return _DoubtType.WITHHELD, case, (source.version, reason)

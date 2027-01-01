@@ -807,16 +807,20 @@ def answer_of(verdict: Verdict) -> Answer:
 
 
 def orders_of(blocks: list[list[Row]]) -> Iterable[Sequence[Row]]:
-    """Every order of up to four rows, whatever their versions. Of more rows, one for each order of the
-    versions: by version, or with a row of each half in turn, forward or backward."""
+    """Every order of up to four rows, whatever their versions. Of more rows, the blocks of the versions
+    forward and backward, and with a row of each half in turn. Of three versions, one way for each order of
+    them, so that each version comes first by version and mixed."""
     if len(blocks[0]) <= 4:
         return permutations(blocks[0])
     half = (len(blocks[0]) + 1) // 2
     return [
-        (rows if at % 4 < 2 else [each for start in range(half) for each in rows[start::half]])[
-            :: 1 if at % 2 else -1
-        ]
+        way[::step]
         for at, rows in enumerate(blocks)
+        for taken, way in enumerate(
+            (rows, [each for start in range(half) for each in rows[start::half]])
+        )
+        for step in (1, -1)
+        if len(blocks) == 2 or (taken == at % 2 and (step == 1) == (at not in {2, 4}))
     ]
 
 
@@ -932,6 +936,20 @@ def test_by_design_a_confirmed_version_does_not_clear_a_withheld_one_of_its_bina
             assert reasons(known, uses(PLACE, START), version) == (Reason.WITHHELD,)
 
 
+def test_the_longer_records_have_each_version_first_in_both_ways() -> None:
+    """Forward and backward, and by version and mixed, do not hang on each other for two versions."""
+    for versions in (VERSIONS[:2], VERSIONS):
+        blocks = [
+            [row(case, Confirmed(), each) for each in order for case in (BOTH, ONLY_START, "other")]
+            for order in permutations(versions)
+        ]
+        orders = [[each.subject.version for each in order] for order in orders_of(blocks)]
+        whole = [each for each in orders if each[0] == each[1]]
+        mixed = [each for each in orders if each[0] != each[1]]
+        for part in (whole, mixed):
+            assert {each[0] for each in part} == {*versions}
+
+
 def test_the_regression_of_another_binary_is_not_what_a_contradiction_holds() -> None:
     """Binary 1 contradicted the row of binary 2 at one version. So binary 1 is in doubt at each of its
     versions, and the regression stays with binary 2."""
@@ -942,6 +960,12 @@ def test_the_regression_of_another_binary_is_not_what_a_contradiction_holds() ->
             assert isinstance(answer, Unverified)
             assert answer.doubts == (ContradictedCase(Held.NONE, by),)
         assert found(record(*rows), uses(PLACE, STOP), LATER) == HostRegressed((hit(lost, STOP),))
+        there = found(record(*rows), uses(PLACE, START), LATER)
+        assert isinstance(there, Unverified)
+        assert there.doubts == (
+            ContradictedCase(Held.REGRESSED, by),
+            ContradictedCase(Held.NONE, by),
+        )
 
 
 def test_two_binaries_can_be_withheld_for_one_case() -> None:

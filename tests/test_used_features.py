@@ -7,10 +7,11 @@ from typing import TYPE_CHECKING
 import pytest
 from support import CASES, ROOT, market
 
+from xchg import discovery
 from xchg.discovery import HostName
 from xchg.hostrecord import EventFeature, PlaceFeature, event_feature
 from xchg.hosts import HOSTS
-from xchg.hostverdict import Unproven, Used, used_features
+from xchg.hostverdict import FilePlace, Unproven, Used, used_features
 from xchg.ir import Kind
 from xchg.jsonvalue import JsonObject, Rejected, dumps
 from xchg.paths import File, Memory, read_tree
@@ -259,6 +260,18 @@ def test_a_tree_uses(
     expected: set[object],
 ) -> None:
     assert parts(used_features(host, tree(host, files, manifest, entry))) == expected
+
+
+def test_the_layout_follows_the_places_of_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An ingest and a verdict ask one module where a host looks, so they cannot disagree."""
+
+    def places(path: str) -> set[FilePlace]:
+        used = used_features(HostName.CODEX, tree(HostName.CODEX, {path: hooks("Stop")}))
+        return {file.place for hook in used.hooks for file in hook.layout.files}
+
+    assert places("hooks/hooks.json") == {FilePlace.HOOKS}
+    monkeypatch.setattr(discovery, "CODEX_HOOKS", "hooks.json")
+    assert places("hooks.json") == {FilePlace.ROOT}
 
 
 def test_the_plugins_of_one_marketplace_add_up() -> None:

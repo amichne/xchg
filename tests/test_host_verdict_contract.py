@@ -5,25 +5,35 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import replace
+from itertools import product
 from typing import TYPE_CHECKING
 
 import pytest
 from support import ROOT, pkl_check, without_empty
+from test_host_verdict import BASES as SMALL
 from test_host_verdict import (
     BOTH,
     CONTRADICTED,
+    FEW,
     LATER,
     LOST_STOP,
     NO_CONTROL,
     NO_STOP,
     ONLY_START,
+    RESULTS,
+    TIMED_OUT,
+    USES,
     hit,
+    record,
     row,
+    uses,
 )
+from test_schema_checks import read_by
 
 from xchg.discovery import HostName
 from xchg.hookbinding import Event
 from xchg.hostrecord import (
+    Confirmed,
     Difference,
     EventFeature,
     LiveHost,
@@ -46,6 +56,7 @@ from xchg.hostverdict import (
     WithheldCase,
     decode_bases,
     encode_verdict,
+    judge,
 )
 from xchg.hostverdictjson import (
     Source,
@@ -149,6 +160,7 @@ INVALID = {
     "reasons-out-of-order.json": "INVALID_VERDICT",
     "regressed-without-case.json": "INVALID_VERDICT",
     "regressed-without-feature.json": "INVALID_VERDICT",
+    "regression-missing-and-unexpected.json": "INVALID_OUTCOME",
     "regression-twice.json": "INVALID_VERDICT",
     "regression-without-version.json": "INVALID_SHAPE",
     "unknown-doubt.json": "INVALID_SHAPE",
@@ -280,3 +292,50 @@ def stated(answer: HostVerdict) -> StatedVerdict:
 @pytest.mark.parametrize("answer", VERDICTS.values(), ids=VERDICTS)
 def test_python_reads_the_verdict_that_it_writes(answer: HostVerdict) -> None:
     assert decode_verdict(encode_verdict(answer)) == stated(answer)
+
+
+def judged() -> dict[bytes, HostVerdict]:
+    """Each answer of `judge`, by its document, for two rows of any kind: at two versions, of two
+    binaries, beside confirmed rows, and at a version that shows both binaries or one."""
+    extras = [
+        row(case, result, version, binary=binary)
+        for case in (BOTH, ONLY_START)
+        for result in FEW
+        for version in (VERSION, LATER)
+        for binary in "12"
+    ]
+    singles = [row(case, result, LATER) for case in (BOTH, ONLY_START) for result in RESULTS]
+    bases = [
+        [row(ONLY_START, Confirmed()), row(BOTH, TIMED_OUT, binary="2")],
+        [row(BOTH, Confirmed()), row(ONLY_START, TIMED_OUT, LATER)],
+    ]
+    used_ones = [uses(*each, *part) for each in USES for part in ((), (Unproven.SKILL,))]
+    found: dict[bytes, HostVerdict] = {}
+    for base in bases:
+        for more in (*((each,) for each in singles), *product(extras, repeat=2)):
+            try:
+                known = record(*base, *more)
+            except Rejected:
+                continue  # One case with two outcomes or two files is in no record.
+            for used in used_ones:
+                answer = judge(known, SMALL, VERSION, used)
+                found[dumps(encode_verdict(answer))] = answer
+    return found
+
+
+def test_both_read_each_verdict_that_judge_gives(tmp_path: Path) -> None:
+    answers = judged()
+    assert {type(each.verdict) for each in answers.values()} == {
+        HostRegressed,
+        Validated,
+        Unverified,
+    }
+    for document, answer in answers.items():
+        assert decode_verdict(load(document, "verdict")) == stated(answer)
+    texts = [document.decode() for document in answers]
+    refused_ones = [
+        (text, told)
+        for text, told in zip(texts, read_by(VERDICT, texts, tmp_path), strict=True)
+        if not told.startswith("{")
+    ]
+    assert refused_ones == []
