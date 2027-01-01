@@ -89,7 +89,7 @@ def composed(root: Path, stored: str) -> ir.Marketplace:
     plugin = ir.Plugin(
         "kit",
         ir.ComposedSource(),
-        components=(ir.Agent("used", "agents/used.md", "source/agent.md"),),
+        components=(ir.Agent("used", "agents/used.md", "source/agent.md", skills=()),),
         files=(ir.FileRef(stored, "source/agent.md"),),
     )
     return ir.Marketplace("claude", "tools", (plugin,))

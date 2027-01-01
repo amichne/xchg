@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "origin": "codex",
   "name": "workshop",
   "owner": {
@@ -36,7 +36,8 @@
           "kind": "AGENT",
           "name": "critic",
           "path": "agents/critic.md",
-          "source": "source/agents/critic.md"
+          "source": "source/agents/critic.md",
+          "skills": []
         },
         {
           "kind": "HOOKS",

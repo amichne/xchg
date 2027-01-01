@@ -22,6 +22,7 @@ from xchg.hosts.base import (
     Projection,
     RegisteredHooks,
     SkillsScan,
+    agent_at,
     common,
     kept_keys,
     locked,
@@ -142,7 +143,7 @@ class Claude:
         components: list[Component] = [
             *skills_in(files, named, CLAUDE, name),
             *(
-                Agent(key.removeprefix("agents/").removesuffix(".md"), key)
+                agent_at(files, key.removeprefix("agents/").removesuffix(".md"), key, name)
                 for key in found(files, CLAUDE.name, Kind.AGENT, named)
             ),
             *(

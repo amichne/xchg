@@ -1,0 +1,31 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "amp",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".amp/plugins/review-kit",
+      "files": {
+        "agents/absent.md": "sha256:0aec63b5230980493b9caa3dd635d9374fe70329a47b5674da06e3e46b04d59f",
+        "agents/agrees.md": "sha256:ea892e77ca299dd1d220ea7520d14f49f2ce1843221612e79111e82fcfcc7d4e",
+        "agents/differs.md": "sha256:2a69a27fb5975111b9ac782fa040b54042fddb730a0b2722c3d09fd8842ebfaa",
+        "agents/emptied.md": "sha256:b8bdb42ec39e30b4655ee1ddbcab498a2042e045486660b0c87f866ed4e6e9ee",
+        "index.js": "sha256:c82be5c41e62775af207ada07c001edad0f57740589029ba19b9dead9e4862bb",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0",
+        "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
+        "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
+      },
+      "executables": [],
+      "sources": {
+        "agents/absent.md": "source/absent.md",
+        "agents/agrees.md": "source/agrees.md",
+        "agents/differs.md": "source/differs.md",
+        "agents/emptied.md": "source/emptied.md",
+        "skills/plan": "source/plan",
+        "skills/review": "source/review"
+      }
+    }
+  ]
+}

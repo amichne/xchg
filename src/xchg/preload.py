@@ -1,0 +1,226 @@
+"""The skills that an agent preloads, in the `skills` key of its frontmatter.
+
+Claude and Copilot read the key. `read` is the only reader. It accepts two forms, a block list
+with one name on each line and a list in brackets on one line, and it decides the key only in
+frontmatter that `blockyaml` can decide. Everything else is a named result. `write` states a
+list that the IR holds in the block form, so an ingest of the output reads the same list.
+
+An agent file without the key needs no readable frontmatter. So `read` also looks for the key in
+text that `blockyaml` refuses: it rejects only when a YAML reader could find the key there.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from enum import Enum
+
+from xchg import blockyaml, frontmatter
+from xchg.frontmatter import DELIMITER, Framed, Unclear, Unframed
+from xchg.jsonvalue import Rejected
+
+KEY = "skills"
+_NO_TEXT = "the file is not UTF-8"
+
+_PLAIN = re.compile(r"\w(?:[\w ./+-]|:(?=\w))*")
+"""A name that YAML reads as it stands, also inside brackets."""
+_NO_STRING = re.compile(
+    r"(?i:true|false|yes|no|on|off|null|y|n)"
+    r"|[0-9][0-9_.: -]*(?i:e[-+]?[0-9]+)?"
+    r"|0(?i:[xob][0-9a-f_]+)"
+)
+"""A plain value that some YAML reader gives as a boolean, null, a number, or a date."""
+_COMMENT = r"(?:[ \t]+#.*)?"
+_BLANK = re.compile(r"[ \t]*(?:#.*)?")
+_ITEM = re.compile(rf"(?P<indent> *)- +(?P<name>[^#]*?)[ \t]*{_COMMENT}")
+_FLOW = re.compile(rf"\[(?P<names>[^\[\]#]*)\]{_COMMENT}")
+_OPENING = re.compile(r"[ \t]*---(?:[ \t].*)?")
+_CLOSING = re.compile(r"---[ \t]*")
+_BREAK = re.compile(r"\r\n|[\n\r\x85\u2028\u2029]")
+_ESCAPED = re.compile(r"\\(?:x([0-9A-Fa-f]{2})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8}))")
+_KEY_ANYWHERE = re.compile(rf"(?<!\w)[\"']?{KEY}[\"']?[ \t]*:")
+_KEY_FIRST = re.compile(rf"[\"']?{KEY}[\"']?[ \t]*:|\?[ \t]+[\"']?{KEY}\b")
+_HIDES_A_KEY = ("{", "<<", "!", "&", "*")
+"""A top-level line that starts like this can give the document a key from inside it."""
+
+
+class Slot(Enum):
+    """Where a host reads the skills that an agent preloads."""
+
+    FRONTMATTER = "FRONTMATTER"
+    """The `skills` key of the agent file."""
+    NO_SLOT = "NO_SLOT"
+    """xchg knows no place."""
+
+
+@dataclass(frozen=True, slots=True)
+class Stated:
+    """The key states these names, on the lines from `start` up to `end`."""
+
+    names: tuple[str, ...]
+    lines: list[str]
+    start: int
+    end: int
+
+
+@dataclass(frozen=True, slots=True)
+class Absent:
+    """xchg reads the whole frontmatter, and it has no such key."""
+
+    frame: Framed
+
+
+@dataclass(frozen=True, slots=True)
+class Opaque:
+    """xchg cannot read the frontmatter, and no YAML reader could find the key in it."""
+
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class Undecidable:
+    """The key is there, or may be there, in a form that xchg does not read."""
+
+    reason: str
+
+
+type Reading = Stated | Absent | Unframed | Opaque | Undecidable
+
+
+def read(data: bytes) -> Reading:
+    try:
+        text, readable = data.decode("utf-8"), True
+    except UnicodeDecodeError:
+        text, readable = data.decode("utf-8", errors="replace"), False
+    match frontmatter.split(text):
+        case Unframed() as unframed:
+            return unframed if readable else Opaque(_NO_TEXT)
+        case Unclear(reason):
+            return _refused(text, reason)
+        case Framed() as framed:
+            return _framed(framed, text) if readable else _refused(text, _NO_TEXT)
+
+
+def _framed(frame: Framed, text: str) -> Reading:
+    try:
+        entry = blockyaml.only(blockyaml.entries(frame.inner, "frontmatter"), KEY, "frontmatter")
+    except Rejected as refusal:
+        return _refused(text, refusal.message)
+    if entry is None:
+        return Absent(frame)
+    if _BLANK.fullmatch(entry.value):
+        return _block(frame, entry)
+    flow = _FLOW.fullmatch(entry.value)
+    if flow is None or not all(_BLANK.fullmatch(line) for line in entry.body):
+        return Undecidable(f"{KEY!r} must be a list, with one name on each line or in brackets")
+    listed = flow["names"].strip(" \t")
+    names = tuple(name.strip(" \t") for name in listed.split(",")) if listed else ()
+    return _named(names, frame, entry.line, entry.line + 1)
+
+
+def _block(frame: Framed, entry: blockyaml.Entry) -> Stated | Undecidable:
+    items = [(i, line) for i, line in enumerate(entry.body) if not _BLANK.fullmatch(line)]
+    found = [_ITEM.fullmatch(line) for _, line in items]
+    marks = [item for item in found if item is not None]
+    if not items or len(marks) < len(items) or len({item["indent"] for item in marks}) > 1:
+        return Undecidable(f"{KEY!r} must list one name on each line, as '- name'")
+    names = tuple(item["name"] for item in marks)
+    return _named(names, frame, entry.line, entry.line + items[-1][0] + 2)
+
+
+def _named(names: tuple[str, ...], frame: Framed, start: int, end: int) -> Stated | Undecidable:
+    unclear = next((name for name in names if not _is_plain(name)), None)
+    if unclear is not None:
+        return Undecidable(f"{KEY!r} holds {unclear!r}, which is not a plain name")
+    return Stated(names, frame.lines, start, end)
+
+
+def _is_plain(name: str) -> bool:
+    return (
+        _PLAIN.fullmatch(name) is not None
+        and not name.endswith(" ")
+        and _NO_STRING.fullmatch(name) is None
+    )
+
+
+def _refused(text: str, reason: str) -> Opaque | Undecidable:
+    """Whether a YAML reader could find the key in text that xchg does not read as YAML."""
+    return Undecidable(reason) if _may_hold_key(text) else Opaque(reason)
+
+
+def _may_hold_key(text: str) -> bool:
+    """Look at the lines that are no deeper than the first one, where top-level keys are."""
+    spelled = _ESCAPED.sub(_unescaped, text.removeprefix("\ufeff"))
+    lines: list[str] = []
+    opened = False
+    for line in _BREAK.split(spelled):
+        if not opened and _OPENING.fullmatch(line):
+            opened = True
+        elif opened and _CLOSING.fullmatch(line):
+            break
+        elif not _BLANK.fullmatch(line):
+            lines.append(line)
+    top = [line.lstrip(" \t") for line in lines if _column(line) <= _column(lines[0])]
+    if any(line.startswith(_HIDES_A_KEY) for line in top):
+        return any(_KEY_ANYWHERE.search(line) for line in lines)
+    return any(_KEY_FIRST.match(line) for line in top)
+
+
+def _column(line: str) -> int:
+    return len(line) - len(line.lstrip(" \t"))
+
+
+def _unescaped(escape: re.Match[str]) -> str:
+    """The letter that a YAML escape stands for. Any other escape cannot spell the key."""
+    code = int(escape[1] or escape[2] or escape[3], 16)
+    return chr(code) if chr(min(code, 0x7F)).isalpha() else escape[0]
+
+
+def names(data: bytes, where: str) -> tuple[str, ...]:
+    """The skills that the agent file preloads. A file that cannot hold the key names none."""
+    match read(data):
+        case Stated(names=stated):
+            return stated
+        case Absent() | Unframed() | Opaque():
+            return ()
+        case Undecidable(reason):
+            raise _rejected(where, reason)
+
+
+def write(data: bytes, wanted: tuple[str, ...], where: str) -> bytes:
+    """The agent file that states exactly `wanted`. A file that already does keeps its bytes."""
+    match read(data):
+        case Undecidable(reason):
+            raise _rejected(where, reason)
+        case Opaque(reason):
+            if wanted:
+                raise _rejected(where, reason)
+            return data
+        case Stated(names=stated, lines=lines, start=start, end=end):
+            if stated == wanted:
+                return data
+            return _joined(lines[:start], _listed(wanted, lines, where), lines[end:])
+        case Absent(Framed(lines, end)):
+            return _joined(lines[:end], _listed(wanted, lines, where), lines[end:])
+        case Unframed(lines):
+            if not wanted:
+                return data
+            fence = [DELIMITER + blockyaml.ending(lines)]
+            return _joined(fence, _listed(wanted, lines, where), fence, lines)
+
+
+def _listed(wanted: tuple[str, ...], lines: list[str], where: str) -> list[str]:
+    """The key and its names in the block form. An empty list needs no key."""
+    unclear = next((name for name in wanted if not _is_plain(name)), None)
+    if unclear is not None:
+        raise _rejected(where, f"{KEY!r} cannot state {unclear!r} as a plain name")
+    eol = blockyaml.ending(lines)
+    return [f"{KEY}:{eol}", *(f"  - {name}{eol}" for name in wanted)] if wanted else []
+
+
+def _joined(*parts: list[str]) -> bytes:
+    return "".join(line for part in parts for line in part).encode()
+
+
+def _rejected(where: str, reason: str) -> Rejected:
+    return Rejected("UNDECIDABLE_PRELOAD", f"{where}: {reason}")

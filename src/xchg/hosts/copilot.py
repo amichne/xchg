@@ -23,6 +23,7 @@ from xchg.hosts.base import (
     Projection,
     RegisteredHooks,
     SkillsScan,
+    agent_at,
     common,
     component_file,
     kept_keys,
@@ -211,7 +212,9 @@ class Copilot:
         manifest.update(registration)
         manifest.update(without(hooks.manifest, set(manifest)))
         build.put_json(place, MANIFEST, manifest)
-        build.report_found(plugin, stored, Named(agents=_directory(manifest, "agents")))
+        build.report_found(
+            plugin, stored, Named(skills=skills.directory, agents=_directory(manifest, "agents"))
+        )
         return entry
 
     def _registration(
@@ -335,7 +338,10 @@ def _components(
     if named.agents is not None:
         consumed.add("agents")
     agents = found(files, COPILOT.name, Kind.AGENT, named)
-    components: list[Component] = [*skills, *(Agent(_agent_name(key), key) for key in agents)]
+    components: list[Component] = [
+        *skills,
+        *(agent_at(files, _agent_name(key), key, plugin) for key in agents),
+    ]
     hooks = manifest.get("hooks")
     if isinstance(hooks, str):
         consumed.add("hooks")

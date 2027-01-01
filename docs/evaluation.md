@@ -34,6 +34,7 @@ explicit**. xchg reports each one as a finding. Nothing is dropped silently.
 | A skill's invocation policy survives every host pair, or the loss is a finding | `test_projection_writes_the_policy_in_the_target_encoding` over the `*-invocation` cases |
 | Every set of policy files has one stated result on each host | `test_policy_table.py` compares the table in [What each host accepts](#what-each-host-accepts) with ingest |
 | The actions a skill governs survive every host pair, with its policy | `test_a_projection_ingests_to_the_same_facts` over the `*-governs` cases |
+| The skills that an agent preloads survive every host pair, or the loss is a finding | `test_a_preload_survives_a_host_pair_or_a_finding_names_it` over every case and target; the `*-preload` cases |
 | A projection ingests on its target | `test_the_projection_ingests_on_its_target` over every case and target |
 | `check` accepts only a tree that its own host's projection gives back unchanged | Golden `check.json` per ingest case; the `claude-without-owner` case rejects with `NOT_NORMAL`, for its owner alone |
 | `check` reports every registered hook entry that the hook model cannot read | `test_check_reports_exactly_the_entries_that_the_model_cannot_read` compares its findings with `parse` for every ingest case of Claude, Codex, and Copilot |
@@ -187,10 +188,10 @@ eight codes:
 | Code | Meaning |
 | --- | --- |
 | `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, or the policy of a skill that only the target registers; only the target registers a stored file; or a skill's `skill.json` was written |
-| `DROPPED` | A value has no slot on the target, or the target cannot hold a hook |
+| `DROPPED` | A value has no slot on the target, such as the skills that an agent preloads on Codex, or the target cannot hold a hook |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
-| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, or its `skill.json`; or a hook that the target file holds can do something else there |
+| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, its `skill.json`, or the `skills` of an agent file; or a hook that the target file holds can do something else there |
 | `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex; the nearest one was written |
 | `DUPLICATE_NAME` | Two plugins register a skill under the same name; only `check` reports it |
 | `UNREAD` | xchg does not model a value of a registered hook file; only `check` reports it |
@@ -198,9 +199,10 @@ eight codes:
 **One type per component kind.** Every component has a name, a path, and, in a
 composed plugin, a source. Anything else is a fact of one kind and a required field on
 that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two: `invocation` and `governs`.
-A document that omits one, or that gives one to another kind, does not decode. Schema
-version 2 introduced both. Version 1 documents are rejected, because a reader cannot know
-what they left out.
+`AGENT` has one: `skills`. A document that omits one, or that gives one to another kind, does
+not decode. Schema version 2 introduced the facts of a skill, and version 3 the one of an
+agent. Documents of an earlier version are rejected, because a reader cannot know what they
+left out.
 
 **Invocation policy.** Ingest parses the policy once from the file that the host reads:
 SKILL.md frontmatter, or `agents/openai.yaml` for Codex. Later steps use only the typed
@@ -353,6 +355,70 @@ different guarantee:
 - The Pkl schema searches with Java's engine, which backtracks. Limit the time of the `pkl`
   process for a document from an author whom you do not trust. Its own `--timeout` does not
   interrupt a search.
+
+### Preloaded skills
+
+An agent can start with the whole text of some skills in its context. `Agent.skills` holds their
+names in the order of the author. Each name is the name of a `SKILL` component of the same plugin,
+and no name is there twice. `Plugin` checks both when it is built, so ingest and the IR decoder
+reject the same lists, with `UNKNOWN_PRELOAD` and `DUPLICATE_PRELOAD`. `Ir.pkl` has the same rules.
+
+The documentation of the hosts was read on 2027-01-01. No host session ran, so each row is a
+documentation fact.
+
+| Host | What the documentation says | The slot in xchg |
+| --- | --- | --- |
+| Claude | The agent key `skills` is a YAML list of skill names, also for the agents of a plugin. The full content of each listed skill is injected, for the first 32 distinct names. A missing skill is skipped with a warning in the debug log | Frontmatter |
+| Copilot | The changelog of CLI 1.0.22 (2026-04-09): "Custom agents can now declare a `skills` field to eagerly load skill content into agent context at startup". The reference of VS Code for a custom agent file: an array of skill names, for the Copilot harness only | Frontmatter |
+| Codex | No preload: "Skills inherit from the parent" | None |
+| Pi | No built-in agents and no preload | None |
+| Amp | No `skills` field was found, but the pages of Amp were not reached, so this is unconfirmed | None |
+
+The documentation of Copilot disagrees with itself: the two GitHub reference tables of agent keys
+have no `skills`. xchg follows the changelog, which names the version that added the key.
+
+**Ingest.** `preload.py` is the only reader, for Claude and Copilot alike. It accepts a block list
+with one plain name on each line, and a list in brackets on one line.
+
+- Every other form of the value rejects with `UNDECIDABLE_PRELOAD`. Both hosts document a list, so
+  a scalar such as `review, plan` is one of these forms: a reader that takes it for a string has
+  one name, and a reader that splits it has two. A quoted name, and a plain value that YAML can
+  read as a boolean or a number, reject too.
+- The frontmatter around the key goes through `blockyaml.py`, like that of a skill. So a key below
+  a quoted description that wraps rejects.
+- A file without the key preloads nothing, also when `blockyaml.py` cannot read it. In such a file
+  xchg looks for a place where a YAML reader could find the key, such as a top-level line, a flow
+  mapping, or a merged mapping. It rejects only when there is one.
+- A name that is no skill of the plugin rejects. This is how `invocation` treats an input that the
+  IR cannot hold, and ingest has no findings. Claude would skip such a name.
+
+**Projection.** Claude and Copilot get the list of the IR in the block form. A file that already
+states exactly this list, in either form, keeps its bytes. Any other file is `REWRITTEN`, and
+comments between the old items are lost. An empty list removes the key. A host without a slot gets
+one `DROPPED` finding for each agent that preloads a skill, with the agent and the names. The agent
+file is copied as it is, and the host does not register it.
+
+A host finds a preloaded skill by its name. When the target registers no such skill of the plugin,
+because it does not look in that directory, the name leaves the file with a `DROPPED` finding. So
+the projection ingests on its target. An agent file that only the target registers has no list in
+the IR. Its `DERIVED` finding names what it preloads, and a list that ingest would reject rejects
+the projection with the same code.
+
+**Limits.**
+
+- The documentation of Claude does not say whether an agent of a plugin names a skill of its own
+  plugin as `review` or as `review-kit:review`. Its example has plain names. xchg reads and writes
+  plain names, and the other form rejects with `UNKNOWN_PRELOAD`. This is unverified natively.
+- The IR cannot name a skill of another plugin, of the user, or of the project. An agent that
+  preloads one rejects at ingest. The same is true for a skill below a `skills` path that xchg
+  carries unread.
+- xchg knows a skill by the name of its directory. A different `name` in `SKILL.md` has no effect.
+- A list of more than 32 names is written whole. No finding says that Claude reads only the first
+  32.
+- The IR has no delegation class for an agent, because no host has a parameter for one. The other
+  keys of an agent file, such as `tools`, are copied and have no field in the IR.
+
+### Checks of a tree
 
 **Normal form.** `check` applies the same-host round trip to any tree, in memory. A tree is
 not normal when the projection must add or merge a value: a Claude catalog without the owner
@@ -1481,6 +1547,9 @@ edited tree on purpose, delete its lock.
   policy in a test here. For Amp and Pi, it is also unverified that the host reads
   `disable-model-invocation` and `user-invocable` from the frontmatter at all. The
   policy covers skills only; the invocation of commands and agents is not modeled.
+- **Preloaded skills (unverified natively).** No host has loaded a projected list in a test here.
+  [Preloaded skills](#preloaded-skills) has the documentation that each slot comes from and the
+  limits.
 - **Governed actions.** xchg carries them and enforces nothing. No hook here reads
   `skill.json`, and no native host has loaded a skill directory that holds one. A tool that
   already uses the name `skill.json` for another format conflicts: ingest rejects the file.

@@ -1,0 +1,8 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/critic.md",
+    "detail": "Removed the model field; its value names another host's models"
+  }
+]

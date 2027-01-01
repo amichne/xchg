@@ -1,0 +1,44 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No pi field holds this copilot value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/critic.agent.md",
+    "detail": "Agent 'critic' preloads review, plan: xchg knows no pi field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/navigator.agent.md",
+    "detail": "Agent 'navigator' preloads plan: xchg knows no pi field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-critic.md",
+    "detail": "Converted agents/critic.agent.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-navigator.md",
+    "detail": "Converted agents/navigator.agent.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-scout.md",
+    "detail": "Converted agents/scout.agent.md to a Pi prompt that keeps only its description"
+  }
+]

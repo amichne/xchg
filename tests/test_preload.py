@@ -1,0 +1,304 @@
+"""An agent's preloaded skills survive projection between hosts, or the loss is a finding."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import TYPE_CHECKING, override
+
+import pytest
+from support import CASES, ROOT, case_spec, market
+
+from xchg import ir, preload
+from xchg.findings import Code
+from xchg.hosts import HOSTS
+from xchg.hosts.claude import Claude
+from xchg.ir import Agent, ComposedSource, FileRef, Invocation, LocalSource, Marketplace, Plugin
+from xchg.jsonvalue import Rejected
+from xchg.normal import check
+from xchg.paths import Memory
+from xchg.preload import Slot
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from xchg.hosts.base import Projection
+
+WHERE = "kit: agents/critic.md"
+SLOTS = {name: host.convention.preload for name, host in HOSTS.items()}
+
+
+def framed(text: str) -> bytes:
+    return f"---\nname: critic\n{text}---\nBody.\n".encode()
+
+
+READ = {
+    "a block list": ("skills:\n  - review\n  - plan\n", ("review", "plan")),
+    "a block list at the left edge": ("skills:\n- review\n- plan\nmodel: x\n", ("review", "plan")),
+    "a flow list": ("skills: [review, plan]\n", ("review", "plan")),
+    "a flow list with a comment": ("skills: [ review ,plan ]  # both\n", ("review", "plan")),
+    "comments between the items": ("skills: # all\n\n  # a\n  - review # b\n", ("review",)),
+    "an empty flow list": ("skills: []\n", ()),
+    "a quoted key": ('"skills": [review]\n', ("review",)),
+    "a name that starts with a digit": ("skills: [3d-model, 2fa]\n", ("3d-model", "2fa")),
+    "a name with a space": ("skills:\n  - release notes\n", ("release notes",)),
+    "a name of another plugin": ("skills: [kit:review]\n", ("kit:review",)),
+    "no key": ("model: x\n", ()),
+    "the key in another mapping": ("metadata:\n  skills: [review]\n", ()),
+    "the key in a block scalar": ("description: |\n  skills: [review]\n", ()),
+}
+
+
+@pytest.mark.parametrize(("text", "expected"), READ.values(), ids=READ)
+def test_both_list_forms_are_read(text: str, expected: tuple[str, ...]) -> None:
+    assert preload.names(framed(text), WHERE) == expected
+    windows = framed(text).replace(b"\n", b"\r\n")
+    assert preload.names(windows, WHERE) == expected
+
+
+OTHER_SHAPES = {
+    "a comma-separated scalar": "skills: review, plan\n",
+    "one scalar": "skills: review\n",
+    "no value": "skills:\n",
+    "null": "skills: null\n",
+    "a mapping": "skills:\n  review: true\n",
+    "a flow mapping": "skills: {review: true}\n",
+    "a quoted name": 'skills: ["review"]\n',
+    "a quoted item": "skills:\n  - 'review'\n",
+    "a boolean item": "skills: [true]\n",
+    "a number item": "skills:\n  - 12\n",
+    "a date item": "skills:\n  - 2027-01-01\n",
+    "an empty item": "skills: [review, , plan]\n",
+    "an empty block item": "skills:\n  -\n  - plan\n",
+    "a nested list": "skills:\n  - - review\n",
+    "a nested flow list": "skills: [[review]]\n",
+    "an item that wraps": "skills:\n  - release\n    notes\n",
+    "items at two depths": "skills:\n  - review\n    - plan\n",
+    "a flow list with lines below it": "skills: [review]\n  - plan\n",
+    "a flow list that wraps": "skills: [review,\n  plan]\n",
+    "the key twice": "skills: [review]\nskills: [plan]\n",
+    "an alias": "skills: *all\n",
+    "a block scalar": "skills: |\n  review\n",
+}
+
+
+@pytest.mark.parametrize("text", OTHER_SHAPES.values(), ids=OTHER_SHAPES)
+def test_any_other_shape_is_rejected_by_name(text: str) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = preload.names(framed(text), WHERE)
+    assert outcome.value.code == "UNDECIDABLE_PRELOAD"
+    assert outcome.value.message.startswith(WHERE + ": ")
+
+
+WITHOUT_KEY = {
+    "a wrapped quoted description": framed('description: "Look for work,\n  and report."\n'),
+    "a wrapped description with the word": framed('description: "Use\n  skills: all of them"\n'),
+    "an anchor": framed("description: &a Look\n"),
+    "a tab as indentation": framed("tools:\n\t- Read\n"),
+    "a wrapped flow list": framed("tools: [Read,\n  Grep]\n"),
+    "a merge key": framed("<<: *defaults\n"),
+    "a flow mapping": b"---\n{name: critic}\n---\n",
+    "no frontmatter": b"skills: [review]\n",
+    "no closing delimiter": b"---\nname: critic\n",
+    "a byte order mark": b"\xef\xbb\xbf---\nname: critic\n---\nskills: [review]\n",
+    "a file that is not UTF-8": b"---\nname: \xff\n---\nskills: [review]\n",
+    "text that is not UTF-8": b"skills: \xff\n",
+    "an empty file": b"",
+}
+
+
+@pytest.mark.parametrize("data", WITHOUT_KEY.values(), ids=WITHOUT_KEY)
+def test_a_file_without_the_key_needs_no_readable_frontmatter(data: bytes) -> None:
+    assert preload.names(data, WHERE) == ()
+    assert preload.write(data, (), WHERE) == data
+
+
+HIDDEN_KEY = {
+    "below a wrapped description": framed('description: "a\n  b"\nskills: [review]\n'),
+    "at the left edge of an open quote": framed('description: "a\nskills: [review]\nb"\n'),
+    "with an escape": framed('"sk\\x69lls": [review]\n'),
+    "as an explicit key": framed("? skills\n: [review]\n"),
+    "in a flow mapping": b"---\n{name: critic, skills: [review]}\n---\n",
+    "in a merged mapping": framed("base: &b\n  skills: [review]\n<<: *b\n"),
+    "after an anchor": framed("&a skills: [review]\n"),
+    "in an indented mapping": b"---\n  name: critic\n  skills: [review]\n---\n",
+    "after a byte order mark": b"\xef\xbb\xbf---\nskills: [review]\n---\n",
+    "after a commented delimiter": b"--- # agent\nskills: [review]\n---\n",
+    "without a closing delimiter": b"---\nskills: [review]\n",
+    "in a file that is not UTF-8": b"---\nname: \xff\nskills: [review]\n---\n",
+    "after an unusual line break": framed("name: a\rskills: [review]\n"),
+    "after dashes in a wrapped description": framed(
+        'description: "a\n  ---\n  b"\nskills: [review]\n'
+    ),
+}
+
+
+@pytest.mark.parametrize("data", HIDDEN_KEY.values(), ids=HIDDEN_KEY)
+def test_a_key_that_a_host_could_find_is_never_dropped(data: bytes) -> None:
+    for refuse in (
+        lambda: preload.names(data, WHERE),
+        lambda: preload.write(data, (), WHERE),
+    ):
+        with pytest.raises(Rejected) as outcome:
+            _ = refuse()
+        assert outcome.value.code == "UNDECIDABLE_PRELOAD"
+
+
+@pytest.mark.parametrize("wanted", [(), ("plan",), ("review", "plan"), ("release notes", "3d")])
+@pytest.mark.parametrize("text", [text for text, _ in READ.values()], ids=READ)
+def test_a_written_file_states_the_list(text: str, wanted: tuple[str, ...]) -> None:
+    for data in (framed(text), framed(text).replace(b"\n", b"\r\n")):
+        written = preload.write(data, wanted, WHERE)
+        assert preload.names(written, WHERE) == wanted
+        assert preload.write(written, wanted, WHERE) == written
+        assert (written == data) == (preload.names(data, WHERE) == wanted)
+        assert (b"\r\n" in written) == (b"\r\n" in data)
+        assert written.replace(b"\r\n", b"\n").endswith(b"---\nBody.\n")
+
+
+def test_the_written_form_is_a_block_list_in_place() -> None:
+    data = framed("skills: [review]\nmodel: x\n")
+    assert preload.write(data, ("plan", "review"), WHERE) == framed(
+        "skills:\n  - plan\n  - review\nmodel: x\n"
+    )
+    assert preload.write(data, (), WHERE) == framed("model: x\n")
+    assert preload.write(framed(""), ("plan",), WHERE) == framed("skills:\n  - plan\n")
+    assert preload.write(b"Body.\n", ("plan",), WHERE) == b"---\nskills:\n  - plan\n---\nBody.\n"
+
+
+@pytest.mark.parametrize(
+    ("data", "name"),
+    [(framed(""), "true"), (framed(""), "a: b"), (framed('d: "a\n  b"\n'), "plan")],
+)
+def test_a_list_that_ingest_could_not_read_back_is_not_written(data: bytes, name: str) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = preload.write(data, (name,), WHERE)
+    assert outcome.value.code == "UNDECIDABLE_PRELOAD"
+
+
+def agents(source: Marketplace) -> dict[tuple[str, str], tuple[str, ...]]:
+    return {(p.name, a.path): a.skills for p in source.plugins for a in p.of(Agent)}
+
+
+@pytest.mark.parametrize(
+    ("case", "target"),
+    [(case, target) for case in CASES for target in case_spec(case)[1]],
+    ids=lambda value: value if isinstance(value, str) else value.name,
+)
+def test_a_preload_survives_a_host_pair_or_a_finding_names_it(case: Path, target: str) -> None:
+    """The law for every host: what an ingest of the projection lacks, a finding names."""
+    source = market(case)
+    projection = HOSTS[target].project(source, case / "input")
+    after = agents(HOSTS[target].ingest(Memory(projection.files)))
+    lost = {
+        (f.plugin, f.subject): f.detail
+        for f in projection.findings
+        if f.code is Code.DROPPED and " preloads " in f.detail
+    }
+    for (plugin, path), skills in agents(source).items():
+        detail = lost.pop((plugin, path), "")
+        kept = after.get((plugin, path), ())
+        assert all(name in detail for name in skills if name not in kept)
+        assert list(kept) == [name for name in skills if name in kept]
+        if SLOTS[target] is Slot.NO_SLOT:
+            assert kept == ()
+            assert bool(detail) == bool(skills)
+    assert lost == {}
+
+
+def test_the_cases_preload_skills_from_each_host_that_can_state_them() -> None:
+    origins = {case_spec(case)[0] for case in CASES if any(agents(market(case)).values())}
+    assert origins == {name for name, slot in SLOTS.items() if slot is Slot.FRONTMATTER}
+
+
+class Forgetful(Claude):
+    """A host whose projection loses a preloaded skill."""
+
+    @override
+    def project(self, market: Marketplace, root: Path) -> Projection:
+        plugins = tuple(
+            replace(p, components=tuple(_emptied(c) for c in p.components)) for p in market.plugins
+        )
+        return super().project(replace(market, plugins=plugins), root)
+
+
+def _emptied(component: ir.Component) -> ir.Component:
+    return replace(component, skills=()) if isinstance(component, Agent) else component
+
+
+def test_check_rejects_a_projection_that_loses_a_preload() -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = check(Forgetful(), ROOT / "conformance/cases/claude-preload/input")
+    assert outcome.value.code == "NOT_NORMAL"
+    assert ".skills" in outcome.value.message
+
+
+def kit(root: Path, stored: str, *, skills: str = "skills") -> Marketplace:
+    """A plugin that registers one skill and stores an agent file, which no component names."""
+    for name, text in (("review.md", "---\nname: review\n---\n"), ("critic.md", stored)):
+        _ = (root / name).write_text(text)
+    plugin = Plugin(
+        "kit",
+        ComposedSource(),
+        components=(
+            ir.Skill(
+                "review",
+                f"{skills}/review",
+                "skill",
+                invocation=Invocation.IMPLICIT,
+                governs=(),
+            ),
+        ),
+        files=(FileRef("agents/critic.md", "critic.md"),),
+        extensions={"copilot": {"manifest": {"agents": "./agents"}}},
+    )
+    (root / "skill").mkdir()
+    _ = (root / "review.md").rename(root / "skill/SKILL.md")
+    return Marketplace("claude", "tools", (plugin,))
+
+
+@pytest.mark.parametrize("target", ["claude", "copilot"])
+def test_a_finding_names_what_a_stored_agent_preloads(target: str, tmp_path: Path) -> None:
+    """Only the target registers the agent, so its list starts to work there."""
+    source = kit(tmp_path, "---\nname: critic\nskills: [review]\n---\n")
+    projection = HOSTS[target].project(source, tmp_path)
+    after = agents(HOSTS[target].ingest(Memory(projection.files)))
+    assert after == {("kit", "agents/critic.md"): ("review",)}
+    (detail,) = [f.detail for f in projection.findings if f.subject == "AGENT agents/critic.md"]
+    assert detail.endswith("; it preloads review")
+
+
+@pytest.mark.parametrize("target", ["claude", "copilot"])
+@pytest.mark.parametrize(
+    ("value", "code"),
+    [
+        ("[plan]", "UNKNOWN_PRELOAD"),
+        ("[review, review]", "DUPLICATE_PRELOAD"),
+        ("review", "UNDECIDABLE_PRELOAD"),
+    ],
+)
+def test_a_stored_agent_rejects_with_the_code_of_an_ingest(
+    value: str, code: str, target: str, tmp_path: Path
+) -> None:
+    source = kit(tmp_path, f"---\nname: critic\nskills: {value}\n---\n")
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS[target].project(source, tmp_path)
+    assert outcome.value.code == code
+
+
+@pytest.mark.parametrize("target", HOSTS)
+def test_an_agent_directory_cannot_state_a_list(target: str, tmp_path: Path) -> None:
+    for path in ("kit/skills/review/SKILL.md", "kit/agents/team/a.md"):
+        (tmp_path / path).parent.mkdir(parents=True)
+        _ = (tmp_path / path).write_text("---\nname: a\n---\n")
+    review = ir.Skill("review", "skills/review", invocation=Invocation.IMPLICIT, governs=())
+    team = Agent("team", "agents/team", skills=("review",))
+    source = Marketplace(
+        "claude", "tools", (Plugin("kit", LocalSource("kit"), components=(review, team)),)
+    )
+    if target in ("codex", "amp"):
+        findings = HOSTS[target].project(source, tmp_path).findings
+        assert ("DROPPED", "agents/team") in [(f.code.value, f.subject) for f in findings]
+        return
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS[target].project(source, tmp_path)
+    assert outcome.value.code == "INVALID_SHAPE"

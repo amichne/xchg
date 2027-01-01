@@ -1,0 +1,50 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Amp catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/absent.md",
+    "detail": "Agent 'absent' preloads plan, review: xchg knows no amp field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/agrees.md",
+    "detail": "Agent 'agrees' preloads plan, review: xchg knows no amp field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/differs.md",
+    "detail": "Agent 'differs' preloads plan, review: xchg knows no amp field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/absent.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/agrees.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/differs.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/emptied.md",
+    "detail": "Amp bundles do not register AGENT components"
+  }
+]

@@ -50,5 +50,15 @@
   "plugin-path-below-lock.json": "UNSAFE_PATH",
   "plugin-path-holds-aggregate.json": "UNSAFE_PATH",
   "plugin-path-shared.json": "UNSAFE_PATH",
-  "plugin-path-nested.json": "UNSAFE_PATH"
+  "plugin-path-nested.json": "UNSAFE_PATH",
+  "preload-unknown-skill.json": "UNKNOWN_PRELOAD",
+  "preload-skill-of-another-plugin.json": "UNKNOWN_PRELOAD",
+  "preload-name-of-a-command.json": "UNKNOWN_PRELOAD",
+  "preload-repeated-name.json": "DUPLICATE_PRELOAD",
+  "agent-without-skills.json": "INVALID_SHAPE",
+  "null-agent-skills.json": "INVALID_SHAPE",
+  "object-agent-skills.json": "INVALID_SHAPE",
+  "empty-agent-skill-name.json": "INVALID_SHAPE",
+  "skill-with-skills.json": "UNKNOWN_FIELD",
+  "version-2.json": "UNSUPPORTED_IR"
 }

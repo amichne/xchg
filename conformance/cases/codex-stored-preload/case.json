@@ -1,0 +1,7 @@
+{
+  "origin": "codex",
+  "targets": [
+    "claude"
+  ],
+  "projectRejects": "UNKNOWN_PRELOAD"
+}

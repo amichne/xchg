@@ -1,0 +1,66 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 3,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/review-kit"
+      },
+      "version": "1.0.0",
+      "description": "Review a change.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "plan",
+          "path": "skills/plan",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "critic",
+          "path": "agents/critic.md",
+          "skills": [
+            "review",
+            "plan"
+          ]
+        },
+        {
+          "kind": "AGENT",
+          "name": "navigator",
+          "path": "agents/navigator.md",
+          "skills": [
+            "plan"
+          ]
+        },
+        {
+          "kind": "AGENT",
+          "name": "scout",
+          "path": "agents/scout.md",
+          "skills": []
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "entry": {
+            "description": "Review a change."
+          }
+        }
+      }
+    }
+  ]
+}

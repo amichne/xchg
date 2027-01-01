@@ -1,0 +1,74 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 3,
+  "origin": "claude",
+  "name": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "description": "Review a change.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "plan",
+          "path": "skills/plan",
+          "source": "source/plan",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "source": "source/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "absent",
+          "path": "agents/absent.md",
+          "source": "source/absent.md",
+          "skills": [
+            "plan",
+            "review"
+          ]
+        },
+        {
+          "kind": "AGENT",
+          "name": "agrees",
+          "path": "agents/agrees.md",
+          "source": "source/agrees.md",
+          "skills": [
+            "plan",
+            "review"
+          ]
+        },
+        {
+          "kind": "AGENT",
+          "name": "differs",
+          "path": "agents/differs.md",
+          "source": "source/differs.md",
+          "skills": [
+            "plan",
+            "review"
+          ]
+        },
+        {
+          "kind": "AGENT",
+          "name": "emptied",
+          "path": "agents/emptied.md",
+          "source": "source/emptied.md",
+          "skills": []
+        }
+      ]
+    }
+  ],
+  "owner": {
+    "name": "Example Tools"
+  }
+}

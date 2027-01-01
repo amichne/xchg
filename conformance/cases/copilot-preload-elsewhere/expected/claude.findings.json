@@ -1,0 +1,26 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No claude field holds this copilot value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/critic.agent.md",
+    "detail": "Agent 'critic' preloads review: claude registers no such skill of this plugin"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "abilities/review",
+    "detail": "Claude does not discover a SKILL at this path"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/critic.agent.md",
+    "detail": "States the skills that the agent preloads as none"
+  }
+]
