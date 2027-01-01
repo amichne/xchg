@@ -249,8 +249,18 @@ class FailureAllows:
     ways: FailureWays
 
 
+@dataclass(frozen=True, slots=True)
+class FailureNotMeasured:
+    """A hook that fails before a tool call does the same on both sides, in the measured ways only.
+
+    Nobody knows whether the two sides differ when the hook fails in another way.
+    """
+
+    ways: MeasuredWays
+
+
 class SameFailure(Enum):
-    """No evidence states a difference, or the hook has no tool call that its failure can block."""
+    """A failed hook does the same in every way, or has no tool call that its failure can block."""
 
     SAME_FAILURE = "SAME_FAILURE"
 
@@ -258,7 +268,7 @@ class SameFailure(Enum):
 type StartDifference = NotProven | SourcesWidened
 """What can start the hook at another time. A tool and a session source never start one hook."""
 type StatusDifference = StatusNotWritten | StatusNotAlwaysShown
-type FailureDifference = FailureBlocks | FailureAllows
+type FailureDifference = FailureBlocks | FailureAllows | FailureNotMeasured
 type VariableDifference = NotDocumented | NarrowerScope | WiderScope
 type Difference = StartDifference | StatusDifference | FailureDifference | VariableDifference
 type Differences = (
@@ -634,7 +644,7 @@ def _kept(
         case (
             (NotProven() | SourcesWidened()),
             (StatusNotWritten() | StatusNotAlwaysShown()),
-            (FailureBlocks() | FailureAllows()),
+            (FailureBlocks() | FailureAllows() | FailureNotMeasured()),
         ):
             found = (start, status, failure, *variables)
         case (
@@ -643,17 +653,21 @@ def _kept(
             SameFailure(),
         ):
             found = (start, status, *variables)
-        case ((NotProven() | SourcesWidened()), AsRead(), (FailureBlocks() | FailureAllows())):
+        case (
+            (NotProven() | SourcesWidened()),
+            AsRead(),
+            (FailureBlocks() | FailureAllows() | FailureNotMeasured()),
+        ):
             found = (start, failure, *variables)
         case ((NotProven() | SourcesWidened()), AsRead(), SameFailure()):
             found = (start, *variables)
         case SameTools(), (StatusNotWritten() | StatusNotAlwaysShown()), (
-            FailureBlocks() | FailureAllows()
+            FailureBlocks() | FailureAllows() | FailureNotMeasured()
         ):
             found = (status, failure, *variables)
         case SameTools(), (StatusNotWritten() | StatusNotAlwaysShown()), SameFailure():
             found = (status, *variables)
-        case SameTools(), AsRead(), (FailureBlocks() | FailureAllows()):
+        case SameTools(), AsRead(), (FailureBlocks() | FailureAllows() | FailureNotMeasured()):
             found = (failure, *variables)
         case SameTools(), AsRead(), SameFailure():
             if not variables:
@@ -754,21 +768,31 @@ def _covered_by(evidence: FailureEvidence) -> FailureWays:
 
 
 def compared_failures(read: FailureFact, written: FailureFact) -> SameFailure | FailureDifference:
-    """Whether a failed hook does something else on the target."""
+    """Whether a failed hook does something else on another side, or nobody can say so."""
     match read.call, written.call:
         case FailedHook.ALLOWS, FailedHook.BLOCKS:
             return FailureBlocks(_ways(read, written))
         case FailedHook.BLOCKS, FailedHook.ALLOWS:
             return FailureAllows(_ways(read, written))
         case (FailedHook.ALLOWS, FailedHook.ALLOWS) | (FailedHook.BLOCKS, FailedHook.BLOCKS):
-            return SameFailure.SAME_FAILURE
+            match _ways(read, written):
+                case EveryWay.EVERY_WAY:
+                    return SameFailure.SAME_FAILURE
+                case MeasuredWays() as ways:
+                    return FailureNotMeasured(ways)
 
 
 def _failure(
     source: HookSide, target: HookSide, binding: Binding
 ) -> SameFailure | FailureDifference:
-    """Only the hook before a tool has a call that its failure can block."""
+    """Only the hook before a tool has a call that its failure can block.
+
+    A side compared with itself is the same program, so a failed hook does the same there in every
+    way, whatever the evidence covers.
+    """
     match binding:
+        case PreTool() if source is target:
+            return SameFailure.SAME_FAILURE
         case PreTool():
             return compared_failures(failed_hook(source), failed_hook(target))
         case SessionStart() | PromptSubmit() | Stop():
@@ -846,6 +870,7 @@ class DifferenceCode(StrEnum):
     STATUS_NOT_ALWAYS_SHOWN = "STATUS_NOT_ALWAYS_SHOWN"
     FAILURE_BLOCKS = "FAILURE_BLOCKS"
     FAILURE_ALLOWS = "FAILURE_ALLOWS"
+    FAILURE_NOT_MEASURED = "FAILURE_NOT_MEASURED"
     VARIABLE_NOT_DOCUMENTED = "VARIABLE_NOT_DOCUMENTED"
     VARIABLE_NARROWER_SCOPE = "VARIABLE_NARROWER_SCOPE"
     VARIABLE_WIDER_SCOPE = "VARIABLE_WIDER_SCOPE"
@@ -918,7 +943,7 @@ def _encoded_difference(difference: Difference) -> JsonObject:
             return {"type": DifferenceCode.STATUS_NOT_WRITTEN.value, "status": status.text}
         case StatusNotAlwaysShown(status=status):
             return {"type": DifferenceCode.STATUS_NOT_ALWAYS_SHOWN.value, "status": status.text}
-        case FailureBlocks() | FailureAllows():
+        case FailureBlocks() | FailureAllows() | FailureNotMeasured():
             return {
                 "type": _failure_code(difference).value,
                 "ways": _ways_code(difference.ways).value,
@@ -933,6 +958,8 @@ def _failure_code(difference: FailureDifference) -> DifferenceCode:
             return DifferenceCode.FAILURE_BLOCKS
         case FailureAllows():
             return DifferenceCode.FAILURE_ALLOWS
+        case FailureNotMeasured():
+            return DifferenceCode.FAILURE_NOT_MEASURED
 
 
 def _ways_code(ways: FailureWays) -> WaysCode:
@@ -1364,7 +1391,7 @@ def _shown_difference(difference: Difference) -> str:
                 f'{DifferenceCode.STATUS_NOT_ALWAYS_SHOWN} "{status.text}": '
                 "the target shows no status message in its print and JSON modes"
             )
-        case FailureBlocks() | FailureAllows():
+        case FailureBlocks() | FailureAllows() | FailureNotMeasured():
             ways = _ways_code(difference.ways)
             return f"{_failure_code(difference)} {ways}: {_shown_failure(difference)}"
         case NotDocumented() | NarrowerScope() | WiderScope():
@@ -1377,6 +1404,8 @@ def _shown_failure(difference: FailureDifference) -> str:
             where = "blocks the tool call on the target and not on the source"
         case FailureAllows():
             where = "blocks the tool call on the source and not on the target"
+        case FailureNotMeasured():
+            where = "does the same to the tool call on both sides"
     match difference.ways:
         case EveryWay():
             return f"a hook that fails {where}"

@@ -15,6 +15,10 @@
           "type": "TOOLS_NOT_PROVEN",
           "read": "NARROWER",
           "written": "NOT_STATED"
+        },
+        {
+          "type": "FAILURE_NOT_MEASURED",
+          "ways": "EXIT_1_OR_COMMAND_ABSENT"
         }
       ]
     },

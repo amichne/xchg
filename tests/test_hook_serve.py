@@ -12,7 +12,7 @@ from test_hook_translate import FILES, accounted, one, written_file
 from test_native_hooks_render import BINDINGS, KEYS
 
 from xchg.findings import Code, Finding
-from xchg.hookbinding import Event, Payload, PreTool, Scope
+from xchg.hookbinding import Event, Payload, PreTool, Scope, decode
 from xchg.hooktranslate import (
     Changed,
     Dropped,
@@ -20,6 +20,7 @@ from xchg.hooktranslate import (
     FailedHook,
     FailureAllows,
     FailureBlocks,
+    FailureNotMeasured,
     FilesTranslated,
     KeptBinding,
     LostEntry,
@@ -173,11 +174,18 @@ def test_pi_keeps_each_part_of_a_binding(side: HookSide) -> None:
 
 
 @pytest.mark.parametrize(("source", "target"), tuple(product(SIDES, SIDES)))
-def test_a_hook_before_a_tool_has_a_difference_exactly_when_the_facts_differ(
+def test_a_kept_guard_is_silent_only_on_its_own_side_or_with_evidence_for_every_way(
     source: HookSide, target: HookSide
 ) -> None:
-    """A fact has evidence by its type, and no hook that both sides can state is lost over it."""
+    """No hook that both sides can state is lost over it.
+
+    Only one side compared with itself, and two sides whose evidence covers every way, are silent.
+    """
     read, written = failed_hook(source).call, failed_hook(target).call
+    every_way = all(
+        any(not isinstance(evidence, Measured) for evidence in failed_hook(side).evidence)
+        for side in (source, target)
+    )
     seen = 0
     for binding, outcome in outcomes(source, target):
         before_tool = isinstance(binding, PreTool)
@@ -187,29 +195,77 @@ def test_a_hook_before_a_tool_has_a_difference_exactly_when_the_facts_differ(
         if isinstance(outcome, Dropped):
             continue
         found = outcome.differences if isinstance(outcome, Changed) else ()
-        failures = [type(each) for each in found if isinstance(each, FailureBlocks | FailureAllows)]
+        kinds = (FailureBlocks, FailureAllows, FailureNotMeasured)
+        failures = [type(each) for each in found if isinstance(each, kinds)]
         blocks = FailureBlocks if written is FailedHook.BLOCKS else FailureAllows
-        assert failures == ([blocks] if before_tool and read is not written else [])
+        assert (blocks in failures) is (before_tool and read is not written)
+        silent = not before_tool or source is target or (read is written and every_way)
+        assert len(failures) == int(not silent)
     assert seen
 
 
-def test_the_encoded_difference_has_the_ways_to_fail() -> None:
-    """So an implementation that loses what the evidence covers does not pass the cases."""
+EVERY, MEASURED_WAYS = "EVERY_WAY", "EXIT_1_OR_COMMAND_ABSENT"
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "expected"),
+    [
+        (CLAUDE, CLAUDE, None),
+        (CLAUDE, CODEX, ("FAILURE_NOT_MEASURED", MEASURED_WAYS)),
+        (CLAUDE, COPILOT, ("FAILURE_BLOCKS", MEASURED_WAYS)),
+        (CLAUDE, PI, ("FAILURE_BLOCKS", EVERY)),
+        (CODEX, CLAUDE, ("FAILURE_NOT_MEASURED", MEASURED_WAYS)),
+        (CODEX, CODEX, None),
+        (CODEX, COPILOT, ("FAILURE_BLOCKS", MEASURED_WAYS)),
+        (CODEX, PI, ("FAILURE_BLOCKS", MEASURED_WAYS)),
+        (COPILOT, CLAUDE, ("FAILURE_ALLOWS", MEASURED_WAYS)),
+        (COPILOT, CODEX, ("FAILURE_ALLOWS", MEASURED_WAYS)),
+        (COPILOT, COPILOT, None),
+        (COPILOT, PI, ("FAILURE_NOT_MEASURED", MEASURED_WAYS)),
+        (PI, CLAUDE, ("FAILURE_ALLOWS", EVERY)),
+        (PI, CODEX, ("FAILURE_ALLOWS", MEASURED_WAYS)),
+        (PI, COPILOT, ("FAILURE_NOT_MEASURED", MEASURED_WAYS)),
+        (PI, PI, None),
+    ],
+)
+def test_each_pair_of_sides_has_one_result_for_a_guard_that_fails(
+    source: HookSide, target: HookSide, expected: tuple[str, str] | None
+) -> None:
+    """The encoded form, so an implementation that loses the ways to fail does not pass the cases."""
     guard = next(each for each in BINDINGS[Event.PRE_TOOL, SNAKE] if each.status is None)
-    encoded = {
-        (source, target): [
-            each
-            for each in listed_differences(source, target, guard)
-            if string(each["type"], "type").startswith("FAILURE_")
-        ]
-        for source, target in ((CLAUDE, PI), (CODEX, PI), (PI, CLAUDE), (COPILOT, CLAUDE))
-    }
-    assert encoded == {
-        (CLAUDE, PI): [{"type": "FAILURE_BLOCKS", "ways": "EVERY_WAY"}],
-        (CODEX, PI): [{"type": "FAILURE_BLOCKS", "ways": "EXIT_1_OR_COMMAND_ABSENT"}],
-        (PI, CLAUDE): [{"type": "FAILURE_ALLOWS", "ways": "EVERY_WAY"}],
-        (COPILOT, CLAUDE): [{"type": "FAILURE_ALLOWS", "ways": "EXIT_1_OR_COMMAND_ABSENT"}],
-    }
+    failures = [
+        (each["type"], each["ways"])
+        for each in listed_differences(source, target, guard)
+        if string(each["type"], "type").startswith("FAILURE_")
+    ]
+    assert failures == ([] if expected is None else [expected])
+
+
+def test_a_guard_of_pi_that_can_run_out_of_time_is_kept_for_copilot_with_a_finding() -> None:
+    """Pi blocks the call at a timeout by contract. Nothing says what Copilot does there."""
+    (guard,) = decode(
+        {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+                {
+                    "event": "PRE_TOOL",
+                    "payload": "SNAKE_CASE",
+                    "tool": "FILE_EDIT",
+                    "command": "sleep 10",
+                    "timeout": 1,
+                }
+            ],
+        },
+        "h.json",
+    )
+    result = translate_files(COPILOT, [SourceBindings(PI, "h.json", (guard,))])
+    assert isinstance(result, FilesTranslated)
+    assert [each.binding for each in parse(COPILOT, result.data) if isinstance(each, Exact)] == [
+        guard
+    ]
+    (finding,) = findings("kit", result.files[0].entries[0])
+    assert finding == Finding("kit", Code.REWRITTEN, "h.json:bindings[0]", SAME_MEASURED)
 
 
 def listed_differences(source: HookSide, target: HookSide, binding: Binding) -> list[JsonObject]:
@@ -221,7 +277,9 @@ def listed_differences(source: HookSide, target: HookSide, binding: Binding) -> 
         case Extension.PI:
             (entry,) = served(hooks)
     (outcome,) = array(encode(Translated(b"", (entry.outcome,)))["outcomes"], "outcomes")
-    return [obj(each, "difference") for each in array(obj(outcome, "o")["differences"], "d")]
+    return [
+        obj(each, "difference") for each in array(obj(outcome, "o").get("differences", []), "d")
+    ]
 
 
 @pytest.mark.parametrize("side", SIDES)
@@ -271,7 +329,15 @@ MEASURED = "a hook that exits with 1 or whose command is absent"
 NOT_MEASURED = "and no run covers a timeout or a signal"
 BLOCKS_MEASURED = f"FAILURE_BLOCKS EXIT_1_OR_COMMAND_ABSENT: {MEASURED} {ON_TARGET}, {NOT_MEASURED}"
 ALLOWS_MEASURED = f"FAILURE_ALLOWS EXIT_1_OR_COMMAND_ABSENT: {MEASURED} {ON_SOURCE}, {NOT_MEASURED}"
+SAME_MEASURED = (
+    f"FAILURE_NOT_MEASURED EXIT_1_OR_COMMAND_ABSENT: {MEASURED} does the same to the tool call on "
+    f"both sides, {NOT_MEASURED}"
+)
 GUARDS: dict[tuple[HookSide, HookSide], str] = {
+    (CLAUDE, CODEX): SAME_MEASURED,
+    (CODEX, CLAUDE): SAME_MEASURED,
+    (COPILOT, PI): SAME_MEASURED,
+    (PI, COPILOT): SAME_MEASURED,
     (CLAUDE, COPILOT): BLOCKS_MEASURED,
     (CODEX, COPILOT): BLOCKS_MEASURED,
     (CODEX, PI): BLOCKS_MEASURED,
@@ -281,7 +347,7 @@ GUARDS: dict[tuple[HookSide, HookSide], str] = {
     (PI, CODEX): ALLOWS_MEASURED,
     (PI, CLAUDE): f"FAILURE_ALLOWS EVERY_WAY: a hook that fails {ON_SOURCE}",
 }
-"""What a finding says about a guard, for each pair of sides that do not treat its failure alike."""
+"""What a finding says about a guard, for each pair of two sides."""
 
 
 @pytest.mark.parametrize(("source", "target"), tuple(product(SIDES, SIDES)))

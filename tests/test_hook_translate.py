@@ -35,6 +35,7 @@ from xchg.hooktranslate import (
     Dropped,
     FailureAllows,
     FailureBlocks,
+    FailureNotMeasured,
     Held,
     MeasuredWays,
     NarrowerScope,
@@ -268,8 +269,8 @@ def test_another_host_keeps_the_meaning_only_with_every_part_and_two_exact_match
 ) -> None:
     """The written coverage comes from reading the target file, and not from the translation.
 
-    A hook before a tool also changes when only one of the two hosts is Copilot, because Copilot
-    blocks the call when the hook fails.
+    A hook before a tool always changes. Copilot blocks the call when the hook fails, and Claude and
+    Codex do the same only in the ways that were measured.
     """
     changed = 0
     for data in FILES[source]:
@@ -286,12 +287,14 @@ def test_another_host_keeps_the_meaning_only_with_every_part_and_two_exact_match
                 tools.append(NotProven(read, written))
                 changed += 1
             _, lost = fitted(target, found.read.binding)
-            failure: list[FailureBlocks | FailureAllows] = []
+            failure: list[FailureBlocks | FailureAllows | FailureNotMeasured] = []
             if isinstance(found.read.binding, PreTool):
                 if target is COPILOT:
                     failure.append(FailureBlocks(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT))
                 elif source is COPILOT:
                     failure.append(FailureAllows(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT))
+                else:
+                    failure.append(FailureNotMeasured(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT))
             assert isinstance(found, Changed) is bool(tools or lost or failure)
             if isinstance(found, Changed):
                 assert found.differences == (*tools, *lost, *failure)
@@ -318,7 +321,16 @@ def test_a_file_edit_from_codex_starts_for_a_notebook_edit_on_claude() -> None:
     data = written_file(CODEX, [("PreToolUse", grouped("true", CODEX_EDIT))])
     assert translate(CODEX, CLAUDE, data) == Translated(
         written_file(CLAUDE, [("PreToolUse", grouped("true", CLAUDE_EDIT))]),
-        (Changed(0, edits("true", NOT_STATED), (NotProven(NOT_STATED, Coverage.EXACT),)),),
+        (
+            Changed(
+                0,
+                edits("true", NOT_STATED),
+                (
+                    NotProven(NOT_STATED, Coverage.EXACT),
+                    FailureNotMeasured(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT),
+                ),
+            ),
+        ),
     )
 
 
@@ -606,7 +618,14 @@ def test_the_example_of_the_documentation_for_codex() -> None:
         written_file(CODEX, kept),
         (
             Same(0, READ_START),
-            Changed(1, READ_EDIT, (NotProven(NARROWER, NOT_STATED),)),
+            Changed(
+                1,
+                READ_EDIT,
+                (
+                    NotProven(NARROWER, NOT_STATED),
+                    FailureNotMeasured(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT),
+                ),
+            ),
             UNKNOWN,
         ),
     )
@@ -910,6 +929,7 @@ def test_a_change_names_the_tools_and_each_variable() -> None:
             narrower_edits(command),
             (
                 NotProven(NARROWER, NOT_STATED),
+                FailureNotMeasured(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT),
                 NotDocumented("CLAUDE_EFFORT"),
                 NotDocumented("CLAUDE_PLUGIN_OPTION_A"),
                 NotDocumented("CLAUDE_PROJECT_DIR"),

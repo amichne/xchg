@@ -72,6 +72,10 @@ def reported(source: HookHost, target: HookHost, *files: SourceFile) -> list[tup
     ]
 
 
+NOT_MEASURED = (
+    "FAILURE_NOT_MEASURED EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is "
+    "absent does the same to the tool call on both sides, and no run covers a timeout or a signal"
+)
 SHOWN: list[tuple[HookHost, HookHost, SourceFile, tuple[str, str, str]]] = [
     (
         CODEX,
@@ -80,7 +84,8 @@ SHOWN: list[tuple[HookHost, HookHost, SourceFile, tuple[str, str, str]]] = [
         (
             "REWRITTEN",
             "h.json:PreToolUse[0]",
-            "TOOLS_NOT_PROVEN NOT_STATED to NARROWER: the hook can start for other tools",
+            "TOOLS_NOT_PROVEN NOT_STATED to NARROWER: the hook can start for other tools; "
+            f"{NOT_MEASURED}",
         ),
     ),
     (
@@ -93,7 +98,8 @@ SHOWN: list[tuple[HookHost, HookHost, SourceFile, tuple[str, str, str]]] = [
         (
             "REWRITTEN",
             "h.json:PreToolUse[0]",
-            "TOOLS_NOT_PROVEN NOT_STATED to EXACT: the hook can start for other tools",
+            "TOOLS_NOT_PROVEN NOT_STATED to EXACT: the hook can start for other tools; "
+            f"{NOT_MEASURED}",
         ),
     ),
     (

@@ -2098,15 +2098,16 @@ position. One entry that the target cannot hold does not stop the others:
 | `StatusNotAlwaysShown` | The target holds the status message, and shows none in its print and JSON modes; it has the text |
 | `FailureBlocks` | A hook that fails before a tool blocks the call on the target and not on the source; it has the ways to fail for which the evidence says so, as `ways` in `case.json`: `EVERY_WAY` or `EXIT_1_OR_COMMAND_ABSENT` |
 | `FailureAllows` | A hook that fails before a tool blocks the call on the source and not on the target; it has `ways` too |
+| `FailureNotMeasured` | A hook that fails before a tool does the same on both sides in the ways that were measured, and nothing says what it does in another way; `ways` is `EXIT_1_OR_COMMAND_ABSENT` |
 | `NotDocumented` | The command names a host variable, and no page says that the target sets it |
 | `NarrowerScope` | The command names a host variable that the target may not set for a hook for which the source sets it; it has the scope on the source and the one on the target |
 | `WiderScope` | The command names a host variable that the target sets for more hooks than the source; it has the scope on the source, or `NO_ROW` where no page of the source names the variable, and the one on the target |
 
 One `Changed` can have several differences, in the order of this table: `NotProven` or
-`SourcesWidened`, then `StatusNotWritten` or `StatusNotAlwaysShown`, then `FailureBlocks` or
-`FailureAllows`, then one of the last three for each variable, by name. Only
-[hooks without a hook file](#hooks-without-a-hook-file) have `StatusNotAlwaysShown`. `FailureBlocks`
-and `FailureAllows` come from the table in [What a failed hook does](#what-a-failed-hook-does).
+`SourcesWidened`, then `StatusNotWritten` or `StatusNotAlwaysShown`, then `FailureBlocks`,
+`FailureAllows`, or `FailureNotMeasured`, then one of the last three for each variable, by name. Only
+[hooks without a hook file](#hooks-without-a-hook-file) have `StatusNotAlwaysShown`. `FailureBlocks`,
+`FailureAllows`, and `FailureNotMeasured` come from the table in [What a failed hook does](#what-a-failed-hook-does).
 [Parts that a translation can leave out](#parts-that-a-translation-can-leave-out) states when a hook
 is kept without a part.
 
@@ -2159,7 +2160,7 @@ This Claude file has an entry of each kind:
 | Position | Entry | To Copilot | To Codex |
 | --- | --- | --- | --- |
 | 0 | `SessionStart` `startup` | `Changed`: `SourcesWidened` from `STARTUP` | `Same` |
-| 1 | `PreToolUse` `Edit\|Write` | `Changed`: `NARROWER` to `EXACT`, and `FailureBlocks` | `Changed`: `NARROWER` to `NOT_STATED` |
+| 1 | `PreToolUse` `Edit\|Write` | `Changed`: `NARROWER` to `EXACT`, and `FailureBlocks` | `Changed`: `NARROWER` to `NOT_STATED`, and `FailureNotMeasured` |
 | 2 | `PostToolUse` `Bash` | `Dropped`: `UNKNOWN_EVENT` | `Dropped`: `UNKNOWN_EVENT` |
 
 Copilot gets this file, in which the session start has no matcher:
@@ -2345,7 +2346,7 @@ no run on Pi covers them:
 | the payload `SNAKE_CASE` | is kept |
 | the payload `CAMEL_CASE` | drops the hook with the missing rows, as on Claude and Codex |
 | `PRE_TOOL` from Claude or Codex | is kept with `FailureBlocks` |
-| `PRE_TOOL` from Copilot | is kept, without a difference in its failure |
+| `PRE_TOOL` from Copilot | is kept with `FailureNotMeasured` |
 | `CLAUDE_PROJECT_DIR` in a command | has the scope `EVERY_HOOK`, so a command from Codex or Copilot gets `WiderScope` (`VARIABLE_WIDER_SCOPE`), and one from Claude has no difference |
 | another variable of the table `environment` | is `NotDocumented` |
 
@@ -2388,15 +2389,16 @@ cannot hold that field, so `parse` reads an entry with it as `EXTRA_FIELD`. The 
 on `PreToolUse` a hook that timed out "doesn't block the tool call", with the same exception.
 
 A hook before a tool that goes from a side that allows the call to one that blocks it gets
-`FailureBlocks`, and one that goes the other way gets `FailureAllows`. This holds for every pair of
+`FailureBlocks`, and one that goes the other way gets `FailureAllows`. One that goes between two sides with the same
+fact gets `FailureNotMeasured` (`FAILURE_NOT_MEASURED`), unless the evidence of both covers every way. This holds for every pair of
 sides, and for files and bindings alike:
 
 | From | To Claude | To Codex | To Copilot | To Pi |
 | --- | --- | --- | --- | --- |
-| Claude | none | none | `FailureBlocks` | `FailureBlocks` |
-| Codex | none | none | `FailureBlocks` | `FailureBlocks` |
-| Copilot | `FailureAllows` | `FailureAllows` | none | none |
-| Pi | `FailureAllows` | `FailureAllows` | none | none |
+| Claude | none | `FailureNotMeasured` | `FailureBlocks` | `FailureBlocks` |
+| Codex | `FailureNotMeasured` | none | `FailureBlocks` | `FailureBlocks` |
+| Copilot | `FailureAllows` | `FailureAllows` | none | `FailureNotMeasured` |
+| Pi | `FailureAllows` | `FailureAllows` | `FailureNotMeasured` | none |
 
 So a projection from Codex to Copilot reports each guard, because a guard whose command cannot start
 stops every call on Copilot. In the other direction, a guard that denied the call by failing lets it pass,
@@ -2404,8 +2406,14 @@ and the finding says so.
 
 When one side has only `Measured`, the finding names the two ways that were measured and says that no run
 covers a timeout or a signal. The live cases call only the shell tool, and the table takes their result
-for every tool. "None" in the table above has the same limits for Codex and Copilot: a guard that runs
-out of time can do something else on the target, and no finding says so.
+for every tool.
+
+Nothing is reported in two cases: the source and the target are the same side, which is one program, or
+both sides have the same fact and evidence for every way. No pair of two sides is in the second case today.
+For every other pair a finding names what is known. So a guard with a short timeout from Pi, which blocks
+the call at a timeout by contract, gets `FailureNotMeasured` on Copilot, because no run says what Copilot
+does then. The hook is kept with each of these differences, because a dropped guard protects nothing on
+the target.
 
 ### Names without a row
 
