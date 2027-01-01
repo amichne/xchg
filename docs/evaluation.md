@@ -1535,7 +1535,8 @@ edited tree on purpose, delete its lock.
   - The description is the text that a YAML reader gives for the key. `yamltext.py` reads a
     plain, single-quoted, or double-quoted value, on one line or wrapped, and a block scalar
     (`|` or `>`). The value can start on the line of the key or below it. A comment is no
-    part of the text. The prompt states the text in double quotes on one line.
+    part of the text. The prompt states the text in double quotes on one line,
+    with `\u` escapes for the characters that end a line in YAML 1.1 or that YAML refuses raw.
   - A value on one line for which YAML has no text goes to the prompt as the line stands. YAML
     refuses `Use when: files change`, `[Beta] Find files`, `'tis a file`, and `@scout finds files`.
     It reads `true`, `1.5`, `2027-01-01`, and `[Find files]` as another type. In

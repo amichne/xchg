@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from xchg import yamltext
 from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.ir import Agent, LocalSource, Marketplace, Plugin
@@ -54,8 +55,8 @@ READ = {
     "double-quoted with an escaped break": ('"Find fi\\\n  les."', "Find files."),
     "double-quoted with an escaped space before a break": ('"Find\\ \n  files."', "Find  files."),
     "double-quoted with escapes": (
-        r'"\x41\u00e9\U0001F600\t\"\\\/\e\N\_\ "',
-        'A\u00e9\U0001f600\t"\\/\x1b\x85\xa0 ',
+        r'"\x41\u00e9\U0001F600\t\"\\\/\e\_\ "',
+        'A\u00e9\U0001f600\t"\\/\x1b\xa0 ',
     ),
     "double-quoted with a key inside": ('"Find\n  name: x\n  # files"', "Find name: x # files"),
     "single-quoted": ("'It''s a \\n file.'", "It's a \\n file."),
@@ -349,6 +350,28 @@ def test_a_prompt_keeps_the_whole_file_when_the_end_of_its_frontmatter_is_unclea
     written, findings = projected(tmp_path, document)
     assert written == prompt("scout", document)
     assert {code for code, _ in findings} == {Code.DERIVED, Code.REWRITTEN}
+
+
+SPECIAL = {
+    "a line separator": (r'"a\Lb"', "a\u2028b", r"a\u2028b"),
+    "a paragraph separator": (r'"a\Pb"', "a\u2029b", r"a\u2029b"),
+    "a next line": (r'"a\Nb"', "a\x85b", r"a\u0085b"),
+    "a byte order mark": ("a\ufeffb", "a\ufeffb", r"a\ufeffb"),
+    "a delete": ("a\x7fb", "a\x7fb", r"a\u007fb"),
+    "a control character": ("a\x9fb", "a\x9fb", r"a\u009fb"),
+    "no character": ("a\uffffb", "a\uffffb", r"a\uffffb"),
+}
+"""Characters that end a line in YAML 1.1, or that a YAML reader refuses when they stand raw."""
+
+
+@pytest.mark.parametrize(("value", "text", "written"), SPECIAL.values(), ids=SPECIAL)
+def test_a_special_character_is_an_escape_and_reads_back(
+    value: str, text: str, written: str, tmp_path: Path
+) -> None:
+    made, findings = projected(tmp_path, f"---\ndescription: {value}\n---\n{BODY}")
+    assert made == f'---\ndescription: "{written}"\n---\n{BODY}'
+    assert findings == [WHOLE]
+    assert yamltext.read(made.split("\n")[1:2], "description") == yamltext.Text(text)
 
 
 def test_an_alias_of_an_anchor_above_gets_a_finding(tmp_path: Path) -> None:
