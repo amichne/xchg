@@ -374,6 +374,29 @@ def test_a_special_character_is_an_escape_and_reads_back(
     assert yamltext.read(made.split("\n")[1:2], "description") == yamltext.Text(text)
 
 
+RUN = 400_000
+"""A run of spaces this long takes quadratic work minutes, and linear work milliseconds."""
+LONG = {
+    "single-quoted": ("'a{}b'", "a{}b"),
+    "double-quoted": ('"a{}b"', "a{}b"),
+    "plain": ("a{}b", "a{}b"),
+    "single-quoted that wraps": ("'a{}b\n  c'", "a{}b c"),
+    "double-quoted that wraps": ('"a{}b\n  c"', "a{}b c"),
+    "double-quoted with an escaped break": ('"a\\\n{}b"', "ab"),
+    "plain that wraps": ("a{}b\n  c", "a{}b c"),
+    "spaces before a break": ("'a{}\n  c'", "a c"),
+    "spaces before a comment": ("a{}# c", "a"),
+}
+
+
+@pytest.mark.parametrize(("value", "text"), LONG.values(), ids=LONG)
+def test_a_long_run_of_spaces_is_read_in_linear_time(value: str, text: str) -> None:
+    """It states no time limit. With a quadratic pattern, the suite does not end in its usual time."""
+    spaces = " " * RUN
+    line = f"description: {value.format(spaces)}"
+    assert yamltext.read(line.split("\n"), "description") == yamltext.Text(text.format(spaces))
+
+
 def test_an_alias_of_an_anchor_above_gets_a_finding(tmp_path: Path) -> None:
     written, findings = projected(tmp_path, f"---\nnote: [&a Find]\ndescription: *a\n---\n{BODY}")
     assert written == prompt("scout")

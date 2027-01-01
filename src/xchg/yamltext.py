@@ -22,10 +22,13 @@ _AFTER = re.compile(r"[ \t]*(?:#.*)?")
 _BLANK = re.compile(r"[ \t]*")
 _IGNORED = re.compile(r"[ \t]*(?:#.*)?")
 _INDENTED = re.compile(r" +[^ \t].*")
-_BREAK = re.compile(r"[ \t]*\n(?P<blank>(?:[ \t]*\n)*)[ \t]*")
-"""One line break in a quoted string, with the blank lines below it."""
+_BREAK = re.compile(r"[ \t]*+\n(?P<blank>(?:[ \t]*+\n)*+)[ \t]*+|(?P<run>[ \t]++)")
+"""One line break in a quoted string, with the blank lines below it, or spaces inside a line.
+
+The second form takes a whole run of spaces, so the search looks at each space only once.
+"""
 _DOUBLE = re.compile(
-    rf"\\\n(?P<joined>(?:[ \t]*\n)*)[ \t]*|{_BREAK.pattern}"
+    rf"\\\n(?P<joined>(?:[ \t]*+\n)*+)[ \t]*+|{_BREAK.pattern}"
     r"|\\x(?P<x>[0-9A-Fa-f]{2})|\\u(?P<u>[0-9A-Fa-f]{4})|\\U(?P<U>[0-9A-Fa-f]{8})"
     r"|\\(?P<escape>(?s:.))"
 )
@@ -59,7 +62,7 @@ _BLOCK = re.compile(
 )
 _NO_PLAIN = re.compile(r"[,\[\]{}#&*!|>'\"%@`]|[-?:](?:[ \n]|$)")
 """The start of a value that is no plain scalar."""
-_COMMENT = re.compile(r"[ \t]+#.*")
+_COMMENT = re.compile(r"(?<![ \t])[ \t]++#.*")
 _KEY_MARK = re.compile(r":(?:[ \t]|$)")
 _ALIAS = re.compile(r"\*(?P<name>\S+)(?:[ \t]+#.*)?")
 _NULL = re.compile(r"~|null|Null|NULL")
@@ -251,10 +254,10 @@ def _is_refused(match: re.Match[str]) -> bool:
 
 def _unescaped(match: re.Match[str]) -> str:
     """The text of one escape or one line break of a double-quoted string."""
-    joined, blank, escape = match["joined"], match["blank"], match["escape"]
+    joined, escape = match["joined"], match["escape"]
     if joined is not None:
         return "\n" * joined.count("\n")
-    if blank is not None:
+    if match["blank"] is not None or match["run"] is not None:
         return _folded(match)
     return _ESCAPES[escape] if escape is not None else chr(_code(match))
 
@@ -264,7 +267,8 @@ def _code(match: re.Match[str]) -> int:
 
 
 def _folded(match: re.Match[str]) -> str:
-    return "\n" * match["blank"].count("\n") or " "
+    """The text of one match of `_BREAK`. Spaces inside a line stay."""
+    return match["run"] or "\n" * match["blank"].count("\n") or " "
 
 
 def _plain(value: str, below: list[str]) -> Text | Missing:
