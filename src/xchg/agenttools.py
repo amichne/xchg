@@ -35,6 +35,22 @@ class Form(Enum):
     FLOW_LIST = "FLOW_LIST"
 
 
+class Names(Enum):
+    """Whose names a table has. `EQUIVALENTS` has one column for each."""
+
+    CLAUDE = "CLAUDE"
+    COPILOT = "COPILOT"
+
+
+class Unspelled(Enum):
+    """Why no text states the tools in an agent file."""
+
+    NO_KEY_NEEDED = "NO_KEY_NEEDED"
+    """A file without the key says it."""
+    NO_FORM = "NO_FORM"
+    """The documentation of the host has no form for it."""
+
+
 class EmptyList(Enum):
     """What the documentation of a host says about a `tools` list without a name."""
 
@@ -53,6 +69,7 @@ class ToolTable:
     """For each capability, the tools of a host that it takes all of."""
 
     host: str
+    names: Names
     read: tuple[Tool, ...]
     search: tuple[Tool, ...]
     file_edit: tuple[Tool, ...]
@@ -97,6 +114,7 @@ class ToolTable:
 
 CLAUDE = ToolTable(
     "claude",
+    Names.CLAUDE,
     read=(("Read",),),
     search=(("Grep",), ("Glob",)),
     file_edit=(("Edit",), ("Write",)),
@@ -108,6 +126,7 @@ CLAUDE = ToolTable(
 )
 COPILOT = ToolTable(
     "copilot",
+    Names.COPILOT,
     read=(("read",),),
     search=(("search",),),
     file_edit=(("edit",),),
@@ -131,12 +150,21 @@ class Equivalent:
     claude_also: tuple[str, ...] = ()
     """Other names of Claude that Copilot reads as this tool."""
 
-    def is_named(self, host: str, name: str) -> bool:
-        """Whether a name in an agent file of the host means this tool."""
-        return (host == CLAUDE.host and name in (*self.claude, *self.claude_also)) or (
-            host == COPILOT.host
-            and name.lower() in {alias.lower() for alias in (self.copilot, *self.aliases)}
-        )
+    def is_named(self, names: Names, name: str) -> bool:
+        """Whether a name in an agent file of this host means this tool."""
+        match names:
+            case Names.CLAUDE:
+                return name in (*self.claude, *self.claude_also)
+            case Names.COPILOT:
+                return name.lower() in {alias.lower() for alias in (self.copilot, *self.aliases)}
+
+    def written(self, names: Names) -> tuple[str, ...]:
+        """The names that an agent file of this host gets for it."""
+        match names:
+            case Names.CLAUDE:
+                return self.claude
+            case Names.COPILOT:
+                return (self.copilot,)
 
 
 EQUIVALENTS = (
@@ -165,16 +193,24 @@ class Translated:
     """The names without an equivalent, which the agent does not get."""
 
 
+def equivalent(names: Names, name: str) -> Equivalent | None:
+    return next((row for row in EQUIVALENTS if row.is_named(names, name)), None)
+
+
 def translated(tools: NativeTools, target: ToolTable) -> Translated:
-    """The list in the names of another host, each by `EQUIVALENTS` and by nothing else."""
+    """The list in the names of another host, each by `EQUIVALENTS` and by nothing else.
+
+    The IR can name a host without a table. None of its names has an equivalent.
+    """
+    source = next((table for table in (CLAUDE, COPILOT) if table.host == tools.host), None)
     names: list[str] = []
     left_out: list[str] = []
     for name in tools.names:
-        row = next((row for row in EQUIVALENTS if row.is_named(tools.host, name)), None)
+        row = None if source is None else equivalent(source.names, name)
         if row is None:
             left_out.append(name)
         else:
-            names.extend((row.copilot,) if target is COPILOT else row.claude)
+            names.extend(row.written(target.names))
     limited = target.limited(tuple(dict.fromkeys(names))) if names else NoTool()
     return Translated(limited, tuple(dict.fromkeys(left_out)))
 
@@ -215,13 +251,17 @@ def _empty(table: ToolTable, where: str) -> NoTool:
             )
 
 
-def spelled(tools: Tools, table: ToolTable) -> str | None:
-    """The value that states the tools on the host, or None when it needs no key."""
+def spelled(tools: Tools, table: ToolTable) -> str | Unspelled:
+    """The value that states the tools on the host, or why no value does."""
     match tools:
         case EveryTool():
-            return None
+            return Unspelled.NO_KEY_NEEDED
         case NoTool():
-            return "[]"
+            match table.empty:
+                case EmptyList.NO_TOOL:
+                    return "[]"
+                case EmptyList.UNDOCUMENTED:
+                    return Unspelled.NO_FORM
         case OnlyTools(capabilities):
             names = tuple(tool[0] for name in capabilities for tool in table.of(name))
         case NativeTools(names=names):

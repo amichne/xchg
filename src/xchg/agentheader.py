@@ -13,6 +13,7 @@ from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
 from xchg import agentfile, agenttools, blockyaml, headervalue, preload, yamlspan, yamltext
+from xchg.agenttools import Unspelled
 from xchg.frontmatter import DELIMITER, Framed, Unclear, Unframed
 from xchg.ir import EveryTool, InheritedModel, NativeModel
 from xchg.jsonvalue import Rejected
@@ -221,13 +222,21 @@ def _name(wanted: Exactly | IfAbsent, keys: list[_Key], where: str) -> str:
 
 def _stated(name: str, wanted: Header, table: ToolTable, where: str) -> list[str]:
     """The lines that state the facts. A fact that the host has without a key gets none."""
-    tools = agenttools.spelled(wanted.tools, table)
     lines = [
         f"{Fact.NAME}: {headervalue.spelled(name)}",
         f"{Fact.DESCRIPTION}: {headervalue.quoted(wanted.description)}",
     ]
-    if tools is not None:
-        lines.append(f"{Fact.TOOLS}: {tools}")
+    match agenttools.spelled(wanted.tools, table):
+        case str() as tools:
+            lines.append(f"{Fact.TOOLS}: {tools}")
+        case Unspelled.NO_KEY_NEEDED:
+            pass
+        case Unspelled.NO_FORM:
+            raise Rejected(
+                _code(Fact.TOOLS),
+                f"{where}: the documentation of {table.host} has no form for an agent without a "
+                "tool",
+            )
     match wanted.model:
         case InheritedModel():
             pass

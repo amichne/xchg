@@ -199,6 +199,14 @@ def test_a_model_that_ingest_could_not_read_back_is_not_written() -> None:
     assert outcome.value.code == "UNDECIDABLE_MODEL"
 
 
+def test_no_header_of_claude_says_that_an_agent_has_no_tool() -> None:
+    """The writer refuses it by itself, and does not trust that its caller left the agent out."""
+    with pytest.raises(Rejected) as outcome:
+        _ = written(BODY, header(NoTool()), CLAUDE)
+    assert outcome.value.code == "UNDECIDABLE_TOOLS"
+    assert "has no form for an agent without a tool" in outcome.value.message
+
+
 def test_a_kept_key_that_hides_a_fact_from_ingest_rejects() -> None:
     """The header would ingest as unclear, so the agent could get every tool."""
     with pytest.raises(Rejected) as outcome:
