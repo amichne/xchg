@@ -5,11 +5,14 @@ No test here opens a socket or starts a host.
 
 from __future__ import annotations
 
+import errno
+import shutil
 import socket
 import subprocess
 import sys
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Never
 
 import pytest
@@ -51,7 +54,6 @@ from xchglive.transcript import MOST_BYTES, HostRan, Transcript, encode
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-    from pathlib import Path
 
     from xchg.hostrecord import Artifact, Row
     from xchglive.continuity import Judged
@@ -592,6 +594,9 @@ def test_the_same_transcript_again_changes_nothing(
     assert printed.err == "drift: outcome=UNCHANGED sequence 8, 0 files written\n"
     output = obj(load(printed.out.encode(), "output"), "output")
     assert (output["outcome"], output["written"]) == ("UNCHANGED", [])
+    (host,) = array(output["hosts"], "hosts")
+    (candidate,) = array(obj(host, "host")["candidates"], "candidates")
+    assert candidate == {"version": NEW.text, "cases": []}
     assert tree(stage.checkout) == before
     assert stage.publish(path) == 0
     assert not stage.out.exists()
@@ -625,6 +630,43 @@ def test_an_output_is_never_rewritten(stage: Stage, capsys: pytest.CaptureFixtur
         stage.put(name, wanted[name])
     assert stage.publish(path) == 0
     assert list(tree(stage.out)) == ["v1/record.json"]
+
+
+def stop_after(moves: int) -> Callable[[Path, Path], Path]:
+    """Let some files move into their place, and then the disk is full."""
+    left, real = [None] * moves, Path.replace
+
+    def replace(source: Path, target: Path) -> Path:
+        if not left:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        left.pop()
+        return real(source, target)
+
+    return replace
+
+
+@pytest.mark.parametrize("apart", [False, True], ids=["into the checkout", "into another"])
+def test_the_same_command_finishes_what_a_stop_left(
+    stage: Stage, monkeypatch: pytest.MonkeyPatch, *, apart: bool
+) -> None:
+    """At each stop, no row is there without its output, and nothing has to be removed by hand."""
+    direct, transcript = stage.ran(differed, differed)
+    path, wanted = stage.save(transcript), encoded(direct, transcript)
+    before = tree(stage.checkout)
+    for moves in range(len(wanted)):
+        out = stage.folder / f"out-{moves}" if apart else stage.checkout
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "replace", stop_after(moves))
+            assert stage.publish(path, out=out) == 2
+        found = tree(out)
+        assert found.get("v1/record.json") == (None if apart else before["v1/record.json"])
+        assert len(found.keys() & (wanted.keys() - before.keys())) == moves
+        assert stage.publish(path, out=out) == 0
+        assert tree(out) == (wanted if apart else before | wanted)
+        if not apart:
+            shutil.rmtree(stage.checkout)
+            for name, data in before.items():
+                stage.put(name, data)
 
 
 def without_last(transcript: Transcript) -> Transcript:
@@ -749,6 +791,10 @@ def test_a_wrong_place_is_an_error_of_the_caller(
     stage.out.mkdir()
     old = stage.out / "old"
     _ = old.write_bytes(b"")
+    assert stage.publish(path) == 2
+    assert "outcome=OUT_NOT_EMPTY" in capsys.readouterr().err
+    old.unlink()
+    old.symlink_to(path)
     assert stage.publish(path) == 2
     assert "outcome=OUT_NOT_EMPTY" in capsys.readouterr().err
     old.unlink()

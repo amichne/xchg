@@ -3411,7 +3411,9 @@ bin/drift publish --record host-record --transcript codex.json --out host-record
   `RECORD_MISSING`.
 - `--transcript FILE` is what one job did with one host. Repeat it for another host. The transcripts are
   judged in this order, each on the rows of those before it.
-- `--out DIR` gets the new files: the directory of `--record`, or one that is empty or absent.
+- `--out DIR` gets the new files: the directory of `--record`, or another one. The other one is absent or
+  empty, or it has only files that the same command left when it stopped. Any other file rejects with
+  `OUT_NOT_EMPTY`.
 - `--commit`, `--now`, and `--run` are what each new row says about the job. They come from the caller, and a
   transcript that states others rejects with `WRONG_JOB`. The command runs no Git, so it does not check that
   it is that commit.
@@ -3433,9 +3435,10 @@ here too. These are new:
 
 | Code | What is wrong |
 | --- | --- |
-| `TRANSCRIPT_NOT_A_FILE` | the path is a symbolic link, a directory, or a device |
+| `TRANSCRIPT_NOT_A_FILE` | the path is a symbolic link, a directory, or a device. A link in a directory above it is followed, so that directory must be the caller's |
 | `TRANSCRIPT_TOO_LARGE` | it has more than 4 MiB |
 | `REPORT_TOO_LARGE` | one report has more than 1 MiB |
+| `TOO_MANY_CANDIDATES` | it has more than 20 versions. Each row makes the next judgment slower, so a small file could take hours |
 | `INVALID_TRANSCRIPT` | it has a version twice, or an answer with the reports of two hosts |
 | `WRONG_HOST` | an entry is about another host than the transcript |
 | `WRONG_JOB` | it is from another commit, time, or Actions run |

@@ -34,6 +34,7 @@ from xchg.hostrecord import (
     Instant,
     LiveHost,
     Observation,
+    Provider,
     StoredOutput,
     Version,
 )
@@ -42,6 +43,7 @@ from xchg.jsonvalue import JsonObject, array, dumps, load, obj
 from xchglive.continuity import Candidate, judge_all
 from xchglive.transcript import (
     MOST_BYTES,
+    MOST_CANDIDATES,
     MOST_REPORT_BYTES,
     HostRan,
     OutputAbsent,
@@ -244,6 +246,10 @@ ELSEWHERE = replace(PRIOR_SUBJECT, version=Version("0.179.0"))
         ),
         (answering(HostRan(report("0.181.0", LOST, BAD))), "WRONG_REPORT"),
         (answering(HostRan(report("0.181.0", NEW, {CASE: GOOD}))), "WRONG_REPORT"),
+        (
+            answering(HostRan(replace(report("0.181.0", NEW, BAD), provider=Provider.MESSAGES))),
+            "WRONG_REPORT",
+        ),
         (replace(REGRESSION, job=replace(JOB, commit=Commit("1" * 40))), "WRONG_JOB"),
         (
             replace(REGRESSION, job=replace(JOB, ran_at=Instant("2020-01-01T00:00:00Z"))),
@@ -274,6 +280,26 @@ def test_a_transcript_is_about_one_host_and_each_version_once() -> None:
         assert code(lambda tried=tried: Transcript(CODEX, JOB, (tried,))) == "WRONG_HOST"
     twice = (REGRESSION.tried[0],) * 2
     assert code(lambda: Transcript(CODEX, JOB, twice)) == "INVALID_TRANSCRIPT"
+
+
+def test_a_transcript_has_a_limited_number_of_candidates() -> None:
+    """The judgment of a record costs more with each row, so a small file could take hours."""
+
+    def many(count: int) -> Transcript:
+        release = CANDIDATE.release
+        return Transcript(
+            CODEX,
+            JOB,
+            tuple(
+                Tried(
+                    replace(CANDIDATE, release=replace(release, version=Version(f"1.0.{at}"))), ()
+                )
+                for at in range(count)
+            ),
+        )
+
+    assert len(many(MOST_CANDIDATES).tried) == MOST_CANDIDATES
+    assert code(lambda: many(MOST_CANDIDATES + 1)) == "TOO_MANY_CANDIDATES"
 
 
 def document() -> JsonObject:

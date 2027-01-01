@@ -49,6 +49,8 @@ MOST_BYTES = 4 * 1024 * 1024
 """Of one transcript. A real report has about 2.4 kB, and a job has a few dozen of them."""
 MOST_REPORT_BYTES = 1024 * 1024
 """Of one report, in the form that `publish` keeps."""
+MOST_CANDIDATES = 20
+"""Each one makes the judgment of the next one slower. `choose` gives five, and a person names a few."""
 
 
 class Refusal(StrEnum):
@@ -58,6 +60,7 @@ class Refusal(StrEnum):
     """It is a symbolic link, a directory, or a device."""
     TRANSCRIPT_TOO_LARGE = "TRANSCRIPT_TOO_LARGE"
     REPORT_TOO_LARGE = "REPORT_TOO_LARGE"
+    TOO_MANY_CANDIDATES = "TOO_MANY_CANDIDATES"
     INVALID_TRANSCRIPT = "INVALID_TRANSCRIPT"
     WRONG_HOST = "WRONG_HOST"
     """An entry is about another host than the transcript."""
@@ -130,6 +133,10 @@ class Transcript:
     tried: tuple[Tried, ...]
 
     def __post_init__(self) -> None:
+        if len(self.tried) > MOST_CANDIDATES:
+            raise Rejected(
+                Refusal.TOO_MANY_CANDIDATES, f"A transcript has at most {MOST_CANDIDATES} versions"
+            )
         hosts = {
             host
             for each in self.tried
@@ -308,10 +315,9 @@ class _Replay:
         self._stored = stored
 
     def install(self, release: Published) -> Artifact:
+        del release  # `replay` takes the releases from the same candidates, in this order.
         self.finish()
         tried = self._tried.popleft()
-        if tried.candidate.release != release:
-            raise Rejected(Refusal.ANSWER_OUT_OF_ORDER, f"{release.version} is not the next one")
         self._answers.extend(tried.answers)
         return tried.candidate.artifact
 

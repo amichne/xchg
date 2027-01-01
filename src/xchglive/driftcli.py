@@ -29,7 +29,7 @@ from xchglive.releases import Selection, candidates, named, read_listing
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from xchg.hostrecord import Record, Subject
+    from xchg.hostrecord import Record, Row, Subject
     from xchg.jsonvalue import Json, JsonObject
     from xchglive.continuity import Judged
     from xchglive.install import Pin
@@ -218,7 +218,7 @@ def _publish_options(publish: argparse.ArgumentParser) -> None:
         "--out",
         required=True,
         metavar="DIR",
-        help="Write the new files here: the directory of --record, or one that is empty or absent",
+        help="Write the new files here: the directory of --record, or one that has no other file",
     )
     _ = publish.add_argument(
         "--commit", required=True, metavar="SHA", help="The commit of xchg that this command is"
@@ -344,6 +344,8 @@ class Told:
 
     transcript: Transcript
     judged: Judged
+    new: tuple[Row, ...]
+    """What `judged` adds to the rows of the transcripts before this one."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -425,21 +427,35 @@ def _publication(paths: Iterable[Path], checkout: Path, job: Job) -> Publication
             return Refused(path, error)
         except OSError as error:
             raise Rejected("RECORD_UNREADABLE", f"{checkout}: {error.strerror}") from error
+        told.append(Told(received, judged, judged.record.rows[len(record.rows) :]))
         record = judged.record
-        told.append(Told(received, judged))
     if record != held:
         files[RECORD] = dumps(encode_record(advance(held, record)))
     return Publication(record, files, tuple(told))
 
 
-def _check_out(out: Path, checkout: Path) -> None:
-    """Another directory with files could hold an older record, or outputs that nobody checked."""
+def _check_out(out: Path, checkout: Path, files: Mapping[PurePosixPath, bytes]) -> None:
+    """Another directory with files could hold an older record, or outputs that nobody checked.
+
+    What a stopped command left there is part of `files`, so the same command can finish it.
+    """
     try:
-        if out == checkout or not out.exists() or (out.is_dir() and not any(out.iterdir())):
+        if out == checkout or not out.exists():
+            return
+        if out.is_dir() and all(_planned(each, out, files) for each in out.rglob("*")):
             return
     except OSError as error:
         raise Rejected("OUT_UNWRITABLE", f"{out}: {error.strerror}") from error
-    raise Rejected("OUT_NOT_EMPTY", f"{out} is neither the directory of --record nor empty")
+    raise Rejected("OUT_NOT_EMPTY", f"{out} has another file, and is not the directory of --record")
+
+
+def _planned(path: Path, out: Path, files: Mapping[PurePosixPath, bytes]) -> bool:
+    if path.is_symlink():
+        return False
+    if path.is_dir():
+        return True
+    data = files.get(PurePosixPath(path.relative_to(out)))
+    return data is not None and path.is_file() and path.read_bytes() == data
 
 
 def _write(files: Mapping[PurePosixPath, bytes], out: Path) -> None:
@@ -469,7 +485,7 @@ def _publication_json(publication: Publication, outcome: _Published) -> JsonObje
 
 def _told_json(told: Told) -> JsonObject:
     """The outcome of a case is the one of its row, in the words of the record."""
-    record, new = told.judged.record, set(told.judged.recorded.rows)
+    record, new = told.judged.record, set(told.new)
     shown = [
         (row.subject, obj(value, "row").get("outcome"))
         for row, value in zip(
@@ -496,10 +512,14 @@ def _told_json(told: Told) -> JsonObject:
 def _publish(args: argparse.Namespace) -> Publication | Refused:
     job = Job(Commit(args.commit), Instant(args.now), ActionsRun(args.run))
     checkout, out = Path(args.record).resolve(), Path(args.out).resolve()
-    _check_out(out, checkout)
     publication = _publication(map(Path, args.transcript), checkout, job)
-    if isinstance(publication, Publication) and publication.files:
-        _write(publication.files, out)
+    match publication:
+        case Publication(files=files):
+            _check_out(out, checkout, files)
+            if files:
+                _write(files, out)
+        case Refused():
+            pass
     return publication
 
 
