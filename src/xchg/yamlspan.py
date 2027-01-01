@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from enum import Enum
 
 SPACES = " \t\n"
 """Each character that YAML takes for a space, or that ends a line of a header.
@@ -27,6 +28,33 @@ _KEY_END = re.compile(r"[ \t]*:(?:[ \t]+|(?=\n)|\Z)")
 _COMMENT = re.compile(r"(?:^|(?<=[ \t]))#")
 _BLOCK_SCALAR = re.compile(r"[|>][-+0-9]*[ \t]*(?:(?<=[ \t])#.*)?")
 _NAME = re.compile(rf"[&!*][^{SPACES},\[\]{{}}]*")
+
+
+_ESCAPE = re.compile(
+    r"(?s:\\(?:u(?:(?P<pair>[Dd][89ABab][0-9A-Fa-f]{2}\\u[Dd][C-Fc-f][0-9A-Fa-f]{2})"
+    r"|(?P<half>[Dd][89A-Fa-f][0-9A-Fa-f]{2}))|U0000(?P<long>[Dd][89A-Fa-f][0-9A-Fa-f]{2})|.))"
+)
+"""One escape, which can state a half of a character in UTF-16: a surrogate from D800 to DFFF."""
+
+
+class Halves(Enum):
+    """Whether the escapes of a string state halves of a character."""
+
+    NONE = "NONE"
+    PAIRS = "PAIRS"
+    """Each half is beside its other one, both with `\\u`."""
+    OTHER = "OTHER"
+    """A half stands alone, or has eight digits."""
+
+
+def halves(string: str) -> Halves:
+    """What the escapes of this one quoted string state. Single quotes have none."""
+    if not string.startswith('"'):
+        return Halves.NONE
+    kinds = {escape.lastgroup for escape in _ESCAPE.finditer(string)}
+    if kinds & {"half", "long"}:
+        return Halves.OTHER
+    return Halves.PAIRS if "pair" in kinds else Halves.NONE
 
 
 @dataclass(frozen=True, slots=True)

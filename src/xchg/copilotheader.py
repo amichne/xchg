@@ -14,9 +14,10 @@ from dataclasses import dataclass, replace
 from enum import Enum
 
 from xchg import agentfile, blockyaml, copilotflow, copilotscalar, frontmatter, yamlspan, yamltext
-from xchg.copilotflow import DEEPEST, Flow
+from xchg.copilotflow import DEEPEST, Clash, Flow, Key
 from xchg.copilotscalar import Scalar
 from xchg.frontmatter import Edge, Framed, Unclear, Unframed
+from xchg.yamlspan import Halves
 from xchg.yamltext import Missing, Text, Unread
 
 _DESCRIPTION = "description"
@@ -112,6 +113,8 @@ class _Part:
     """A key or an item: the text on its line, and the lines below that belong to it."""
 
     key: str
+    resolved: Key
+    """What Copilot compares with the other keys of the map."""
     line: str
     value: str
     below: list[str]
@@ -185,12 +188,14 @@ def _header(lines: list[str]) -> Verdict:
     refused = _first_refused([value for _, value in values])
     if refused is not None:
         return refused
-    if [part.key for part in parts].count(_MERGE) > 1:
-        return Doubtful("it has more than one merge")
-    if len(dict(values)) < len(parts):
-        return PassedOver(Reason.KEY_TWICE)
     read = {key: value for key, value in values if isinstance(value, Scalar | _NoScalar)}
-    return _facts(read.get(_DESCRIPTION), read.get(_NAME))
+    match copilotflow.clash([part.resolved for part in parts]):
+        case Clash.NONE:
+            return _facts(read.get(_DESCRIPTION), read.get(_NAME))
+        case Clash.SAME:
+            return PassedOver(Reason.KEY_TWICE)
+        case Clash.UNSURE:
+            return Doubtful("two of its keys can be the same one")
 
 
 def _stays_open(parts: list[_Part]) -> bool:
@@ -266,7 +271,9 @@ def _keys(lines: list[str]) -> list[_Part] | Doubtful | PassedOver:
         key = _MERGE if _MERGE_LINE.fullmatch(line) else blockyaml.key_of(line)
         if key is None:
             return Doubtful(f"{line!r} is not a plain 'key: value' line")
-        parts.append(_Part(key, line, _after_key(line), []))
+        quoted = line.startswith(('"', "'"))
+        resolved = copilotflow.key_in_quotes(key) if quoted else copilotflow.plain_key(key)
+        parts.append(_Part(key, resolved, line, _after_key(line), []))
     return parts
 
 
@@ -369,12 +376,12 @@ def _deeper(line: str) -> str:
 
 
 def _map(block: list[str], depth: int) -> _Read:
-    """A map below a key or in a list. No run covers one that states a key twice."""
+    """A map below a key or in a list. One that states a key twice is a doubt (run 11-s15)."""
     parts = _keys(block)
     if isinstance(parts, Doubtful | PassedOver):
         return parts
-    if len({part.key for part in parts}) < len(parts):
-        return Doubtful("a map inside its frontmatter states a key twice")
+    if copilotflow.clash([part.resolved for part in parts]) is not Clash.NONE:
+        return Doubtful("a map inside its frontmatter can state a key twice")
     return _first_refused([_value(part, depth) for part in parts]) or _NoScalar.COLLECTION
 
 
@@ -397,8 +404,22 @@ def _text(value: str, below: list[str]) -> _Read:
             return Scalar.NULL
         case Text("") if not plain:
             return _NoScalar.EMPTY
-        case Text(text):
-            return copilotscalar.resolve(text) if plain else Scalar.TEXT
+        case Text(text) if plain:
+            return copilotscalar.resolve(text)
+        case Text():
+            return _quoted("\n".join([value, *below]))
+
+
+def _quoted(lines: str) -> _Read:
+    """The kind of a text in quotes or in a block, where an escape can state half a character."""
+    string = yamlspan.QUOTED.match(lines)
+    match Halves.NONE if string is None else yamlspan.halves(string[0]):
+        case Halves.NONE:
+            return Scalar.TEXT
+        case Halves.PAIRS:
+            return PassedOver(Reason.NO_YAML)
+        case Halves.OTHER:
+            return Doubtful("an escape of a string states half a character")
 
 
 def _alias(value: str) -> PassedOver | Doubtful:
@@ -415,6 +436,8 @@ def _flow(value: str, below: list[str], depth: int) -> _Read:
     match flow:
         case Flow.REFUSED:
             return PassedOver(Reason.NO_YAML)
+        case Flow.KEY_TWICE:
+            return PassedOver(Reason.KEY_TWICE)
         case Flow.ALIAS:
             return _ALIASED
         case Flow.READ if _ends(rest, below):
