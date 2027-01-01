@@ -235,7 +235,9 @@ class _Values:
         """The position after the quoted string that opens at `start`."""
         match = _QUOTED.match(content, start)
         if match is None:
-            raise undecidable(self.where, f"{content!r} opens a quote that it does not close")
+            raise undecidable(
+                self.where, f"{content!r} has a quoted text that does not end on the same line"
+            )
         return match.end()
 
     def _no_reference(self, content: str) -> None:

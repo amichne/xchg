@@ -332,7 +332,7 @@ def test_a_key_that_denies_tools_is_lost_with_a_warning(tmp_path: Path) -> None:
     assert lost == [
         "Agent 'critic' has the key 'color' of claude, which xchg does not write for copilot",
         "Agent 'critic' has the key 'disallowedTools' of claude, which xchg does not write for "
-        "copilot, so the agent gets the tools that it denies",
+        "copilot, so copilot denies none of its tools",
     ]
     same, findings = projected(tmp_path, "claude", document, critic(EveryTool()))
     assert (same, findings) == (document, [])

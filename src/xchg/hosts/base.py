@@ -11,6 +11,7 @@ from xchg import (
     agentfile,
     agentheader,
     agenttools,
+    headerkey,
     hookformat,
     invocation,
     lock,
@@ -20,6 +21,8 @@ from xchg import (
 from xchg.agenttools import EmptyList, NoAgentFile, ToolTable
 from xchg.discovery import HostName, Named, found
 from xchg.findings import Code, Finding
+from xchg.frontmatter import Unframed
+from xchg.headerkey import Absent, Found, Opaque, Undecidable
 from xchg.hookformat import Format
 from xchg.hooktranslate import (
     FilesTranslated,
@@ -729,6 +732,7 @@ class Builder:
                     self._lose_preload(plugin, agent, agent.skills, reason)
                     self._lose_tools(plugin, agent)
                     self._lose_model(plugin, agent)
+                    self._lose_denials(plugin, agent, result)
             case ToolTable() as table:
                 paths = found(result, self.target.name, Kind.SKILL, named)
                 held = {
@@ -847,7 +851,7 @@ class Builder:
                 f"write for {self.target.name}"
             )
             if key == agenttools.DENIED:
-                detail += ", so the agent gets the tools that it denies"
+                detail += f", so {self.target.name} denies none of its tools"
             self.note(plugin.name, Code.DROPPED, agent.path, detail)
         if agent.description == agent.name:
             match agentfile.described(file.data):
@@ -888,6 +892,25 @@ class Builder:
         detail = (
             f"Agent {agent.name!r} runs on the {host} model {name!r}: xchg knows no {target} "
             f"field for the model, so {target} chooses it"
+        )
+        self.note(plugin.name, Code.DROPPED, agent.path, detail)
+
+    def _lose_denials(self, plugin: Plugin, agent: Agent, result: dict[str, File]) -> None:
+        """Report the key that denies tools. The IR has no field for it, so only the file tells."""
+        file = result.get(agent.path)
+        if file is None:  # a directory states nothing
+            return
+        target, key = self.target.name, agenttools.DENIED
+        match headerkey.find(file.data, key):
+            case Found():
+                has, reason = "has", f"xchg knows no {target} field for it"
+            case Undecidable(reason):
+                has = "can have"
+            case Absent() | Unframed() | Opaque():
+                return
+        detail = (
+            f"Agent {agent.name!r} {has} the key {key!r} of claude: {reason}, so {target} denies "
+            "none of its tools"
         )
         self.note(plugin.name, Code.DROPPED, agent.path, detail)
 

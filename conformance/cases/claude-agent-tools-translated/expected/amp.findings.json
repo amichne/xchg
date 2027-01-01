@@ -33,6 +33,12 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/reader.md",
+    "detail": "Agent 'reader' has the key 'disallowedTools' of claude: xchg knows no amp field for it, so amp denies none of its tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/reader.md",
     "detail": "Agent 'reader' may use only Read, WebFetch of claude: xchg knows no amp field for the tools, so the agent gets every tool on amp"
   },
   {

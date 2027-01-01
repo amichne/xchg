@@ -145,3 +145,25 @@ def test_the_source_host_of_a_local_agent_makes_no_difference(tmp_path: Path) ->
             f"Agent 'critic' may use only READ, SHELL: xchg knows no {target} field for the "
             f"tools, so the agent gets every tool on {target}"
         ]
+
+
+@pytest.mark.parametrize("target", HOSTS_WITHOUT_A_FILE)
+@pytest.mark.parametrize("line", ["disallowedTools: Bash", "disallowedTools:\n  - Bash"])
+def test_a_lost_key_that_denies_tools_is_dropped(target: str, line: str, tmp_path: Path) -> None:
+    document = f"---\nname: critic\ndescription: Look.\n{line}\n---\n\nFind it.\n"
+    _, findings = losses(tmp_path, target, EveryTool(), InheritedModel(), document=document)
+    assert [finding for finding in findings if finding[0] is Code.DROPPED] == [
+        (
+            Code.DROPPED,
+            f"Agent 'critic' has the key 'disallowedTools' of claude: xchg knows no {target} field "
+            f"for it, so {target} denies none of its tools",
+        )
+    ]
+
+
+@pytest.mark.parametrize("target", HOSTS_WITHOUT_A_FILE)
+def test_a_key_that_may_deny_tools_is_dropped(target: str, tmp_path: Path) -> None:
+    document = "---\ndescription: 'Look\n  here.'\ndisallowedTools: Bash\n---\nFind it.\n"
+    _, findings = losses(tmp_path, target, EveryTool(), InheritedModel(), document=document)
+    ((_, detail),) = [finding for finding in findings if finding[0] is Code.DROPPED]
+    assert detail.startswith("Agent 'critic' can have the key 'disallowedTools' of claude: ")

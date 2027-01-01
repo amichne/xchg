@@ -294,3 +294,13 @@ def test_a_long_run_of_spaces_is_read_in_linear_time(text: str) -> None:
     value = agenttools.read(framed(text.format(run)), CLAUDE, WHERE)
     others = ("a",) if ", a" in text else ()
     assert value == (OnlyTools((READ,)) if "#" in text else claude(f"Read{run}Grep", *others))
+
+
+@pytest.mark.parametrize("quote", ['"', "'"])
+def test_a_string_that_wraps_is_named_for_what_it_is(quote: str) -> None:
+    """It is good YAML. The message may not say that the quote has no end."""
+    data = framed(f"description: {quote}Find\n  it.{quote}\ntools: Read\n")
+    with pytest.raises(Rejected) as outcome:
+        _ = agenttools.read(data, CLAUDE, WHERE)
+    assert outcome.value.code == "UNDECIDABLE_TOOLS"
+    assert outcome.value.message.endswith("has a quoted text that does not end on the same line")

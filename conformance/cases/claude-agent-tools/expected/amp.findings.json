@@ -8,6 +8,12 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
+    "subject": "agents/guard.md",
+    "detail": "Agent 'guard' has the key 'disallowedTools' of claude: xchg knows no amp field for it, so amp denies none of its tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
     "subject": "agents/maker.md",
     "detail": "Agent 'maker' may use only READ, SEARCH, FILE_EDIT, SHELL: xchg knows no amp field for the tools, so the agent gets every tool on amp"
   },

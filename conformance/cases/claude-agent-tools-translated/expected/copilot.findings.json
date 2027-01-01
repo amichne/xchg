@@ -39,7 +39,7 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/reader.md",
-    "detail": "Agent 'reader' has the key 'disallowedTools' of claude, which xchg does not write for copilot, so the agent gets the tools that it denies"
+    "detail": "Agent 'reader' has the key 'disallowedTools' of claude, which xchg does not write for copilot, so copilot denies none of its tools"
   },
   {
     "plugin": "review-kit",

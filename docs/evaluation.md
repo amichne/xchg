@@ -445,7 +445,8 @@ name. Copilot reads the name `Grep` itself in this way, so the list allows there
   - a key that stands twice;
   - `tools` or `model` in frontmatter in which xchg refuses any line, above the key or below it. The
     reader takes whole frontmatter or none. So `tools: Read` rejects beside a quoted `description`
-    that wraps, a value with an anchor or a tag, a merge, or a bracket that wraps, though each is good YAML;
+    that wraps, a value with an anchor or a tag, a merge, or a bracket
+    that wraps, though each is good YAML;
   - a key that a host could find in frontmatter that xchg cannot take apart at all, by the rules of
     [Preloaded skills](#preloaded-skills).
 - A list in `model`, which Copilot documents, rejects: the IR holds one name.
@@ -475,8 +476,8 @@ skills:
   stays, because ingest names an agent after its file and does not compare the two.
 - The other keys of the file follow with their bytes when the target is the host of the source.
   Another host gets none of them, and a `DROPPED` finding names each key. So a file with such a key
-  is rewritten even if its facts agree. For `disallowedTools` the finding says that the agent gets
-  the tools that it denies.
+  is rewritten even if its facts agree. For `disallowedTools` the finding says that the
+  target denies none of the tools.
 - A `NATIVE` list of another host is translated name by name with the table of equivalent names. A
   name without an equivalent is left out: a server such as `mcp__docs__*` or `docs/*`, a part of a
   tool such as `Bash(git log *)`, or `Skill`. A `DROPPED` finding for each says that the agent does
@@ -487,7 +488,8 @@ skills:
 - The model of another host has no slot. It is `DROPPED` with its name.
 - Codex, Amp, and Pi have no agent file that xchg knows. `tools` other than `EVERY` and `model`
   other than `INHERIT` are `DROPPED` there, one finding for each, and the finding for the tools says
-  that the agent gets every tool. Their files stay as they were without the facts.
+  that the agent gets every tool. A `disallowedTools` key in the agent file is `DROPPED` there too, and
+  the finding says that the host denies none of the tools. Their files stay as they were without the facts.
 - Pi takes the description of a prompt from the IR. It reads the agent file only for its body and to
   say in a `DERIVED` finding why the description is the name of the agent.
 - `model: inherit` does not reach another host. The pages of Copilot do not have the word.
@@ -506,7 +508,7 @@ skills:
   `INVALID_SHAPE` when it must.
 
 **Limits.** An agent of Claude with `disallowedTools` and no `tools` is `EVERY` in the IR, and only
-the finding of a projection names the key. No Claude or Copilot session has loaded a written file.
+the finding of a projection to another host names the key. No Claude or Copilot session has loaded a written file.
 
 ### Preloaded skills
 
