@@ -16,11 +16,16 @@ from xchg.yamltext import Missing, Text, Unread
 _SPACE = re.compile(r"[ \t]*")
 _STRING = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'(?:[^']|'')*'")
 _WORD = re.compile(
-    r"(?:[^\s,\[\]{}#&*!|>'\"%@`?:-]|-(?=[^\s,\[\]{}#]))"
-    r"(?:[^\s,\[\]{}#?:]|[:?](?=[\w/])|[ \t]+(?=[^\s,\[\]{}#?:]))*"
+    r"(?:[^ \t,\[\]{}#&*!|>'\"%@`?:-]|-(?=[^ \t,\[\]{}#]))"
+    r"(?:[^ \t,\[\]{}#?:]|[:?](?=[\w/])|[ \t]+(?=[^ \t,\[\]{}#?:]))*"
 )
-"""Plain text in brackets, which cannot start with a mark of YAML. A dash starts it before text."""
+"""Plain text in brackets, which cannot start with a mark of YAML. A dash starts it before text.
+
+Only a space and a tab are blank. A no-break space is a character like a letter.
+"""
 _COLON = re.compile(r"[ \t]*:(?=[ \t,}]|$)")
+_COLON_OF_STRING = re.compile(r"[ \t]*:")
+"""The end of a key in quotes, which needs no space."""
 _REFUSED_START = re.compile(r"[@`%]")
 NO_ALIAS = re.compile(r"\*(?:[A-Za-z0-9_-]+(?=[^\s?:,\]}%@`A-Za-z0-9_-])|(?![A-Za-z0-9_-]))")
 """A `*` that starts a value and no name of an alias, such as `**/*.md`. YAML refuses it."""
@@ -95,7 +100,8 @@ def _collection(text: str, at: int, depth: int) -> int | _Stop:
 def _value_of_key(text: str, at: int, keys: set[str]) -> int | None:
     """The position of the value, or None for a key that is unclear or already in `keys`."""
     key = _scalar(text, at)
-    colon = None if key is None else _COLON.match(text, key.end())
+    mark = _COLON_OF_STRING if text.startswith(('"', "'"), at) else _COLON
+    colon = None if key is None else mark.match(text, key.end())
     if key is None or colon is None:
         return None
     match yamltext.whole(key[0], []):

@@ -13,6 +13,7 @@ from xchg import (
     agentlist,
     agenttools,
     claudehooks,
+    copilotheader,
     headerkey,
     hookformat,
     invocation,
@@ -625,6 +626,7 @@ class Builder:
                     f"{plugin.name}: {component.path} is in a path that {origin.name} owns, "
                     "which projection does not copy",
                 )
+        marked = self._read_agents(plugin, origin, result)
         hooks = self._authored_hooks(plugin, origin, result)
         if origin != self.target:
             self._follow_target(plugin, origin, hooks, result)
@@ -635,10 +637,44 @@ class Builder:
             self._state_invocation(plugin, skill, stating, own=own)
             self._state_facts(plugin, skill, stating)
         agents = self._state_agents(plugin, origin, named, stating)
+        self._settle_marks(plugin, origin, marked, result)
         self._note_unlisted(plugin, result)
         self._note_hidden_hooks(plugin, result)
         self._note_events_of_origin(plugin, tree)
         return Payload(result, hooks, agents)
+
+    def _read_agents(
+        self, plugin: Plugin, origin: Convention, files: dict[str, File]
+    ) -> dict[str, File]:
+        """Put each agent file there as the origin reads it, and return those that this changes."""
+        marked: dict[str, File] = {}
+        for agent in plugin.of(Agent):
+            file = files.get(agent.path)
+            if file is not None and _agent_file(origin.name, file) != file:
+                marked[agent.path] = file
+                files[agent.path] = _agent_file(origin.name, file)
+        return marked
+
+    def _settle_marks(
+        self,
+        plugin: Plugin,
+        origin: Convention,
+        marked: Mapping[str, File],
+        files: dict[str, File],
+    ) -> None:
+        """Give the origin its own bytes back, where the header stayed. Report any other change.
+
+        No run shows that another host reads past a byte order mark, so it gets none.
+        """
+        for path, file in marked.items():
+            if origin != self.target:
+                detail = (
+                    f"{origin.name} reads past the byte order mark that starts the file. "
+                    f"{self.target.name} gets the agent without it"
+                )
+                self.note(plugin.name, Code.REWRITTEN, path, detail)
+            elif files.get(path) == _agent_file(origin.name, file):
+                files[path] = file
 
     def _note_unlisted(self, plugin: Plugin, files: Mapping[str, File]) -> None:
         """Report each file that a Claude author keeps below `agents/` and out of the list.
@@ -1700,7 +1736,7 @@ def agent_at(
     files: Mapping[str, File], name: str, path: str, table: ToolTable, plugin: str
 ) -> Agent:
     """Ingest one agent file of the host that has these tools."""
-    data, where = files[path].data, f"{plugin}: {path}"
+    data, where = _agent_file(table.host, files[path]).data, f"{plugin}: {path}"
     return Agent(
         name,
         path,
@@ -1709,6 +1745,11 @@ def agent_at(
         model=agentfile.model(data, table.host, where),
         skills=preload.names(data, where),
     )
+
+
+def _agent_file(host: str, file: File) -> File:
+    """An agent file as its host reads it. Only for Copilot does a run show a byte order mark."""
+    return replace(file, data=copilotheader.unmarked(file.data)) if host == COPILOT.name else file
 
 
 def default_hooks(
