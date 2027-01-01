@@ -382,21 +382,29 @@ with one plain name on each line, and a list in brackets on one line.
 
 - Every other form of the value rejects with `UNDECIDABLE_PRELOAD`. Both hosts document a list, so
   a scalar such as `review, plan` is one of these forms: a reader that takes it for a string has
-  one name, and a reader that splits it has two. A quoted name, and a plain value that YAML can
-  read as a boolean or a number, reject too.
+  one name, and a reader that splits it has two. A quoted name, and a plain value that a YAML
+  reader can take for null, a boolean, a number, a date, or a time, reject too.
 - The frontmatter around the key goes through `blockyaml.py`, like that of a skill. So a key below
   a quoted description that wraps rejects.
-- A file without the key preloads nothing, also when `blockyaml.py` cannot read it. In such a file
-  xchg looks for a place where a YAML reader could find the key, such as a top-level line, a flow
-  mapping, or a merged mapping. It rejects only when there is one.
+- A file without the key preloads nothing. When xchg cannot read its frontmatter as
+  above, it does not guess, so it rejects each file in which a YAML reader could find the key. There are two
+  reasons, and a file without the key can have either one:
+  - A top-level line starts with `skills:`, quoted or not. Top-level means no deeper than the first
+    line. So a line of a string that wraps to the left edge counts.
+  - A top-level line starts with `{`, `<<`, `&`, `*`, `!`, or a `?` that stands alone, and the word
+    `skills` is anywhere in the frontmatter where a whole scalar can be. There it starts a line, or
+    follows a bracket, a comma, a `?` or `-`, an anchor, or a tag, and it ends the line or comes
+    before a colon, a comma, a bracket, or a comment. So `description: "Audit skills: names"` above
+    `<<: *b` does not reject, but it does when the sentence wraps in front of `skills`.
 - A name that is no skill of the plugin rejects. This is how `invocation` treats an input that the
   IR cannot hold, and ingest has no findings. Claude would skip such a name.
 
 **Projection.** Claude and Copilot get the list of the IR in the block form. A file that already
 states exactly this list, in either form, keeps its bytes. Any other file is `REWRITTEN`, and
-comments between the old items are lost. An empty list removes the key. A host without a slot gets
-one `DROPPED` finding for each agent that preloads a skill, with the agent and the names. The agent
-file is copied as it is, and the host does not register it.
+comments between the old items are lost. An empty list removes the key, with the blank lines and
+the indented comments below it, which a block scalar above the key would take as its text. A host
+without a slot gets one `DROPPED` finding for each agent that preloads a skill, with the agent and
+the names. The agent file is copied as it is, and the host does not register it.
 
 A host finds a preloaded skill by its name. When the target registers no such skill of the plugin,
 because it does not look in that directory, the name leaves the file with a `DROPPED` finding. So

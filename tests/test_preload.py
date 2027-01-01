@@ -77,6 +77,16 @@ OTHER_SHAPES = {
     "a flow list that wraps": "skills: [review,\n  plan]\n",
     "the key twice": "skills: [review]\nskills: [plan]\n",
     "an alias": "skills: *all\n",
+    "a time item": "skills: [2001-12-14T21:59:43Z]\n",
+    "a time item with a zone": "skills:\n  - 2001-12-14t21:59:43.10-05:00\n",
+    "a time item with a distant zone": "skills:\n  - 2001-12-14 21:59:43.10 +5\n",
+    "a base 60 item": "skills: [190:20:30]\n",
+    "a base 60 item with a fraction": "skills: [190:20:30.15]\n",
+    "a hexadecimal item": "skills: [0x1F]\n",
+    "a null item": "skills: [~]\n",
+    "an infinity item": "skills: [.inf]\n",
+    "an item that is no number": "skills: [.NaN]\n",
+    "a signed number item": "skills: [+1]\n",
     "a block scalar": "skills: |\n  review\n",
 }
 
@@ -97,6 +107,15 @@ WITHOUT_KEY = {
     "a wrapped flow list": framed("tools: [Read,\n  Grep]\n"),
     "a merge key": framed("<<: *defaults\n"),
     "a flow mapping": b"---\n{name: critic}\n---\n",
+    "a merge key and the word in a sentence": framed(
+        'description: "Audit skills: names"\nbase: &b {model: x}\n<<: *b\n'
+    ),
+    "a flow mapping and the word in a sentence": (
+        b'---\n{name: critic, description: "Audit skills: names"}\n---\n'
+    ),
+    "a flow mapping and a longer key": b"---\n{name: critic, skills-dir: x}\n---\n",
+    "an explicit key with another name": framed("? &a tools\n: [Read]\n"),
+    "an alias of another name": framed("name: &k tools\n*k : [Read]\n"),
     "no frontmatter": b"skills: [review]\n",
     "no closing delimiter": b"---\nname: critic\n",
     "a byte order mark": b"\xef\xbb\xbf---\nname: critic\n---\nskills: [review]\n",
@@ -120,6 +139,27 @@ HIDDEN_KEY = {
     "in a flow mapping": b"---\n{name: critic, skills: [review]}\n---\n",
     "in a merged mapping": framed("base: &b\n  skills: [review]\n<<: *b\n"),
     "after an anchor": framed("&a skills: [review]\n"),
+    "as an explicit key on the next line": framed("?\n  skills\n: [review]\n"),
+    "as an explicit key with an anchor": framed("? &a skills\n: [review]\n"),
+    "as an explicit key with a tag": framed("? !!str skills\n: [review]\n"),
+    "as an explicit key with two properties": framed("? !!str &a 'skills' # k\n: [review]\n"),
+    "as an explicit key in a block scalar": framed("? |-\n  skills\n: [review]\n"),
+    "as an explicit key that wraps": framed('? "ski\\\n  lls"\n: [review]\n'),
+    "as an explicit key after a tab": framed("?\tskills\n: [review]\n"),
+    "as an alias": framed("name: &k skills\n*k : [review]\n"),
+    "as an alias of a quoted value": framed("name: &k\t'skills'\n*k : [review]\n"),
+    "as an alias of a list item": framed("names:\n  - &k skills\n*k : [review]\n"),
+    "as an explicit alias": framed("name: &k skills\n? *k\n: [review]\n"),
+    "after a tag": framed("!!str skills: [review]\n"),
+    "below an anchor": framed("&a\nskills: [review]\n"),
+    "on its own line in a flow mapping": b"---\n{name: critic,\n  'skills'\n  : [review]}\n---\n",
+    "after an anchor in a flow mapping": b"---\n{&a skills : [review]}\n---\n",
+    "without a value in a flow mapping": b"---\n{name: critic, skills}\n---\n",
+    "in a merged flow mapping": framed("base: &b {skills: [review]}\n<<: *b\n"),
+    "as an explicit key in a merged mapping": framed(
+        "base: &b\n  ? skills\n  : [review]\n<<: *b\n"
+    ),
+    "in a merged list of mappings": framed("base: &b\n  - skills: [review]\n<<: *b\n"),
     "in an indented mapping": b"---\n  name: critic\n  skills: [review]\n---\n",
     "after a byte order mark": b"\xef\xbb\xbf---\nskills: [review]\n---\n",
     "after a commented delimiter": b"--- # agent\nskills: [review]\n---\n",
@@ -163,6 +203,38 @@ def test_the_written_form_is_a_block_list_in_place() -> None:
     assert preload.write(data, (), WHERE) == framed("model: x\n")
     assert preload.write(framed(""), ("plan",), WHERE) == framed("skills:\n  - plan\n")
     assert preload.write(b"Body.\n", ("plan",), WHERE) == b"---\nskills:\n  - plan\n---\nBody.\n"
+
+
+EMPTIED = {
+    "a comment of the list": (
+        "description: |\n  text\nskills:\n  - review\n  # note\n",
+        "description: |\n  text\n",
+    ),
+    "a comment below a list in brackets": (
+        "description: |\n  text\nskills: [review]\n\n  # note\nmodel: x\n",
+        "description: |\n  text\nmodel: x\n",
+    ),
+    "a blank line that a scalar would keep": (
+        "description: |+\n  text\nskills:\n  - review\n\nmodel: x\n",
+        "description: |+\n  text\nmodel: x\n",
+    ),
+    "a comment at the left edge, which ends the scalar": (
+        "description: |+\n  text\nskills:\n  - review\n  # note\n# The model\n\nmodel: x\n",
+        "description: |+\n  text\n# The model\n\nmodel: x\n",
+    ),
+}
+
+
+@pytest.mark.parametrize(("text", "expected"), EMPTIED.values(), ids=EMPTIED)
+def test_a_removed_list_leaves_no_line_to_the_scalar_above_it(text: str, expected: str) -> None:
+    assert preload.write(framed(text), (), WHERE) == framed(expected)
+    windows = framed(text).replace(b"\n", b"\r\n")
+    assert preload.write(windows, (), WHERE) == framed(expected).replace(b"\n", b"\r\n")
+
+
+def test_a_list_that_stays_keeps_the_comment_below_it() -> None:
+    text = "description: |\n  text\nskills:\n  - review\n  # note\n"
+    assert preload.write(framed(text), ("plan",), WHERE) == framed(text.replace("review", "plan"))
 
 
 @pytest.mark.parametrize(

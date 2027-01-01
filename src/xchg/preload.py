@@ -6,7 +6,8 @@ frontmatter that `blockyaml` can decide. Everything else is a named result. `wri
 list that the IR holds in the block form, so an ingest of the output reads the same list.
 
 An agent file without the key needs no readable frontmatter. So `read` also looks for the key in
-text that `blockyaml` refuses: it rejects only when a YAML reader could find the key there.
+text that `blockyaml` refuses: it rejects when a YAML reader could find the key there. Where
+another line can hide the key, such as a merge, each place that a whole scalar can have counts.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from enum import Enum
+from itertools import takewhile
 
 from xchg import blockyaml, frontmatter
 from xchg.frontmatter import DELIMITER, Framed, Unclear, Unframed
@@ -28,8 +30,12 @@ _NO_STRING = re.compile(
     r"(?i:true|false|yes|no|on|off|null|y|n)"
     r"|[0-9][0-9_.: -]*(?i:e[-+]?[0-9]+)?"
     r"|0(?i:[xob][0-9a-f_]+)"
+    r"|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:[Tt]| +)[0-9:.]+ *(?:Z|[-+][0-9:]+)?"
 )
-"""A plain value that some YAML reader gives as a boolean, null, a number, or a date."""
+"""A plain value that some YAML reader gives as a boolean, null, a number, a date, or a time.
+
+`_PLAIN` already excludes each such value that starts with a sign, a dot, `~`, `=`, or `<`.
+"""
 _COMMENT = r"(?:[ \t]+#.*)?"
 _BLANK = re.compile(r"[ \t]*(?:#.*)?")
 _ITEM = re.compile(rf"(?P<indent> *)- +(?P<name>[^#]*?)[ \t]*{_COMMENT}")
@@ -38,10 +44,22 @@ _OPENING = re.compile(r"[ \t]*---(?:[ \t].*)?")
 _CLOSING = re.compile(r"---[ \t]*")
 _BREAK = re.compile(r"\r\n|[\n\r\x85\u2028\u2029]")
 _ESCAPED = re.compile(r"\\(?:x([0-9A-Fa-f]{2})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8}))")
-_KEY_ANYWHERE = re.compile(rf"(?<!\w)[\"']?{KEY}[\"']?[ \t]*:")
-_KEY_FIRST = re.compile(rf"[\"']?{KEY}[\"']?[ \t]*:|\?[ \t]+[\"']?{KEY}\b")
-_HIDES_A_KEY = ("{", "<<", "!", "&", "*")
-"""A top-level line that starts like this can give the document a key from inside it."""
+_FOLD = re.compile(r"\\\n[ \t]*")
+"""A line break that a double-quoted string leaves out."""
+_KEY_FIRST = re.compile(rf"[\"']?{KEY}[\"']?[ \t]*:")
+_SCALAR = re.compile(
+    rf"(?m:(?:^|[\[{{,]|[?-][ \t]|[&!][^\s&!]*[ \t])[ \t]*[\"']?{KEY}[\"']?[ \t]*(?:[:,\]}}#]|$))"
+)
+"""The word where a whole scalar can be.
+
+It starts a line, or follows a bracket, a comma, an indicator, an anchor, or a tag. It ends a
+line, or comes before a colon, a comma, a bracket, or a comment.
+"""
+_HIDES_A_KEY = re.compile(r"[{!&*]|<<|\?(?:[ \t]|$)")
+"""A top-level line that starts like this can have a key that `_KEY_FIRST` does not see.
+
+The key is inside the line, on a line below it, or in the value that an alias stands for.
+"""
 
 
 class Slot(Enum):
@@ -55,12 +73,17 @@ class Slot(Enum):
 
 @dataclass(frozen=True, slots=True)
 class Stated:
-    """The key states these names, on the lines from `start` up to `end`."""
+    """The key states these names, on the lines from `start` up to `end`.
+
+    Without the key, the blank lines and the indented comments up to `rest` could become text of
+    a block scalar above them.
+    """
 
     names: tuple[str, ...]
     lines: list[str]
     start: int
     end: int
+    rest: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,7 +155,13 @@ def _named(names: tuple[str, ...], frame: Framed, start: int, end: int) -> State
     unclear = next((name for name in names if not _is_plain(name)), None)
     if unclear is not None:
         return Undecidable(f"{KEY!r} holds {unclear!r}, which is not a plain name")
-    return Stated(names, frame.lines, start, end)
+    below = takewhile(_follows, frame.lines[end : frame.end])
+    return Stated(names, frame.lines, start, end, end + len(list(below)))
+
+
+def _follows(line: str) -> bool:
+    """Whether a line can be text of the scalar above it. A comment at the left edge ends one."""
+    return _BLANK.fullmatch(blockyaml.bare(line)) is not None and not line.startswith("#")
 
 
 def _is_plain(name: str) -> bool:
@@ -161,9 +190,12 @@ def _may_hold_key(text: str) -> bool:
         elif not _BLANK.fullmatch(line):
             lines.append(line)
     top = [line.lstrip(" \t") for line in lines if _column(line) <= _column(lines[0])]
-    if any(line.startswith(_HIDES_A_KEY) for line in top):
-        return any(_KEY_ANYWHERE.search(line) for line in lines)
-    return any(_KEY_FIRST.match(line) for line in top)
+    if any(_KEY_FIRST.match(line) for line in top):
+        return True
+    if not any(_HIDES_A_KEY.match(line) for line in top):
+        return False
+    below = "\n".join(lines)
+    return any(_SCALAR.search(form) for form in (below, _FOLD.sub("", below)))
 
 
 def _column(line: str) -> int:
@@ -196,10 +228,11 @@ def write(data: bytes, wanted: tuple[str, ...], where: str) -> bytes:
             if wanted:
                 raise _rejected(where, reason)
             return data
-        case Stated(names=stated, lines=lines, start=start, end=end):
+        case Stated(names=stated, lines=lines, start=start, end=end, rest=rest):
             if stated == wanted:
                 return data
-            return _joined(lines[:start], _listed(wanted, lines, where), lines[end:])
+            listed = _listed(wanted, lines, where)
+            return _joined(lines[:start], listed, lines[end if listed else rest :])
         case Absent(Framed(lines, end)):
             return _joined(lines[:end], _listed(wanted, lines, where), lines[end:])
         case Unframed(lines):
