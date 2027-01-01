@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "host": "codex",
+  "version": "0.1.0/..",
+  "basis": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "cases": [
+    {
+      "case": "codex-default-file",
+      "observed": [
+        {
+          "event": "SESSION_START",
+          "marker": "default-start"
+        },
+        {
+          "event": "STOP",
+          "marker": "default-stop"
+        },
+        {
+          "event": "STOP",
+          "marker": "default-stop"
+        }
+      ]
+    },
+    {
+      "case": "codex-own-file",
+      "observed": []
+    }
+  ]
+}

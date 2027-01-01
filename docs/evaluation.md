@@ -2272,6 +2272,58 @@ This is what a live run does not show:
   run has measured the fields of a subagent's stop;
 - Amp and Pi, which have no driver yet.
 
+### The host record
+
+The record says which exact version of a host ran which live case, and what came out. `HostRecord.pkl` is
+the contract of its two documents, `src/xchg/hostrecord.py` has the values, and
+`src/xchg/hostrecordjson.py` the codec. They are in `xchg` because the CLI is to read the record, and
+`xchg` imports nothing of `xchglive`, which starts hosts. `src/xchglive/recording.py` makes the rows from
+a report. No job writes the record yet, and no command reads it. `conformance/live/record.json` is the
+empty record that every later one starts from.
+
+The record has a `schemaVersion`, a `sequence`, and `rows`. A row has:
+
+- the host, its exact version, the case, and the `basis`;
+- `artifact` and `provider`, as in the report, the commit of xchg, the time, and the URL of the Actions
+  run;
+- `prior`: the version that the run was compared with, or `NONE`;
+- `outcome`: `CONFIRMED`; `REGRESSED` with the missing runs, the unexpected runs, and the features that
+  `scope_of` gives; or `INCONCLUSIVE` with the code that stopped the run;
+- `evidence`: `RAN` with the path of the stored output; `SAME_ARTIFACT` with the version whose run counts;
+  or `NO_OUTPUT`, exactly when the outcome is `INCONCLUSIVE`, because such a run observed nothing.
+
+A stored output has every hook that one version of a host ran, for each case with the same basis. Its path
+is `v1/runs/<host>/<version>/<basis>.json`, from the directory that holds `v1`, and `<basis>` is the 64
+digits without `sha256:`.
+
+**What the basis covers.** The basis is one SHA-256 over what a run stands on besides the host: the
+session of the case, the hooks that the case expects of the host, and the whole tree that the host
+installs. For the origin that is the input tree, and for a target the tree that xchg writes. Each file
+counts with its path, its bytes, and whether it has an executable bit. A commit of xchg that leaves these
+alone keeps the basis, so an older row still counts. The basis does not cover:
+
+- a time, an owner, another bit of the mode, or an empty directory, which depend on the checkout;
+- the names of the case and the host, which the row has;
+- what the case proves. A change of `proves` leaves the `scope` of older rows as it was;
+- the driver, its prompt, the fake provider, and Node. A change there that can change a result needs a
+  new `_FORM` in `recording.py`, which makes every older basis stale.
+
+**The same binary.** The key of an artifact is the set of the SHA-256 digests of the files that the
+driver starts. A row can say `SAME_ARTIFACT` only when an earlier row with the same host, case, basis,
+and key ran, and it has the outcome of that row. The integrity values of the packages are not in the key,
+because they differ for every version. An `UNIDENTIFIED` artifact has no key, so it is the same as no
+other one. The key has a limit: a host can run helper files that no digest covers. On Codex these are
+`codex-code-mode-host`, `rg`, `bwrap`, and the voice libraries, and on Copilot the JavaScript of
+`detect-libc`. Two versions with one key can differ there.
+
+**History only grows.** `append` adds rows and raises the `sequence` by one. It leaves out a row that the
+record has already, with the same host, version, case, basis, kind of evidence, and outcome. A run covers
+every case of its host, so one new case brings such repeats. The result names them, and with nothing
+new there is no next record. A repeat with another outcome rejects with `OUTCOME_CONFLICT`, and one with
+other executable files with `ARTIFACT_CONFLICT`. A conclusive row can follow an `INCONCLUSIVE` one, and both
+stay. `advance` takes a newer document in place of an older one. It rejects with `STALE_SEQUENCE` when the
+`sequence` is not higher, and with `HISTORY_REWRITTEN` when an old row is not there any more.
+
 ## Pkl as the IR contract
 
 **Decision:** `schema/Ir.pkl` is the language-neutral IR contract. It replaces a
