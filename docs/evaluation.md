@@ -2065,9 +2065,16 @@ pass where the case expects nothing.
 The cases passed on 2027-01-01 on Linux, with these versions from `conformance/live/versions.json`:
 Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129. They also passed in a network namespace
 with only the loopback interface, so they need no account and no vendor. The `live` workflow runs them
-in such a namespace, where no host can reach a vendor. A run of `bin/live` on a developer's machine has
-the network of that machine: there, only the switches of each host keep it from its vendor. A driver
-refuses a binary that reports another version.
+in such a namespace, where no host can reach a vendor. The namespace alone does not hold a hostile
+binary that can gain root, so the workflow runs the hosts as a separate user: no sudo, no supplementary
+group, no capability, and no new privileges. The file system is read-only for that user, apart from its
+own home and a private `/tmp` and `/dev/shm`. Before the first host starts, `src/sandboxprobe.py` runs
+as that user in the same namespace. It reads the identity, the groups, and the interfaces of its
+process, and tries `sudo`, `docker info`, the Docker socket, a route to an outside address, `nsenter`
+into the namespace of process 1, and a write into `.github` and into the directory of `uv`. The step
+fails if one of them gets out, or if a check gives no answer. A run of `bin/live` on a developer's
+machine has the network and the user of that machine: there, only the switches of each host keep it
+from its vendor. A driver refuses a binary that reports another version.
 
 `bin/live --install` downloads the packages with `npm --ignore-scripts`, and only npm itself gets the
 proxy variables of the caller. Codex and Copilot have no install script. Claude Code needs its own, which
