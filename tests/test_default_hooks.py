@@ -179,6 +179,13 @@ UNDOCUMENTED: list[tuple[str, Json]] = [
     ("codex", []),
     ("codex", {}),
     ("codex", None),
+    ("codex", [{}]),
+    ("codex", [None]),
+    ("codex", [""]),
+    ("codex", ["./a.json", {}]),
+    ("codex", [f"./{FILE}", INLINE]),
+    ("codex", "own.json"),
+    ("codex", 1),
     ("copilot", {}),
     ("copilot", [INLINE]),
     ("copilot", None),
@@ -252,13 +259,17 @@ def test_ingest_leaves_the_default_file_that_the_manifest_replaces(
     assert hook_paths(check(HOSTS[host], source).market) == [OWN]
 
 
-def test_two_default_files_of_copilot_are_both_read(tmp_path: Path) -> None:
-    """The page joins them with "or", so xchg cannot say which one to write back."""
+@pytest.mark.parametrize("target", ["copilot", "codex"])
+def test_two_default_files_of_copilot_reject(target: str, tmp_path: Path) -> None:
+    """The page joins them with "or", so nobody can say which one Copilot loads."""
     source = tree(tmp_path, "copilot", {}, {}, FILE, ROOT_FILE)
-    assert hook_paths(HOSTS["copilot"].ingest(source)) == [ROOT_FILE, FILE]
     with pytest.raises(Rejected) as outcome:
-        _ = check(HOSTS["copilot"], source)
-    assert outcome.value.code == "INVALID_SHAPE"
+        _ = HOSTS[target].project(HOSTS["copilot"].ingest(source), source)
+    assert outcome.value.code == "UNDECIDABLE_HOOKS"
+    assert outcome.value.message == (
+        "kit: the page of copilot names hooks.json or hooks/hooks.json as the default hook file, and "
+        "does not say which one it loads when a plugin has both"
+    )
 
 
 def test_a_source_file_whose_hooks_copilot_cannot_hold_rejects(tmp_path: Path) -> None:

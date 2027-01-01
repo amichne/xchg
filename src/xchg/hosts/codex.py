@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, assert_never
 
-from xchg.discovery import Named, hooks_key
+from xchg.discovery import Named, with_manifest
 from xchg.findings import Code
 from xchg.hosts.base import (
     CODEX,
@@ -205,7 +205,7 @@ class Codex:
             manifest["interface"] = _interface(market, plugin, manifest, entry)
             build.note(plugin.name, Code.DERIVED, "manifest.interface", "From shared metadata")
         build.put_json(place, MANIFEST, manifest)
-        build.report_found(plugin, files, Named(hooks=hooks_key(CODEX.name, manifest)), hooks)
+        build.report_found(plugin, files, with_manifest(Named(), CODEX.name, manifest), hooks)
         return entry
 
     def _registration(

@@ -152,7 +152,7 @@ that holds a file at, beside, and below every place.
 | Codex, Copilot | `SKILL` | `<name>/SKILL.md` in the directory that the manifest names in `skills` |
 | Copilot | `AGENT` | `*.md` in the directory that the manifest names in `agents` |
 | Codex | `HOOKS` | `hooks/hooks.json`, unless the manifest has `hooks` |
-| Copilot | `HOOKS` | `hooks.json` and `hooks/hooks.json`, unless the manifest has `hooks` |
+| Copilot | `HOOKS` | `hooks.json` or `hooks/hooks.json`, unless the manifest has `hooks` |
 
 Amp and Pi find nothing by location. The table states what xchg's ingest does; no native
 host has confirmed it here.
@@ -812,11 +812,12 @@ manifest replaces them:
 | --- | --- | --- | --- |
 | Claude | `hooks/hooks.json` | No manifest. Without one, the inline hooks of the entry | Measured, see the section above |
 | Codex | `hooks/hooks.json` | A path, a list of paths, or inline hooks in `hooks` of the manifest | "If a manifest defines `hooks`, Codex uses those manifest entries instead of the default `hooks/hooks.json`." |
-| Copilot | `hooks.json`, `hooks/hooks.json` | A path or inline hooks in `hooks` of the manifest | The table of file locations names both places. Of the path fields the page says: "The CLI uses default conventions if omitted." |
+| Copilot | `hooks.json` or `hooks/hooks.json` | A path or inline hooks in `hooks` of the manifest | "Legacy plugins: `hooks.json` or `hooks/hooks.json`." Of the path fields: "The CLI uses default conventions if omitted." |
 
 No Codex or Copilot binary ran here. The sentence of Copilot says what an absent field does, so that a
-present one replaces the default is read from it. An empty value, `null`, and a list on Copilot are in
-no page.
+present one replaces the default is read from it. No page explains an empty value, `null`, a list on
+Copilot, or on Codex a path without `./`, an item that is neither a path nor inline hooks, or a list
+that has both kinds.
 
 - An ingest takes the file at such a place as a component. When the manifest has a value that no page
   explains, and there is a file at such a place, it rejects with `UNDECIDABLE_HOOKS`.
@@ -829,8 +830,9 @@ no page.
 - So does a source file at `hooks/hooks.json` when Copilot can hold none of its hooks. Nothing is written
   to `hooks.json` then, and Copilot would load the file of the origin, whose hooks the findings report
   as `DROPPED`.
-- Copilot with a file at both places and no `hooks` value has two components. The page does not say what
-  Copilot does then, and a projection to Copilot rejects with `INVALID_SHAPE`.
+- A legacy Copilot plugin with a file at both places and no `hooks` value rejects with
+  `UNDECIDABLE_HOOKS`, in an ingest and so in `check` and every projection. The page does not say which
+  one Copilot loads. An earlier xchg carried both as stored files.
 
 **Slopsentral's policy becomes input.** Slopsentral computes a Codex category, brand
 color, or default prompt and writes it to `extensions.codex`. xchg emits it and

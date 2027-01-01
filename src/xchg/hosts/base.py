@@ -30,8 +30,8 @@ from xchg.discovery import (
     HostName,
     Named,
     found,
-    hooks_key,
     registers_agent,
+    with_manifest,
 )
 from xchg.findings import Code, Finding
 from xchg.frontmatter import Unframed
@@ -1641,14 +1641,20 @@ def agent_at(
 def default_hooks(
     files: Mapping[str, File], host: Convention, manifest: JsonObject, plugin: str
 ) -> list[str]:
-    """The hook files that Codex or Copilot loads although the manifest does not name them."""
-    key = hooks_key(host.name, manifest)
-    paths = found(files, host.name, Kind.HOOKS, Named(hooks=key))
-    if paths and key is HooksKey.UNDOCUMENTED:
+    """The hook file that Codex or Copilot loads although the manifest does not name it, if any."""
+    named = with_manifest(Named(), host.name, manifest)
+    paths = found(files, host.name, Kind.HOOKS, named)
+    if paths and named.hooks is HooksKey.UNDOCUMENTED:
         raise Rejected(
             "UNDECIDABLE_HOOKS",
             f"{plugin}: no page of {host.name} says whether this 'hooks' value of the manifest "
             f"replaces {paths[0]}",
+        )
+    if len(paths) > 1:
+        raise Rejected(
+            "UNDECIDABLE_HOOKS",
+            f"{plugin}: the page of {host.name} names {' or '.join(sorted(paths))} as the default hook "
+            "file, and does not say which one it loads when a plugin has both",
         )
     return paths
 

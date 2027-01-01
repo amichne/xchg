@@ -7,7 +7,7 @@ manifest or an entrypoint names by its own path is not found by location.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
@@ -16,15 +16,17 @@ from xchg.ir import Kind
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from xchg.jsonvalue import JsonObject
+    from xchg.jsonvalue import Json, JsonObject
 
 CLAUDE_AGENTS = "agents"
 CLAUDE_SKILLS = "skills"
 CLAUDE_HOOKS = "hooks/hooks.json"
 CLAUDE_MCP = ".mcp.json"
-CODEX_HOOKS = ("hooks/hooks.json",)
-COPILOT_HOOKS = ("hooks.json", "hooks/hooks.json")
-"""The page names both places, and does not say what Copilot does with two files."""
+CODEX_HOOKS = "hooks/hooks.json"
+COPILOT_HOOKS = "hooks.json"
+"""The one that xchg writes."""
+COPILOT_LEGACY_HOOKS = (COPILOT_HOOKS, "hooks/hooks.json")
+"""The page joins both with "or", and does not say what Copilot does with two files."""
 
 
 class HostName(StrEnum):
@@ -108,16 +110,27 @@ def hooks_key(host: HostName, manifest: JsonObject) -> HooksKey:
     """docs/evaluation.md cites the page of each vendor."""
     match host:
         case HostName.CODEX:
-            documented = (str, dict, list)
+            documents = _codex_documents
         case HostName.COPILOT:
-            documented = (str, dict)
+            documents = _copilot_documents
         case HostName.CLAUDE | HostName.AMP | HostName.PI:
             return HooksKey.ABSENT
     if "hooks" not in manifest:
         return HooksKey.ABSENT
-    value = manifest["hooks"]
-    says = isinstance(value, documented) and bool(value)
-    return HooksKey.REPLACES if says else HooksKey.UNDOCUMENTED
+    return HooksKey.REPLACES if documents(manifest["hooks"]) else HooksKey.UNDOCUMENTED
+
+
+def _codex_documents(value: Json) -> bool:
+    """A path from `./`, inline hooks, or a list that has only paths or only inline hooks."""
+    items = value if isinstance(value, list) else [value]
+    paths = all(isinstance(item, str) and item.startswith("./") for item in items)
+    inline = all(isinstance(item, dict) and item for item in items)
+    return bool(items) and (paths or inline)
+
+
+def _copilot_documents(value: Json) -> bool:
+    """A path or inline hooks."""
+    return isinstance(value, (str, dict)) and bool(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +147,11 @@ class Named:
     """For Codex and Copilot. Claude has its own rule, so it does not use this value."""
     mcp: str | None = None
     """The MCP file, which Claude reads in place of the one at its default location."""
+
+
+def with_manifest(named: Named, host: HostName, manifest: JsonObject) -> Named:
+    """`named`, with what the manifest of Codex or Copilot says about the default hook files."""
+    return replace(named, hooks=hooks_key(host, manifest))
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,7 +225,7 @@ def _codex(kind: Kind, named: Named) -> Location:
         case Kind.SKILL:
             return Nowhere() if named.skills is None else SkillsIn(named.skills)
         case Kind.HOOKS:
-            return _default_hooks(named, CODEX_HOOKS)
+            return _default_hooks(named, (CODEX_HOOKS,))
         case Kind.AGENT | Kind.COMMAND | Kind.MCP | Kind.INSTRUCTION:
             return Nowhere()
 
@@ -219,7 +237,7 @@ def _copilot(kind: Kind, named: Named) -> Location:
         case Kind.AGENT:
             return Nowhere() if named.agents is None else MarkdownIn(named.agents)
         case Kind.HOOKS:
-            return _default_hooks(named, COPILOT_HOOKS)
+            return _default_hooks(named, COPILOT_LEGACY_HOOKS)
         case Kind.COMMAND | Kind.MCP | Kind.INSTRUCTION:
             return Nowhere()
 

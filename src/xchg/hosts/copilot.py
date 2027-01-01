@@ -11,7 +11,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, assert_never
 
 from xchg import agenttools
-from xchg.discovery import Named, found, hooks_key
+from xchg.discovery import (
+    COPILOT_HOOKS,
+    Named,
+    found,
+    with_manifest,
+)
 from xchg.findings import Code
 from xchg.hosts.base import (
     COPILOT,
@@ -77,7 +82,6 @@ if TYPE_CHECKING:
 
 CATALOG = COPILOT.layout.catalog
 MANIFEST = "plugin.json"
-HOOKS = "hooks.json"
 
 
 class Copilot:
@@ -222,8 +226,8 @@ class Copilot:
         named = Named(
             skills=skills.directory,
             agents=_directory(manifest, "agents"),
-            hooks=hooks_key(COPILOT.name, manifest),
         )
+        named = with_manifest(named, COPILOT.name, manifest)
         build.report_found(plugin, stored, named, hooks)
         return entry
 
@@ -268,11 +272,11 @@ class Copilot:
             raise Rejected("INVALID_SHAPE", f"{plugin.name}: Copilot accepts one hooks file")
         if market.origin == COPILOT.name or not hooks:
             return build.register_hooks(plugin, payload, InPlace.IN_PLACE, entry)
-        if HOOKS in payload.files:
-            raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {HOOKS} is not a hook file")
+        if COPILOT_HOOKS in payload.files:
+            raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {COPILOT_HOOKS} is not a hook file")
         files = len({component.path for component in hooks})
         detail = f"Translated {files} hook file(s) to Copilot's single hooks document"
-        return build.register_hooks(plugin, payload, OneDocument(HOOKS, detail), entry)
+        return build.register_hooks(plugin, payload, OneDocument(COPILOT_HOOKS, detail), entry)
 
 
 def _spelled(place: Place, plugin_root: str | None) -> str:
