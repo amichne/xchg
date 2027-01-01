@@ -295,6 +295,13 @@ def test_a_command_of_a_hook_that_names_the_file_rejects(tmp_path: Path) -> None
     assert outcome.value.code == "SHARED_AGENT_FILE"
 
 
+@pytest.mark.parametrize("value", ["agents", ["agents"]], ids=["a string", "a list"])
+def test_one_word_is_a_directory_in_a_field_of_paths(value: Json, tmp_path: Path) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = claude(market(tmp_path, manifest={"commands": value}), tmp_path)
+    assert outcome.value.code == "SHARED_AGENT_FILE"
+
+
 OTHERS: dict[str, Json] = {
     "another file": "./agents/critic.md.txt",
     "another directory": "./subagents/critic.md",
