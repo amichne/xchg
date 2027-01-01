@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "sequence": 1,
+  "rows": [
+    {
+      "host": "codex",
+      "version": "0.180.0",
+      "case": "codex-default-file",
+      "basis": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "artifact": {
+        "type": "UNIDENTIFIED",
+        "gap": "LOST"
+      },
+      "xchgCommit": "0123456789abcdef0123456789abcdef01234567",
+      "provider": "RESPONSES",
+      "ranAt": "2027-01-02T03:04:05Z",
+      "run": "https://github.com/amichne/xchg/actions/runs/1234567890",
+      "prior": {
+        "type": "NONE"
+      },
+      "outcome": {
+        "type": "CONFIRMED"
+      },
+      "evidence": {
+        "type": "RAN",
+        "output": "v1/runs/codex/0.180.0/codex-default-file/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"
+      }
+    }
+  ]
+}

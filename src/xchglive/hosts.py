@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from threading import Event, Timer
 from typing import TYPE_CHECKING
 
+from xchg.hostrecord import LiveHost, Provider
 from xchg.jsonvalue import array, load, obj, text
 from xchglive.driver import Failed, Stopped, TimedOut, end
-from xchglive.observation import LiveHost
-from xchglive.provider import KEY, Dialect
+from xchglive.provider import KEY, shell_of
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -27,7 +27,7 @@ class Claude:
     """`claude -p` against `ANTHROPIC_BASE_URL`. An installed plugin needs no more trust."""
 
     host: LiveHost = LiveHost.CLAUDE
-    dialect: Dialect = Dialect.MESSAGES
+    dialect: Provider = Provider.MESSAGES
     install_verb: str = "install"
     account_marks: tuple[str, ...] = ("Please run /login",)
     natives: tuple[str, ...] = ()
@@ -49,7 +49,7 @@ class Claude:
         """A session without a terminal runs the hooks of each installed plugin."""
 
     def session(self, prompt: str) -> tuple[str, ...]:
-        return ("-p", prompt, "--allowedTools", Dialect.MESSAGES.shell)
+        return ("-p", prompt, "--allowedTools", shell_of(Provider.MESSAGES))
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +57,7 @@ class Codex:
     """`codex exec` against a model provider of `config.toml`, after its app server trusts."""
 
     host: LiveHost = LiveHost.CODEX
-    dialect: Dialect = Dialect.RESPONSES
+    dialect: Provider = Provider.RESPONSES
     install_verb: str = "add"
     account_marks: tuple[str, ...] = ("Run `codex login`",)
     natives: tuple[str, ...] = ("@openai/codex-*/vendor/*/bin/codex",)
@@ -197,7 +197,7 @@ class Copilot:
     """`copilot -p` against a custom provider. An installed plugin needs no more trust."""
 
     host: LiveHost = LiveHost.COPILOT
-    dialect: Dialect = Dialect.CHAT_COMPLETIONS
+    dialect: Provider = Provider.CHAT_COMPLETIONS
     install_verb: str = "install"
     account_marks: tuple[str, ...] = ("To authenticate, you can use",)
     natives: tuple[str, ...] = ("@github/copilot-*/copilot",)

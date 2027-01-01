@@ -1,0 +1,360 @@
+{
+  "schemaVersion": 1,
+  "hosts": [
+    {
+      "host": "codex",
+      "version": "0.181.0-alpha.34",
+      "provider": "RESPONSES",
+      "artifact": {
+        "type": "IDENTIFIED",
+        "packages": [
+          {
+            "name": "@openai/codex",
+            "integrity": {
+              "type": "RECORDED",
+              "value": "sha512-9owe9O1XG0W9I+UOnLIbd0/+xmWbuXyQ0M6CdFFcNPNVAAFPz/WImvHNtwbJ63sm8jv/LLBaJFvcKDY+aECbpA=="
+            }
+          },
+          {
+            "name": "@openai/codex-linux-x64",
+            "integrity": {
+              "type": "RECORDED",
+              "value": "sha512-04s7/JCf1YmEJE3fOzVoL6QF+Kfzj96QJVa+3Mz1WRoZ8gCWnUjlGkJQAhrnw13s+2xnfBWBH2oMBBkIZhhf1A=="
+            }
+          }
+        ],
+        "executables": [
+          {
+            "path": "@openai/codex/bin/codex.js",
+            "digest": "sha256:f9b71b1aa583ce0044f5b064997068db96696706e1922eff0dd071e25d9e6004"
+          },
+          {
+            "path": "@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex",
+            "digest": "sha256:edf7959c77c38d205e0e7c13740015bcc43c5109096aeaa99935c8782a50fe33"
+          }
+        ]
+      },
+      "runs": [
+        {
+          "case": "claude-default-file",
+          "outcome": {
+            "type": "MATCHED",
+            "observed": [
+              {
+                "event": "PRE_TOOL",
+                "marker": "kit-tool"
+              },
+              {
+                "event": "PROMPT_SUBMIT",
+                "marker": "kit-prompt"
+              },
+              {
+                "event": "SESSION_START",
+                "marker": "kit-start"
+              },
+              {
+                "event": "STOP",
+                "marker": "kit-stop"
+              }
+            ]
+          }
+        },
+        {
+          "case": "codex-default-file",
+          "outcome": {
+            "type": "MATCHED",
+            "observed": [
+              {
+                "event": "PRE_TOOL",
+                "marker": "default-tool"
+              },
+              {
+                "event": "PROMPT_SUBMIT",
+                "marker": "default-prompt"
+              },
+              {
+                "event": "SESSION_START",
+                "marker": "default-start"
+              },
+              {
+                "event": "STOP",
+                "marker": "default-stop"
+              }
+            ]
+          }
+        },
+        {
+          "case": "codex-own-file",
+          "outcome": {
+            "type": "MATCHED",
+            "observed": [
+              {
+                "event": "PRE_TOOL",
+                "marker": "own-tool"
+              },
+              {
+                "event": "PROMPT_SUBMIT",
+                "marker": "own-prompt"
+              },
+              {
+                "event": "SESSION_START",
+                "marker": "own-start"
+              },
+              {
+                "event": "STOP",
+                "marker": "own-stop"
+              }
+            ]
+          }
+        },
+        {
+          "case": "codex-own-file-beside-default",
+          "outcome": {
+            "type": "MATCHED",
+            "observed": [
+              {
+                "event": "PRE_TOOL",
+                "marker": "own-tool"
+              },
+              {
+                "event": "PROMPT_SUBMIT",
+                "marker": "own-prompt"
+              },
+              {
+                "event": "SESSION_START",
+                "marker": "own-start"
+              },
+              {
+                "event": "STOP",
+                "marker": "own-stop"
+              }
+            ]
+          }
+        },
+        {
+          "case": "copilot-basic",
+          "outcome": {
+            "type": "MATCHED",
+            "observed": [
+              {
+                "event": "STOP",
+                "marker": "control"
+              }
+            ]
+          }
+        },
+        {
+          "case": "copilot-camel-case-event",
+          "outcome": {
+            "type": "MATCHED",
+            "observed": [
+              {
+                "event": "SESSION_START",
+                "marker": "pair-start"
+              }
+            ]
+          }
+        },
+        {
+          "case": "copilot-snake-case-events",
+          "outcome": {
+            "type": "MATCHED",
+            "observed": [
+              {
+                "event": "PRE_TOOL",
+                "marker": "pair-tool"
+              },
+              {
+                "event": "PROMPT_SUBMIT",
+                "marker": "pair-prompt"
+              },
+              {
+                "event": "SESSION_START",
+                "marker": "pair-start"
+              },
+              {
+                "event": "STOP",
+                "marker": "pair-stop"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "host": "copilot",
+      "version": "1.0.130-23",
+      "provider": "CHAT_COMPLETIONS",
+      "artifact": {
+        "type": "IDENTIFIED",
+        "packages": [
+          {
+            "name": "@github/copilot",
+            "integrity": {
+              "type": "RECORDED",
+              "value": "sha512-Q8WoiOZhE045tAib7wP9WOUyZGBUyQahkw1Abj2bjVWAmeIK5utzsCbo+nFNTP0+V6YpKJVz1H/GMTiaoPdeqg=="
+            }
+          },
+          {
+            "name": "@github/copilot-linux-x64",
+            "integrity": {
+              "type": "RECORDED",
+              "value": "sha512-E4TayxmkmhpJw2HzVvzub4wTmj3HX6nOTXCRQLPO1tLOuwk+r19Zf80jeUZBTnXpfCMsk3oXt2eOjsTzDY37Vw=="
+            }
+          },
+          {
+            "name": "detect-libc",
+            "integrity": {
+              "type": "RECORDED",
+              "value": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="
+            }
+          }
+        ],
+        "executables": [
+          {
+            "path": "@github/copilot/npm-loader.js",
+            "digest": "sha256:0829e4954f9a39901fb976436356c314137c06052fd1e050f83a3f988768aef3"
+          },
+          {
+            "path": "@github/copilot-linux-x64/copilot",
+            "digest": "sha256:622ad9f7c15823d63bce9e4ec76636fade2632b45e4d0bd688f231aca4677036"
+          }
+        ]
+      },
+      "runs": [
+        {
+          "case": "claude-default-file",
+          "outcome": {
+            "type": "MATCHED",
+            "observed": [
+              {
+                "event": "PRE_TOOL",
+                "marker": "kit-tool"
+              },
+              {
+                "event": "PROMPT_SUBMIT",
+                "marker": "kit-prompt"
+              },
+              {
+                "event": "SESSION_START",
+                "marker": "kit-start"
+              },
+              {
+                "event": "STOP",
+                "marker": "kit-stop"
+              }
+            ]
+          }
+        },
+        {
+          "case": "codex-default-file",
+          "outcome": {
+            "type": "MATCHED",
+            "observed": [
+              {
+                "event": "PRE_TOOL",
+                "marker": "default-tool"
+              },
+              {
+                "event": "PROMPT_SUBMIT",
+                "marker": "default-prompt"
+              },
+              {
+                "event": "SESSION_START",
+                "marker": "default-start"
+              },
+              {
+                "event": "STOP",
+                "marker": "default-stop"
+              }
+            ]
+          }
+        },
+        {
+          "case": "codex-own-file",
+          "outcome": {
+            "type": "MATCHED",
+            "observed": [
+              {
+                "event": "PRE_TOOL",
+                "marker": "own-tool"
+              },
+              {
+                "event": "PROMPT_SUBMIT",
+                "marker": "own-prompt"
+              },
+              {
+                "event": "SESSION_START",
+                "marker": "own-start"
+              },
+              {
+                "event": "STOP",
+                "marker": "own-stop"
+              }
+            ]
+          }
+        },
+        {
+          "case": "copilot-basic",
+          "outcome": {
+            "type": "MATCHED",
+            "observed": [
+              {
+                "event": "PRE_TOOL",
+                "marker": "greet-tool"
+              },
+              {
+                "event": "SESSION_START",
+                "marker": "greet"
+              },
+              {
+                "event": "STOP",
+                "marker": "control"
+              }
+            ]
+          }
+        },
+        {
+          "case": "copilot-camel-case-event",
+          "outcome": {
+            "type": "MATCHED",
+            "observed": [
+              {
+                "event": "PRE_TOOL",
+                "marker": "pair-tool"
+              },
+              {
+                "event": "SESSION_START",
+                "marker": "pair-start"
+              }
+            ]
+          }
+        },
+        {
+          "case": "copilot-snake-case-events",
+          "outcome": {
+            "type": "MATCHED",
+            "observed": [
+              {
+                "event": "PRE_TOOL",
+                "marker": "pair-tool"
+              },
+              {
+                "event": "PROMPT_SUBMIT",
+                "marker": "pair-prompt"
+              },
+              {
+                "event": "SESSION_START",
+                "marker": "pair-start"
+              },
+              {
+                "event": "STOP",
+                "marker": "pair-stop"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

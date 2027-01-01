@@ -12,8 +12,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from xchg.findings import Finding
+    from xchg.hostrecord import LiveHost, Observation, Run
     from xchglive.livecase import Difference
-    from xchglive.observation import LiveHost, Observation, Run
 
 
 @dataclass(frozen=True, slots=True)

@@ -8,24 +8,22 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from xchg.jsonvalue import JsonObject, Rejected, dumps
-from xchglive.artifact import (
-    Algorithm,
+from xchg.hostrecord import (
     Executable,
     FileDigest,
     Gap,
     Identified,
     Integrity,
+    LiveHost,
     NoIntegrity,
     Package,
     Unidentified,
-    read_artifact,
-    same_files,
+    Version,
 )
+from xchg.jsonvalue import JsonObject, dumps
+from xchglive.artifact import read_artifact
 from xchglive.hosts import driver_of
 from xchglive.install import Pin, Release
-from xchglive.observation import LiveHost
-from xchglive.version import Version
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -75,9 +73,9 @@ def test_the_packages_of_one_host_are_the_ones_it_needs_and_has(tmp_path: Path) 
     found = read_artifact(driver_of(LiveHost.CLAUDE), release(tmp_path, PACKAGES))
     assert isinstance(found, Identified)
     assert found.packages == (
-        Package("host", Integrity.parse(sri("host"))),
-        Package("host/node_modules/needed", Integrity.parse(sri("needed"))),
-        Package("linux", Integrity.parse(sri("linux"))),
+        Package("host", Integrity(sri("host"))),
+        Package("host/node_modules/needed", Integrity(sri("needed"))),
+        Package("linux", Integrity(sri("linux"))),
     )
 
 
@@ -89,7 +87,7 @@ def test_the_launcher_and_the_binary_that_it_starts_are_hashed(
     assert isinstance(found, Identified)
     content = {"host/launcher": b"launcher"} | dict.fromkeys(NATIVE[host], b"native")
     assert found.executables == tuple(
-        Executable(path, FileDigest(hashlib.sha256(data).hexdigest()))
+        Executable(path, FileDigest("sha256:" + hashlib.sha256(data).hexdigest()))
         for path, data in content.items()
     )
 
@@ -129,42 +127,3 @@ def test_a_package_without_an_integrity_value_says_so(tmp_path: Path) -> None:
     found = read_artifact(driver_of(LiveHost.CLAUDE), there)
     assert isinstance(found, Identified)
     assert found.packages == (Package("host", NoIntegrity()),)
-
-
-@pytest.mark.parametrize(
-    "value", ["", "sha512-", "sha512-!", "md5-AAAA", "sha256-AAAA", f"{sri('a')} {sri('b')}"]
-)
-def test_text_that_is_no_integrity_value_rejects(value: str) -> None:
-    with pytest.raises(Rejected) as outcome:
-        _ = Integrity.parse(value)
-    assert outcome.value.code == "INVALID_DIGEST"
-
-
-@pytest.mark.parametrize("value", ["a" * 64, "sha256:", "sha256:" + "A" * 64, "sha512:" + "a" * 64])
-def test_text_that_is_no_file_digest_rejects(value: str) -> None:
-    with pytest.raises(Rejected) as outcome:
-        _ = FileDigest.parse(value)
-    assert outcome.value.code == "INVALID_DIGEST"
-
-
-def files(*content: str, integrity: Integrity | None = None) -> Identified:
-    return Identified(
-        (Package("host", integrity or Integrity(Algorithm.SHA256, b"1" * 32)),),
-        tuple(Executable(c, FileDigest(hashlib.sha256(c.encode()).hexdigest())) for c in content),
-    )
-
-
-def test_the_same_files_are_the_same_digests() -> None:
-    assert same_files(files("a", "b"), files("b", "a"))
-    assert not same_files(files("a", "b"), files("a"))
-    assert not same_files(files("a"), files("a", "b"))
-    other = Integrity(Algorithm.SHA256, b"2" * 32)
-    assert not same_files(files("a"), files("a", integrity=other))
-
-
-def test_an_unknown_digest_proves_no_sameness() -> None:
-    unknown = Identified((Package("host", NoIntegrity()),), files("a").executables)
-    gap = Unidentified(Gap.LOCK_UNREADABLE)
-    assert not same_files(unknown, unknown)
-    assert not same_files(gap, gap)
-    assert not same_files(files("a"), gap)

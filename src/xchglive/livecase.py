@@ -11,10 +11,10 @@ from typing import TYPE_CHECKING, override
 
 from xchg.findings import Code
 from xchg.hookbinding import Event
+from xchg.hostrecord import LiveHost, Observation, Run
 from xchg.jsonvalue import Rejected, array, exact, load, member, obj, string, text
 from xchglive.directory import Directory
 from xchglive.feature import Proof, read_places
-from xchglive.observation import LiveHost, Observation, Run
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

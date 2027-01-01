@@ -5,8 +5,9 @@ from __future__ import annotations
 import pytest
 
 from xchg.hookbinding import Event
+from xchg.hostrecord import LiveHost, Observation, Run
 from xchg.jsonvalue import Rejected
-from xchglive.observation import LiveHost, Observation, Run, parse_log
+from xchglive.observation import parse_log
 
 
 def line(marker: str, payload: str) -> bytes:

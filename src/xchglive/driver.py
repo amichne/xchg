@@ -12,47 +12,29 @@ import subprocess
 import tempfile
 from contextlib import suppress
 from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Protocol, override
 
+from xchg.hostrecord import Observation, StopCode
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, array, load, obj, text
 from xchglive.livecase import TextAnswer
-from xchglive.observation import LOG_VARIABLE, Observation, parse_log
+from xchglive.observation import LOG_VARIABLE, parse_log
 from xchglive.provider import FakeProvider, Progress
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from xchg.hostrecord import LiveHost, Provider, Version
     from xchglive.directory import Directory
     from xchglive.install import Pin, Release
     from xchglive.livecase import Session
-    from xchglive.observation import LiveHost
-    from xchglive.provider import Dialect
-    from xchglive.version import Version
 
 PROMPT = "Run the scripted step."
 _VERSION = re.compile(r"\d+\.\d+\.\d+(?:[-+.0-9A-Za-z]*[0-9A-Za-z])?")
 """The whole word that starts as a version, without the full stop of a sentence after it."""
 _SHOWN = 2000
 """How many characters of a host's output a message keeps. The end names the error."""
-
-
-class StopCode(StrEnum):
-    """The name of each way in which a side of a case gives no observation."""
-
-    BINARY_MISSING = "BINARY_MISSING"
-    WRONG_VERSION = "WRONG_VERSION"
-    REFUSED = "REFUSED"
-    ACCOUNT_NEEDED = "ACCOUNT_NEEDED"
-    FOREIGN_KEY = "FOREIGN_KEY"
-    TIMED_OUT = "TIMED_OUT"
-    FAILED = "FAILED"
-    UNFINISHED = "UNFINISHED"
-    UNREADABLE_LOG = "UNREADABLE_LOG"
-    CONVERSION_REJECTED = "CONVERSION_REJECTED"
-    """xchg wrote no tree for the host, so the driver never started it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,7 +238,7 @@ class Driver(Protocol):
     def host(self) -> LiveHost: ...
 
     @property
-    def dialect(self) -> Dialect: ...
+    def dialect(self) -> Provider: ...
 
     @property
     def install_verb(self) -> str:

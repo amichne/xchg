@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 from support import ROOT
 
+from xchg.hostrecord import LiveHost, Version
 from xchg.jsonvalue import Rejected, dumps
 from xchglive.directory import Directory
 from xchglive.driver import (
@@ -42,8 +43,7 @@ from xchglive.install import (
     select,
 )
 from xchglive.livecase import TextAnswer
-from xchglive.observation import LiveHost
-from xchglive.version import EveryPin, Named, Version
+from xchglive.version import EveryPin, Named
 
 if TYPE_CHECKING:
     from pathlib import Path

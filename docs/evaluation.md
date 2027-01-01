@@ -2129,7 +2129,7 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 | `copilot-snake-case-events` | Copilot | Claude, Codex | all four modeled events run on all three |
 
 Each `case.json` also lists, in `proves`, the features that the case proves on each of its hosts. The set
-is closed: `PlaceFeature` in `src/xchglive/feature.py` has each name, and a test fails for one that no
+is closed: `PlaceFeature` in `src/xchg/hostrecord.py` has each name, and a test fails for one that no
 case proves. Another test compares each list with the tree that the host installs. In this table a case
 stands for its run on the host of the column:
 
@@ -2271,6 +2271,67 @@ This is what a live run does not show:
 - a hook of a subagent: a camelCase payload of Copilot names no event, so its fields tell it, and no
   run has measured the fields of a subagent's stop;
 - Amp and Pi, which have no driver yet.
+
+### The host record
+
+The record says which exact version of a host ran which live case, and what came out. `HostRecord.pkl` is
+the contract of its two documents, `src/xchg/hostrecord.py` has the types, and
+`src/xchg/hostrecordjson.py` the codec. The report uses the same types for versions, artifacts, features,
+and hook runs. They are in `xchg` because the CLI is to read the record, and `xchg` imports nothing of
+`xchglive`, which starts hosts. `src/xchglive/recording.py` makes the rows from a report. No job writes
+the record yet, and no command reads it. `conformance/live/record.json` is the empty record that every
+later one starts from.
+
+The record has a `schemaVersion`, a `sequence`, and `rows`. A row has:
+
+- the host, its exact version, the case, and the `basis`;
+- `artifact` and `provider`, as in the report, the commit of xchg, the time, and the URL of the Actions
+  run;
+- `prior`: the version that the run was compared with, or `NONE`;
+- `outcome`: `CONFIRMED`; `REGRESSED` with the missing runs, the unexpected runs, and the features that
+  `scope_of` gives; or `INCONCLUSIVE` with the code that stopped the run;
+- `evidence`: `RAN` with the path of the stored output; `SAME_ARTIFACT` with the version whose run counts;
+  or `NO_OUTPUT`, exactly when the outcome is `INCONCLUSIVE`, because such a run observed nothing.
+
+A stored output has every hook that one version of a host ran in one case. Its path is
+`v1/runs/<host>/<version>/<case>/<basis>.json`, from the directory that holds `v1`, and `<basis>` is the
+64 digits without `sha256:`. The case is in the path, so a new case never changes a stored file, also when
+it has the basis of another one.
+
+**What the basis covers.** The basis is one SHA-256 over what a run stands on besides the host: the
+session of the case, the hooks that the case expects of the host, and the whole tree that the host
+installs. For the origin that is the input tree, and for a target the tree that xchg writes. Each file
+counts with its path, its bytes, and whether it has an executable bit. A commit of xchg that leaves these
+alone keeps the basis, so an older row still counts. The basis does not cover:
+
+- a time, an owner, another bit of the mode, or an empty directory, which depend on the checkout;
+- the names of the case and the host, which the row has;
+- what the case proves. A change of `proves` leaves the `scope` of older rows as it was;
+- the driver, its prompt, the fake provider, and Node. A change there that can change a result needs a
+  new `_FORM` in `recording.py`, which makes every older basis stale.
+
+**The same binary.** The key of an artifact is the set of the SHA-256 digests of the files that the
+driver starts. A row can say `SAME_ARTIFACT` only when an earlier row with the same host, case, basis,
+and key ran, and it has the outcome of that row. The integrity values of the packages are not in the key,
+because they differ for every version. An `UNIDENTIFIED` artifact has no key, so it is the same as no
+other one. The key has a limit: a host can run helper files that no digest covers. On Codex these are
+`codex-code-mode-host`, `rg`, `bwrap`, and the voice libraries, and on Copilot the JavaScript of
+`detect-libc`. Two versions with one key can differ there.
+
+**History only grows.** `append` adds rows and raises the `sequence` by one. A run covers every case of
+its host, so it brings conclusive rows that the record has already. `append` leaves out a repeat with the
+same host, version, case, basis, and kind of evidence, and names it in the result. With nothing new there
+is no next record. Two conclusive rows with one case and basis must agree:
+
+- one version, or one key, has one outcome, or the row rejects with `OUTCOME_CONFLICT`;
+- one version has one key, or the row rejects with `ARTIFACT_CONFLICT`.
+
+An `INCONCLUSIVE` row contradicts nothing. Each attempt stays, whatever its code, before or after a
+conclusive row. `current_row` says which row counts for a version or for a key: the first conclusive one,
+else the newest inconclusive one.
+
+`advance` takes a newer document in place of an older one. It rejects with `STALE_SEQUENCE` when the
+`sequence` is not higher, and with `HISTORY_REWRITTEN` when an old row is not there any more.
 
 ## Pkl as the IR contract
 
