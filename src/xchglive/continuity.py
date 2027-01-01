@@ -1,7 +1,7 @@
 """What the job does next with one candidate version of a host.
 
 `start` gives the first step. Each step that waits for a result has a `then`, which takes only the
-result that the step asks for and gives the next one. `Publish`, `PublishNothing`, and `NothingNew`
+result that the step asks for and gives the next one. `Publish` and `NothingNew`
 are the ends. Nothing here starts a host or opens a file.
 
 One run of a host covers every case, so a step is about the host and a verdict about one case.
@@ -9,18 +9,17 @@ One run of a host covers every case, so a step is about the host and a verdict a
 
 from __future__ import annotations
 
-from collections import Counter
 from dataclasses import dataclass, replace
-from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from xchg.hostrecord import (
-    ArtifactKey,
     Concluded,
     Confirmed,
-    ConfirmedPrior,
+    ConfirmedVersion,
+    Difference,
     Inconclusive,
     KnownBinary,
+    NoControl,
     NoPrior,
     NoRow,
     PriorVersion,
@@ -28,16 +27,19 @@ from xchg.hostrecord import (
     Row,
     Subject,
     UnknownBinary,
+    Unstable,
+    Withheld,
     confirmed_prior,
-    current_row,
-    key_of,
+    contradiction_of,
+    control_of,
     known_binary,
-    prior_of,
+    other_files,
+    rows_of,
 )
+from xchg.hostrecord import WithheldReason as Reason
 from xchg.jsonvalue import Rejected
-from xchglive.compare import against_expected
-from xchglive.recording import Context, Recorded, record_report
-from xchglive.report import CaseRun, Differed, HostReport, Matched, Report, conclude
+from xchglive.recording import Context, NotRepeated, Recorded, check, outcome_of, record_case
+from xchglive.report import Differed, HostReport, Matched
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -50,6 +52,7 @@ if TYPE_CHECKING:
         Instant,
         LiveHost,
         Prior,
+        Provider,
         Record,
         StoredOutput,
         Version,
@@ -57,31 +60,6 @@ if TYPE_CHECKING:
     from xchglive.recording import Side
     from xchglive.releases import Published
     from xchglive.report import Conclusion
-
-
-class Reason(StrEnum):
-    """Why a case gets no row. Each one needs a person, so the job that meets one is red."""
-
-    PRIOR_DIFFERED = "PRIOR_DIFFERED"
-    """The prior version no longer does what its row says, so the runner changed, not the host."""
-    PRIOR_INCONCLUSIVE = "PRIOR_INCONCLUSIVE"
-    """The rerun of the prior version gave no result, so nothing tells the two causes apart."""
-    PRIOR_OTHER_FILES = "PRIOR_OTHER_FILES"
-    """The prior version that ran is not the binary of its row."""
-    PRIOR_OUTPUT_MISSING = "PRIOR_OUTPUT_MISSING"
-    """The record refers to a stored output that is not there."""
-    PRIOR_OUTPUT_WRONG = "PRIOR_OUTPUT_WRONG"
-    """The stored output is not the one of a confirmed run, so the record is damaged."""
-    RECORD_CONTRADICTED = "RECORD_CONTRADICTED"
-    """The record has an outcome for this binary, and the run had another one."""
-    UNSTABLE = "UNSTABLE"
-    """Two runs of the candidate did not do the same. No outcome of the record says that."""
-
-
-@dataclass(frozen=True, slots=True)
-class Withheld:
-    case: str
-    reason: Reason
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,7 +85,8 @@ class _Open:
     """A case that only a run settles."""
 
     side: Side
-    prior: ConfirmedPrior | NoPrior
+    prior: ConfirmedVersion | NoPrior
+    control: ConfirmedVersion | NoControl
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,8 +94,22 @@ class _Known:
     """A case that the record settles, with a new row if it does so through another version."""
 
     side: Side
+    prior: ConfirmedVersion | NoPrior
+    control: ConfirmedVersion | NoControl
     outcome: Conclusive
     rows: tuple[Row, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _Disputed:
+    """A case in which this binary contradicted the record. No run settles it, and no copy.
+
+    A person decides, and the case or the runner then changes, which gives the case another basis.
+    """
+
+    side: Side
+    rows: tuple[Row, ...]
+    """The trace, unless the record has one for this version."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +118,7 @@ class _Plan:
     job: Job
     open: tuple[_Open, ...]
     known: tuple[_Known, ...]
+    disputed: tuple[_Disputed, ...]
 
     @property
     def host(self) -> LiveHost:
@@ -132,14 +126,14 @@ class _Plan:
 
     def read(self, report: HostReport, version: Version) -> _Attempt:
         """Check that a report is about the run that the step asked for, and about every case."""
-        sides = {each.side.case: each.side for each in (*self.open, *self.known)}
+        sides = {each.side.case: each.side for each in (*self.open, *self.known, *self.disputed)}
         runs = {run.case: run.conclusion for run in report.runs}
         if (report.host, report.version, runs.keys()) != (self.host, version, sides.keys()):
             raise Rejected(
                 "WRONG_REPORT", f"The report is not about {self.host} {version} and its cases"
             )
         for case, conclusion in runs.items():
-            _check(sides[case], conclusion)
+            check(sides[case], conclusion)
         return _Attempt(report, runs)
 
     def read_candidate(self, report: HostReport) -> _Attempt:
@@ -157,17 +151,77 @@ class _Attempt:
     runs: Mapping[str, Conclusion]
 
 
-def _check(side: Side, conclusion: Conclusion) -> None:
-    """Every branch below trusts the conclusion, and the report comes from a job that ran a host."""
-    match conclusion:
-        case Matched(observed) | Differed(observed):
-            failures = against_expected(side.proof.host, side.proof.expected, observed)
-            if conclude(observed, failures) != conclusion:
-                raise Rejected(
-                    "REPORT_MISMATCH", f"{side.case}: the observed hooks do not lead to this"
-                )
-        case Inconclusive():
-            pass
+@dataclass(frozen=True, slots=True)
+class _Walk:
+    """What the runs of this job said so far."""
+
+    plan: _Plan
+    first: _Attempt
+    repeat: _Attempt | NotRepeated
+    controlled: frozenset[Version]
+    """The versions that ran again and still matched."""
+
+    def conclusions(self, case: str) -> tuple[Conclusion, Conclusion | NotRepeated]:
+        match self.repeat:
+            case _Attempt(runs=runs):
+                return self.first.runs[case], runs[case]
+            case NotRepeated() as none:
+                return self.first.runs[case], none
+
+    def outcome(self, each: _Open) -> Conclusive | Inconclusive:
+        return outcome_of(each.side, *self.conclusions(each.side.case))
+
+    def contradicts(self, known: _Known) -> bool:
+        seen = self.conclusions(known.side.case)
+        return any(_contradicts(known.outcome, each) for each in seen)
+
+    def next(self) -> Step:
+        """Ask for what is missing before a difference counts against the host.
+
+        That is a control of each case that differed, and then a repeat. The repeat can show a new
+        difference, and that case needs its control too. So does a case that contradicts the record.
+        """
+        differing = _controls(
+            each for each in self.plan.open if isinstance(self.outcome(each), Regressed | Unstable)
+        )
+        contradicting = _controls(each for each in self.plan.known if self.contradicts(each))
+        missing = sorted((differing | contradicting) - self.controlled)
+        if missing:
+            return RunControl(missing[0], self)
+        if differing and isinstance(self.repeat, NotRepeated):
+            return RepeatCandidate(self)
+        return _finish(self)
+
+    def withhold(self, each: _Open | _Known, reason: Reason) -> Row:
+        plan = self.plan
+        release = plan.candidate.release
+        return Row(
+            Subject(release.host, release.version, each.side.case, each.side.basis),
+            plan.candidate.artifact,
+            plan.job.commit,
+            self.first.report.provider,
+            plan.job.ran_at,
+            plan.job.run,
+            _stated(each.prior),
+            Withheld(reason),
+        )
+
+    def settle_nothing(self, reasons: Mapping[str, Reason]) -> Publish:
+        """Withhold each case that would have got a row, and each one with a reason of its own."""
+        without = (
+            *self.plan.open,
+            *(each for each in self.plan.known if each.rows or each.side.case in reasons),
+        )
+        rows = (
+            self.withhold(each, reasons.get(each.side.case, Reason.OTHER_CASE_IN_DOUBT))
+            for each in without
+        )
+        traces = (row for each in self.plan.disputed for row in each.rows)
+        return Publish(Recorded((*rows, *traces), ()))
+
+
+def _controls(places: Iterable[_Open | _Known]) -> set[Version]:
+    return {each.control.version for each in places if isinstance(each.control, ConfirmedVersion)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,13 +236,14 @@ class RunCandidate:
 
     def then(self, report: HostReport) -> Step:
         first = self._plan.read_candidate(report)
+        walk = _Walk(self._plan, first, NotRepeated(), frozenset())
         priors = tuple(
             each.prior.output
             for each in self._plan.open
-            if isinstance(each.prior, ConfirmedPrior)
+            if isinstance(each.prior, ConfirmedVersion)
             and not isinstance(first.runs[each.side.case], Inconclusive)
         )
-        return ReadOutputs(priors, self._plan, first) if priors else _compared(self._plan, first)
+        return ReadOutputs(priors, walk) if priors else walk.next()
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,107 +251,112 @@ class ReadOutputs:
     """Read the stored output of the prior version of each case, at `output_path`."""
 
     subjects: tuple[Subject, ...]
-    _plan: _Plan
-    _first: _Attempt
+    _walk: _Walk
 
     def then(self, outputs: Iterable[StoredOutput]) -> Step:
         """Compare the candidate with what the prior versions did. Leave out a file that is absent.
 
         The row of a prior says `CONFIRMED`, and the expected hooks are in the basis that both share.
-        So a true output equals the expected one, and once that is checked, a candidate differs from
-        its prior exactly when it differs from what the case expects.
+        So each run of a true output equals the expected one, and once that is checked, a candidate
+        differs from its prior exactly when it differs from what the case expects.
         """
-        found = {output.subject: output.observed for output in outputs}
-        expected = {each.side.case: each.side.proof.expected for each in self._plan.open}
-        withheld = tuple(
-            Withheld(
-                subject.case,
-                Reason.PRIOR_OUTPUT_WRONG if subject in found else Reason.PRIOR_OUTPUT_MISSING,
+        plan = self._walk.plan
+        found = {output.subject: set(output.observed) for output in outputs}
+        expected = {each.side.case: {each.side.proof.expected} for each in plan.open}
+        reasons = {
+            subject.case: (
+                Reason.PRIOR_OUTPUT_WRONG if subject in found else Reason.PRIOR_OUTPUT_MISSING
             )
             for subject in self.subjects
             if found.get(subject) != expected[subject.case]
-        )
-        return PublishNothing(withheld) if withheld else _compared(self._plan, self._first)
+        }
+        return self._walk.settle_nothing(reasons) if reasons else self._walk.next()
 
 
 @dataclass(frozen=True, slots=True)
-class RunPrior:
-    """Run a prior version again, to tell a change of the host from a change of the runner."""
+class RunControl:
+    """Run a confirmed version again, to tell a change of the host from a change of the runner.
+
+    It is the prior version of a case, or a higher one for a case without a prior.
+    """
 
     version: Version
-    _later: tuple[Version, ...]
-    """The cases of one candidate can have different priors."""
-    _plan: _Plan
-    _first: _Attempt
+    _walk: _Walk
 
     def then(self, report: HostReport) -> Step:
         """One case that fails stops everything, because the same runner ran every case."""
-        again = self._plan.read(report, self.version)
-        failed = tuple(
-            Withheld(each.side.case, reason)
-            for each in self._plan.open
-            if isinstance(each.prior, ConfirmedPrior) and each.prior.version == self.version
-            for reason in _failures(each.prior, report.artifact, again.runs[each.side.case])
-        )
-        if failed:
-            return PublishNothing(failed)
-        return _after_priors(self._later, self._plan, self._first)
+        plan = self._walk.plan
+        again = plan.read(report, self.version)
+        reasons = {
+            each.side.case: reason
+            for each in (*plan.open, *plan.known)
+            if isinstance(each.control, ConfirmedVersion) and each.control.version == self.version
+            for reason in _failures(each.control, report.artifact, again.runs[each.side.case])
+        }
+        if reasons:
+            return self._walk.settle_nothing(reasons)
+        passed = self._walk.controlled | {self.version}
+        return replace(self._walk, controlled=passed).next()
 
 
 def _failures(
-    prior: ConfirmedPrior, artifact: Artifact, conclusion: Conclusion
+    control: ConfirmedVersion, artifact: Artifact, conclusion: Conclusion
 ) -> tuple[Reason, ...]:
-    recorded, found = key_of(prior.artifact), key_of(artifact)
-    if isinstance(recorded, ArtifactKey) and isinstance(found, ArtifactKey) and recorded != found:
-        return (Reason.PRIOR_OTHER_FILES,)
+    if other_files(control.artifact, artifact):
+        return (Reason.CONTROL_OTHER_FILES,)
     match conclusion:
         case Matched():
             return ()
         case Differed():
-            return (Reason.PRIOR_DIFFERED,)
+            return (Reason.CONTROL_DIFFERED,)
         case Inconclusive():
-            return (Reason.PRIOR_INCONCLUSIVE,)
+            return (Reason.CONTROL_INCONCLUSIVE,)
 
 
 @dataclass(frozen=True, slots=True)
 class RepeatCandidate:
     """Run the candidate once more, because it differed."""
 
-    _plan: _Plan
-    _first: _Attempt
+    _walk: _Walk
 
     @property
     def version(self) -> Version:
-        return self._plan.candidate.release.version
+        return self._walk.plan.candidate.release.version
 
     def then(self, report: HostReport) -> Step:
-        return _finish(self._plan, self._first, self._plan.read_candidate(report))
+        return replace(self._walk, repeat=self._walk.plan.read_candidate(report)).next()
 
 
 @dataclass(frozen=True, slots=True)
 class Publish:
-    """Append these rows and store these outputs. The job is red if a case is withheld."""
+    """Append these rows, and store the output of each one that the record takes.
+
+    The job is red if a case is withheld. A `REGRESSED` or `UNSTABLE` row is a result that the job
+    found and published, so it does not make the job red.
+    """
 
     recorded: Recorded
-    withheld: tuple[Withheld, ...]
+    """At least one row: each case without a result has one that says why, and that counts as a try."""
 
-
-@dataclass(frozen=True, slots=True)
-class PublishNothing:
-    """No row. The job is red."""
-
-    withheld: tuple[Withheld, ...]
-    """Never empty."""
+    @property
+    def withheld(self) -> Mapping[str, Reason]:
+        """Why a case got no result, by its name."""
+        return {
+            row.subject.case: row.result.reason
+            for row in self.recorded.rows
+            if isinstance(row.result, Withheld)
+        }
 
 
 @dataclass(frozen=True, slots=True)
 class NothingNew:
-    """The record already has a conclusive row for each case, so nothing ran."""
+    """Each case has a conclusive row or an open contradiction in the record, so nothing ran.
+
+    That also holds for a version that a person starts by hand, and for an `UNSTABLE` one.
+    """
 
 
-type Step = (
-    RunCandidate | ReadOutputs | RunPrior | RepeatCandidate | Publish | PublishNothing | NothingNew
-)
+type Step = RunCandidate | ReadOutputs | RunControl | RepeatCandidate | Publish | NothingNew
 
 
 def start(record: Record, candidate: Candidate, sides: Iterable[Side], job: Job) -> Step:
@@ -311,112 +371,98 @@ def start(record: Record, candidate: Candidate, sides: Iterable[Side], job: Job)
         job,
         tuple(each for each in placed if isinstance(each, _Open)),
         tuple(each for each in placed if isinstance(each, _Known)),
+        tuple(each for each in placed if isinstance(each, _Disputed)),
     )
     if plan.open:
         return RunCandidate(plan)
-    rows = tuple(row for each in plan.known for row in each.rows)
-    return Publish(Recorded(rows, ()), ()) if rows else NothingNew()
+    rows = tuple(row for each in (*plan.known, *plan.disputed) for row in each.rows)
+    return Publish(Recorded(rows, ())) if rows else NothingNew()
 
 
-def _place(record: Record, candidate: Candidate, side: Side, job: Job) -> _Open | _Known:
+def _place(
+    record: Record, candidate: Candidate, side: Side, job: Job
+) -> _Open | _Known | _Disputed:
     subject = Subject(candidate.release.host, candidate.release.version, side.case, side.basis)
-    match current_row(record, subject):
-        case Row(result=Concluded(outcome)):
-            return _Known(side, outcome, ())
-        case Row() | NoRow():
+    earlier = rows_of(record, subject)
+    settled = [
+        (row.artifact, row.result.outcome) for row in earlier if isinstance(row.result, Concluded)
+    ]
+    if any(other_files(artifact, candidate.artifact) for artifact, _ in settled):
+        raise Rejected(
+            "ARTIFACT_CONFLICT", f"{subject.host} {subject.version} was another file before"
+        )
+    prior, control = confirmed_prior(record, subject), control_of(record, subject)
+
+    def row(provider: Provider, result: Concluded | Withheld) -> Row:
+        return Row(
+            subject,
+            candidate.artifact,
+            job.commit,
+            provider,
+            job.ran_at,
+            job.run,
+            _stated(prior),
+            result,
+        )
+
+    match contradiction_of(record, subject, candidate.artifact):
+        case Row() as trace:
+            new = row(trace.provider, Withheld(Reason.RECORD_CONTRADICTED))
+            return _Disputed(side, () if trace.subject == subject else (new,))
+        case NoRow():
             pass
+    if settled:
+        return _Known(side, prior, control, settled[0][1], ())
     match known_binary(record, subject, candidate.artifact):
         case KnownBinary(evidence, outcome, provider):
-            row = Row(
-                subject,
-                candidate.artifact,
-                job.commit,
-                provider,
-                job.ran_at,
-                job.run,
-                prior_of(record, subject),
-                Concluded(outcome, evidence),
-            )
-            return _Known(side, outcome, (row,))
+            copy = row(provider, Concluded(outcome, evidence))
+            return _Known(side, prior, control, outcome, (copy,))
         case UnknownBinary():
-            return _Open(side, confirmed_prior(record, subject))
+            return _Open(side, prior, control)
 
 
-def _compared(plan: _Plan, first: _Attempt) -> Step:
-    """Go on with the cases in which the candidate did not do what its prior and the case say."""
-    differing = [each for each in plan.open if isinstance(first.runs[each.side.case], Differed)]
-    if not differing:
-        return _finish(plan, first)
-    priors = {each.prior.version for each in differing if isinstance(each.prior, ConfirmedPrior)}
-    return _after_priors(tuple(sorted(priors)), plan, first)
+def _stated(prior: ConfirmedVersion | NoPrior) -> Prior:
+    match prior:
+        case ConfirmedVersion(version):
+            return PriorVersion(version)
+        case NoPrior():
+            return prior
 
 
-def _after_priors(left: tuple[Version, ...], plan: _Plan, first: _Attempt) -> Step:
-    return RunPrior(left[0], left[1:], plan, first) if left else RepeatCandidate(plan, first)
-
-
-def _finish(plan: _Plan, first: _Attempt, *later: _Attempt) -> Publish | PublishNothing:
-    rows: list[Row] = []
+def _finish(walk: _Walk) -> Publish:
+    rows = [row for each in walk.plan.disputed for row in each.rows]
     outputs: list[StoredOutput] = []
-    withheld: list[Withheld] = []
-    for known in plan.known:
-        if any(_contradicts(known.outcome, each.runs[known.side.case]) for each in (first, *later)):
-            withheld.append(Withheld(known.side.case, Reason.RECORD_CONTRADICTED))
+    for known in walk.plan.known:
+        if walk.contradicts(known):
+            rows.append(walk.withhold(known, Reason.RECORD_CONTRADICTED))
         else:
             rows.extend(known.rows)
-    for each in plan.open:
-        case = each.side.case
-        match _verdict(first.runs[case], tuple(attempt.runs[case] for attempt in later)):
-            case Reason() as reason:
-                withheld.append(Withheld(case, reason))
-            case Matched() | Differed() | Inconclusive() as conclusion:
-                made = _row(plan, each, first.report, conclusion)
+    for each in walk.plan.open:
+        match walk.outcome(each), each.control:
+            case ((Regressed() | Unstable()), NoControl()):
+                rows.append(walk.withhold(each, Reason.NO_CONTROL))
+            case (Confirmed() | Inconclusive(), _) | (Regressed() | Unstable(), ConfirmedVersion()):
+                made = _row(walk, each)
                 rows.extend(made.rows)
                 outputs.extend(made.outputs)
-    if rows:
-        return Publish(Recorded(tuple(rows), tuple(outputs)), tuple(withheld))
-    return PublishNothing(tuple(withheld))
+    return Publish(Recorded(tuple(rows), tuple(outputs)))
 
 
-def _contradicts(outcome: Conclusive, conclusion: Conclusion) -> bool:
-    match outcome, conclusion:
-        case (_, Inconclusive()) | (Confirmed(), Matched()):
+def _contradicts(outcome: Conclusive, seen: Conclusion | NotRepeated) -> bool:
+    """Whether the recorded outcome leaves no room for this run of the same binary."""
+    match outcome, seen:
+        case (_, Inconclusive() | NotRepeated()) | (Unstable(), _) | (Confirmed(), Matched()):
             return False
         case (Confirmed(), Differed()) | (Regressed(), Matched()):
             return True
-        case Regressed(missing, unexpected), Differed() as differed:
-            return (Counter(missing), Counter(unexpected)) != (
-                Counter(differed.missing),
-                Counter(differed.unexpected),
-            )
+        case Regressed() as regressed, Differed(_, missing, unexpected):
+            return Difference(missing, unexpected) not in regressed.differences
 
 
-def _verdict(first: Conclusion, later: tuple[Conclusion, ...]) -> Conclusion | Reason:
-    """What the runs of one case say together.
-
-    A difference counts when the repeat shows the same one. A match counts at once, but a repeat
-    that differs takes it back. A repeat without a result leaves a difference without one.
-    """
-    for again in later:
-        match first, again:
-            case (Inconclusive(), _) | (Matched(), Inconclusive()):
-                pass
-            case Differed(), Inconclusive():
-                return again
-            case (Matched() | Differed(), Matched() | Differed()):
-                if again != first:
-                    return Reason.UNSTABLE
-    return first
-
-
-def _row(plan: _Plan, place: _Open, report: HostReport, conclusion: Conclusion) -> Recorded:
+def _row(walk: _Walk, place: _Open) -> Recorded:
     """The prior can be another one for each case, and a `Context` has one for each host."""
-    side, job = place.side, plan.job
-    match place.prior:
-        case ConfirmedPrior(version):
-            prior: Prior = PriorVersion(version)
-        case NoPrior() as none:
-            prior = none
-    one = replace(report, runs=(CaseRun(side.case, conclusion),))
-    context = Context(job.commit, job.ran_at, job.run, {plan.host: prior})
-    return record_report(Report((one,)), (side,), context)
+    plan, side = walk.plan, place.side
+    context = Context(
+        plan.job.commit, plan.job.ran_at, plan.job.run, {plan.host: _stated(place.prior)}
+    )
+    return record_case(walk.first.report, side, *walk.conclusions(side.case), context)

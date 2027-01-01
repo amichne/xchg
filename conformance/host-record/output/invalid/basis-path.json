@@ -5,17 +5,19 @@
   "case": "codex-default-file",
   "basis": "sha256:../../x",
   "observed": [
-    {
-      "event": "SESSION_START",
-      "marker": "default-start"
-    },
-    {
-      "event": "STOP",
-      "marker": "default-stop"
-    },
-    {
-      "event": "STOP",
-      "marker": "default-stop"
-    }
+    [
+      {
+        "event": "SESSION_START",
+        "marker": "default-start"
+      },
+      {
+        "event": "STOP",
+        "marker": "default-stop"
+      },
+      {
+        "event": "STOP",
+        "marker": "default-stop"
+      }
+    ]
   ]
 }

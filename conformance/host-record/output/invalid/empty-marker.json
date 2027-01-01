@@ -5,9 +5,11 @@
   "case": "codex-default-file",
   "basis": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "observed": [
-    {
-      "event": "STOP",
-      "marker": ""
-    }
+    [
+      {
+        "event": "STOP",
+        "marker": ""
+      }
+    ]
   ]
 }

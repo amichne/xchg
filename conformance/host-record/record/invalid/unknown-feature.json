@@ -54,7 +54,10 @@
         "scope": [
           "HOOK_EVENT_STOP",
           "SKILLS"
-        ]
+        ],
+        "other": {
+          "type": "NONE"
+        }
       },
       "evidence": {
         "type": "RAN",

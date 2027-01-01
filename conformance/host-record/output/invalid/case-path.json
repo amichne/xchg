@@ -5,17 +5,19 @@
   "case": "..",
   "basis": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "observed": [
-    {
-      "event": "SESSION_START",
-      "marker": "default-start"
-    },
-    {
-      "event": "STOP",
-      "marker": "default-stop"
-    },
-    {
-      "event": "STOP",
-      "marker": "default-stop"
-    }
+    [
+      {
+        "event": "SESSION_START",
+        "marker": "default-start"
+      },
+      {
+        "event": "STOP",
+        "marker": "default-stop"
+      },
+      {
+        "event": "STOP",
+        "marker": "default-stop"
+      }
+    ]
   ]
 }

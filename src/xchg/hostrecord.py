@@ -31,6 +31,7 @@ _WORD = "[0-9]*[A-Za-z][0-9A-Za-z]*"
 _PART = f"(?:{_NUMBER}|{_WORD})"
 _VERSION = re.compile(rf"{_NUMBER}\.{_NUMBER}\.{_NUMBER}(?:-{_PART}(?:\.{_PART})*)?")
 _LONGEST_VERSION = 64
+_MOST_RUNS = 2
 _SHA256 = re.compile(r"sha256:[0-9a-f]{64}")
 _INTEGRITY = re.compile(
     r"sha256-[0-9A-Za-z+/]{42}[AEIMQUYcgkosw048]="
@@ -388,22 +389,87 @@ class Confirmed:
     """The host ran the hooks that the case expects, and no other one."""
 
 
-@dataclass(frozen=True, slots=True)
-class Regressed:
+@dataclass(frozen=True, slots=True, order=True)
+class Difference:
+    """What one run did otherwise than the case expects."""
+
     missing: tuple[Run, ...]
     unexpected: tuple[Run, ...]
-    scope: frozenset[Feature]
-    """The features that the difference puts in doubt, also the event of each run above."""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "missing", tuple(sorted(self.missing)))
         object.__setattr__(self, "unexpected", tuple(sorted(self.unexpected)))
         if not self.missing and not self.unexpected:
-            raise Rejected("INVALID_OUTCOME", "A regression names a hook run")
+            raise Rejected("INVALID_OUTCOME", "A difference names a hook run")
         if set(self.missing) & set(self.unexpected):
             raise Rejected("INVALID_OUTCOME", "A hook run is either missing or unexpected")
-        events = {event_feature(run.event) for run in (*self.missing, *self.unexpected)}
-        if not events <= self.scope:
+
+
+@dataclass(frozen=True, slots=True)
+class NoOtherDifference:
+    """No other run of this version differed in another way."""
+
+
+@dataclass(frozen=True, slots=True)
+class Regressed:
+    """The host does something else than the case expects.
+
+    Two runs can differ in two ways. Then `other` has the second one, and the scope covers both. Their
+    order has no meaning, so it is the same for two rows with the same differences.
+    """
+
+    missing: tuple[Run, ...]
+    unexpected: tuple[Run, ...]
+    scope: frozenset[Feature]
+    """The features that a difference puts in doubt, also the event of each run above."""
+    other: Difference | NoOtherDifference = NoOtherDifference()
+
+    def __post_init__(self) -> None:
+        first = Difference(self.missing, self.unexpected)
+        match self.other:
+            case NoOtherDifference():
+                _check_scope(self.scope, first)
+            case Difference() as other:
+                if other == first:
+                    raise Rejected("INVALID_OUTCOME", "The other difference is another one")
+                _check_scope(self.scope, first, other)
+                first, last = sorted((first, other))
+                object.__setattr__(self, "other", last)
+        object.__setattr__(self, "missing", first.missing)
+        object.__setattr__(self, "unexpected", first.unexpected)
+
+    @property
+    def differences(self) -> frozenset[Difference]:
+        first = Difference(self.missing, self.unexpected)
+        match self.other:
+            case NoOtherDifference():
+                return frozenset({first})
+            case Difference() as other:
+                return frozenset({first, other})
+
+
+@dataclass(frozen=True, slots=True)
+class Unstable:
+    """Of two runs, one did what the case expects, and the other one differed in this way.
+
+    The expected hooks are in the basis, so the row tells both observations.
+    """
+
+    missing: tuple[Run, ...]
+    unexpected: tuple[Run, ...]
+    scope: frozenset[Feature]
+
+    def __post_init__(self) -> None:
+        difference = Difference(self.missing, self.unexpected)
+        _check_scope(self.scope, difference)
+        object.__setattr__(self, "missing", difference.missing)
+        object.__setattr__(self, "unexpected", difference.unexpected)
+
+
+def _check_scope(scope: frozenset[Feature], *differences: Difference) -> None:
+    for difference in differences:
+        events = {event_feature(run.event) for run in (*difference.missing, *difference.unexpected)}
+        if not events <= scope:
             raise Rejected("INVALID_OUTCOME", "The scope has the event of each run that differs")
 
 
@@ -414,7 +480,45 @@ class Inconclusive:
     stop: StopCode
 
 
-type Conclusive = Confirmed | Regressed
+class WithheldReason(StrEnum):
+    """Why a case that ran, or that was to run, has no result. Each one needs a person."""
+
+    CONTROL_DIFFERED = "CONTROL_DIFFERED"
+    """The control no longer does what its row says, so the runner changed, not the host."""
+    CONTROL_INCONCLUSIVE = "CONTROL_INCONCLUSIVE"
+    """The run of the control gave no result, so nothing tells the two causes apart."""
+    CONTROL_OTHER_FILES = "CONTROL_OTHER_FILES"
+    """The control that ran is not the binary of its row."""
+    NO_CONTROL = "NO_CONTROL"
+    """The candidate differed, and no other version is confirmed for the case and its basis. So
+    nothing tells a change of the host from one of the runner."""
+    PRIOR_OUTPUT_MISSING = "PRIOR_OUTPUT_MISSING"
+    """The record refers to a stored output that is not there."""
+    PRIOR_OUTPUT_WRONG = "PRIOR_OUTPUT_WRONG"
+    """The stored output is not the one of a confirmed run, so the record is damaged."""
+    RECORD_CONTRADICTED = "RECORD_CONTRADICTED"
+    """The record has an outcome for this binary, and the run had another one. From then on no row copies
+    that outcome to another version of the binary."""
+    OTHER_CASE_IN_DOUBT = "OTHER_CASE_IN_DOUBT"
+    """Another case of this job showed that the runner or the record cannot be trusted."""
+
+
+@dataclass(frozen=True, slots=True)
+class Withheld:
+    """What ran does not count, because the runner or the record is in doubt.
+
+    So the version stays unverified, and the row counts as a try of the case.
+    """
+
+    reason: WithheldReason
+
+
+type Conclusive = Confirmed | Regressed | Unstable
+"""One version, or one binary, has one of these for each case and basis.
+
+So `UNSTABLE` agrees with no other one. It already says that a run can match, so a later match must
+not take its place. And a version has one stored output, which one row refers to.
+"""
 
 
 def event_feature(event: Event) -> EventFeature:
@@ -452,8 +556,8 @@ class Concluded:
     evidence: Evidence
 
 
-type Result = Concluded | Inconclusive
-"""An inconclusive attempt observed nothing, so it has no evidence and no stored output."""
+type Result = Concluded | Inconclusive | Withheld
+"""Only an observation that counts has evidence and a stored output."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -507,7 +611,7 @@ class Record:
     """Every row so far, in the order in which they came. `append` is the way to grow it.
 
     Conclusive rows of one subject, or of one binary, basis, and case, agree on the outcome. An
-    inconclusive row contradicts no other one, so each attempt stays. `current_row` says which row a
+    inconclusive or withheld row contradicts no other one, so each attempt stays. `current_row` says which row a
     reader takes.
     """
 
@@ -534,7 +638,7 @@ class _History:
         """Add a row that says something new, and tell whether it did."""
         earlier = self._rows.setdefault((row.subject.case, row.subject.basis), [])
         match row.result:
-            case Inconclusive():
+            case Inconclusive() | Withheld():
                 new = row not in earlier
             case Concluded() as result:
                 new = _adds(row, result, earlier)
@@ -573,7 +677,7 @@ def _adds(row: Row, result: Concluded, earlier: Iterable[Row]) -> bool:
     concluded = [(old, old.result) for old in earlier if isinstance(old.result, Concluded)]
     for old, other in concluded:
         same_version = old.subject == row.subject
-        if same_version and _other_files(old.artifact, row.artifact):
+        if same_version and other_files(old.artifact, row.artifact):
             raise Rejected("ARTIFACT_CONFLICT", f"{_shown(row)} was another file before")
         if (same_version or _same_binary(old, row)) and other.outcome != result.outcome:
             raise Rejected(
@@ -582,7 +686,7 @@ def _adds(row: Row, result: Concluded, earlier: Iterable[Row]) -> bool:
     if isinstance(result.evidence, SameArtifact):
         origin = replace(row.subject, version=result.evidence.version)
         ran = [old for old, other in concluded if old.subject == origin and other.evidence == Ran()]
-        if any(_other_files(old.artifact, row.artifact) for old in ran):
+        if any(other_files(old.artifact, row.artifact) for old in ran):
             raise Rejected("ARTIFACT_CONFLICT", f"{_shown(row)}: {origin.version} is another file")
         if not any(_same_binary(old, row) for old in ran):
             raise Rejected(
@@ -602,7 +706,7 @@ def _same_binary(left: Row, right: Row) -> bool:
     return key_of(left.artifact) == key_of(right.artifact)
 
 
-def _other_files(left: Artifact, right: Artifact) -> bool:
+def other_files(left: Artifact, right: Artifact) -> bool:
     """Whether the digests prove a difference. An artifact without a key proves nothing."""
     match key_of(left), key_of(right):
         case ArtifactKey() as one, ArtifactKey() as other:
@@ -631,8 +735,8 @@ def append(record: Record, rows: Iterable[Row]) -> Grown | Unchanged:
     A run of a host covers every case, so it repeats rows whenever one case is new. A conclusive
     repeat has the subject, the key or the lack of one, the evidence, and the outcome of a row that is
     there. It says nothing new and is left out. Another outcome rejects, because either the record or
-    the run is wrong, and a person must decide which. Each inconclusive attempt is new, unless it is
-    the same row.
+    the run is wrong, and a person must decide which. Each inconclusive
+    or withheld attempt is new, unless it is the same row.
 
     The order of the rows, and their split into calls, changes neither whether they are accepted nor
     what the record then says. One order counts: a `SameArtifact` row follows the run that it names.
@@ -675,7 +779,7 @@ def rows_of(record: Record, about: Subject | Binary) -> tuple[Row, ...]:
 
 
 def current_row(record: Record, about: Subject | Binary) -> Row | NoRow:
-    """The row that a reader takes: the first conclusive one, else the newest inconclusive one.
+    """The row that a reader takes: the first conclusive one, else the newest other one.
 
     The conclusive rows agree on the outcome, and a later attempt without a result does not undo it.
     """
@@ -685,8 +789,8 @@ def current_row(record: Record, about: Subject | Binary) -> Row | NoRow:
 
 
 @dataclass(frozen=True, slots=True)
-class ConfirmedPrior:
-    """The version to compare a later one with, and what its row says of it."""
+class ConfirmedVersion:
+    """A version to compare another one with, and what its row says of it."""
 
     version: Version
     artifact: Artifact
@@ -694,27 +798,63 @@ class ConfirmedPrior:
     """Whose stored output counts: another version's, if this one is the same binary."""
 
 
-def confirmed_prior(record: Record, below: Subject) -> ConfirmedPrior | NoPrior:
-    """The highest confirmed lower version of the same host, case, and basis.
+def _confirmed(record: Record, about: Subject) -> list[ConfirmedVersion]:
+    """Each other confirmed version of the same host, case, and basis.
 
-    The order of publication does not count. A row with another basis says what the host did with
-    another tree or session, so it is no prior.
+    A row with another basis says what the host did with another tree or session.
     """
-    confirmed = [
-        ConfirmedPrior(row.subject.version, row.artifact, _ran(row.subject, row.result.evidence))
+    return [
+        ConfirmedVersion(row.subject.version, row.artifact, _ran(row.subject, row.result.evidence))
         for row in record.rows
-        if row.subject == replace(below, version=row.subject.version)
-        and row.subject.version < below.version
+        if row.subject == replace(about, version=row.subject.version)
+        and row.subject != about
         and isinstance(row.result, Concluded)
         and isinstance(row.result.outcome, Confirmed)
     ]
-    return max(confirmed, key=lambda prior: prior.version) if confirmed else NoPrior()
+
+
+def confirmed_prior(record: Record, below: Subject) -> ConfirmedVersion | NoPrior:
+    """The highest confirmed lower version. The order of publication does not count."""
+    lower = [each for each in _confirmed(record, below) if each.version < below.version]
+    return max(lower, key=lambda each: each.version) if lower else NoPrior()
+
+
+@dataclass(frozen=True, slots=True)
+class NoControl:
+    """No other version of the host is confirmed for the case and the basis."""
+
+
+def control_of(record: Record, subject: Subject) -> ConfirmedVersion | NoControl:
+    """The version that must still match before a difference of this one counts against the host.
+
+    The basis does not cover the driver, the fake provider, or Node, so only a run of a version that
+    matched before shows that they did not change. That is the prior version, else the lowest higher
+    one.
+    """
+    match confirmed_prior(record, subject):
+        case ConfirmedVersion() as prior:
+            return prior
+        case NoPrior():
+            higher = _confirmed(record, subject)
+            return min(higher, key=lambda each: each.version) if higher else NoControl()
+
+
+def contradiction_of(record: Record, subject: Subject, artifact: Artifact) -> Row | NoRow:
+    """The first row that says that this version, or this binary, contradicted the record."""
+    for row in record.rows:
+        if (
+            row.result == Withheld(WithheldReason.RECORD_CONTRADICTED)
+            and row.subject == replace(subject, version=row.subject.version)
+            and (row.subject == subject or key_of(row.artifact) == key_of(artifact))
+        ):
+            return row
+    return NoRow()
 
 
 def prior_of(record: Record, below: Subject) -> Prior:
     """What a row about this subject says of its prior version."""
     match confirmed_prior(record, below):
-        case ConfirmedPrior(version):
+        case ConfirmedVersion(version):
             return PriorVersion(version)
         case NoPrior() as none:
             return none
@@ -745,7 +885,10 @@ class UnknownBinary:
 def known_binary(
     record: Record, subject: Subject, artifact: Artifact
 ) -> KnownBinary | UnknownBinary:
-    """Whether the files of the subject ran at another version, with the same case and basis."""
+    """Whether the files of the subject ran at another version, with the same case and basis.
+
+    Each conclusive outcome counts, so an `UNSTABLE` binary is unstable at its next version too.
+    """
     for row in record.rows:
         if (
             row.subject == replace(subject, version=row.subject.version)
@@ -763,7 +906,12 @@ class StoredOutput:
     """Every hook that one version of a host ran in one case: the input of a later comparison."""
 
     subject: Subject
-    observed: Observation
+    observed: tuple[Observation, ...]
+    """One for each run that the row counts, in the order of the runs: one or two."""
+
+    def __post_init__(self) -> None:
+        if not 1 <= len(self.observed) <= _MOST_RUNS:
+            raise Rejected("INVALID_OUTPUT", "A stored output has one run or two")
 
     @property
     def path(self) -> PurePosixPath:

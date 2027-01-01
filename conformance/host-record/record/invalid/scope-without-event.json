@@ -53,7 +53,10 @@
         "unexpected": [],
         "scope": [
           "HOOKS_DEFAULT_PLACE"
-        ]
+        ],
+        "other": {
+          "type": "NONE"
+        }
       },
       "evidence": {
         "type": "RAN",

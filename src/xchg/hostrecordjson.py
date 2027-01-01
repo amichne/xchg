@@ -16,6 +16,7 @@ from xchg.hostrecord import (
     Commit,
     Concluded,
     Confirmed,
+    Difference,
     EventFeature,
     Executable,
     FileDigest,
@@ -26,6 +27,7 @@ from xchg.hostrecord import (
     Integrity,
     LiveHost,
     NoIntegrity,
+    NoOtherDifference,
     NoPrior,
     Observation,
     Package,
@@ -42,7 +44,10 @@ from xchg.hostrecord import (
     StoredOutput,
     Subject,
     Unidentified,
+    Unstable,
     Version,
+    Withheld,
+    WithheldReason,
     output_path,
 )
 from xchg.jsonvalue import Rejected, array, exact, member, obj, text, texts
@@ -87,7 +92,14 @@ class _PriorType(StrEnum):
 class _OutcomeType(StrEnum):
     CONFIRMED = "CONFIRMED"
     REGRESSED = "REGRESSED"
+    UNSTABLE = "UNSTABLE"
     INCONCLUSIVE = "INCONCLUSIVE"
+    WITHHELD = "WITHHELD"
+
+
+class _OtherType(StrEnum):
+    NONE = "NONE"
+    DIFFERENCE = "DIFFERENCE"
 
 
 class _EvidenceType(StrEnum):
@@ -113,7 +125,7 @@ def encode_output(output: StoredOutput) -> JsonObject:
     return {
         "schemaVersion": SCHEMA_VERSION,
         **_subject_json(output.subject),
-        "observed": runs_json(output.observed.runs),
+        "observed": [runs_json(each.runs) for each in output.observed],
     }
 
 
@@ -130,7 +142,7 @@ def _row_json(row: Row) -> JsonObject:
     match row.result:
         case Concluded(outcome, evidence):
             pass
-        case Inconclusive() as outcome:
+        case (Inconclusive() | Withheld()) as outcome:
             evidence = _NoOutput()
     return {
         **_subject_json(row.subject),
@@ -175,19 +187,39 @@ def _prior_json(prior: Prior) -> JsonObject:
             return {"type": _PriorType.NONE.value}
 
 
-def _outcome_json(outcome: Conclusive | Inconclusive) -> JsonObject:
+def _outcome_json(outcome: Conclusive | Inconclusive | Withheld) -> JsonObject:
     match outcome:
         case Confirmed():
             return {"type": _OutcomeType.CONFIRMED.value}
-        case Regressed(missing, unexpected, scope):
+        case Regressed(missing, unexpected, scope, other):
             return {
                 "type": _OutcomeType.REGRESSED.value,
-                "missing": runs_json(missing),
-                "unexpected": runs_json(unexpected),
+                **_difference_json(missing, unexpected),
+                "scope": [feature.value for feature in sorted(scope)],
+                "other": _other_json(other),
+            }
+        case Unstable(missing, unexpected, scope):
+            return {
+                "type": _OutcomeType.UNSTABLE.value,
+                **_difference_json(missing, unexpected),
                 "scope": [feature.value for feature in sorted(scope)],
             }
         case Inconclusive(stop):
             return {"type": _OutcomeType.INCONCLUSIVE.value, "stop": stop.value}
+        case Withheld(reason):
+            return {"type": _OutcomeType.WITHHELD.value, "reason": reason.value}
+
+
+def _difference_json(missing: tuple[Run, ...], unexpected: tuple[Run, ...]) -> JsonObject:
+    return {"missing": runs_json(missing), "unexpected": runs_json(unexpected)}
+
+
+def _other_json(other: Difference | NoOtherDifference) -> JsonObject:
+    match other:
+        case NoOtherDifference():
+            return {"type": _OtherType.NONE.value}
+        case Difference(missing, unexpected):
+            return {"type": _OtherType.DIFFERENCE.value, **_difference_json(missing, unexpected)}
 
 
 def _evidence_json(evidence: Evidence | _NoOutput, subject: Subject) -> JsonObject:
@@ -219,8 +251,10 @@ def decode_record(value: Json) -> Record:
 
 def decode_output(value: Json) -> StoredOutput:
     raw = _document(value, {*_SUBJECT, "observed"}, "output")
+    observed = array(raw.get("observed"), "output.observed")
     return StoredOutput(
-        _subject(raw, "output"), Observation(decode_runs(raw, "observed", "output"))
+        _subject(raw, "output"),
+        tuple(Observation(_runs(each, "output.observed[]")) for each in observed),
     )
 
 
@@ -265,15 +299,20 @@ def _subject(raw: JsonObject, where: str) -> Subject:
 
 
 def _result(
-    outcome: Conclusive | Inconclusive, evidence: Evidence | _NoOutput, where: str
+    outcome: Conclusive | Inconclusive | Withheld, evidence: Evidence | _NoOutput, where: str
 ) -> Result:
     match outcome, evidence:
-        case ((Confirmed() | Regressed()), (Ran() | SameArtifact())):
+        case ((Confirmed() | Regressed() | Unstable()), (Ran() | SameArtifact())):
             return Concluded(outcome, evidence)
-        case Inconclusive(), _NoOutput():
+        case ((Inconclusive() | Withheld()), _NoOutput()):
             return outcome
-        case (Inconclusive(), Ran() | SameArtifact()) | (Confirmed() | Regressed(), _NoOutput()):
-            raise Rejected("INVALID_ROW", f"{where} has no output exactly when it is inconclusive")
+        case (Inconclusive() | Withheld(), Ran() | SameArtifact()) | (
+            Confirmed() | Regressed() | Unstable(),
+            _NoOutput(),
+        ):
+            raise Rejected(
+                "INVALID_ROW", f"{where} has no output exactly when it is inconclusive or withheld"
+            )
 
 
 def decode_artifact(raw: JsonObject, where: str) -> Artifact:
@@ -327,23 +366,53 @@ def _prior(raw: JsonObject, where: str) -> Prior:
             return NoPrior()
 
 
-def _outcome(raw: JsonObject, where: str) -> Conclusive | Inconclusive:
+def _outcome(raw: JsonObject, where: str) -> Conclusive | Inconclusive | Withheld:
     match _known(_OutcomeType, raw.get("type"), f"{where}.type", "UNKNOWN_OUTCOME"):
         case _OutcomeType.CONFIRMED:
             _ = exact(raw, {"type"}, where)
             return Confirmed()
         case _OutcomeType.REGRESSED:
-            _ = exact(raw, {"type", "missing", "unexpected", "scope"}, where)
-            names = texts(raw.get("scope"), f"{where}.scope")
-            scope = frozenset(_feature(name, f"{where}.scope[]") for name in names)
-            if len(scope) != len(names):
-                raise Rejected("REPEATED_FEATURE", f"{where}.scope names a feature twice")
+            _ = exact(raw, {"type", "missing", "unexpected", "scope", "other"}, where)
+            at = f"{where}.other"
             return Regressed(
-                decode_runs(raw, "missing", where), decode_runs(raw, "unexpected", where), scope
+                decode_runs(raw, "missing", where),
+                decode_runs(raw, "unexpected", where),
+                _scope(raw, where),
+                _other(obj(raw.get("other"), at), at),
+            )
+        case _OutcomeType.UNSTABLE:
+            _ = exact(raw, {"type", "missing", "unexpected", "scope"}, where)
+            return Unstable(
+                decode_runs(raw, "missing", where),
+                decode_runs(raw, "unexpected", where),
+                _scope(raw, where),
             )
         case _OutcomeType.INCONCLUSIVE:
             _ = exact(raw, {"type", "stop"}, where)
             return Inconclusive(member(StopCode, raw.get("stop"), f"{where}.stop"))
+        case _OutcomeType.WITHHELD:
+            _ = exact(raw, {"type", "reason"}, where)
+            return Withheld(member(WithheldReason, raw.get("reason"), f"{where}.reason"))
+
+
+def _scope(raw: JsonObject, where: str) -> frozenset[Feature]:
+    names = texts(raw.get("scope"), f"{where}.scope")
+    scope = frozenset(_feature(name, f"{where}.scope[]") for name in names)
+    if len(scope) != len(names):
+        raise Rejected("REPEATED_FEATURE", f"{where}.scope names a feature twice")
+    return scope
+
+
+def _other(raw: JsonObject, where: str) -> Difference | NoOtherDifference:
+    match member(_OtherType, raw.get("type"), f"{where}.type"):
+        case _OtherType.NONE:
+            _ = exact(raw, {"type"}, where)
+            return NoOtherDifference()
+        case _OtherType.DIFFERENCE:
+            _ = exact(raw, {"type", "missing", "unexpected"}, where)
+            return Difference(
+                decode_runs(raw, "missing", where), decode_runs(raw, "unexpected", where)
+            )
 
 
 def _feature(name: str, where: str) -> Feature:
@@ -378,9 +447,12 @@ def _evidence(raw: JsonObject, where: str, subject: Subject) -> Evidence | _NoOu
 
 
 def decode_runs(raw: JsonObject, key: str, where: str) -> tuple[Run, ...]:
-    at = f"{where}.{key}"
+    return _runs(raw.get(key), f"{where}.{key}")
+
+
+def _runs(value: Json, at: str) -> tuple[Run, ...]:
     found: list[Run] = []
-    for item in array(raw.get(key), at):
+    for item in array(value, at):
         run = exact(obj(item, f"{at}[]"), {"event", "marker"}, f"{at}[]")
         found.append(
             Run(

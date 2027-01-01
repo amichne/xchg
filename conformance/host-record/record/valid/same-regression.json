@@ -64,7 +64,10 @@
           "HOOKS_DEFAULT_PLACE",
           "HOOK_EVENT_SESSION_START",
           "HOOK_EVENT_STOP"
-        ]
+        ],
+        "other": {
+          "type": "NONE"
+        }
       },
       "evidence": {
         "type": "RAN",
@@ -133,7 +136,10 @@
           "HOOKS_DEFAULT_PLACE",
           "HOOK_EVENT_SESSION_START",
           "HOOK_EVENT_STOP"
-        ]
+        ],
+        "other": {
+          "type": "NONE"
+        }
       },
       "evidence": {
         "type": "SAME_ARTIFACT",
