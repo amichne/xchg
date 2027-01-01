@@ -9,7 +9,7 @@ import pytest
 from xchg.jsonvalue import Rejected
 from xchglive.cli import main
 from xchglive.observation import LiveHost
-from xchglive.version import Version, parse_hosts
+from xchglive.version import EveryPin, Named, Version, parse_hosts
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,10 +38,9 @@ def test_a_range_a_tag_or_a_platform_build_is_no_version(text: str) -> None:
 
 
 def test_each_named_host_has_its_version() -> None:
-    assert parse_hosts(["codex=0.181.0", "copilot=1.0.130-23"]) == {
-        LiveHost.CODEX: Version("0.181.0"),
-        LiveHost.COPILOT: Version("1.0.130-23"),
-    }
+    versions = {LiveHost.CODEX: Version("0.181.0"), LiveHost.COPILOT: Version("1.0.130-23")}
+    assert parse_hosts(["codex=0.181.0", "copilot=1.0.130-23"]) == Named(versions)
+    assert parse_hosts([]) == EveryPin()
 
 
 @pytest.mark.parametrize(

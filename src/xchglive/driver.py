@@ -33,7 +33,8 @@ if TYPE_CHECKING:
     from xchglive.version import Version
 
 PROMPT = "Run the scripted step."
-_VERSION = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?")
+_VERSION = re.compile(r"\d+\.\d+\.\d+(?:[-+.0-9A-Za-z]*[0-9A-Za-z])?")
+"""The whole word that starts as a version, without the full stop of a sentence after it."""
 _SHOWN = 2000
 """How many characters of a host's output a message keeps. The end names the error."""
 
@@ -355,11 +356,14 @@ def _bench(driver: Driver, binary: Path, setup: Setup, root: Path, provider: str
     return Bench(binary, work, log, environment, setup.seconds)
 
 
-def _checked(pin: Pin, bench: Bench) -> WrongVersion | None:
-    version = bench.call("--version")
-    if pin.version.text in _VERSION.findall(version.output):
+def _checked(pin: Pin, bench: Bench) -> WrongVersion | Failed | None:
+    """The binary must end without an error, and name one version: the one that the run asks for."""
+    ended = bench.call("--version")
+    if ended.code:
+        return Failed(f"{bench.binary.name} --version", _shown(ended))
+    if _VERSION.findall(ended.output) == [pin.version.text]:
         return None
-    return WrongVersion(pin.version, version.output)
+    return WrongVersion(pin.version, ended.output)
 
 
 def _observed(driver: Driver, bench: Bench, tree: Directory, provider: FakeProvider) -> Outcome:

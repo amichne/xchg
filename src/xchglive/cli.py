@@ -30,7 +30,7 @@ from xchglive.install import (
 )
 from xchglive.livecase import load_cases
 from xchglive.report import CaseRun, HostReport, Inconclusive, Report, conclude, encode
-from xchglive.version import parse_hosts
+from xchglive.version import EveryPin, Named, parse_hosts
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from xchglive.livecase import Case
     from xchglive.observation import LiveHost
     from xchglive.report import Conclusion
+    from xchglive.version import Asked
 
 LIVE = Path(__file__).resolve().parents[2] / "conformance/live"
 HOSTS_VARIABLE = "XCHG_LIVE_HOSTS"
@@ -206,17 +207,29 @@ def _install(step: Step, releases: Mapping[LiveHost, Release], hosts: Path) -> N
     print(f"live: outcome=installed hosts={hosts}")
 
 
-def _cases(root: Directory, releases: Mapping[LiveHost, Release]) -> tuple[Case, ...]:
-    """The cases with a side of a host that runs. A host without one would prove nothing."""
+def _cases(root: Directory, asked: Asked) -> tuple[Case, ...]:
+    """Every case, or the ones with a side of a named host. Each named host needs one."""
     cases = load_cases(root)
-    for host in releases:
-        if not any(host in case.expected for case in cases):
-            raise Rejected("NO_CASES", f"{root.path} holds no case with {host}")
-    return tuple(case for case in cases if case.expected.keys() & releases.keys())
+    match asked:
+        case EveryPin():
+            return cases
+        case Named(versions):
+            for host in versions:
+                if not any(host in case.expected for case in cases):
+                    raise Rejected("NO_CASES", f"{root.path} holds no case with {host}")
+            return tuple(case for case in cases if case.expected.keys() & versions.keys())
+
+
+def _with_side(
+    cases: Sequence[Case], releases: Mapping[LiveHost, Release]
+) -> dict[LiveHost, Release]:
+    """The hosts that run. A pinned host without a case does not."""
+    sides = {host for case in cases for host in case.expected}
+    return {host: release for host, release in releases.items() if host in sides}
 
 
 def _claim(argument: str) -> Path:
-    """Empty the file of the report first, so that no run leaves an older report in its place."""
+    """Empty the file before anything can stop the run, so no older report stays in its place."""
     path = Path(argument).resolve()
     try:
         _ = path.write_bytes(b"")
@@ -227,6 +240,18 @@ def _claim(argument: str) -> Path:
 
 def _artifacts(releases: Mapping[LiveHost, Release]) -> dict[LiveHost, Artifact]:
     return {host: read_artifact(driver_of(host), item) for host, item in releases.items()}
+
+
+def _unchanged(
+    before: Mapping[LiveHost, Artifact], after: Mapping[LiveHost, Artifact]
+) -> Mapping[LiveHost, Artifact]:
+    """The files that were there before the first case and after the last one."""
+    for host, artifact in before.items():
+        if after[host] != artifact:
+            raise Rejected(
+                "ARTIFACT_CHANGED", f"{host}: its installed files changed during the run"
+            )
+    return before
 
 
 def _report(
@@ -248,23 +273,25 @@ def _report(
 
 def run(argv: Sequence[str]) -> int:
     args = _parser().parse_args(argv)
+    file = None if args.report is None else _claim(args.report)
     hosts = _hosts(args.hosts)
     asked = parse_hosts(args.host)
     releases = select(read_versions(LIVE / "versions.json"), asked, hosts)
     if args.install is not None:
-        if args.report is not None:
+        if file is not None:
             raise Rejected("REPORT_WITHOUT_RUN", "--install runs no case, so it has no report")
         _install(Step(args.install), releases, hosts)
         return 0
-    cases = _cases(Directory.parse(args.cases), releases)
+    cases = _cases(Directory.parse(args.cases), asked)
+    releases = _with_side(cases, releases)
     results = Results()
     with _setup() as setup:
-        file = None if args.report is None else _claim(args.report)
-        # Hash the files before a host runs, because a host could change them.
-        artifacts = {} if file is None else _artifacts(releases)
+        before = {} if file is None else _artifacts(releases)
         for case in cases:
             _run_case(case, releases, setup, results)
     if file is not None:
+        # A host can write to its own files, and then nobody knows which ones ran.
+        artifacts = _unchanged(before, _artifacts(releases))
         _ = file.write_bytes(dumps(encode(_report(releases, artifacts, results))))
     outcome = "failed" if results.failures else "verified"
     print(

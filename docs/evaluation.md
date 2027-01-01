@@ -2089,8 +2089,13 @@ The cases passed on 2027-01-01 on Linux, with these versions from `conformance/l
 Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129. They also passed in a network namespace
 with only the loopback interface, so they need no account and no vendor. The `live` workflow runs them
 in such a namespace, where no host can reach a vendor. A run of `bin/live` on a developer's machine has
-the network of that machine: there, only the switches of each host keep it from its vendor. A driver
-refuses a binary that reports another version.
+the network of that machine: there, only the switches of each host keep it from its vendor.
+
+Before each run, a driver calls the binary with `--version`. The call must exit with 0, and its output
+must hold exactly one version: the one that the run asks for. On 2027-01-01 the outputs were
+`2.1.358 (Claude Code)`, `codex-cli 0.180.0`, and `GitHub Copilot CLI 1.0.129.` with a second line that
+says that offline mode is on and names no version. Codex 0.181.0-alpha.34 and Copilot CLI 1.0.130-23
+print the same forms.
 
 `bin/live --install` downloads the packages with `npm --ignore-scripts`, and only npm itself gets the
 proxy variables of the caller. Codex and Copilot have no install script. Claude Code needs its own, which
@@ -2116,23 +2121,33 @@ a target. xchg converts the input tree without the origin host, so a target need
 Each side that runs is compared with what the case expects. The comparison with the peer follows only
 where the origin and the target are both named; the output names each target that has none. Where both
 match what the case expects, that comparison depends only on the case and on xchg, and `bin/check`
-makes it. A named host without a side in any case rejects with `NO_CASES`.
+makes it. A named host without a side in any case rejects with `NO_CASES`. Without the option, a
+pinned host without one does not run.
 
 The pinned versions share the hosts directory. Another version has its own directory below it, such as
 `codex/0.181.0`, so no install replaces another one.
 
-**The report.** `--report FILE` writes one JSON document after the last case. It empties the file before
-the first one, so a run that stops leaves no older report there. `src/xchglive/report.py` holds its
-codec. The document has a `schemaVersion` and one entry for each host that ran:
+**The report.** `--report FILE` writes one JSON document after the last case. It empties the file as soon
+as it has read the options, so a run that stops leaves an empty file and no older report.
+`src/xchglive/report.py` holds its codec. The document has a `schemaVersion` and one entry for each host
+that ran:
 
 - the host, its exact version, and the protocol of the fake provider;
 - `artifact`: the npm integrity value of each installed package that the host needs, and the SHA-256 of
   each file that the driver starts. On Codex and Copilot that is a Node script and the binary that the
-  script starts. On Claude it is the binary alone. The values come from the disk, before the first run.
-  A package without an integrity value is `MISSING`, and an install that nothing identifies is
-  `UNIDENTIFIED` with a reason;
+  script starts. On Claude it is the binary alone. A package without an integrity value is `MISSING`,
+  and an install that nothing identifies is `UNIDENTIFIED` with a reason;
 - `runs`: for each case, `MATCHED` or `DIFFERED` with every hook that ran, or `INCONCLUSIVE` with the
   code that stopped the run. `DIFFERED` also lists the missing and the unexpected hook runs.
+
+The files are hashed before the first case and again after the last one. If a value differs, the run ends
+with `ARTIFACT_CHANGED` and exit code 2, and the file of the report stays empty. A file that changed
+and changed back in between is not noticed.
+
+The integrity value is a copy from `node_modules/.package-lock.json`, which npm wrote. Nothing computes
+it again from the installed files, so a later change of a file that is not hashed stays unseen. A host
+can run such files: on Codex `codex-code-mode-host`, `rg`, `bwrap`, and the voice libraries, and on Copilot
+the JavaScript of `detect-libc`. Node itself is not in the report either.
 
 The report does not hold the peer comparison or a message of a host. Both are in the output. So a run
 can fail while every entry of its report is `MATCHED`.

@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING
 import pytest
 from support import ROOT
 
-from xchg.jsonvalue import Rejected, load
+from xchg.jsonvalue import Rejected, dumps, load
 from xchglive import cli
-from xchglive.artifact import Gap, Unidentified
+from xchglive.artifact import Gap, Identified, Unidentified
 from xchglive.cli import main
 from xchglive.directory import Directory
 from xchglive.driver import Ran, StopCode, TimedOut
@@ -24,6 +24,7 @@ from xchglive.version import Version
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from xchg.jsonvalue import JsonObject
     from xchglive.driver import Driver, Outcome, Setup
     from xchglive.install import Release
     from xchglive.livecase import Session
@@ -259,6 +260,89 @@ def test_a_named_host_without_a_case_proves_nothing(
     assert "outcome=NO_CASES" in capsys.readouterr().err
 
 
+def one_case(tmp_path: Path) -> list[str]:
+    """The options for a directory whose only case has a side of Codex and of no other host."""
+    only = tmp_path / "cases"
+    only.mkdir()
+    name = "codex-own-file-beside-default"
+    (only / name).symlink_to(CASES.path / name)
+    return ["--hosts", str(tmp_path), "--cases", str(only)]
+
+
+def test_without_an_option_a_pinned_host_needs_no_case(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shutil, "which", "/usr/bin/{}".format)
+    file = tmp_path / "report.json"
+    assert main([*one_case(tmp_path), "--report", str(file)]) == 1
+    last = "live: outcome=failed cases=1 runs=1 failures=1"
+    assert capsys.readouterr().out.splitlines()[-1] == last
+    (entry,) = read(file).hosts
+    assert entry.host is LiveHost.CODEX
+
+
+@pytest.mark.parametrize("changes", [True, False])
+def test_files_that_change_during_the_run_leave_no_report(
+    changes: bool,  # noqa: FBT001
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    binary = tmp_path / "node_modules/.bin/codex"
+    package, native = (tmp_path / "node_modules/@openai" / n for n in ("codex", "codex-linux-x64"))
+    started = native / "vendor/linux/bin/codex"
+    for folder in (binary.parent, package, started.parent):
+        folder.mkdir(parents=True)
+    _ = binary.write_text("launcher")
+    _ = started.write_text("before")
+    lock: JsonObject = {"packages": {"node_modules/@openai/codex": {"version": "0.180.0"}}}
+    _ = (tmp_path / "node_modules/.package-lock.json").write_bytes(dumps(lock))
+
+    def run_host(
+        driver: Driver, release: Release, setup: Setup, tree: Directory, session: Session
+    ) -> Outcome:
+        del driver, release, setup, tree, session
+        if changes:
+            _ = started.write_text("after")
+        (case,) = (c for c in load_cases(CASES) if c.name == "codex-own-file-beside-default")
+        return Ran(case.expected[LiveHost.CODEX])
+
+    monkeypatch.setattr(cli, "run_host", run_host)
+    monkeypatch.setattr(shutil, "which", "/usr/bin/{}".format)
+    file = tmp_path / "report.json"
+    code = main([*one_case(tmp_path), "--report", str(file)])
+    printed = capsys.readouterr()
+    if changes:
+        assert (code, file.read_bytes()) == (2, b"")
+        assert "outcome=ARTIFACT_CHANGED codex" in printed.err
+        assert "outcome=verified" not in printed.out
+    else:
+        assert (code, printed.err) == (0, "")
+        assert isinstance(read(file).hosts[0].artifact, Identified)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["--host", "codex=latest"],
+        ["--cases", "/no/such/place"],
+        ["--hosts", ""],
+        ["--install"],
+        [],
+    ],
+    ids=["version", "cases", "hosts", "install", "no Node"],
+)
+def test_a_run_that_stops_early_leaves_no_older_report(
+    options: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.delenv("XCHG_LIVE_HOSTS", raising=False)
+    file = tmp_path / "report.json"
+    _ = file.write_text("older")
+    assert main(["--hosts", str(tmp_path), "--report", str(file), *options]) == 2
+    assert file.read_bytes() == b""
+
+
 def test_a_report_that_cannot_be_written_stops_before_a_host_runs(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -272,7 +356,7 @@ def test_an_install_writes_no_report(tmp_path: Path, capsys: pytest.CaptureFixtu
     file = tmp_path / "report.json"
     assert main(["--hosts", str(tmp_path), "--install", "--report", str(file)]) == 2
     assert "outcome=REPORT_WITHOUT_RUN" in capsys.readouterr().err
-    assert not file.exists()
+    assert file.read_bytes() == b""
 
 
 def fake_npm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str) -> Path:

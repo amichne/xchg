@@ -12,12 +12,13 @@ from typing import TYPE_CHECKING
 
 from xchg.jsonvalue import Rejected, exact, load, obj, text
 from xchglive.observation import LiveHost
-from xchglive.version import Version
+from xchglive.version import EveryPin, Named, Version
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
     from xchg.jsonvalue import Json
+    from xchglive.version import Asked
 
 _PASSED = (
     "PATH",
@@ -94,15 +95,17 @@ def _pin(value: Json, where: str) -> Pin:
     return Pin(text(raw.get("package"), f"{where}.package"), version)
 
 
-def select(
-    pins: Mapping[LiveHost, Pin], asked: Mapping[LiveHost, Version], root: Path
-) -> dict[LiveHost, Release]:
+def select(pins: Mapping[LiveHost, Pin], asked: Asked, root: Path) -> dict[LiveHost, Release]:
     """The hosts of a run: each pinned one, or only the ones that the caller asked for.
 
     The pinned versions share `root`. Another version has a directory of its own below it, so no
     install replaces another one.
     """
-    wanted = {host: replace(pins[host], version=version) for host, version in asked.items()} or pins
+    match asked:
+        case EveryPin():
+            wanted = pins
+        case Named(versions):
+            wanted = {host: replace(pins[host], version=v) for host, v in versions.items()}
     return {
         host: Release(pin, root if pin == pins[host] else root / host.value / pin.version.text)
         for host, pin in wanted.items()
