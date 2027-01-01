@@ -11,7 +11,7 @@
         ".codex-plugin/plugin.json": "sha256:9f4bc99c0975479f533d740a865ab118d9ca946f008a3aa43ad28701c05283df",
         "agents/x.agent.md": "sha256:7f256b6e4e9fa9e8d5413c1a8502f5841b894b3751d778205e612a3160968ffc",
         "agents/x.md": "sha256:5e322a8a2830b64511ea47e8d7818a8a68f215ced5b5a1aa2e6565e80e6932ab",
-        "agents/y.md": "sha256:f49d4e8fa3daeeb7938ae49fbe4a17d3916021f84d20c007dbbacdc85e3d53f6"
+        "agents/y.toml": "sha256:511bb948731dec905b333dfcdac0bbf0c4a97ca45d60caf7d65d8d297b5d6751"
       },
       "executables": []
     }

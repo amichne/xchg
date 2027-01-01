@@ -2,13 +2,16 @@
 
 The shapes follow the Codex output that Slopsentral publishes today. Codex
 registers skills, hook files, and an MCP file through the plugin manifest;
-other component kinds are copied as reference material.
+other component kinds are reference material. An agent becomes the TOML file that
+Codex reads in other places, and the rest is copied.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, assert_never
 
+from xchg import agentfile, agenttoml
+from xchg.agentfile import Instructions, NoInstructions
 from xchg.discovery import (
     CODEX_HOOKS,
     CodexDefault,
@@ -17,6 +20,7 @@ from xchg.discovery import (
     CodexUnmodeled,
     Named,
     codex_hooks,
+    found,
     with_manifest,
 )
 from xchg.findings import Code
@@ -30,6 +34,7 @@ from xchg.hosts.base import (
     Redundant,
     SkillsScan,
     common,
+    component_file,
     default_hooks,
     hooks_named,
     kept_keys,
@@ -47,8 +52,10 @@ from xchg.ir import (
     Agent,
     Command,
     Component,
+    ComposedSource,
     Hooks,
     Instruction,
+    Kind,
     LocalSource,
     Marketplace,
     Mcp,
@@ -69,13 +76,14 @@ from xchg.jsonvalue import (
     text,
     without,
 )
-from xchg.paths import read_required, read_tree, relative
+from xchg.paths import File, read_required, read_tree, relative, utf8
+from xchg.yamltext import Missing, Text, Unread
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from xchg.paths import File, Root
+    from xchg.paths import Root
 
 CATALOG = CODEX.layout.catalog
 MANIFEST = ".codex-plugin/plugin.json"
@@ -201,8 +209,10 @@ class Codex:
             build.note(plugin.name, Code.DERIVED, "entry.category", DEFAULT_CATEGORY)
 
         skills = build.skills_scan(market, plugin)
-        payload = build.unpack(market, plugin, root, Named(skills=skills.directory))
+        named = Named(skills=skills.directory)
+        payload = build.unpack(market, plugin, root, named)
         files = payload.files
+        _write_agents(build, plugin, named, files)
         hooks = build.register_hooks(plugin, payload, InPlace.IN_PLACE, entry)
         for key, file in files.items():
             build.put(place, key, file)
@@ -299,12 +309,85 @@ def _stem(path: str) -> str:
     return path.rsplit("/", 1)[-1].removesuffix(".json")
 
 
+def _write_agents(build: Builder, plugin: Plugin, named: Named, files: dict[str, File]) -> None:
+    """Write each agent that has instructions as the file that Codex reads, and report each agent.
+
+    The file takes the place of the Markdown file, which stays when it is also a file of another
+    component. An agent without instructions keeps its Markdown file, because no file registers it.
+    """
+    for agent in plugin.of(Agent):
+        path = agenttoml.path(agent.path, plugin.name)
+        file = component_file(files, agent, plugin.name)
+        match agentfile.instructions(utf8(file.data, f"{plugin.name}: {agent.path}")):
+            case NoInstructions():
+                detail = (
+                    f"Codex registers no agent without instructions, and agent {agent.name!r} has "
+                    "none. So xchg writes no agent file of Codex for it, and the Markdown file "
+                    "stays as it is"
+                )
+            case Instructions() as instructions:
+                name = _agent_name(build, plugin, agent, file)
+                description = _agent_description(build, plugin, agent)
+                data = agenttoml.document(name, description, instructions)
+                _check_free(files, path, data, plugin.name)
+                build.leave_header(plugin, agent, file)
+                others = [component.path for component in plugin.components if component != agent]
+                others += found(files, CODEX.name, Kind.SKILL, named)
+                if not build.named_by(plugin, agent.path, others):
+                    del files[agent.path]
+                files[path] = File(data, 0o644)
+                detail = (
+                    f"Codex registers no agent from a plugin. {path!r} is the agent file that "
+                    "Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from "
+                    ".codex/agents/ of a trusted project"
+                )
+        build.note(plugin.name, Code.REFERENCE_ONLY, agent.path, detail)
+
+
+def _check_free(files: Mapping[str, File], path: str, data: bytes, plugin: str) -> None:
+    """Reject a path at which the plugin stores other bytes or a directory."""
+    existing = files.get(path)
+    if any(key.startswith(path + "/") for key in files) or (
+        existing is not None and existing.data != data
+    ):
+        raise Rejected("OUTPUT_CONFLICT", f"{plugin}: {path} already exists")
+
+
+def _agent_description(build: Builder, plugin: Plugin, agent: Agent) -> str:
+    """The description in the IR, which is not empty but can be only white space."""
+    if agent.description.strip():
+        return agent.description
+    detail = "The description of the agent is only white space, so the file states its name"
+    build.note(plugin.name, Code.DERIVED, agent.path, detail)
+    return agent.name
+
+
+def _agent_name(build: Builder, plugin: Plugin, agent: Agent, file: File) -> str:
+    """The name in the IR for a composed agent. Ingest names a local one after its file."""
+    if isinstance(plugin.source, ComposedSource):
+        return agent.name
+    match agentfile.stated(file.data, "name"):
+        case Text(name) if name.strip():
+            return name
+        case Missing():
+            return agent.name
+        case Text():
+            reason = f"the one in {agent.path} is only white space"
+        case Unread(unread):
+            reason = f"xchg cannot read the one in {agent.path}: {unread}"
+    detail = f"The file states the name that the agent has in the IR, because {reason}"
+    build.note(plugin.name, Code.DERIVED, agent.path, detail)
+    return agent.name
+
+
 def _unregistered_reason(component: Component) -> str | None:
-    """Why Codex never registers this kind, or None for a kind that the manifest can name."""
+    """Why Codex never registers this kind, or None for one that is registered or reported."""
     match component:
         case Skill() | Hooks() | Mcp():
             return None
-        case Agent() | Command() | Instruction():
+        case Agent():
+            return None  # `_write_agents` reports each one
+        case Command() | Instruction():
             return f"Codex plugins do not register {component.kind.value} components"
     assert_never(component)
 

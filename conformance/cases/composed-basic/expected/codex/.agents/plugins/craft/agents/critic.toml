@@ -1,0 +1,3 @@
+name = "critic"
+description = "Critique a plan for missing checks."
+developer_instructions = "Name each step that has no check.\n"

@@ -57,7 +57,7 @@
     "plugin": "craft",
     "code": "REFERENCE_ONLY",
     "subject": "agents/critic.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/critic.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "craft",

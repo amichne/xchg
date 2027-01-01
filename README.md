@@ -299,6 +299,12 @@ leaves the list with a `DROPPED` finding. An agent that the target does not regi
 its whole list.
 [Preloaded skills](docs/evaluation.md#preloaded-skills) has the sources and the limits.
 
+Codex registers no agent from a plugin. A projection to Codex writes each agent as the TOML file that
+Codex reads in `$CODEX_HOME/agents/` or `.codex/agents/`, such as `agents/critic.toml` for
+`agents/critic.md`, and a `REFERENCE_ONLY` finding says so. xchg does not install it. An agent without
+instructions keeps its Markdown file, because Codex registers none.
+[Agent files of Codex](docs/evaluation.md#agent-files-of-codex) has the rule.
+
 ## Contract
 
 - [`schema/Ir.pkl`](schema/Ir.pkl) defines the IR. `schema/Check.pkl` validates an

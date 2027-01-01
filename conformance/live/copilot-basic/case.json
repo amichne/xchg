@@ -89,5 +89,18 @@
         "subject": "hooks.json:preToolUse[0]"
       }
     }
-  ]
+  ],
+  "proves": {
+    "copilot": [
+      "HOOKS_DEFAULT_PLACE_NAMED",
+      "HOOKS_SNAKE_CASE_EVENTS",
+      "HOOKS_CAMEL_CASE_EVENTS"
+    ],
+    "claude": [
+      "HOOKS_MANIFEST_FILE"
+    ],
+    "codex": [
+      "HOOKS_MANIFEST_FILE"
+    ]
+  }
 }

@@ -64,5 +64,17 @@
       }
     ]
   },
-  "differences": []
+  "differences": [],
+  "proves": {
+    "claude": [
+      "HOOKS_DEFAULT_PLACE"
+    ],
+    "codex": [
+      "HOOKS_DEFAULT_PLACE_NAMED"
+    ],
+    "copilot": [
+      "HOOKS_DEFAULT_PLACE_NAMED",
+      "HOOKS_SNAKE_CASE_EVENTS"
+    ]
+  }
 }
