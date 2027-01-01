@@ -146,6 +146,9 @@ WITHOUT_KEY = {
     "a closing line between carriage returns": (
         b"--- # agent\nname: critic\r---\rskills: how to use them\n"
     ),
+    "a byte order mark in front of a comment without the word": (
+        b"---\n{name: critic}\n\xef\xbb\xbf# Don't ask\n---\n"
+    ),
     "no frontmatter": b"skills: [review]\n",
     "no closing delimiter": b"---\nname: critic\n",
     "a byte order mark": b"\xef\xbb\xbf---\nname: critic\n---\nskills: [review]\n",
@@ -223,6 +226,21 @@ HIDDEN_KEY = {
     "after a byte order mark below the delimiter": (b"---\n\xef\xbb\xbfskills: [review]\n---\n"),
     "after a byte order mark that hides the depth": (
         b"---\n\xef\xbb\xbf  name: critic\n  skills: [review]\n...\n---\n"
+    ),
+    "on a line of a flow mapping that a byte order mark starts": (
+        b"---\n{name: x,\n\xef\xbb\xbf# a, skills: [review]}\n---\n"
+    ),
+    "after a byte order mark in a flow mapping": (
+        b"---\n{name: x,\n\xef\xbb\xbfskills: [review]}\n---\n"
+    ),
+    "beside a key that a byte order mark moves": (
+        b"---\n\xef\xbb\xbfname: x\n skills: [review]\n---\n"
+    ),
+    "beside an indented key that a byte order mark moves": (
+        b"---\n\xef\xbb\xbf  name: x\n   skills: [review]\n---\n"
+    ),
+    "below a comment after a byte order mark": (
+        b"---\n\xef\xbb\xbf# a\n  skills: [review]\n...\n---\n"
     ),
     "in an indented second document": (b"---\nname: x\n--- # two\n  skills: [review]\n---\n"),
     "in an indented document below a document end": (

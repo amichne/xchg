@@ -42,7 +42,11 @@ _ITEM = re.compile(rf"(?P<indent> *)- +(?P<name>[^#]*?)[ \t]*{_COMMENT}")
 _FLOW = re.compile(rf"\[(?P<names>[^\[\]#]*)\]{_COMMENT}")
 _BEFORE = re.compile(r"[\ufeff\s]*")
 _INDENT = re.compile(r"[ \t\ufeff]*")
-"""The space before a line. A reader can skip a byte order mark there, and it has no width."""
+"""The space before a line, with each byte order mark.
+
+libyaml skips a mark at the start of any line, and counts it as a column. PyYAML skips only a
+mark that starts the text, and a later one is content.
+"""
 _MARK = re.compile(r"(?:---|\.\.\.)(?:[ \t](?P<content>.*))?")
 """A line that starts or ends a YAML document. What follows the mark is content."""
 _CLOSING = re.compile(r"\n---(?=\r?(?:\n|\Z))")
@@ -203,7 +207,8 @@ def _shows_key(document: list[str]) -> bool:
     """Look at the lines that are no deeper than the first one, where top-level keys are.
 
     The content of a `---` line is one of them too. A mark and a directive have no depth. Below a
-    mark, another document can be deeper, so its first line can raise the depth.
+    mark, another document can be deeper, so its first line can raise the depth. Each byte order
+    mark before a line is read in both ways: as space with a width or without, and as content.
     """
     top: list[str] = []
     lines: list[str] = []
@@ -213,14 +218,16 @@ def _shows_key(document: list[str]) -> bool:
         line = _INDENT.sub(_unmarked, raw, count=1)
         mark = _MARK.fullmatch(line)
         content = line if mark is None else mark["content"] or ""
-        kept = _after_string(content, quotes) if _BLANK.fullmatch(content) else content
+        blank = _BLANK.fullmatch(content) is not None
+        empty = blank and line == raw
+        kept = _after_string(content, quotes) if empty else content
         quotes.update(quote for quote in _QUOTES if quote in kept)
         lines.append(kept)
         starts = starts or mark is not None
-        if _BLANK.fullmatch(content):
+        if starts and mark is None and not line.startswith("%") and not empty:
+            depth, starts = max(depth, _column(raw)), blank
+        if blank:
             continue
-        if starts and mark is None and not line.startswith("%"):
-            depth, starts = max(depth, _column(line)), False
         if mark is not None or _column(line) <= depth:
             top.append(content.lstrip(" \t"))
     if any(_KEY_FIRST.match(line) for line in top):
@@ -242,7 +249,7 @@ def _unmarked(space: re.Match[str]) -> str:
 
 
 def _column(line: str) -> int:
-    return len(line) - len(line.lstrip(" \t"))
+    return len(line) - len(line.lstrip(" \t\ufeff"))
 
 
 def _unescaped(escape: re.Match[str]) -> str:
