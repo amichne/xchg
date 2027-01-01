@@ -17,7 +17,10 @@ type JsonObject = dict[str, Json]
 MAX_DEPTH = 100
 """How many objects and arrays of a host file may hold each other. Real files need under ten."""
 
-_STRUCTURE = re.compile(r'"(?:[^"\\]|\\.)*"|[\[\]{}]')
+# One pass over any text, also one that is not JSON. No repeat gives a character back (`*+`, `++`),
+# and the closing quote is optional, so a string without one matches to the end of the text. With a
+# required quote that match fails, and the search starts again at each later quote.
+_STRUCTURE = re.compile(r'"(?:[^"\\]++|\\.)*+"?|[\[\]{}]', re.DOTALL)
 IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
