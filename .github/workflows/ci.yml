@@ -13,8 +13,17 @@ env:
   PKL_SHA256: b9a6ddea6b382b7d4db4cf78e77aa3858e0c8a7e02939d2ba298574b5d1fcc69
 
 jobs:
-  check:
+  # The one place that states the exact Pythons: one for each minor version in `requires-python`.
+  python:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: [3.12.16, 3.13.18]
+    # Each `uv` that `bin/check` starts reads these too, so the tests run on this Python.
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+      UV_PYTHON_PREFERENCE: only-managed
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.3
@@ -28,3 +37,13 @@ jobs:
           echo "PKL_BIN=$RUNNER_TEMP/pkl/pkl" >> "$GITHUB_ENV"
       - name: Format, lint, type-check, and test
         run: bin/check
+  # The merge rule reads this name. A skipped check counts as passed, so this job always runs.
+  check:
+    if: always()
+    needs: [python]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require that every Python passed
+        env:
+          RESULT: ${{ needs.python.result }}
+        run: test "$RESULT" = success

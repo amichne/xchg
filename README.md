@@ -366,3 +366,11 @@ The tests need Pkl 0.32 or later on `PATH`, or `PKL_BIN` set to its path. CI pin
 0.33.0. One test needs Go; without it on `PATH` that test is skipped, except in CI. To
 regenerate the goldens after an intended change, run
 `XCHG_UPDATE_GOLDENS=1 uv run pytest -k golden`, then review the diff.
+
+`bin/check` takes a compatible Python that `uv` finds. CI runs it on an exact upstream CPython for
+each supported minor version; the matrix in [`ci.yml`](.github/workflows/ci.yml) states them. To run
+it as CI does, name one of them, with a `uv` that is recent enough to offer it:
+
+```sh
+UV_PYTHON_PREFERENCE=only-managed UV_PYTHON=<version> bin/check
+```
