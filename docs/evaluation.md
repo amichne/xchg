@@ -2872,9 +2872,10 @@ sends, and its files hold no session source and no status message.
 xchg will serve the hooks, instructions, and MCP servers of a plugin on Pi with an extension that it
 owns. The extension is one JavaScript file with the same bytes in every package, and a data file,
 `xchg/plugin.json`, that says what one plugin gives to it. This section is the contract of the data
-file. The JavaScript file is `src/xchg/piruntime/extension.mjs`. It reads and checks the data file
-and [runs its hooks](#what-the-pi-extension-does-with-a-hook). It serves no instruction and no MCP
-server yet. No projection ships either file yet.
+file. The JavaScript file is `src/xchg/piruntime/extension.mjs`. It reads and checks the data file,
+[adds its instructions to the system prompt](#what-the-pi-extension-does-with-an-instruction), and
+[runs its hooks](#what-the-pi-extension-does-with-a-hook). It serves no MCP server yet. No
+projection ships either file yet.
 
 `schema/PiExtension.pkl` is the contract, schema version 1, and `src/xchg/piextension.py` has the
 types and the only Python codec. `read` in the JavaScript file is the third reader. All three give
@@ -3044,6 +3045,37 @@ takes the grammar from `JSON.parse` and then walks the same text for what that h
 
 Python and Pkl refuse each of these files. U+FFFD itself is legal.
 
+## What the Pi extension does with an instruction
+
+The extension puts the texts of the instructions into the system prompt of each run, as one section
+of their plugin. `conformance/pi-extension/instructions.json` is the contract: each case has the
+files of the instructions and what Pi then has.
+
+- The section is named `xchg-` and the plugin. Pi takes only lower-case letters, digits, `_`, and `-`
+  there, so each other character and `_` become their code in hexadecimal between two `_`. `My.Craft`
+  has the section `xchg-_4d_y_2e__43_raft`, and no other name of a plugin has it.
+- The texts come in the order of the data file, with an empty line between two. A byte order mark
+  goes, and so do spaces, tabs, carriage returns and line feeds around a text. Other white space
+  stays. A file without text adds nothing.
+- Two packages can have a plugin with the same name, as those of two marketplaces. The section then
+  holds the texts of both, in the order in which Pi loads them. Equal texts come once.
+- Pi records the section once in a session, and again when it changes. An extension that
+  puts a whole prompt in place of that of Pi makes Pi ignore every section. After such an extension
+  the texts follow its prompt, unless it already holds them. Before it, that extension decides what it keeps.
+- A [child session](#events-of-pi) gets no instruction. Its agent has its own.
+- The extension reads the files when Pi loads it, so a change of a file counts from the next load,
+  such as a `/reload`. When a file is absent or is no UTF-8, the extension throws. Pi then does not
+  start. A `/reload` goes on without the extension: Pi names the error, and the session has neither
+  the instructions nor **the hooks** of that plugin. The same holds for a data file that the
+  extension refuses.
+
+Runs by hand with the real Pi 1.12.0 in print mode, on 2027-01-01, had the section in both requests of
+one prompt, with the texts of two packages that have one name of a plugin, and with equal texts
+once. With an absent file, Pi ended with 1 before a request. No run covers a replaced prompt, a
+child, a reload, or a second prompt in a session. What this section says about them is from the
+source of that version: `core/system-prompt.js`, `core/extensions/runner.js`, `core/agent-session.js` and
+`main.js`.
+
 ## What the Pi extension does with a hook
 
 The extension runs the command of a hook as Claude Code runs it, and turns the answer into what Pi
@@ -3093,7 +3125,7 @@ Claude here confirms them.
 Each payload also has `session_id`, `transcript_path`, `cwd`, and `hook_event_name` with the name of
 Claude Code, such as `PreToolUse`. The transcript is the session file of Pi, in the form of Pi. The
 path is empty for a session that Pi does not save. The factory registers handlers only for the
-events that the hooks of the data file need.
+events that the hooks and the instructions of the data file need.
 
 - Sources: `startup` is `STARTUP`, `resume` is `RESUME`, `new` is `CLEAR`, and `fork` is `FORK`. A
   `startup` whose session already holds a message is `RESUME`, because Pi reports that for a session

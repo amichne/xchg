@@ -93,7 +93,7 @@ export async function plugin(t, kind, scripts, options = {}) {
   }));
   const document = {
     ...{ type: "PI_EXTENSION", schemaVersion: 1, runtime: 1, plugin: "craft" },
-    ...{ instructions: [{ name: "a", path: "a.md" }], hooks, mcp: [] },
+    ...{ instructions: [], hooks, mcp: [] },
   };
   const { root, module } = await installed(t, { "plugin.json": JSON.stringify(document) });
   for (const [i, { text }] of scripts.entries()) writeFileSync(join(root, `hook-${i}.sh`), text);
@@ -131,11 +131,21 @@ export function host(module, options) {
     },
   };
   module.default({
-    on: (type, handler) => void handlers.set(type, handler),
+    on: (type, handler) => void handlers.set(type, [...(handlers.get(type) ?? []), handler]),
     sendMessage: (message, options) => void did.sent.push({ message, options }),
   });
   // Pi treats an event without a handler as one that nobody answers.
-  const replay = async (sent) => handlers.get(sent.type)?.(sent, ctx);
+  // It takes the fields of every answer, and no two handlers of this file give the same field.
+  const replay = async (sent) => {
+    let answer;
+    for (const handler of handlers.get(sent.type) ?? []) {
+      const given = await handler(sent, ctx);
+      if (given === undefined) continue;
+      for (const key of Object.keys(given)) assert.ok(!Object.hasOwn(answer ?? {}, key), key);
+      answer = { ...answer, ...given };
+    }
+    return answer;
+  };
   return { ctx, did, entries, handlers, replay };
 }
 

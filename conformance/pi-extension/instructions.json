@@ -1,0 +1,111 @@
+{
+  "cases": [
+    {
+      "name": "the texts of one plugin, in the order of the data file",
+      "plugin": "craft",
+      "files": ["# Style\n\nUse short words.\n", "\n\nAsk first.  \n"],
+      "session": "parent",
+      "prompt": {"type": "OF_PI"},
+      "expected": {
+        "type": "SECTION",
+        "section": "xchg-craft",
+        "text": "# Style\n\nUse short words.\n\nAsk first."
+      }
+    },
+    {
+      "name": "a name of a plugin with characters that no section can have",
+      "plugin": "My.Craft_2-a",
+      "files": ["A"],
+      "session": "parent",
+      "prompt": {"type": "OF_PI"},
+      "expected": {
+        "type": "SECTION",
+        "section": "xchg-_4d_y_2e__43_raft_5f_2-a",
+        "text": "A"
+      }
+    },
+    {
+      "name": "a file without text beside one with text",
+      "plugin": "craft",
+      "files": [" \n\t\n", "A"],
+      "session": "parent",
+      "prompt": {"type": "OF_PI"},
+      "expected": {"type": "SECTION", "section": "xchg-craft", "text": "A"}
+    },
+    {
+      "name": "only files without text",
+      "plugin": "craft",
+      "files": ["", "\n"],
+      "session": "parent",
+      "prompt": {"type": "OF_PI"},
+      "expected": {"type": "NOTHING"}
+    },
+    {
+      "name": "a prompt that another extension has replaced",
+      "plugin": "craft",
+      "files": ["A", "B"],
+      "session": "parent",
+      "prompt": {"type": "REPLACED", "text": "You are a pirate."},
+      "expected": {
+        "type": "PROMPT",
+        "text": "You are a pirate.\n\n<xchg-craft>\nA\n\nB\n</xchg-craft>"
+      }
+    },
+    {
+      "name": "a child session",
+      "plugin": "craft",
+      "files": ["A"],
+      "session": "foreground child",
+      "prompt": {"type": "OF_PI"},
+      "expected": {"type": "NOTHING"}
+    },
+    {
+      "name": "a child session whose prompt another extension has replaced",
+      "plugin": "craft",
+      "files": ["A"],
+      "session": "foreground child",
+      "prompt": {"type": "REPLACED", "text": "You are a pirate."},
+      "expected": {"type": "NOTHING"}
+    },
+    {
+      "name": "an empty prompt that another extension has put in place",
+      "plugin": "craft",
+      "files": ["A"],
+      "session": "parent",
+      "prompt": {"type": "REPLACED", "text": ""},
+      "expected": {"type": "PROMPT", "text": "\n\n<xchg-craft>\nA\n</xchg-craft>"}
+    },
+    {
+      "name": "a replaced prompt that already holds the texts",
+      "plugin": "craft",
+      "files": ["A"],
+      "session": "parent",
+      "prompt": {"type": "REPLACED", "text": "Hi.\n\n<xchg-craft>\nA\n</xchg-craft>\n\nBye."},
+      "expected": {"type": "NOTHING"}
+    },
+    {
+      "name": "another package with the same name of a plugin",
+      "plugin": "craft",
+      "files": ["A"],
+      "session": "parent",
+      "prompt": {"type": "SHARED", "section": "xchg-craft", "text": "Other"},
+      "expected": {"type": "SECTION", "section": "xchg-craft", "text": "Other\n\nA"}
+    },
+    {
+      "name": "the same plugin in another package",
+      "plugin": "craft",
+      "files": ["A"],
+      "session": "parent",
+      "prompt": {"type": "SHARED", "section": "xchg-craft", "text": "A"},
+      "expected": {"type": "SECTION", "section": "xchg-craft", "text": "A"}
+    },
+    {
+      "name": "a byte order mark, and white space that is not of ASCII",
+      "plugin": "craft",
+      "files": ["\ufeff \tA", "\u00a0B\u0085\r\n"],
+      "session": "parent",
+      "prompt": {"type": "OF_PI"},
+      "expected": {"type": "SECTION", "section": "xchg-craft", "text": "A\n\n\u00a0B\u0085"}
+    }
+  ]
+}

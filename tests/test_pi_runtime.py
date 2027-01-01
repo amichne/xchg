@@ -60,8 +60,10 @@ JAVASCRIPT_TESTS = {
     # One test for each case, and one for the tables of the documentation. The number is stated, so
     # a case that somebody deletes fails here. The same holds for the payloads.
     "decisions.test.mjs": 181,
-    "factory.test.mjs": 16,
+    "factory.test.mjs": 15,
     "hooks.test.mjs": 76,
+    # Twelve cases and four others.
+    "instructions.test.mjs": 16,
     # One test for each case, and one for the files of the contract.
     "payloads.test.mjs": 86,
 }

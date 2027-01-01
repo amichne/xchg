@@ -1,9 +1,10 @@
 // xchg Pi extension, runtime 1. xchg owns this file.
 //
-// It reads `plugin.json` next to itself, which says what one plugin gives to a Pi session, and runs
-// the hooks that the file states. The contracts are two sections in docs/evaluation.md of xchg:
-// "Data file of the Pi extension" and "What the Pi extension does with a hook". `read` is the only
-// reader of the data file here. This file has the same bytes in every package.
+// It reads `plugin.json` next to itself, which says what one plugin gives to a Pi session, adds the
+// instructions of the file to the system prompt, and runs its hooks. The contracts are three
+// sections in docs/evaluation.md of xchg: "Data file of the Pi extension", "What the Pi extension
+// does with an instruction", and "What the Pi extension does with a hook". `read` is the only reader
+// of the data file here. This file has the same bytes in every package.
 import { spawn } from "node:child_process";
 import { lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -13,10 +14,12 @@ import { fileURLToPath } from "node:url";
 // The contract with the data file. The first line states the same number.
 const RUNTIME = 1;
 
-// The extension that Pi loads. An error here stops Pi before a request to the model.
+// The extension that Pi loads. An error here stops the start of Pi before a request to the model. A
+// reload goes on without this extension, and Pi names the error.
 export default function extension(pi) {
   const result = read(readFileSync(new URL("plugin.json", import.meta.url)));
   if (!result.ok) throw new RefusedDataFile(result);
+  serveInstructions(pi, result.value);
   serveHooks(pi, result.value);
 }
 
@@ -519,6 +522,43 @@ function readDocument(value, at) {
     hooks.some((hook) => hook.bindings.bindings.length > 0) ||
     servers.length > 0;
   return served ? document : refuse("EMPTY_EXTENSION", at);
+}
+
+// --- Instructions --------------------------------------------------------------------------------
+
+// The factory reads the files, so a package without one of them fails when Pi loads it.
+function serveInstructions(pi, { root, plugin, instructions }) {
+  const texts = instructions.map(({ path }) => trimmed(readText(new URL(path, root))));
+  const text = texts.filter((each) => each !== "").join("\n\n");
+  if (text === "") return;
+  const section = sectionOf(plugin);
+  const block = `<${section}>\n${text}\n</${section}>`;
+  pi.on("before_agent_start", ({ systemPrompt, systemPromptOptions: options }, ctx) => {
+    if (sessionOf(ctx).child) return undefined;
+    // Pi renders no section beside a prompt that an earlier extension has put in place of its own.
+    if (options.forceSystemPrompt !== undefined) {
+      return systemPrompt.includes(block)
+        ? undefined
+        : { systemPrompt: `${systemPrompt}\n\n${block}` };
+    }
+    // Another package can have a plugin of this name, or this same plugin.
+    const held = options.sections[section];
+    options.sections[section] = held === undefined || held === text ? text : `${held}\n\n${text}`;
+    return undefined;
+  });
+}
+
+// A byte order mark is no part of the text.
+const readText = (url) => new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(url));
+
+// The contract names these four characters, because each language has its own list of white space.
+const trimmed = (text) => text.replace(/^[ \t\r\n]+/, "").replace(/[ \t\r\n]+$/, "");
+
+// Pi takes only lower-case letters, digits, `_`, and `-` in the name of a section. Each other
+// character of a plugin and `_` becomes its code, so two plugins never have the same section.
+function sectionOf(plugin) {
+  const code = (character) => `_${character.charCodeAt(0).toString(16)}_`;
+  return `xchg-${plugin.replace(/[^a-z0-9-]/g, code)}`;
 }
 
 // --- Hooks: the events of Pi as calls of a hook --------------------------------------------------

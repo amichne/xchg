@@ -1,5 +1,7 @@
 """The form of `conformance/pi-extension/hooks`, which states what the Pi extension does with a hook.
 
+`instructions.json` beside it states what the extension does with an instruction.
+
 The tests in `tests/piruntime` run each case. These tests read the same files without JavaScript, so
 another reader can rely on their form.
 """
@@ -18,7 +20,7 @@ import pytest
 from support import ROOT
 
 from xchg.hookbinding import Event, SessionSource, Tool
-from xchg.jsonvalue import Rejected, array, exact, load, member, obj, string, text, texts
+from xchg.jsonvalue import IDENTITY, Rejected, array, exact, load, member, obj, string, text, texts
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -26,6 +28,8 @@ if TYPE_CHECKING:
     from xchg.jsonvalue import Json, JsonObject
 
 CONTRACT = ROOT / "conformance/pi-extension/hooks"
+GUIDANCE = "../instructions.json"
+SECTION = re.compile(r"xchg-[a-z0-9_-]+")
 FILES = {
     Event.PRE_TOOL: "pre-tool.json",
     Event.PROMPT_SUBMIT: "prompt-submit.json",
@@ -303,6 +307,29 @@ def source(raw: Json, file: Source) -> None:
         _ = obj(shape[held], name)
 
 
+def guidance(raw: Json) -> str:
+    """One case of `instructions.json`, and its name."""
+    value = fields(raw, {"name", "plugin", "files", "session", "prompt", "expected"}, "case")
+    name = text(value["name"], "name")
+    if IDENTITY.fullmatch(text(value["plugin"], name)) is None:
+        raise bad(name, "names no plugin")
+    if not [string(each, name) for each in array(value["files"], name)]:
+        raise bad(name, "has no file")
+    known("sessions", value["session"], name)
+    prompts = {"OF_PI": set[str](), "REPLACED": {"text"}, "SHARED": {"section", "text"}}
+    _, prompt = tagged(value["prompt"], prompts, name)
+    if "text" in prompt:
+        _ = string(prompt["text"], name)
+    kinds = {"SECTION": {"section", "text"}, "PROMPT": {"text"}, "NOTHING": set[str]()}
+    _, expected = tagged(value["expected"], kinds, name)
+    for each in expected.values():
+        _ = text(each, name)
+    for each in (prompt, expected):
+        if "section" in each and SECTION.fullmatch(text(each["section"], name)) is None:
+            raise bad(name, "has a section that Pi refuses")
+    return name
+
+
 def document(name: str) -> JsonObject:
     return obj(load((CONTRACT / name).read_bytes(), name), name)
 
@@ -317,6 +344,9 @@ def cases() -> Iterator[tuple[str, Callable[[Json], str], Json]]:
     value = fields(document("payloads.json"), {"cases"}, "payloads.json")
     for case in array(value["cases"], "payloads.json"):
         yield "payloads.json", mapping, case
+    value = fields(document(GUIDANCE), {"cases"}, GUIDANCE)
+    for case in array(value["cases"], GUIDANCE):
+        yield GUIDANCE, guidance, case
 
 
 def repeated(names: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -332,7 +362,7 @@ def test_the_directory_has_these_files_alone() -> None:
 
 def test_each_case_has_its_form_and_a_name_of_its_own() -> None:
     names = [(file, read(case)) for file, read, case in cases()]
-    assert {file for file, _ in names} == {"payloads.json", *FILES.values()}
+    assert {file for file, _ in names} == {"payloads.json", GUIDANCE, *FILES.values()}
     assert repeated(names) == []
     assert repeated([*names, names[0]]) == [names[0]]
 
@@ -354,6 +384,20 @@ def without_enum(value: Json, *at: str | int) -> Iterator[tuple[tuple[str | int,
                     yield place, [*value[:i], other, *value[i + 1 :]]
         case _:
             pass
+
+
+def test_a_fault_in_an_instruction_case_is_refused() -> None:
+    case = obj(array(document(GUIDANCE)["cases"], GUIDANCE)[0], GUIDANCE)
+    refused: JsonObject = {**obj(case["expected"], GUIDANCE), "section": "xchg-My"}
+    others: list[tuple[JsonObject, str]] = [
+        ({**case, "plugin": "my craft"}, "names no plugin"),
+        ({**case, "files": []}, "has no file"),
+        ({**case, "expected": refused}, "a section that Pi refuses"),
+    ]
+    _ = guidance(case)
+    for other, cause in others:
+        with pytest.raises(Rejected, match=cause):
+            _ = guidance(other)
 
 
 CLOSED = {"type", "ownRule", "user", "event", "tool", "session", "hook_event_name", "tool_name"}
