@@ -14,7 +14,7 @@
         "commands/release/tag.md": "sha256:f341d1b0312f1274c8dcd6445652b75c9992b93ed8236ae16fb0883b45139905",
         "hooks.json": "sha256:6d557b5e78aaa968844657405759d90494b0b42303f3fadf3f5001a226d4d726",
         "hooks/hooks.json": "sha256:5a97fd460cc4d17be49ff0d6d2f18b8ca2a7773d8194e9302048c47f494165d8",
-        "plugin.json": "sha256:05c48c569907ddad5c4be160a390bebed810a1a92d6326ecb5db6b85575de516"
+        "plugin.json": "sha256:f459326315f58f7d47042a3e503b3fbd1c2262439514054e18b82a6bbf08103c"
       },
       "executables": []
     }

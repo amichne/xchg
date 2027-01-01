@@ -1,0 +1,38 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No pi field holds this copilot value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "copilot.manifest.$schema",
+    "detail": "No pi field holds this copilot value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "copilot.manifest.agents",
+    "detail": "No pi field holds this copilot value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-c.md",
+    "detail": "Converted com.github.copilot/agents/c.agent.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-d.md",
+    "detail": "Converted com.github.copilot/agents/d.md to a Pi prompt that keeps only its description"
+  }
+]

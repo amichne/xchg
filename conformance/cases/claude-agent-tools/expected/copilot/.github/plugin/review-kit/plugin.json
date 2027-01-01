@@ -3,5 +3,12 @@
   "version": "1.0.0",
   "description": "Review a change.",
   "skills": "./skills",
-  "agents": "./agents"
+  "agents": [
+    "./agents/guard.md",
+    "./agents/helper.md",
+    "./agents/maker.md",
+    "./agents/reader.md",
+    "./agents/researcher.md",
+    "./agents/searcher.md"
+  ]
 }

@@ -12,6 +12,7 @@ from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
 from xchg.ir import Kind
+from xchg.jsonvalue import Rejected
 from xchg.paths import relative
 
 if TYPE_CHECKING:
@@ -24,6 +25,10 @@ CLAUDE_SKILLS = "skills"
 CLAUDE_HOOKS = "hooks/hooks.json"
 CLAUDE_MCP = ".mcp.json"
 CODEX_HOOKS = "hooks/hooks.json"
+COPILOT_AGENTS = "agents"
+"""The directory that Copilot scans by default, and the field of a legacy manifest that replaces it."""
+COPILOT_AGENT_PLUGINS_AGENTS = "com.github.copilot/agents"
+"""The one directory that Copilot scans with an Agent Plugins manifest."""
 COPILOT_HOOKS = "hooks.json"
 """The one that xchg writes."""
 COPILOT_LEGACY_HOOKS = (COPILOT_HOOKS, "hooks/hooks.json")
@@ -176,6 +181,75 @@ def copilot_portable(files: Container[str], manifest: JsonObject) -> str | None:
             return None
 
 
+@dataclass(frozen=True, slots=True)
+class CopilotAgents:
+    """The one rule for which agent files Copilot registers.
+
+    Each place that is absent registers nothing, and Copilot does not return to the default then.
+    """
+
+    directories: tuple[str, ...] = ()
+    """Copilot registers the `.md` files directly in them, and none in their subfolders."""
+    files: tuple[str, ...] = ()
+
+    def registers(self, key: str) -> bool:
+        """Whether Copilot registers the file `key`."""
+        directory = key.rpartition("/")[0]
+        return key in self.files or (key.endswith(".md") and directory in self.directories)
+
+
+COPILOT_DEFAULT_AGENTS = CopilotAgents(directories=(COPILOT_AGENTS,))
+
+
+class CopilotAgentsUnmodeled(Enum):
+    """An `agents` value of a legacy manifest that no run of Copilot CLI 1.0.129 covers."""
+
+    NO_PATH = "a value with something that is no path in the plugin"
+    DIRECTORIES = "a list with more than one directory"
+    REPEATED = "a list that names a file twice"
+
+
+def copilot_agents(manifest: JsonObject) -> CopilotAgents | CopilotAgentsUnmodeled:
+    """What a Copilot manifest registers as agents."""
+    match copilot_manifest(manifest):
+        case CopilotManifest.LEGACY:
+            return _legacy_agents(manifest.get(COPILOT_AGENTS))
+        case CopilotManifest.AGENT_PLUGINS_1_0 | CopilotManifest.AGENT_PLUGINS_1_1:
+            return CopilotAgents(directories=(COPILOT_AGENT_PLUGINS_AGENTS,))
+        case CopilotManifest.UNSUPPORTED:
+            return CopilotAgents()  # Copilot rejects the whole plugin
+
+
+def _legacy_agents(value: Json) -> CopilotAgents | CopilotAgentsUnmodeled:
+    """`null` is the same as no value. An empty list registers nothing."""
+    match value:
+        case None:
+            return COPILOT_DEFAULT_AGENTS
+        case str():
+            return _named_agents([value])
+        case list():
+            return _named_agents(value)
+        case bool() | int() | float() | dict():
+            return CopilotAgentsUnmodeled.NO_PATH
+
+
+def _named_agents(items: list[Json]) -> CopilotAgents | CopilotAgentsUnmodeled:
+    """A path that ends with `.md` is a file, and any other one is a directory."""
+    try:
+        paths = [relative(item) for item in items if isinstance(item, str)]
+    except Rejected:
+        return CopilotAgentsUnmodeled.NO_PATH
+    if len(paths) != len(items):
+        return CopilotAgentsUnmodeled.NO_PATH
+    files = tuple(path for path in paths if path.endswith(".md"))
+    directories = tuple(path for path in paths if not path.endswith(".md"))
+    if len(directories) > 1:
+        return CopilotAgentsUnmodeled.DIRECTORIES
+    if len(set(files)) != len(files) or any(f.rpartition("/")[0] in directories for f in files):
+        return CopilotAgentsUnmodeled.REPEATED
+    return CopilotAgents(directories, files)
+
+
 class CodexUnmodeled(Enum):
     """What Codex 0.180.0 did with a `hooks` value that xchg does not model. See docs/evaluation.md."""
 
@@ -302,8 +376,7 @@ class Named:
 
     skills: str | None = None
     """The skills directory. Claude also scans its own one, so it does not use this value."""
-    agents: str | None = None
-    """The agents directory. Claude has its own rule, so it does not use this value."""
+    copilot_agents: CopilotAgents = COPILOT_DEFAULT_AGENTS
     claude_agents: ClaudeAgents = ClaudeAgents()
     claude_hooks: ClaudeHooks = ClaudeHooks.MANIFEST
     hooks: HooksRule = HooksKey.ABSENT
@@ -330,13 +403,6 @@ class Files:
 
 
 @dataclass(frozen=True, slots=True)
-class MarkdownIn:
-    """The Markdown files directly in a directory."""
-
-    directory: str
-
-
-@dataclass(frozen=True, slots=True)
 class MarkdownBelow:
     """The Markdown files in a directory, at every depth."""
 
@@ -350,7 +416,7 @@ class SkillsIn:
     directory: str
 
 
-type Location = Nowhere | Files | MarkdownIn | MarkdownBelow | SkillsIn | ClaudeAgents
+type Location = Nowhere | Files | MarkdownBelow | SkillsIn | ClaudeAgents | CopilotAgents
 
 
 def location(host: HostName, kind: Kind, named: Named) -> Location:
@@ -398,7 +464,7 @@ def _copilot(kind: Kind, named: Named) -> Location:
         case Kind.SKILL:
             return Nowhere() if named.skills is None else SkillsIn(named.skills)
         case Kind.AGENT:
-            return Nowhere() if named.agents is None else MarkdownIn(named.agents)
+            return named.copilot_agents
         case Kind.HOOKS:
             return _default_hooks(named.hooks, COPILOT_LEGACY_HOOKS)
         case Kind.COMMAND | Kind.MCP | Kind.INSTRUCTION:
@@ -424,7 +490,7 @@ def registers_agent(host: HostName, key: str, named: Named) -> bool:
     match location(host, Kind.AGENT, named):
         case ClaudeAgents() as agents:
             return agents.registers(key)
-        case Nowhere() | Files() | MarkdownIn() | MarkdownBelow() | SkillsIn():
+        case Nowhere() | Files() | MarkdownBelow() | SkillsIn() | CopilotAgents():
             return component_at(host, Kind.AGENT, key, named) == key
 
 
@@ -438,8 +504,8 @@ def component_at(host: HostName, kind: Kind, key: str, named: Named) -> str | No
             return None
         case Files(paths):
             return key if key in paths else None
-        case MarkdownIn(directory):
-            return key if key.endswith(".md") and key.rpartition("/")[0] == directory else None
+        case CopilotAgents() as agents:
+            return key if agents.registers(key) else None
         case MarkdownBelow(directory):
             return key if key.endswith(".md") and key.startswith(directory + "/") else None
         case ClaudeAgents() as agents:

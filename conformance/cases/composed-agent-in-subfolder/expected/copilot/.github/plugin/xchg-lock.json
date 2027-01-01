@@ -9,7 +9,7 @@
       "path": ".github/plugin/release-kit",
       "files": {
         "agents/review/reviewer.md": "sha256:7e094b1465fb68b320879d65d745e88c6a193189e6680b9353d836a131edd1a3",
-        "plugin.json": "sha256:8b937c186c9801fbd63b66f7db4b214b98de549a8d7d9ee536799159937cd297"
+        "plugin.json": "sha256:3c6483cb72c382abaff203770c6a60987b49e555dbee4640637943ff5a5b58d8"
       },
       "executables": [],
       "sources": {

@@ -7,21 +7,9 @@
   },
   {
     "plugin": "review-kit",
-    "code": "DROPPED",
-    "subject": "helpers/scout.md",
-    "detail": "Agent 'scout' preloads plan: copilot registers no agent at this path"
-  },
-  {
-    "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "abilities/review",
     "detail": "Copilot registers one skills directory per plugin"
-  },
-  {
-    "plugin": "review-kit",
-    "code": "REFERENCE_ONLY",
-    "subject": "helpers/scout.md",
-    "detail": "Copilot registers one agents directory per plugin"
   },
   {
     "plugin": "review-kit",

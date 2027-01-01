@@ -152,6 +152,11 @@ the file at `hooks.json`. With an Agent Plugins manifest, Copilot loads
 place, where the target loads it and the IR has no hook component, rejects with `STORED_HOOKS`.
 `docs/evaluation.md` has the places of each host and the values that replace them.
 
+An agent file for Copilot is the other exception. A projection lists the agent files of the IR in
+`agents` of a legacy manifest, so Copilot registers those and no stored file. For a plugin without an
+agent, an empty list turns off the stored files in `agents/`.
+[Agents that Copilot registers](docs/evaluation.md#agents-that-copilot-registers) has the rule.
+
 Between Claude, Codex, and Copilot a projection translates each registered hook file entry by entry.
 The target file has the target's names for events, tools, and the plugin root. Each entry that the
 target cannot hold is `DROPPED`. Each kept entry that can do something else there is `REWRITTEN`.

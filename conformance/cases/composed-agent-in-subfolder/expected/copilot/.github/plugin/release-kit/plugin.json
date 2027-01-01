@@ -2,5 +2,7 @@
   "name": "release-kit",
   "version": "1.0.0",
   "description": "Release helpers.",
-  "agents": "./agents/review"
+  "agents": [
+    "./agents/review/reviewer.md"
+  ]
 }

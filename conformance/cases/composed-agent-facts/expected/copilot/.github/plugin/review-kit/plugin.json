@@ -2,5 +2,10 @@
   "name": "review-kit",
   "version": "1.0.0",
   "description": "Review a change.",
-  "agents": "./agents"
+  "agents": [
+    "./agents/bare.md",
+    "./agents/differs.md",
+    "./agents/freed.md",
+    "./agents/native.md"
+  ]
 }

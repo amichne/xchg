@@ -9,7 +9,7 @@
       "path": ".github/plugin/review-kit",
       "files": {
         "agents/critic.md": "sha256:ae6623e9f6e68f4ca58ee4bdd5b0dbb4396c105603dfef22e6ab625a80ac39a1",
-        "plugin.json": "sha256:31203363b2e99422eda4328b43efd6faae7145f31e498c0ee99c7fa2768f48a0",
+        "plugin.json": "sha256:d73cce8df8cd9177a138815682ca7a5a918440238a597aefbb0cca362a78c11d",
         "skills/checks/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949",
         "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa"
       },

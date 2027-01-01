@@ -1,0 +1,17 @@
+{
+  "name": "example-tools-pi",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [
+      "./review-kit/prompts/example-tools-c.md",
+      "./review-kit/prompts/example-tools-d.md"
+    ],
+    "extensions": []
+  }
+}

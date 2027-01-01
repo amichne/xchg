@@ -68,7 +68,7 @@ def pi(root: Path, stored: str) -> ir.Marketplace:
 
 
 def claude(root: Path, stored: str) -> ir.Marketplace:
-    """A Claude plugin with one more agent, so that Copilot registers an agents directory."""
+    """A Claude plugin with one more agent, so that Copilot gets a list of agent files."""
     write(
         root,
         ".claude-plugin/marketplace.json",
@@ -124,7 +124,6 @@ PAIRS: list[tuple[str, Origin, str, str, str]] = [
     ("claude", codex, ".mcp.json", "MCP", ".mcp.json"),
     ("codex", pi, "skills/stored/SKILL.md", "SKILL", "skills/stored"),
     ("copilot", pi, "skills/stored/SKILL.md", "SKILL", "skills/stored"),
-    ("copilot", composed, "agents/stored.md", "AGENT", "agents/stored.md"),
 ]
 
 
@@ -178,8 +177,8 @@ def test_a_registered_mcp_file_keeps_claude_from_the_stored_one(tmp_path: Path) 
     assert [f.subject for f in projection.findings if f.plugin == "kit"] == []
 
 
-def test_a_directory_that_only_the_target_manifest_names_is_searched(tmp_path: Path) -> None:
-    """A producer can state Copilot's agents directory for a plugin that registers no agent."""
+def test_a_directory_that_the_ir_names_for_copilot_registers_no_stored_file(tmp_path: Path) -> None:
+    """The IR has no agent, so the value would make Copilot register one that nothing states."""
     write(tmp_path, "kit/helpers/stored.md", SKILL)
     plugin = ir.Plugin(
         "kit",
@@ -188,15 +187,15 @@ def test_a_directory_that_only_the_target_manifest_names_is_searched(tmp_path: P
     )
     market = ir.Marketplace("codex", "tools", (plugin,))
     projection = HOSTS["copilot"].project(market, tmp_path)
-    assert activated("copilot", market, projection) == {("AGENT", "helpers/stored.md")}
-    assert [f.subject for f in projection.findings if f.plugin == "kit"] == [
-        "AGENT helpers/stored.md"
+    assert activated("copilot", market, projection) == set()
+    assert [(f.code.value, f.subject) for f in projection.findings if f.plugin == "kit"] == [
+        ("DROPPED", "copilot.manifest.agents")
     ]
 
 
-def test_a_claude_tree_leaves_no_agent_for_copilot_to_find(tmp_path: Path) -> None:
-    """Claude registers every agent that Copilot could find, so only an IR file reaches that."""
-    market = claude(tmp_path, "agents/stored.md")
+@pytest.mark.parametrize("origin", [claude, composed], ids=_ids)
+def test_a_list_keeps_copilot_from_a_file_beside_an_agent(origin: Origin, tmp_path: Path) -> None:
+    market = origin(tmp_path, "agents/stored.md")
     assert activated("copilot", market, HOSTS["copilot"].project(market, tmp_path)) == set()
 
 

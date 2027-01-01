@@ -25,13 +25,19 @@ from xchg.agenttools import EmptyList, NoAgentFile, ToolTable
 from xchg.claudehooks import InlineHooks, Manifest, NoInlineHooks, NoManifest
 from xchg.discovery import (
     CLAUDE_HOOKS,
+    COPILOT_AGENTS,
     COPILOT_HOOKS,
+    CopilotAgents,
+    CopilotAgentsUnmodeled,
+    CopilotManifest,
     FixedHooks,
     HookFile,
     HooksKey,
     HooksRule,
     HostName,
     Named,
+    copilot_agents,
+    copilot_manifest,
     found,
     hooks_rule,
     registers_agent,
@@ -1478,7 +1484,23 @@ def redundant_fields(plugin: Plugin) -> JsonObject:
         result["author"] = person_json(plugin.author)
     if plugin.keywords:
         result["keywords"] = list(plugin.keywords)
+    copilot = section(plugin.extensions, HostName.COPILOT, "manifest") or {}
+    if _states_agents(plugin, copilot):
+        result[COPILOT_AGENTS] = copilot[COPILOT_AGENTS]
     return result
+
+
+def _states_agents(plugin: Plugin, manifest: JsonObject) -> bool:
+    """Whether `agents` of a legacy Copilot manifest says only what the agents of the IR say."""
+    if COPILOT_AGENTS not in manifest or copilot_manifest(manifest) is not CopilotManifest.LEGACY:
+        return False
+    match copilot_agents(manifest):
+        case CopilotAgentsUnmodeled():
+            return False
+        case CopilotAgents() as named:
+            agents = plugin.of(Agent)
+            nothing = named == CopilotAgents()
+            return all(named.registers(agent.path) for agent in agents) and bool(agents or nothing)
 
 
 def kept_keys(host: Convention, entry: JsonObject, source: JsonObject | None = None) -> JsonObject:
