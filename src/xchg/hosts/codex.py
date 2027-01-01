@@ -25,6 +25,7 @@ from xchg.hosts.base import (
     kept_keys,
     locked,
     manifest_fields,
+    mark_default,
     modeled,
     plugin_from,
     redundant_fields,
@@ -120,7 +121,7 @@ class Codex:
             components += skills
         by_default = default_hooks(files, CODEX, manifest, name)
         if by_default:
-            extension["hooks"] = HooksNamed.DEFAULT.value
+            mark_default(extension, CODEX, manifest)
         components += [Hooks(_stem(path), path) for path in by_default]
         hooks = manifest.get("hooks")
         if hooks is not None:

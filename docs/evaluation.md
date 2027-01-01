@@ -152,7 +152,8 @@ that holds a file at, beside, and below every place.
 | Codex, Copilot | `SKILL` | `<name>/SKILL.md` in the directory that the manifest names in `skills` |
 | Copilot | `AGENT` | `*.md` in the directory that the manifest names in `agents` |
 | Codex | `HOOKS` | `hooks/hooks.json`, unless the manifest has `hooks` |
-| Copilot | `HOOKS` | `hooks.json` or `hooks/hooks.json`, unless the manifest has `hooks` |
+| Copilot, legacy manifest | `HOOKS` | `hooks.json` or `hooks/hooks.json`, unless the manifest has `hooks` |
+| Copilot, Agent Plugins manifest | `HOOKS` | `com.github.copilot/hooks/hooks.json` |
 
 Amp and Pi find nothing by location. The table states what xchg's ingest does; no native
 host has confirmed it here.
@@ -812,19 +813,38 @@ manifest replaces them:
 | --- | --- | --- | --- |
 | Claude | `hooks/hooks.json` | No manifest. Without one, the inline hooks of the entry | Measured, see the section above |
 | Codex | `hooks/hooks.json` | A path, a list of paths, or inline hooks in `hooks` of the manifest | "If a manifest defines `hooks`, Codex uses those manifest entries instead of the default `hooks/hooks.json`." |
-| Copilot | `hooks.json` or `hooks/hooks.json` | A path or inline hooks in `hooks` of the manifest | "Legacy plugins: `hooks.json` or `hooks/hooks.json`." Of the path fields: "The CLI uses default conventions if omitted." |
+| Copilot, legacy manifest | `hooks.json` or `hooks/hooks.json` | A path or inline hooks in `hooks` of the manifest | "Legacy plugins: `hooks.json` or `hooks/hooks.json`." Of the path fields: "The CLI uses default conventions if omitted." |
+| Copilot, Agent Plugins manifest | `com.github.copilot/hooks/hooks.json` | Nothing | "These locations apply only to Agent Plugins 1.0 plugins." |
 
 No Codex or Copilot binary ran here. The sentence of Copilot says what an absent field does, so that a
 present one replaces the default is read from it. No page explains an empty value, `null`, a list on
 Copilot, or on Codex a path without `./`, an item that is neither a path nor inline hooks, or a list
 that has both kinds.
 
+`copilot_manifest` reads the format of a Copilot manifest from its `$schema`. Copilot "recognizes the
+canonical `$schema` values for Agent Plugins" 1.0.0 and 1.1.0, and "a manifest without one of these
+exact values uses the legacy format".
+
+- In an Agent Plugins manifest, `hooks` is no field: "Unknown top-level fields are reported and
+  ignored." So an ingest registers only the file in `com.github.copilot`. The value stays in the
+  extension, and another host reports it as `DROPPED`. The `copilot-agent-plugin` case has an ignored
+  `hooks.json`.
+- Copilot rejects a plugin with another version of Agent Plugins, so xchg rejects it with
+  `UNSUPPORTED_MANIFEST`. That a URL below `https://agent-plugins.org/schemas/` is such a version is an
+  assumption.
+- xchg writes the legacy form. An IR document that has an Agent Plugins `$schema` for Copilot and a hook
+  file at another place rejects with `UNSUPPORTED_MANIFEST`.
+- Only the hooks of this format are modeled. Its fixed `skills/`, its `mcp.json`, and the agents,
+  commands, rules, and LSP servers in `com.github.copilot` are not, so such files are only copied. Nor
+  is the `plugin.json` at the root that Codex reads `extensions.com.openai` from, or a legacy manifest
+  of Copilot at another path than the root.
+
 - An ingest takes the file at such a place as a component. When the manifest has a value that no page
   explains, and there is a file at such a place, it rejects with `UNDECIDABLE_HOOKS`.
 - The extension of the host then has `"hooks": "DEFAULT"`, so a projection to the same host writes no
   `hooks` value that the author did not write. An IR document in which the mark has another value, or
   stands beside a `hooks` value of the manifest or without exactly one hook component at such a place,
-  rejects with `INVALID_EXTENSION` in a projection to that host.
+  rejects with `INVALID_EXTENSION` in a projection to that host. An Agent Plugins manifest needs no mark.
 - A projection rejects with `STORED_HOOKS` when it would leave a file at such a place that the target
   loads and that xchg did not register there. That is any stored file, whatever its origin. With a hook
   component for the target, Codex and Copilot get a `hooks` value, which replaces the default, so the
@@ -1729,9 +1749,9 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 35 | 28 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
-| Codex | 37 | 27 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
-| Copilot | 13 | 11 | `POWERSHELL` 2 |
+| Claude | 36 | 29 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
+| Codex | 38 | 28 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
+| Copilot | 17 | 15 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -1791,6 +1811,14 @@ The files that reject are not in these totals.
 | `composed-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `composed-basic/expected/copilot/.github/plugin/craft/hooks.json` | 1 | 1 | none |
 | `composed-basic/input/source/hooks/scope.hooks.json` | 1 | 1 | none |
+| `copilot-agent-plugin/expected/claude/plugins/review-kit/com.github.copilot/hooks/hooks.json` | 1 | 1 | none |
+| `copilot-agent-plugin/expected/claude/plugins/review-kit/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
+| `copilot-agent-plugin/expected/codex/.agents/plugins/review-kit/com.github.copilot/hooks/hooks.json` | 1 | 1 | none |
+| `copilot-agent-plugin/expected/codex/.agents/plugins/review-kit/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
+| `copilot-agent-plugin/expected/copilot/.github/plugin/review-kit/com.github.copilot/hooks/hooks.json` | 1 | 1 | none |
+| `copilot-agent-plugin/expected/copilot/.github/plugin/review-kit/hooks.json` | 1 | 1 | none |
+| `copilot-agent-plugin/input/.github/plugin/review-kit/com.github.copilot/hooks/hooks.json` | 1 | 1 | none |
+| `copilot-agent-plugin/input/.github/plugin/review-kit/hooks.json` | 1 | 1 | none |
 | `copilot-basic/expected/copilot/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
 | `copilot-basic/input/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
 | `ir-entry-hooks/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |

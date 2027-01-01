@@ -27,6 +27,7 @@ COPILOT_HOOKS = "hooks.json"
 """The one that xchg writes."""
 COPILOT_LEGACY_HOOKS = (COPILOT_HOOKS, "hooks/hooks.json")
 """The page joins both with "or", and does not say what Copilot does with two files."""
+COPILOT_AGENT_PLUGINS_HOOKS = "com.github.copilot/hooks/hooks.json"
 
 
 class HostName(StrEnum):
@@ -106,12 +107,38 @@ class HooksKey(Enum):
     """No page says what the value does, so nothing may rely on it."""
 
 
+class CopilotManifest(Enum):
+    """Which format a root `plugin.json` of Copilot has. Its `$schema` alone decides."""
+
+    LEGACY = "LEGACY"
+    AGENT_PLUGINS = "AGENT_PLUGINS"
+    """A version of Agent Plugins that Copilot supports. Only `name` and metadata are its fields."""
+    UNSUPPORTED = "UNSUPPORTED"
+    """Another version of Agent Plugins. Copilot rejects the whole plugin."""
+
+
+AGENT_PLUGINS = "https://agent-plugins.org/schemas/"
+AGENT_PLUGINS_VERSIONS = frozenset(
+    f"{AGENT_PLUGINS}{version}/plugin.schema.json" for version in ("1.0.0", "1.1.0")
+)
+
+
+def copilot_manifest(manifest: JsonObject) -> CopilotManifest:
+    schema = manifest.get("$schema")
+    if not isinstance(schema, str) or not schema.startswith(AGENT_PLUGINS):
+        return CopilotManifest.LEGACY
+    supported = schema in AGENT_PLUGINS_VERSIONS
+    return CopilotManifest.AGENT_PLUGINS if supported else CopilotManifest.UNSUPPORTED
+
+
 def hooks_key(host: HostName, manifest: JsonObject) -> HooksKey:
     """docs/evaluation.md cites the page of each vendor."""
     match host:
         case HostName.CODEX:
             documents = _codex_documents
         case HostName.COPILOT:
+            if copilot_manifest(manifest) is not CopilotManifest.LEGACY:
+                return HooksKey.ABSENT  # the page says that Copilot ignores the field
             documents = _copilot_documents
         case HostName.CLAUDE | HostName.AMP | HostName.PI:
             return HooksKey.ABSENT
@@ -145,13 +172,14 @@ class Named:
     claude_hooks: ClaudeHooks = ClaudeHooks.MANIFEST
     hooks: HooksKey = HooksKey.ABSENT
     """For Codex and Copilot. Claude has its own rule, so it does not use this value."""
+    copilot: CopilotManifest = CopilotManifest.LEGACY
     mcp: str | None = None
     """The MCP file, which Claude reads in place of the one at its default location."""
 
 
 def with_manifest(named: Named, host: HostName, manifest: JsonObject) -> Named:
     """`named`, with what the manifest of Codex or Copilot says about the default hook files."""
-    return replace(named, hooks=hooks_key(host, manifest))
+    return replace(named, hooks=hooks_key(host, manifest), copilot=copilot_manifest(manifest))
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,7 +265,13 @@ def _copilot(kind: Kind, named: Named) -> Location:
         case Kind.AGENT:
             return Nowhere() if named.agents is None else MarkdownIn(named.agents)
         case Kind.HOOKS:
-            return _default_hooks(named, COPILOT_LEGACY_HOOKS)
+            match named.copilot:
+                case CopilotManifest.LEGACY:
+                    return _default_hooks(named, COPILOT_LEGACY_HOOKS)
+                case CopilotManifest.AGENT_PLUGINS:
+                    return Files((COPILOT_AGENT_PLUGINS_HOOKS,))
+                case CopilotManifest.UNSUPPORTED:
+                    return Nowhere()
         case Kind.COMMAND | Kind.MCP | Kind.INSTRUCTION:
             return Nowhere()
 

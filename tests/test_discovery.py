@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from xchg.discovery import HooksKey, HostName, Named, component_at
+from xchg.discovery import CopilotManifest, HooksKey, HostName, Named, component_at
 from xchg.hosts import HOSTS, amp
 from xchg.ir import Kind
 from xchg.paths import File, Memory
@@ -32,6 +32,7 @@ CANDIDATES = [
     *(directory + "hooks.json" for directory in DIRECTORIES),
     *(directory + ".mcp.json" for directory in DIRECTORIES),
     "hooks/x.hooks.json",
+    "com.github.copilot/hooks/hooks.json",
     "mcp.json",
     "AGENTS.md",
 ]
@@ -53,6 +54,7 @@ CLAUDE_FINDS = {
 }
 CODEX_LOADS = {Kind.HOOKS: {"hooks/hooks.json"}}
 COPILOT_LOADS = {Kind.HOOKS: {"hooks.json", "hooks/hooks.json"}}
+AGENT_PLUGIN: JsonObject = {"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"}
 NAMED = {"hooks": "./hooks/x.hooks.json"}
 REPLACED = Named(hooks=HooksKey.REPLACES)
 ELSEWHERE = Named(skills="abilities", agents="helpers", mcp="mcp.json")
@@ -75,6 +77,12 @@ FINDS: list[tuple[HostName, JsonObject, Named, dict[Kind, set[str]]]] = [
     ),
     (HostName.COPILOT, {}, Named(), COPILOT_LOADS),
     (HostName.COPILOT, {**NAMED}, REPLACED, {}),
+    (
+        HostName.COPILOT,
+        AGENT_PLUGIN,
+        Named(copilot=CopilotManifest.AGENT_PLUGINS),
+        {Kind.HOOKS: {"com.github.copilot/hooks/hooks.json"}},
+    ),
     (
         HostName.COPILOT,
         {"skills": "./abilities", "agents": "./helpers"},

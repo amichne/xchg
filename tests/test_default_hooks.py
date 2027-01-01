@@ -365,3 +365,97 @@ def test_without_a_plugin_json_the_whole_file_is_replaced(tmp_path: Path) -> Non
     found = [f for f in HOSTS["claude"].project(source, tmp_path).findings if f.subject == FILE]
     assert [f.code for f in found] == [Code.REFERENCE_ONLY]
     assert "replace every hook file" in found[0].detail
+
+
+AGENT_PLUGINS = "https://agent-plugins.org/schemas/{}/plugin.schema.json"
+NAMESPACED = "com.github.copilot/hooks/hooks.json"
+VERSIONS = ["1.0.0", "1.1.0"]
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+@pytest.mark.parametrize(
+    "fields", [{}, {"hooks": f"./{OWN}"}, {"hooks": []}], ids=["no field", "a path", "a list"]
+)
+def test_an_agent_plugin_of_copilot_has_its_own_hook_file(
+    fields: JsonObject, version: str, tmp_path: Path
+) -> None:
+    """The page says that Copilot ignores `hooks` in such a manifest, and the legacy places too."""
+    manifest: JsonObject = {"$schema": AGENT_PLUGINS.format(version), **fields}
+    source = tree(tmp_path, "copilot", manifest, {}, ROOT_FILE, FILE, OWN, NAMESPACED)
+    checked = check(HOSTS["copilot"], source)
+    assert hook_paths(checked.market) == [NAMESPACED]
+    name = "/".join(TREES["copilot"][1:])
+    written = HOSTS["copilot"].project(checked.market, source).files[name].data
+    assert json.loads(written) == json.loads((source / name).read_bytes())
+    files = HOSTS["codex"].project(checked.market, source).files
+    codex = json.loads(files["/".join(TREES["codex"][1:])].data)
+    assert codex["hooks"] == [f"./{NAMESPACED}"]
+
+
+def test_an_agent_plugin_without_its_own_hook_file_has_no_hook(tmp_path: Path) -> None:
+    manifest: JsonObject = {"$schema": AGENT_PLUGINS.format("1.0.0"), "hooks": f"./{OWN}"}
+    source = tree(tmp_path, "copilot", manifest, {}, ROOT_FILE, OWN)
+    market = check(HOSTS["copilot"], source).market
+    assert hook_paths(market) == []
+    dropped = [f.subject for f in HOSTS["codex"].project(market, source).findings]
+    assert "copilot.manifest.hooks" in dropped
+
+
+@pytest.mark.parametrize("schema", ["https://example.com/plugin.json", 1, None])
+def test_another_schema_is_legacy(schema: Json, tmp_path: Path) -> None:
+    source = tree(tmp_path, "copilot", {"$schema": schema}, {}, FILE, NAMESPACED)
+    assert hook_paths(check(HOSTS["copilot"], source).market) == [FILE]
+
+
+UNSUPPORTED = (
+    "kit: copilot supports versions 1.0.0 and 1.1.0 of Agent Plugins and rejects a plugin with "
+    "another one, and its manifest has the '$schema' " + repr(AGENT_PLUGINS.format("2.0.0"))
+)
+
+
+def test_an_unsupported_version_of_agent_plugins_rejects(tmp_path: Path) -> None:
+    manifest: JsonObject = {"$schema": AGENT_PLUGINS.format("2.0.0")}
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].ingest(tree(tmp_path, "copilot", manifest, {}, FILE))
+    assert (outcome.value.code, outcome.value.message) == ("UNSUPPORTED_MANIFEST", UNSUPPORTED)
+    source = composed(tmp_path, hooks=(OWN,), sections={"copilot": {"manifest": manifest}})
+    with pytest.raises(Rejected) as written:
+        _ = HOSTS["copilot"].project(source, tmp_path)
+    assert (written.value.code, written.value.message) == ("UNSUPPORTED_MANIFEST", UNSUPPORTED)
+
+
+def agent_plugin(root: Path, *stored: str, hooks: tuple[str, ...], origin: str) -> Marketplace:
+    manifest: JsonObject = {"$schema": AGENT_PLUGINS.format("1.0.0")}
+    return composed(
+        root, *stored, hooks=hooks, origin=origin, sections={"copilot": {"manifest": manifest}}
+    )
+
+
+def test_a_hook_file_that_an_agent_plugin_cannot_name_rejects(tmp_path: Path) -> None:
+    """xchg writes `hooks.json` for another origin, and no field of such a manifest names it."""
+    for origin in ("codex", "copilot"):
+        with pytest.raises(Rejected) as outcome:
+            _ = HOSTS["copilot"].project(
+                agent_plugin(tmp_path, hooks=(OWN,), origin=origin), tmp_path
+            )
+        assert outcome.value.code == "UNSUPPORTED_MANIFEST"
+        written = ROOT_FILE if origin == "codex" else OWN
+        assert outcome.value.message == (
+            f"kit: an Agent Plugins manifest of copilot cannot name {written}, and copilot loads "
+            f"only {NAMESPACED}"
+        )
+
+
+def test_a_stored_file_at_the_place_of_an_agent_plugin_rejects(tmp_path: Path) -> None:
+    source = agent_plugin(tmp_path, NAMESPACED, hooks=(), origin="pi")
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].project(source, tmp_path)
+    assert outcome.value.code == "STORED_HOOKS"
+    assert outcome.value.message == (
+        f"kit: copilot loads hooks from {NAMESPACED} by default, but xchg registers no hooks there "
+        "for the plugin, and no field of an Agent Plugins manifest replaces the default"
+    )
+    legacy = composed(tmp_path, NAMESPACED)
+    assert HOSTS["copilot"].project(legacy, tmp_path).files
+    source = agent_plugin(tmp_path, FILE, ROOT_FILE, hooks=(), origin="pi")
+    assert HOSTS["copilot"].project(source, tmp_path).files

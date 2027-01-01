@@ -12,8 +12,12 @@ from typing import TYPE_CHECKING, assert_never
 
 from xchg import agenttools
 from xchg.discovery import (
+    COPILOT_AGENT_PLUGINS_HOOKS,
     COPILOT_HOOKS,
+    CopilotManifest,
     Named,
+    component_at,
+    copilot_manifest,
     found,
     with_manifest,
 )
@@ -36,6 +40,7 @@ from xchg.hosts.base import (
     kept_keys,
     locked,
     manifest_fields,
+    mark_default,
     modeled,
     plugin_from,
     redundant_fields,
@@ -138,9 +143,10 @@ class Copilot:
         shared = common(manifest)
         consumed = {"name", *shared.consumed}
         components = _components(name, files, manifest, consumed)
+        _supported(name, manifest)
         by_default = default_hooks(files, COPILOT, manifest, name)
         if by_default:
-            extension["hooks"] = HooksNamed.DEFAULT.value
+            mark_default(extension, COPILOT, manifest)
         components += [Hooks(_stem(path), path) for path in by_default]
         manifest_extras = without(manifest, consumed)
         if manifest_extras:
@@ -214,6 +220,7 @@ class Copilot:
         stored = tuple(files)
         registration = self._registration(build, plugin, skills)
         hooks = self._hooks(build, market, plugin, payload, entry)
+        _nameable(plugin, hooks)
         match hooks_named(plugin, COPILOT):
             case HooksNamed.STATED:
                 for path in hooks.paths:
@@ -282,6 +289,34 @@ class Copilot:
         return build.register_hooks(plugin, payload, OneDocument(COPILOT_HOOKS, detail), entry)
 
 
+def _supported(plugin: str, manifest: JsonObject) -> None:
+    """Reject a manifest that Copilot rejects, because then it loads nothing of the plugin."""
+    match copilot_manifest(manifest):
+        case CopilotManifest.LEGACY | CopilotManifest.AGENT_PLUGINS:
+            return
+        case CopilotManifest.UNSUPPORTED:
+            raise Rejected(
+                "UNSUPPORTED_MANIFEST",
+                f"{plugin}: copilot supports versions 1.0.0 and 1.1.0 of Agent Plugins and rejects "
+                f"a plugin with another one, and its manifest has the '$schema' "
+                f"{manifest['$schema']!r}",
+            )
+
+
+def _nameable(plugin: Plugin, hooks: RegisteredHooks) -> None:
+    """Reject hooks that the manifest in the IR cannot make Copilot load."""
+    _supported(plugin.name, hooks.manifest)
+    named = with_manifest(Named(), COPILOT.name, hooks.manifest)
+    for path in hooks.paths:
+        loads = component_at(COPILOT.name, Kind.HOOKS, path, named) == path
+        if named.copilot is CopilotManifest.AGENT_PLUGINS and not loads:
+            raise Rejected(
+                "UNSUPPORTED_MANIFEST",
+                f"{plugin.name}: an Agent Plugins manifest of copilot cannot name {path}, and "
+                f"copilot loads only {COPILOT_AGENT_PLUGINS_HOOKS}",
+            )
+
+
 def _spelled(place: Place, plugin_root: str | None) -> str:
     """A catalog's `source`: bare below `pluginRoot`, or else relative to the marketplace."""
     if plugin_root is not None:
@@ -328,7 +363,7 @@ def _components(
         *(agent_at(files, _agent_name(key), key, agenttools.COPILOT, plugin) for key in agents),
     ]
     hooks = manifest.get("hooks")
-    if isinstance(hooks, str):
+    if isinstance(hooks, str) and copilot_manifest(manifest) is CopilotManifest.LEGACY:
         consumed.add("hooks")
         path = relative(hooks)
         components.append(Hooks(_stem(path), path))
