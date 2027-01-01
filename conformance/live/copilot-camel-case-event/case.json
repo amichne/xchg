@@ -1,0 +1,63 @@
+{
+  "origin": "copilot",
+  "targets": [
+    "claude",
+    "codex"
+  ],
+  "session": {
+    "type": "SHELL",
+    "command": "true"
+  },
+  "expected": {
+    "copilot": [
+      {
+        "event": "SESSION_START",
+        "marker": "pair-start"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "pair-tool"
+      }
+    ],
+    "claude": [
+      {
+        "event": "SESSION_START",
+        "marker": "pair-start"
+      }
+    ],
+    "codex": [
+      {
+        "event": "SESSION_START",
+        "marker": "pair-start"
+      }
+    ]
+  },
+  "differences": [
+    {
+      "target": "claude",
+      "side": "ORIGIN_ONLY",
+      "run": {
+        "event": "PRE_TOOL",
+        "marker": "pair-tool"
+      },
+      "finding": {
+        "plugin": "pair",
+        "code": "DROPPED",
+        "subject": "hooks.json:preToolUse[0]"
+      }
+    },
+    {
+      "target": "codex",
+      "side": "ORIGIN_ONLY",
+      "run": {
+        "event": "PRE_TOOL",
+        "marker": "pair-tool"
+      },
+      "finding": {
+        "plugin": "pair",
+        "code": "DROPPED",
+        "subject": "hooks.json:preToolUse[0]"
+      }
+    }
+  ]
+}
