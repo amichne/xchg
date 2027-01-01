@@ -13,6 +13,7 @@
     "prompts": [
       "./review-kit/prompts/example-tools-critic.md",
       "./review-kit/prompts/example-tools-editor.md",
+      "./review-kit/prompts/example-tools-guide.md",
       "./review-kit/prompts/example-tools-historian.md",
       "./review-kit/prompts/example-tools-keeper.md",
       "./review-kit/prompts/example-tools-navigator.md",

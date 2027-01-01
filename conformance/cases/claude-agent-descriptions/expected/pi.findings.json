@@ -26,6 +26,12 @@
   {
     "plugin": "review-kit",
     "code": "REWRITTEN",
+    "subject": "prompts/example-tools-guide.md",
+    "detail": "Converted agents/guide.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
     "subject": "prompts/example-tools-historian.md",
     "detail": "Converted agents/historian.md to a Pi prompt that keeps only its description"
   },

@@ -3,7 +3,11 @@
 `read` decides a plain, quoted, or block scalar, on one line or on more. It finds the key with
 `blockyaml`, which wants every line to stand alone. So a quoted value that wraps is first
 replaced by an empty one on its own line, and everything else stays under the strict rules there.
-Where YAML refuses the value, or YAML 1.1 and 1.2 can disagree on it, the result is `Unread`.
+Where two readers can give different texts, or the end of the value is unclear, the result is
+`Unread`.
+
+YAML refuses some values that stand on one line, such as `Use when: files change`. Agent files
+have them, and a host that loads one can only take the line as the text. So `read` does too.
 """
 
 from __future__ import annotations
@@ -57,11 +61,23 @@ _BLOCK = re.compile(
 )
 _NO_PLAIN = re.compile(r"[,\[\]{}#&*!|>'\"%@`]|[-?:](?:[ \n]|$)")
 """The start of a value that is no plain scalar."""
-_COMMENT = re.compile(r" #.*")
-_KEY_MARK = re.compile(r":(?: |$)")
+_COMMENT = re.compile(r"[ \t]+#.*")
+_KEY_MARK = re.compile(r":(?:[ \t]|$)")
+_REFUSED = re.compile(
+    r"(?P<head>[\"']?(?P<key>\w[\w-]*)[\"']?[ \t]*:[ \t]+)"
+    r"(?P<value>(?:'(?:[^']|'')*'(?!')|\[[^\[\]{}\"'#]*\]|\{[^\[\]{}\"'#]*\}|\*[^ \t]*(?=[ \t]))"
+    r"[ \t]*[^ \t#].*)"
+)
+"""A key whose value has text after a string, a bracket, or an alias that ends on the line.
+
+Whatever follows on the lines below, YAML refuses it.
+"""
 _NO_STRING = re.compile(
     r"(?i:true|false|yes|no|on|off|null|y|n|~|=|<<|[-+]?\.(?:inf|nan))"
-    r"|[-+.]*[0-9][-+.:_ 0-9a-fA-FxXoOtTzZ]*"
+    r"|(?=[-+.]*[0-9])[-+]?[0-9_]*(?:\.[0-9_]*)?(?:[eE][-+]?[0-9]+)?"
+    r"|[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+(?:\.[0-9_]*)?"
+    r"|[-+]?0(?i:[xob][0-9a-f_]+)"
+    r"|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:(?:[Tt]|[ \t]+)[0-9]{1,2}(?::[0-9]{2}){2}(?:\.[0-9]*)?[ \t]*(?:Z|[-+][0-9:]+)?)?"
 )
 """A plain value that some YAML reader gives as another type, such as a boolean or a date."""
 _NO_YAML = re.compile("[^\t -~\xa0-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]|[\u2028\u2029]")
@@ -98,24 +114,72 @@ def read(inner: list[str], key: str) -> Reading:
 
 
 def _read(lines: list[str], key: str) -> Text | Missing:
+    try:
+        return _decided(lines, key)
+    except Rejected:
+        above = _up_to(lines, key)
+        if above is None:
+            raise
+        return _decided(above, key)
+
+
+def _up_to(lines: list[str], key: str) -> list[str] | None:
+    """The lines up to the end of the key's value, when no line below can state the key again.
+
+    YAML reads from the top, so what stands below the value cannot change it.
+    """
+    states = re.compile(rf"(?:{key}|\"{key}\"|'{key}')[ \t]*:(?:[ \t].*)?")
+    start = next((i for i, line in enumerate(lines) if states.fullmatch(line)), len(lines))
+    inside = takewhile(
+        lambda line: _IGNORED.fullmatch(line) or line[0] in " \t-", lines[start + 1 :]
+    )
+    end = start + 1 + len(list(inside))
+    again = re.compile(rf"{key}|[?&!*{{\"']")
+    return None if any(again.match(line) for line in lines[end:]) else lines[:end]
+
+
+def _decided(lines: list[str], key: str) -> Text | Missing:
     strange = next((line for line in lines if _NO_YAML.search(line)), None)
     if strange is not None:
         raise _undecided(f"{strange!r} has a character that YAML does not allow in a line")
     alone, wrapped = _unwrapped(lines)
+    refused = _refused(alone, key)
     entry = blockyaml.only(blockyaml.entries(alone, _WHERE), key, _WHERE)
     if entry is None:
         return Missing()
     if entry.line in wrapped:
         return Text(_quoted(wrapped[entry.line], list(entry.body)))
+    if entry.line in refused and _empty(list(entry.body)):
+        return Text(refused[entry.line])
+    return _value(entry)
+
+
+def _value(entry: blockyaml.Entry) -> Text | Missing:
+    """The value of a key that `blockyaml` accepts."""
     block = _BLOCK.fullmatch(entry.value)
     if block is not None:
         return Text(_block(block, list(entry.body)))
     value, below = entry.value, list(entry.body)
+    if not _IGNORED.fullmatch(value) and not value.startswith(('"', "'")) and _empty(below):
+        return Text(_one_line(value))
     while _IGNORED.fullmatch(value) and below:
         value, below = below[0].strip(" \t"), below[1:]
     if _IGNORED.fullmatch(value):
         return Missing()
     return Text(_quoted(value, below) if value.startswith(('"', "'")) else _plain(value, below))
+
+
+def _refused(lines: list[str], key: str) -> dict[int, str]:
+    """Empty each value of the key that `_REFUSED` names, and return its text by its line."""
+    refused: dict[int, str] = {}
+    for number, line in enumerate(lines):
+        match = _REFUSED.fullmatch(line)
+        if match is not None and match["key"] == key:
+            value = match["value"].strip(" \t")
+            inner = value[1:-1].replace("''", "'")
+            refused[number] = inner if value[0] == value[-1] == "'" else value
+            lines[number] = match["head"] + '""'
+    return refused
 
 
 def _unwrapped(lines: list[str]) -> tuple[list[str], dict[int, str]]:
@@ -175,6 +239,18 @@ def _unescaped(match: re.Match[str]) -> str:
 
 def _folded(match: re.Match[str]) -> str:
     return "\n" * match["blank"].count("\n") or " "
+
+
+def _one_line(value: str) -> str:
+    """A plain value that stands alone. When YAML refuses it, the whole line is the text."""
+    if value.startswith(("[", "{")):
+        raise _undecided(f"{value!r} is no text")
+    text = _COMMENT.sub("", value, count=1)
+    if _NO_PLAIN.match(text) or _KEY_MARK.search(text):
+        return value
+    if _NO_STRING.fullmatch(text):
+        raise _undecided(f"{value!r} can be another type than text")
+    return text
 
 
 def _plain(value: str, below: list[str]) -> str:

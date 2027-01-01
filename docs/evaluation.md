@@ -1535,12 +1535,19 @@ edited tree on purpose, delete its lock.
   - The description is the text that a YAML reader gives for the key. `yamltext.py` reads a
     plain, single-quoted, or double-quoted value, on one line or wrapped, and a block scalar
     (`|` or `>`). The prompt states that text in double quotes on one line.
+  - A description on one line that YAML refuses has one other reading, the line itself. So
+    `Use when: files change`, `- Find files`, `[Beta] Find files`, and `@scout finds files` go to
+    the prompt as they stand, with a comment that follows them. In `'It's a file'` the outer
+    quotes go. Where YAML accepts the line, its text counts: a ` #` starts a comment, which
+    is not in the prompt.
   - Any other description gets a `DERIVED` finding with the reason, and the prompt has the name
     of the agent in its place. This covers a tag, an anchor, or an alias, a value that YAML can
-    read as another type, such as `true`, and a value that YAML refuses, such as
-    `Use when: files change` without quotes. A tab as indentation, a wrapped string at
-    the left edge, and a wrapped list or a wrapped string in a nested key beside the description
-    get it too. An agent without a description also gets its name, with a `DERIVED` finding.
+    read as another type, such as `true`, a quote or a bracket that does not end on its line
+    and is no indented string, text after a double-quoted string, and a value on more lines that
+    YAML refuses. Lines above the description count too, because a list that wraps there could
+    hold it: each must be one that `blockyaml.py` accepts, or a string that wraps. The lines
+    below count only when one could state the key again. An agent without a description also gets
+    its name, with a `DERIVED` finding.
   - When xchg cannot tell where the frontmatter ends, the prompt has the whole agent file below
     the name, and the same finding.
   - With `extensions.pi.entrypoint.runtime`, `native.ts` calls that module's
