@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "origin": "pi",
   "name": "workshop",
   "description": "Plugins composed from shared primitives.",

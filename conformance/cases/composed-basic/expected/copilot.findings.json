@@ -2,6 +2,12 @@
   {
     "plugin": "craft",
     "code": "DROPPED",
+    "subject": "agents/critic.md",
+    "detail": "Agent 'critic' runs on the claude model 'opus': the name is good on no other host, so copilot chooses the model"
+  },
+  {
+    "plugin": "craft",
+    "code": "DROPPED",
     "subject": "amp.entrypoint.skillResultGuidance",
     "detail": "No copilot field holds this amp value"
   },
@@ -21,7 +27,7 @@
     "plugin": "craft",
     "code": "REWRITTEN",
     "subject": "agents/critic.md",
-    "detail": "Removed the model field; its value names another host's models"
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same model"
   },
   {
     "plugin": "craft",

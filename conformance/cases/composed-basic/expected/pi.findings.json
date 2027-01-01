@@ -8,6 +8,12 @@
   {
     "plugin": "craft",
     "code": "DROPPED",
+    "subject": "agents/critic.md",
+    "detail": "Agent 'critic' runs on the claude model 'opus': xchg knows no pi field for the model, so pi chooses it"
+  },
+  {
+    "plugin": "craft",
+    "code": "DROPPED",
     "subject": "amp.entrypoint.skillResultGuidance",
     "detail": "No pi field holds this amp value"
   },

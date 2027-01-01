@@ -51,9 +51,37 @@ function skill(raw: Dynamic): Ir.Skill = (
   governs = module.governs(raw.governs)
 }
 
+function tools(raw: Dynamic): Ir.Tools =
+  let (type = raw.getPropertyOrNull("type"))
+    if (type == "EVERY")
+      checked(raw, List("type")).toTyped(Ir.EveryTool)
+    else if (type == "NONE")
+      checked(raw, List("type")).toTyped(Ir.NoTool)
+    else if (type == "ONLY")
+      (checked(raw, List("type", "names")).toTyped(Ir.OnlyTools)) {
+        names = array(raw.names).toList()
+      }
+    else if (type == "NATIVE")
+      (checked(raw, List("type", "host", "names")).toTyped(Ir.NativeTools)) {
+        names = array(raw.names).toList()
+      }
+    else
+      throw("Agent tools must be EVERY, NONE, ONLY, or NATIVE")
+
+function model(raw: Dynamic): Ir.Model =
+  let (type = raw.getPropertyOrNull("type"))
+    if (type == "INHERIT")
+      checked(raw, List("type")).toTyped(Ir.InheritedModel)
+    else if (type == "NATIVE")
+      checked(raw, List("type", "host", "name")).toTyped(Ir.NativeModel)
+    else
+      throw("An agent model must be INHERIT or NATIVE")
+
 function agent(raw: Dynamic): Ir.Agent = (
-  checked(raw, placed + List("skills")).toTyped(Ir.Agent)
+  checked(raw, placed + List("description", "tools", "model", "skills")).toTyped(Ir.Agent)
 ) {
+  tools = module.tools(raw.tools)
+  model = module.model(raw.model)
   skills = array(raw.skills).toList()
 }
 

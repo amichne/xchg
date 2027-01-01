@@ -20,6 +20,12 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
+    "subject": "agents/reviewer.md",
+    "detail": "Agent 'reviewer' runs on the claude model 'sonnet': xchg knows no pi field for the model, so pi chooses it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
     "subject": "claude.entry.category",
     "detail": "No pi field holds this claude value"
   },

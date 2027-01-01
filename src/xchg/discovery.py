@@ -16,6 +16,7 @@ from xchg.ir import Kind
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+CLAUDE_AGENTS = "agents"
 CLAUDE_SKILLS = "skills"
 CLAUDE_HOOKS = "hooks/hooks.json"
 CLAUDE_MCP = ".mcp.json"
@@ -30,13 +31,37 @@ class HostName(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class ClaudeAgents:
+    """The one rule for which agent files Claude registers."""
+
+    listed: frozenset[str] | None = None
+    """The files in `agents` of the manifest. They replace the scan of `agents/`."""
+    added: frozenset[str] = frozenset()
+    """The files in `agents` of the catalog entry."""
+
+    def registers(self, key: str) -> bool:
+        """Whether Claude registers the file `key`."""
+        return key in self.added or (_scanned(key) if self.listed is None else key in self.listed)
+
+    def leaves_out(self, key: str) -> bool:
+        """Whether Claude would register the file `key` without the list of the manifest."""
+        return _scanned(key) and not self.registers(key)
+
+
+def _scanned(key: str) -> bool:
+    """Whether the file is where Claude scans for agents, which is `agents/` at every depth."""
+    return key.endswith(".md") and key.startswith(CLAUDE_AGENTS + "/")
+
+
+@dataclass(frozen=True, slots=True)
 class Named:
     """The paths in a plugin manifest that decide where its host looks."""
 
     skills: str | None = None
     """The skills directory. Claude also scans its own one, so it does not use this value."""
     agents: str | None = None
-    """The agents directory. Claude also scans its own one, so it does not use this value."""
+    """The agents directory. Claude has its own rule, so it does not use this value."""
+    claude_agents: ClaudeAgents = ClaudeAgents()
     mcp: str | None = None
     """The MCP file, which Claude reads in place of the one at its default location."""
 
@@ -72,7 +97,7 @@ class SkillsIn:
     directory: str
 
 
-type Location = Nowhere | OneFile | MarkdownIn | MarkdownBelow | SkillsIn
+type Location = Nowhere | OneFile | MarkdownIn | MarkdownBelow | SkillsIn | ClaudeAgents
 
 
 def location(host: HostName, kind: Kind, named: Named) -> Location:
@@ -93,7 +118,7 @@ def _claude(kind: Kind, named: Named) -> Location:
         case Kind.SKILL:
             return SkillsIn(CLAUDE_SKILLS)
         case Kind.AGENT:
-            return MarkdownIn("agents")
+            return named.claude_agents
         case Kind.COMMAND:
             return MarkdownBelow("commands")
         case Kind.HOOKS:
@@ -122,6 +147,19 @@ def _copilot(kind: Kind, named: Named) -> Location:
             return Nowhere()
 
 
+def registers_agent(host: HostName, key: str, named: Named) -> bool:
+    """Whether the host registers an agent from the file `key`.
+
+    Claude also registers files in the subfolders of `agents/` and files that a list names elsewhere.
+    `component_at` has only those directly in `agents/`, so an ingest does not list the others.
+    """
+    match location(host, Kind.AGENT, named):
+        case ClaudeAgents() as agents:
+            return agents.registers(key)
+        case Nowhere() | OneFile() | MarkdownIn() | MarkdownBelow() | SkillsIn():
+            return component_at(host, Kind.AGENT, key, named) == key
+
+
 def component_at(host: HostName, kind: Kind, key: str, named: Named) -> str | None:
     """The path of the component that the host registers for the file `key`, or None.
 
@@ -136,6 +174,9 @@ def component_at(host: HostName, kind: Kind, key: str, named: Named) -> str | No
             return key if key.endswith(".md") and key.rpartition("/")[0] == directory else None
         case MarkdownBelow(directory):
             return key if key.endswith(".md") and key.startswith(directory + "/") else None
+        case ClaudeAgents() as agents:
+            direct = key.rpartition("/")[0] == CLAUDE_AGENTS
+            return key if direct and agents.registers(key) else None
         case SkillsIn(directory):
             skill, _, name = key.rpartition("/")
             return skill if name == "SKILL.md" and skill.rpartition("/")[0] == directory else None

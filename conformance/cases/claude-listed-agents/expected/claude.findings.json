@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/draft.md",
+    "detail": "The 'agents' key of the Claude manifest does not list this file, so Claude does not register it, and xchg carries it as a file"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/review/notes.md",
+    "detail": "The 'agents' key of the Claude manifest does not list this file, so Claude does not register it, and xchg carries it as a file"
+  }
+]

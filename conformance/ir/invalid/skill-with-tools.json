@@ -1,0 +1,27 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 4,
+  "origin": "claude",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "r",
+          "path": "skills/r",
+          "invocation": "IMPLICIT",
+          "governs": [],
+          "tools": {
+            "type": "EVERY"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,134 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "agents/unnamed.md",
+    "detail": "The agent has no description, so the file states its name"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "agents/unread.md",
+    "detail": "The file states the agent's name as its description, because xchg cannot read the one in agents/unread.md: frontmatter: '&text Keep each text.' starts with a tag or an anchor"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/caller.md",
+    "detail": "Agent 'caller' may use 'Skill' of claude: xchg knows no copilot name for it, so the agent does not get it on copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/free.md",
+    "detail": "Agent 'free' has every tool except those in 'disallowedTools' of claude, which the IR cannot hold, so copilot denies none of them"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/keeper.md",
+    "detail": "Agent 'keeper' may use 'Skill' of claude: xchg knows no copilot name for it, so the agent does not get it on copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/keeper.md",
+    "detail": "Agent 'keeper' may use 'mcp__docs__*' of claude: xchg knows no copilot name for it, so the agent does not get it on copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/reader.md",
+    "detail": "Agent 'reader' has the key 'color' of claude, which xchg does not write for copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/unread.md",
+    "detail": "Agent 'unread' has the key 'color' of claude, which xchg does not write for copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/barred.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/caller.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/finder.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/free.md",
+    "detail": "Wrote the header of the agent from the IR, without the other keys of the file"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/keeper.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/limited.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/planner.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/reader.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/unnamed.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/unread.md",
+    "detail": "Wrote the header of the agent from the IR, without the other keys of the file"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "UNSUPPORTED",
+    "subject": "agents/finder.md",
+    "detail": "Agent 'finder' may use Grep of claude: the nearest tool of copilot is 'search', which also does the work of Glob"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "UNSUPPORTED",
+    "subject": "agents/planner.md",
+    "detail": "Agent 'planner' may use NotebookEdit of claude: the nearest tool of copilot is 'edit', which also does the work of Edit, Write"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "UNSUPPORTED",
+    "subject": "agents/planner.md",
+    "detail": "Agent 'planner' may use PowerShell of claude: the nearest tool of copilot is 'execute', which also does the work of Bash"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "UNSUPPORTED",
+    "subject": "agents/reader.md",
+    "detail": "Agent 'reader' may use WebFetch of claude: the nearest tool of copilot is 'web', which also does the work of WebSearch"
+  }
+]

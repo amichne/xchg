@@ -400,7 +400,10 @@ def test_reprojecting_a_locked_projection_is_byte_identical(
         k: v for k, v in first.files.items() if k != lock
     }
     assert _without_sources(again.files[lock].data) == _without_sources(first.files[lock].data)
-    assert again.findings == unapplied(target, ingested)
+    unregistered = {f.subject for f in first.findings if f.code is Code.REFERENCE_ONLY}
+    assert {f.subject for f in again.findings if f.code is Code.REFERENCE_ONLY} <= unregistered
+    others = tuple(f for f in again.findings if f.code is not Code.REFERENCE_ONLY)
+    assert others == unapplied(target, ingested)
 
 
 def _without_sources(data: bytes) -> object:

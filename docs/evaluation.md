@@ -134,7 +134,7 @@ that holds a file at, beside, and below every place.
 | Host | Kind | Place |
 | --- | --- | --- |
 | Claude | `SKILL` | `skills/<name>/SKILL.md` |
-| Claude | `AGENT` | `agents/*.md` |
+| Claude | `AGENT` | `agents/*.md`, or those of them that `agents` in the manifest or the entry names. Claude also reads the subfolders, and a projection counts an agent there as registered |
 | Claude | `COMMAND` | `commands/**/*.md` |
 | Claude | `HOOKS` | `hooks/hooks.json`, also when the manifest names another hook file |
 | Claude | `MCP` | `.mcp.json`, unless the manifest names another MCP file |
@@ -187,21 +187,21 @@ eight codes:
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, the description of a Pi prompt that xchg cannot read, or the policy of a skill that only the target registers; only the target registers a stored file; or a skill's `skill.json` was written |
-| `DROPPED` | A value has no slot on the target, such as the skills that an agent preloads on Codex, or the target cannot hold a hook |
+| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, the description of a Pi prompt that xchg cannot read, or the policy of a skill that only the target registers; an agent file states the name of the agent as its description; only the target registers a stored file; or a skill's `skill.json` was written |
+| `DROPPED` | A value has no slot on the target, such as the skills that an agent preloads on Codex or the model of another host, or the target cannot hold a hook |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
-| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, its `skill.json`, or the `skills` of an agent file; or a hook that the target file holds can do something else there |
-| `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex; the nearest one was written |
+| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, its `skill.json`, or the header of an agent file; or a hook that the target file holds can do something else there |
+| `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex, or `Grep` without `Glob` for an agent on Copilot; the nearest one was written |
 | `DUPLICATE_NAME` | Two plugins register a skill under the same name; only `check` reports it |
 | `UNREAD` | xchg does not model a value of a registered hook file; only `check` reports it |
 
 **One type per component kind.** Every component has a name, a path, and, in a
 composed plugin, a source. Anything else is a fact of one kind and a required field on
 that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two: `invocation` and `governs`.
-`AGENT` has one: `skills`. A document that omits one, or that gives one to another kind, does
-not decode. Schema version 2 introduced the facts of a skill, and version 3 the one of an
-agent. Documents of an earlier version are rejected, because a reader cannot know what they
+`AGENT` has four: `description`, `tools`, `model`, and `skills`. A document that omits one, or that
+gives one to another kind, does not decode. Schema version 2 introduced the facts of a skill,
+version 3 the skills of an agent, and version 4 its other three facts. Documents of an earlier version are rejected, because a reader cannot know what they
 left out.
 
 **Invocation policy.** Ingest parses the policy once from the file that the host reads:
@@ -356,6 +356,216 @@ different guarantee:
   process for a document from an author whom you do not trust. Its own `--timeout` does not
   interrupt a search.
 
+### Facts of an agent
+
+An `AGENT` component states what its host reads in the agent file: `description`, `tools`, `model`,
+and [`skills`](#preloaded-skills). Each one is required, so no fact is absent without a word.
+
+| Field | Values |
+| --- | --- |
+| `description` | Text that is not empty. It can have line breaks and any other character that JSON holds, because a block scalar gives such a text. A host file always has it on one line, as a string with escapes |
+| `tools` | `EVERY`: the agent has every tool of the host. `NONE`: it has no tool. `ONLY` with `names`: some of `READ`, `SEARCH`, `FILE_EDIT`, and `SHELL`, in this order and each once, so one set has one spelling. `NATIVE` with `host` and `names`: the tool names of one host as they stand |
+| `model` | `INHERIT`: the host chooses. `NATIVE` with `host` and `name`: a name that is good on that host only |
+
+A document with an illegal value rejects: `EMPTY_DESCRIPTION`, `EMPTY_TOOLS` for a list without a
+name, `DUPLICATE_TOOL`, `UNORDERED_TOOLS`, and `UNKNOWN_CAPABILITY`. `Ir.pkl` has the same rules.
+
+The documentation of the hosts was read on 2027-01-01. No host session ran, so each row is a
+documentation fact.
+
+| Host | Key | What the documentation says | Page |
+| --- | --- | --- | --- |
+| Claude | `tools` | "Tools the subagent can use, as a comma-separated string such as `Read, Grep, Bash` or a YAML list. Inherits every tool available to subagents if omitted." | <https://code.claude.com/docs/en/sub-agents.md> |
+| Claude | `model` | "Model to use: `sonnet`, `opus`, `haiku`, `fable`, a full model ID such as `claude-opus-5-5`, or `inherit`." | the same |
+| Claude | both, in a plugin | `tools` and `model` are in the list "Supported fields" | <https://code.claude.com/docs/en/plugins/components.md> |
+| Copilot | `tools` | "Supports both a comma separated string and yaml string array. If unset, defaults to all tools." "All aliases are case insensitive" | <https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-agents-configuration.md> |
+| Copilot | `tools`, without a name | "Use an empty list (`tools: []`) to disable all tools for the agent." "Omit the `tools` property entirely or use `tools: ["*"]` to enable all available tools." | the same |
+| Claude | `tools`, without a name | The page does not name an empty list. A list in which no name is a tool "usually fails to launch" | <https://code.claude.com/docs/en/sub-agents.md> |
+| Copilot | `model` | "If unset, inherits the default model." | <https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-agents-configuration.md> |
+
+**Names of tools.** `agenttools.py` has one table for each host, and a test compares it with this
+one. A capability stands for all the tools in its cell. Of a tool with several names, any one
+counts, and projection writes the first.
+
+| Capability | Claude | Copilot |
+| --- | --- | --- |
+| `READ` | `Read` | `read` |
+| `SEARCH` | `Grep` and `Glob` | `search` |
+| `FILE_EDIT` | `Edit` and `Write` | `edit` |
+| `SHELL` | `Bash` | `execute`, `shell`, or `bash` |
+
+The names of Claude are those of its page. xchg compares the names of Copilot without their case, as
+its page says. In this table Copilot has only its own names and two aliases of the shell. A Copilot
+list with another compatible alias, such as `Grep`, `Write`, or `powershell`, stays `NATIVE` at
+ingest, and a projection to Claude translates it by the next table.
+
+**Equivalent names.** The page of Copilot has the table "Tool aliases": for each of its tools, the
+"compatible aliases", most of which are names of Claude. This is the one documented relation between
+the names of the two hosts. `EQUIVALENTS` in `agenttools.py` holds it, and a test compares it with
+this table. Claude gets the third column. The fourth has other names of Claude with the same
+equivalent: its page says that `Task` is an alias of `Agent`, which Copilot reads as its own `agent`,
+and that `PowerShell` is a tool, which Copilot reads as `powershell`.
+
+| Copilot | Compatible aliases | Written for Claude | Also read from Claude |
+| --- | --- | --- | --- |
+| `execute` | `shell`, `Bash`, `powershell` | `Bash` | `PowerShell` |
+| `read` | `Read`, `NotebookRead` | `Read` | `NotebookRead` |
+| `edit` | `Edit`, `MultiEdit`, `Write`, `NotebookEdit` | `Edit`, `Write` | `MultiEdit`, `NotebookEdit` |
+| `search` | `Grep`, `Glob` | `Grep`, `Glob` | none |
+| `agent` | `custom-agent`, `Task` | `Agent` | `Task` |
+| `web` | `WebSearch`, `WebFetch` | `WebSearch`, `WebFetch` | none |
+| `todo` | `TodoWrite` | `TodoWrite` | none |
+
+An equivalent can be a larger tool: `Grep` of Claude becomes `search`, which also finds files by
+name, and comes back as `Grep, Glob`. Copilot has no smaller tool, and it reads the name `Grep`
+itself in this way. When a list names only some of the tools in the third column, an `UNSUPPORTED`
+finding gives the names, the tool of Copilot, and the rest of the column. `ONLY` has no such finding,
+because a capability is the whole column. No finding says that `edit` and `execute` also cover
+`NotebookEdit` and `PowerShell`.
+
+**Ingest.** Only the ingests of Claude and Copilot give an agent.
+
+- A list of tools is `ONLY` when it has every tool of some capabilities and no other tool. `Grep`
+  without `Glob` is `NATIVE`: as `SEARCH` it would come back with a tool that its author left out.
+  One unknown name, such as `WebFetch`, makes the whole list `NATIVE`. So no name is lost, and a
+  name never stands beside a capability that the host would read in another way.
+- `["*"]` on Copilot is `EVERY`, because its page gives both spellings for it. `*` beside another name
+  stays `NATIVE`.
+- `disallowedTools` of Claude takes its tools out of a list: "A tool listed in both is removed." So
+  `tools: Read, Bash` with `disallowedTools: Bash` is `ONLY` with `READ`, and a list that loses each
+  name is `NONE`. An entry for a part of a tool, such as `Bash(git push *)`, "still removes the whole
+  tool". `mcp__github` removes each tool of the server, and `mcp__*` those of every server. `Task`
+  and `Agent` are one tool. One tool that is denied beside a whole server, as `mcp__x__a` beside
+  `mcp__x__*`, stays in the list, because no name says the rest. A value of `disallowedTools` that
+  xchg cannot read rejects beside a list, with `UNDECIDABLE_TOOLS`.
+- `disallowedTools` without `tools` is `EVERY`. The IR has no value for every tool except some.
+- No key gives `EVERY` and `INHERIT`. So does `model: inherit`.
+- `tools` can be names with commas between them, a list in brackets, or a block list. Each name is
+  plain or quoted, and each value or item is on one line. A comma in parentheses is a part of a
+  name, as in `Agent(worker, researcher)`. `model` is one plain or quoted name.
+- `tools: []` on Copilot is `NONE`. On Claude it rejects with `EMPTY_TOOLS`, because the page does not
+  say what it means.
+- Any other value rejects, with `UNDECIDABLE_TOOLS` or `UNDECIDABLE_MODEL`. Before the IR had these
+  facts, xchg copied such a file. A lost `tools` line would give the agent every tool, so none of
+  these reads as absent:
+  - a key without a value: `tools:` or `model:` alone, `null`, or an empty string;
+  - a number, a boolean, a mapping, an anchor, an alias, a tag, or a block scalar;
+  - a list or a text that wraps;
+  - an item with a comma, as in `tools: [Agent(a, b)]`, where YAML itself splits the list inside the
+    parentheses, or an item such as `- Read, Grep`;
+  - a string with an escape that JSON does not have;
+  - a key that stands twice;
+  - `tools` or `model` in frontmatter in which xchg refuses any line, above the key or below it. The
+    reader takes whole frontmatter or none. So `tools: Read` rejects beside a quoted `description`
+    that wraps, a value with an anchor or a tag, a merge, or a bracket
+    that wraps, though each is good YAML;
+  - a key that a host could find in frontmatter that xchg cannot take apart at all, by the rules of
+    [Preloaded skills](#preloaded-skills).
+- A list in `model`, which Copilot documents, rejects: the IR holds one name.
+- An agent whose file states no description, or one that xchg cannot read, gets its name as the
+  description. Both hosts document the key as required, but a tree without it ingested before the
+  IR had the field. The page of Claude says that an agent whose frontmatter does not parse "can
+  still load", without its fields. Ingest has no findings, so Pi reports the name as `DERIVED`, as
+  before.
+
+**Projection of an agent file.** `agentheader.py` is the only writer, for Claude and Copilot alike.
+A file in which the target already reads the facts of the IR keeps its bytes, so a projection to
+the same host changes nothing. Any other file is `REWRITTEN`, and the finding names the facts that
+differ. The header has this form, and the body follows it without the blank lines above it:
+
+```yaml
+name: critic
+description: "Find what a change misses."
+tools: Read, Grep, Glob
+model: sonnet
+skills:
+  - review
+```
+
+- `tools` is the comma-separated string of Claude. Copilot gets a list in brackets, as in
+  `tools: [read, search]`. `EVERY`, `INHERIT`, and an empty list of skills write no line.
+- `name` in a composed plugin is the name in the IR. In a local plugin the name that the file states
+  stays, because ingest names an agent after its file and does not compare the two.
+- The other keys of the file follow with their bytes when the target is the host of the source.
+  Another host gets none of them, and a `DROPPED` finding names each key. So a file with such a key
+  is rewritten even if its facts agree. The key `disallowedTools`
+  of a Claude file
+  has a finding only when the agent has `EVERY` tool. The finding then says that the target denies
+  none of them. Beside a list nothing is lost, because the IR has the list without these tools. Copilot
+  has no such key, so there it takes no tool. Claude as the target does not get it, and the finding
+  says that Copilot does not read it.
+- A `NATIVE` list of another host is translated name by name with the table of equivalent names. A
+  name without an equivalent is left out: a server such as `mcp__docs__*` or `docs/*`, a part of a
+  tool such as `Bash(git log *)`, or `Skill`. A `DROPPED` finding for each says that the agent does
+  not get it. So the list can become shorter, and it never becomes `EVERY`.
+- When no name has an equivalent, the agent has no tool. Copilot gets `tools: []`. Claude has no
+  documented form for it, and a file without the key would give the agent every tool. So Claude may
+  not register the agent, and a `DROPPED` finding names it. The same holds for `NONE`.
+
+  The file stays with its bytes, and is `REFERENCE_ONLY`, so another component, a hook, or a
+  manifest field can still use it. When a plugin has such an agent, `plugin.json` gets a list in
+  `agents`. It has the file of each other agent that Claude registered before, also in a subfolder,
+  sorted by path, and it is `[]` when there is none. A path that the author listed stays when the IR
+  has no agent for it. So does a file below `agents/` of a local Claude plugin. A plugin in which each
+  agent has a form gets no list.
+- What Claude registers was measured with Claude Code 2.1.358, by `claude plugin validate`, and by
+  `claude plugin details` after an installation from a local marketplace:
+
+  | `agents` in | Value | Claude registers |
+  | --- | --- | --- |
+  | neither | | Each `.md` file below `agents/`, at every depth |
+  | `plugin.json` | a list, also `[]` | The files in the list, and no other file below `agents/` |
+  | the catalog entry | a list, also `[]` | Its files too, beside the scan or the list of `plugin.json` |
+
+  `ClaudeAgents` in `discovery.py` is the one author of this rule. So a file below `agents/` that the
+  list of `plugin.json` lacks is no component for an ingest. An ingest has no findings, so `check` and
+  each projection of the ingested plugin report the file as `REFERENCE_ONLY`.
+- An entry cannot stop the scan. So the list of an entry goes to `plugin.json` when an agent has no
+  tool, with a `REWRITTEN` finding.
+- A plugin without `plugin.json` gets one for the list, with a `DERIVED` finding. Before, its entry was
+  its manifest. Beside a `plugin.json`, Claude joins only `agents`, `commands`, `hooks`,
+  `outputStyles`, `skills`, and `themes` of an entry. So the other fields of a manifest, such as
+  `mcpServers` and `userConfig`, move to the new file, and the finding names them. The joined ones
+  stay, because `commands` in `plugin.json` would replace the scan of `commands/`, and in the entry it
+  adds to it. This was measured with `claude plugin details` of Claude Code 2.1.358.
+- `strict: false` stays in an entry. Only when the entry still has one of the joined fields does Claude
+  refuse the plugin, so then the key goes, with a `DROPPED` finding, and Claude joins the two.
+- Claude names a scanned agent with its subfolders, as in `kit:review:critic`, and a listed one without
+  them, as in `kit:critic`. A `REWRITTEN` finding names each agent that loses them. xchg does not look
+  for two listed agents that get one name this way.
+- An `agents` value is a path or a list of paths, each from `./` to `.md`. Claude refuses any other
+  form, such as a directory. When an agent of the plugin has no tool, such a value rejects with
+  `UNDECIDABLE_AGENT_LIST`. Otherwise it stays as it is, and counts as no list.
+- The list is made from the agents with tools. A path of the author is compared with each agent as
+  parsed segments, in Unicode NFC and without letter case, because a disk can ignore both. One that is
+  an agent must be spelled like it. So beside `agents/critic.md` without a tool, `./Agents/critic.md`
+  and `./agents/./critic.md` reject with `UNDECIDABLE_AGENT_LIST`. So does a plugin in which the path
+  of an agent with tools differs from it only in letter case.
+- The model of another host has no slot. It is `DROPPED` with its name.
+- Codex, Amp, and Pi have no agent file that xchg knows. `tools` other than `EVERY` and `model`
+  other than `INHERIT` are `DROPPED` there, one finding for each, and the finding for the tools says
+  that the agent gets every tool. The same is true for a `disallowedTools` key of an agent
+  of Claude with `EVERY` tool. Their files stay as they were without the facts.
+- Pi takes the description of a prompt from the IR. It reads the agent file only for its body and to
+  say in a `DERIVED` finding why the description is the name of the agent.
+- `model: inherit` does not reach another host. The pages of Copilot do not have the word.
+- A file without a description gets the name of the agent as one on another host, because both hosts
+  require the key. The finding is `DERIVED`. When the file has a description that xchg cannot read, a
+  header that must change for another reason gets the name too, and the finding gives the cause.
+  Otherwise the file keeps its text, which the host may read.
+- A file whose header must change rejects with `UNDECIDABLE_AGENT_HEADER` when xchg cannot tell its
+  keys: a key that stands twice, a merge, an explicit key, a flow mapping, a second document, an unusual line break, or an
+  anchor in a removed value that a kept key can use. When such a file already has the facts, it is
+  copied. On another host a `DROPPED` finding then says that its other keys are unknown.
+- xchg reads the written file again. A value that would not come back rejects with the code that
+  ingest gives for it, such as `UNDECIDABLE_TOOLS` for a Copilot tool name with a comma outside
+  parentheses.
+- A directory that is an agent cannot state `tools`, `model`, or `skills`. It rejects with
+  `INVALID_SHAPE` when it must.
+
+**Limits.** An agent of Claude with `disallowedTools` and no `tools` is `EVERY` in the IR, and only
+the finding of a projection to another host names the key. No Claude or Copilot session has loaded a written file.
+
 ### Preloaded skills
 
 An agent can start with the whole text of some skills in its context. `Agent.skills` holds their
@@ -380,7 +590,8 @@ documentation fact.
 The documentation of Copilot disagrees with itself: the two GitHub reference tables of agent keys
 have no `skills`. xchg follows the changelog, which names the version that added the key.
 
-**Ingest.** `preload.py` is the only reader, for Claude and Copilot alike. It accepts a block list
+**Ingest.** `preload.py` is the only reader, for Claude and Copilot alike. `headerkey.py` finds the
+key for it, and the keys `tools` and `model` by the same rules. The reader accepts a block list
 with one plain name on each line, and a list in brackets on one line.
 
 - Every other form of the value rejects with `UNDECIDABLE_PRELOAD`. Both hosts document a list, so
@@ -440,13 +651,10 @@ with one plain name on each line, and a list in brackets on one line.
 - A name that is no skill of the plugin rejects. This is how `invocation` treats an input that the
   IR cannot hold, and ingest has no findings. Claude would skip such a name.
 
-**Projection.** Claude and Copilot get the list of the IR in the block form. A file that already
-states exactly this list, in either form, keeps its bytes. Any other file is `REWRITTEN` or rejects.
-It rejects with `UNDECIDABLE_PRELOAD` when xchg cannot read its frontmatter and the key may be,
-or must be, in it, and when the list has a name that the file cannot state as plain text, such as
-`true`. An agent that is a directory and has a list rejects with `INVALID_SHAPE`. In a rewritten file the
-comments between the old items are lost. An empty list removes the key, with the blank lines and
-the indented comments below it, which a block scalar above the key would take as its text. A host
+**Projection.** Claude and Copilot get the list of the IR in the block form, in the header that
+[Facts of an agent](#facts-of-an-agent) describes. A file that already states exactly this list, in
+either form, keeps it. A list with a name that the file cannot state as plain text, such as `true`,
+rejects with `UNDECIDABLE_PRELOAD`. A host
 without a slot gets one `DROPPED` finding for each agent that preloads a skill, with the agent and
 the names, and the agent file is copied as it is. Codex and Amp do not register it. Pi registers a
 prompt that xchg converts from it, and the prompt does not hold the list.
@@ -470,7 +678,7 @@ ingest would reject rejects the projection with the same code.
 - A list of more than 32 names is written whole. No finding says that Claude reads only the first
   32.
 - The IR has no delegation class for an agent, because no host has a parameter for one. The other
-  keys of an agent file, such as `tools`, are copied and have no field in the IR.
+  keys of an agent file, such as `color`, are copied and have no field in the IR.
 
 ### Checks of a tree
 
@@ -1581,7 +1789,8 @@ edited tree on purpose, delete its lock.
     `'It's a file'` the outer quotes go. A comment stays in a line that YAML refuses and after a
     list or a mapping in brackets.
   - An agent without a description gets its name in the prompt, with a `DERIVED` finding. So does
-    one whose description is null: no value, `~`, or `null`.
+    one whose description is null or empty: no value, `~`, `null`, `""`, or a block scalar without
+    text.
   - These descriptions also get the name of the agent, and a `DERIVED` finding with the reason:
     - A value that starts with a tag (`!`) or an anchor (`&a`), and an alias (`*a`) when a line
       above has its anchor. Readers differ on a tag, and the line is not the text.
@@ -1665,8 +1874,8 @@ edited tree on purpose, delete its lock.
     `hooks.json` (`{"version": 1, "hooks": {Event: [{"type": "command", "bash",
     "matcher", "timeoutSec"}]}}`).
   - MCP files and commands are not registered.
-  - A `model:` frontmatter line is removed from foreign agents, because its value
-    names another host's models.
+  - An agent file of another host gets the header that
+    [Facts of an agent](#facts-of-an-agent) describes.
 
   The lock at `.github/plugin/xchg-lock.json` is new: Slopsentral writes no lock
   for Copilot.

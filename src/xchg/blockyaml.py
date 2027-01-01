@@ -93,18 +93,33 @@ def ending(lines: list[str]) -> str:
     return "\r\n" if lines and lines[0].endswith("\r\n") else "\n"
 
 
+def has_other_break(line: str) -> bool:
+    """Whether the line has a character that ends a line for some readers only."""
+    return _OTHER_BREAK.search(line) is not None
+
+
+def key_of(line: str) -> str | None:
+    """The key of a top-level `key: value` line, or None for any other line."""
+    match = _KEY.fullmatch(line)
+    return None if match is None else _key(match)
+
+
+def _key(match: re.Match[str]) -> str:
+    return match["double"] or match["single"] or match["plain"]
+
+
 def entries(lines: list[str], where: str) -> list[Entry]:
     found: list[Entry] = []
     for number, raw in enumerate(lines):
         line = bare(raw)
-        if _OTHER_BREAK.search(line):
+        if has_other_break(line):
             raise undecidable(where, "the text uses an unusual line break")
         if _TAB_INDENT.match(line):
             raise undecidable(where, f"{line!r} has a tab in its indentation")
         match = _KEY.fullmatch(line)
         if match is not None:
-            key = match["double"] or match["single"] or match["plain"]
-            found.append(Entry(key, number, (match["value"] or "").strip(" \t"), ()))
+            value = (match["value"] or "").strip(" \t")
+            found.append(Entry(_key(match), number, value, ()))
         elif found and (
             _IGNORED.fullmatch(line)
             or line.startswith(" ")
@@ -220,7 +235,9 @@ class _Values:
         """The position after the quoted string that opens at `start`."""
         match = _QUOTED.match(content, start)
         if match is None:
-            raise undecidable(self.where, f"{content!r} opens a quote that it does not close")
+            raise undecidable(
+                self.where, f"{content!r} has a quoted text that does not end on the same line"
+            )
         return match.end()
 
     def _no_reference(self, content: str) -> None:

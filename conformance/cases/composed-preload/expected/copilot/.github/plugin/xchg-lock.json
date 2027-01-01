@@ -8,10 +8,10 @@
       "name": "review-kit",
       "path": ".github/plugin/review-kit",
       "files": {
-        "agents/absent.md": "sha256:e4dbeed0638177f8c53528a7b3e21bd1a6cd15219f1076436b75d493014285bd",
+        "agents/absent.md": "sha256:e315842e6afc6cfa412cc42b8f9867d2ca865f31afd86f9ba3b9ad340c70a346",
         "agents/agrees.md": "sha256:ea892e77ca299dd1d220ea7520d14f49f2ce1843221612e79111e82fcfcc7d4e",
-        "agents/differs.md": "sha256:d95ed0e117e764e47bfd9b7ab944f3c396cfe9d12c4e8febb61158211e1eec3f",
-        "agents/emptied.md": "sha256:ffa08e748abb73948bc6dfb93f5bc5129b9f39cc8ff801cf1dc23ffdaf9a58a4",
+        "agents/differs.md": "sha256:894e116b4be8069d5b45c80d96e8c66dbee10178f017dfd8b7175095e543f7bb",
+        "agents/emptied.md": "sha256:057c46f3f02dde7c2c92bc5d8afe9d184efefdfc642c2d5b84d95c43154c5bcf",
         "plugin.json": "sha256:31203363b2e99422eda4328b43efd6faae7145f31e498c0ee99c7fa2768f48a0",
         "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
         "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"

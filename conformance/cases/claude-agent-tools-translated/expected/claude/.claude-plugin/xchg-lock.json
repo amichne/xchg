@@ -1,0 +1,28 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": "plugins/review-kit",
+      "files": {
+        ".claude-plugin/plugin.json": "sha256:f67081befcdb8738aa14716c3aac64c06b5ad4f607523a44e4e5fef2857f546d",
+        "agents/barred.md": "sha256:a47e04d4c0c7a4fa1483b3a3dec90042f71c7cfd88036dde37041f6420c3cfa4",
+        "agents/caller.md": "sha256:d359a70fbc4266bf6fc805523484ef2e535e1e3b226ddb0ac78c75c340ebdf0b",
+        "agents/finder.md": "sha256:580a3417ab35f19fba38f7804991b2de79ffd7d2666982197f78e8aa54f89e43",
+        "agents/free.md": "sha256:2b0a0790355274d13e38930825ad3730f16d5fc561fb287f853b8760026c2f36",
+        "agents/keeper.md": "sha256:4eb8015b6eddeed81b844e5b5c2dc3eed6c3475964cd44e7041c632b13692e14",
+        "agents/limited.md": "sha256:c5f7b0fb904bef420651af50f01fbc46c68aa3448dddb97ec43c4d815106ff09",
+        "agents/planner.md": "sha256:7f2dd8bb02d253d05dcf66484a77b215264164b9550d5855c07a71cef6e93761",
+        "agents/reader.md": "sha256:a813b6742311521c580f52f5f16a82d5ed7eac26b59605193bb96a38ae4312ce",
+        "agents/unnamed.md": "sha256:fa0101aec35838b15692a63df725ee984cb70aaeb5215f6bb0f0dfd5fcfe026b",
+        "agents/unread.md": "sha256:4a1d16479dfafa982f500d9c7e0c62f36c1409e5f4d6c3269df7917d8e03db6a",
+        "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
+        "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
+      },
+      "executables": []
+    }
+  ]
+}

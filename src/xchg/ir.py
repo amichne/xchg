@@ -23,6 +23,7 @@ from xchg.jsonvalue import (
     member,
     obj,
     optional_text,
+    string,
     text,
     texts,
 )
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
     from xchg.governs import GovernedAction
 
 TYPE = "XCHG_MARKETPLACE"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 MAX_IR_DEPTH = MAX_DEPTH + 5
 """The depth of the deepest IR that ingest prints.
 
@@ -126,14 +127,93 @@ class Skill(_Placed):
     """The edits and commands that the skill has the procedure for; it may be empty."""
 
 
+class Capability(StrEnum):
+    """One thing that an agent can do with tools. The order here is the order in `OnlyTools`."""
+
+    READ = "READ"
+    """Read a file."""
+    SEARCH = "SEARCH"
+    """Find files by name, and text in files."""
+    FILE_EDIT = "FILE_EDIT"
+    """Create a file, and change one."""
+    SHELL = "SHELL"
+    """Run a shell command."""
+
+
+@dataclass(frozen=True, slots=True)
+class EveryTool:
+    """The agent has every tool of its host."""
+
+
+@dataclass(frozen=True, slots=True)
+class NoTool:
+    """The agent has no tool at all."""
+
+
+@dataclass(frozen=True, slots=True)
+class OnlyTools:
+    """The agent has only these. One set of capabilities has one spelling: no repeat, one order."""
+
+    names: tuple[Capability, ...]
+
+    def __post_init__(self) -> None:
+        if not self.names:
+            raise Rejected("EMPTY_TOOLS", "ONLY must name at least one capability")
+        repeated = next((n for i, n in enumerate(self.names) if n in self.names[:i]), None)
+        if repeated is not None:
+            raise Rejected("DUPLICATE_TOOL", f"ONLY names {repeated.value} twice")
+        ordered = [name for name in Capability if name in self.names]
+        if list(self.names) != ordered:
+            raise Rejected("UNORDERED_TOOLS", f"ONLY must have the order {', '.join(ordered)}")
+
+
+@dataclass(frozen=True, slots=True)
+class NativeTools:
+    """The tool names of one host, verbatim, because no `OnlyTools` says the same."""
+
+    host: str
+    names: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if not self.names:
+            raise Rejected("EMPTY_TOOLS", f"NATIVE must name at least one tool of {self.host}")
+
+
+type Tools = EveryTool | NoTool | OnlyTools | NativeTools
+
+
+@dataclass(frozen=True, slots=True)
+class InheritedModel:
+    """The host chooses the model, as it does for an agent that names none."""
+
+
+@dataclass(frozen=True, slots=True)
+class NativeModel:
+    """A model by the name that one host has for it. No name is good on every host."""
+
+    host: str
+    name: str
+
+
+type Model = InheritedModel | NativeModel
+
+
 @dataclass(frozen=True, slots=True)
 class Agent(_Placed):
     kind: ClassVar[Kind] = Kind.AGENT
+    description: str = field(kw_only=True)
+    """When to use the agent, as a host reads it. It is not empty, and it can have line breaks."""
+    tools: Tools = field(kw_only=True)
+    model: Model = field(kw_only=True)
     skills: tuple[str, ...] = field(kw_only=True)
     """The names of the skills that the agent preloads, in the order of its author.
 
     `Plugin` admits only names of its own skills, each once. It may be empty.
     """
+
+    def __post_init__(self) -> None:
+        if not self.description:
+            raise Rejected("EMPTY_DESCRIPTION", f"agent {self.path!r} has an empty description")
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,6 +351,70 @@ def person_json(value: Person) -> JsonObject:
     return result
 
 
+def tools(value: Json, where: str) -> Tools:
+    raw = obj(value, where)
+    match raw.get("type"):
+        case "EVERY":
+            _ = exact(raw, {"type"}, where)
+            return EveryTool()
+        case "NONE":
+            _ = exact(raw, {"type"}, where)
+            return NoTool()
+        case "ONLY":
+            names = texts(exact(raw, {"type", "names"}, where).get("names"), where + ".names")
+            return OnlyTools(tuple(_capability(name, where + ".names[]") for name in names))
+        case "NATIVE":
+            _ = exact(raw, {"type", "host", "names"}, where)
+            host = identity(raw.get("host"), where + ".host")
+            return NativeTools(host, texts(raw.get("names"), where + ".names"))
+        case _:
+            raise Rejected("INVALID_SHAPE", f"{where}.type must be EVERY, NONE, ONLY, or NATIVE")
+
+
+def _capability(name: str, where: str) -> Capability:
+    try:
+        return Capability(name)
+    except ValueError as error:
+        raise Rejected(
+            "UNKNOWN_CAPABILITY", f"{where} is {name!r}, not one of {', '.join(Capability)}"
+        ) from error
+
+
+def tools_json(value: Tools) -> JsonObject:
+    match value:
+        case EveryTool():
+            return {"type": "EVERY"}
+        case NoTool():
+            return {"type": "NONE"}
+        case OnlyTools(names):
+            return {"type": "ONLY", "names": [name.value for name in names]}
+        case NativeTools(host, names):
+            return {"type": "NATIVE", "host": host, "names": list[Json](names)}
+
+
+def model(value: Json, where: str) -> Model:
+    raw = obj(value, where)
+    match raw.get("type"):
+        case "INHERIT":
+            _ = exact(raw, {"type"}, where)
+            return InheritedModel()
+        case "NATIVE":
+            _ = exact(raw, {"type", "host", "name"}, where)
+            return NativeModel(
+                identity(raw.get("host"), where + ".host"), text(raw.get("name"), where + ".name")
+            )
+        case _:
+            raise Rejected("INVALID_SHAPE", f"{where}.type must be INHERIT or NATIVE")
+
+
+def model_json(value: Model) -> JsonObject:
+    match value:
+        case InheritedModel():
+            return {"type": "INHERIT"}
+        case NativeModel(host, name):
+            return {"type": "NATIVE", "host": host, "name": name}
+
+
 def provenance(value: Json, where: str) -> Provenance:
     raw = exact(obj(value, where), {"sourceDigest", "generatedAt"}, where)
     result = Provenance(
@@ -348,6 +492,9 @@ def _component_json(component: Component) -> JsonObject:
             result["invocation"] = component.invocation.value
             result["governs"] = governs.encode(component.governs)
         case Agent():
+            result["description"] = component.description
+            result["tools"] = tools_json(component.tools)
+            result["model"] = model_json(component.model)
             result["skills"] = list[Json](component.skills)
         case Command() | Hooks() | Mcp() | Instruction():
             pass
@@ -468,8 +615,14 @@ def _component(value: Json, where: str) -> Component:
             governed = governs.decode(raw.get("governs"), where + ".governs")
             return Skill(*placed, invocation=invocation, governs=governed)
         case Kind.AGENT:
-            placed = _placed(raw, where, {"skills"})
-            return Agent(*placed, skills=texts(raw.get("skills"), where + ".skills"))
+            placed = _placed(raw, where, {"description", "tools", "model", "skills"})
+            return Agent(
+                *placed,
+                description=string(raw.get("description"), where + ".description"),
+                tools=tools(raw.get("tools"), where + ".tools"),
+                model=model(raw.get("model"), where + ".model"),
+                skills=texts(raw.get("skills"), where + ".skills"),
+            )
         case Kind.COMMAND:
             return Command(*_placed(raw, where))
         case Kind.HOOKS:

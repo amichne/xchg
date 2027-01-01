@@ -1,0 +1,17 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "metadata": {
+    "pluginRoot": ".github/plugin"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": "review-kit",
+      "version": "1.0.0",
+      "description": "Review a change."
+    }
+  ]
+}

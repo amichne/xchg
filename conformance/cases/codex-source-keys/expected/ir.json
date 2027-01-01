@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "origin": "codex",
   "name": "notebook",
   "extensions": {

@@ -1,0 +1,62 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/bare.md",
+    "detail": "Agent 'bare' may use only READ, SEARCH: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/differs.md",
+    "detail": "Agent 'differs' may use only READ, SEARCH, FILE_EDIT, SHELL: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/differs.md",
+    "detail": "Agent 'differs' runs on the claude model 'opus': xchg knows no pi field for the model, so pi chooses it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/native.md",
+    "detail": "Agent 'native' may use only read, web of copilot: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/native.md",
+    "detail": "Agent 'native' runs on the copilot model 'claude-sonnet-5': xchg knows no pi field for the model, so pi chooses it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-bare.md",
+    "detail": "Converted agents/bare.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-differs.md",
+    "detail": "Converted agents/differs.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-freed.md",
+    "detail": "Converted agents/freed.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-native.md",
+    "detail": "Converted agents/native.md to a Pi prompt that keeps only its description"
+  }
+]

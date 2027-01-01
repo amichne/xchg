@@ -247,12 +247,19 @@ Each `AGENT` component states the skills that the agent starts with. `skills` is
 may be empty. Each name is the name of a `SKILL` component of the same plugin, stated once.
 
 ```json
-{"kind": "AGENT", "name": "critic", "path": "agents/critic.md", "skills": ["review", "plan"]}
+{"kind": "AGENT", "name": "critic", "path": "agents/critic.md",
+ "description": "Find what a change misses.",
+ "tools": {"type": "ONLY", "names": ["READ", "SEARCH"]},
+ "model": {"type": "INHERIT"},
+ "skills": ["review", "plan"]}
 ```
+
+`description`, `tools`, and `model` are required too. [Facts of an agent](docs/evaluation.md#facts-of-an-agent)
+has their values, the tool names of each host, and each rejection and finding.
 
 | Host | Where the list is | Projection |
 | --- | --- | --- |
-| Claude, Copilot | `skills` in the frontmatter of the agent file | The file states the list of the IR. A changed file is `REWRITTEN` |
+| Claude, Copilot | `skills` in the frontmatter of the agent file | The file states the list of the IR. A file with another list is `REWRITTEN` |
 | Codex, Amp, Pi | xchg knows no field | Each agent with a list is `DROPPED`, with the names of its skills |
 
 Ingest reads a block list with one plain name on each line, or a list in brackets on one line:

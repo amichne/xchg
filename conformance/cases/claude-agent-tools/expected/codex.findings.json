@@ -1,0 +1,110 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "interface.displayName",
+    "detail": "Title-cased marketplace name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Codex marketplaces have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "entry.category",
+    "detail": "Productivity"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "entry.policy",
+    "detail": "Codex default policy"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "manifest.interface",
+    "detail": "From shared metadata"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/guard.md",
+    "detail": "Agent 'guard' has every tool except those in 'disallowedTools' of claude, which the IR cannot hold, so codex denies none of them"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/maker.md",
+    "detail": "Agent 'maker' may use only READ, SEARCH, FILE_EDIT, SHELL: xchg knows no codex field for the tools, so the agent gets every tool on codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/reader.md",
+    "detail": "Agent 'reader' may use only READ, SEARCH: xchg knows no codex field for the tools, so the agent gets every tool on codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/reader.md",
+    "detail": "Agent 'reader' preloads review: xchg knows no codex field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/researcher.md",
+    "detail": "Agent 'researcher' may use only Read, WebFetch, mcp__docs__* of claude: xchg knows no codex field for the tools, so the agent gets every tool on codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/researcher.md",
+    "detail": "Agent 'researcher' runs on the claude model 'haiku': xchg knows no codex field for the model, so codex chooses it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/searcher.md",
+    "detail": "Agent 'searcher' may use only Grep of claude: xchg knows no codex field for the tools, so the agent gets every tool on codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/guard.md",
+    "detail": "Codex plugins do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/helper.md",
+    "detail": "Codex plugins do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/maker.md",
+    "detail": "Codex plugins do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/reader.md",
+    "detail": "Codex plugins do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/researcher.md",
+    "detail": "Codex plugins do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/searcher.md",
+    "detail": "Codex plugins do not register AGENT components"
+  }
+]

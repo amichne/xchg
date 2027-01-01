@@ -8,7 +8,7 @@
       "name": "review-kit",
       "path": ".github/plugin/review-kit",
       "files": {
-        "agents/critic.md": "sha256:d442cc67e320b48019719b6edbb2014060237b28c70756d52d22492735be4f46",
+        "agents/critic.md": "sha256:b10ce9b59a7719a91d61708e6bea8f70c8746a22e1c3ca7bdc9b3e0e3741fd51",
         "agents/navigator.md": "sha256:b92e5cfa5800a1ff215a324c99927cb62d650e84fef83f8e2cb7b4ad3b8c0693",
         "agents/scout.md": "sha256:f7afa9c572ec2e5ac4bd7e5798d10b9c1dc4f4e078a5acb2057ce00262aa958e",
         "plugin.json": "sha256:31203363b2e99422eda4328b43efd6faae7145f31e498c0ee99c7fa2768f48a0",

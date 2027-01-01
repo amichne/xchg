@@ -9,6 +9,6 @@
     "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": "agents/critic.md",
-    "detail": "States the skills that the agent preloads as plan"
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same skills"
   }
 ]

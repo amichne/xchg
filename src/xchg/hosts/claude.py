@@ -10,7 +10,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from xchg.discovery import CLAUDE_HOOKS, CLAUDE_MCP, CLAUDE_SKILLS, Named, component_at, found
+from xchg import agentlist, agenttools
+from xchg.agentlist import AGENTS, AgentList, Fate
+from xchg.discovery import (
+    CLAUDE_AGENTS,
+    CLAUDE_HOOKS,
+    CLAUDE_MCP,
+    CLAUDE_SKILLS,
+    Named,
+    component_at,
+    found,
+)
 from xchg.findings import Code
 from xchg.hosts.base import (
     CLAUDE,
@@ -70,6 +80,22 @@ if TYPE_CHECKING:
 
 CATALOG = CLAUDE.layout.catalog
 MANIFEST = ".claude-plugin/plugin.json"
+JOINED = frozenset({"agents", "commands", "hooks", "outputStyles", "skills", "themes"})
+"""The fields of an entry that Claude joins to a `plugin.json`. Its `strict` is about these only."""
+NOT_JOINED = frozenset(
+    {
+        "channels",
+        "experimental",
+        "lspServers",
+        "mcpServers",
+        "monitors",
+        "network",
+        "types",
+        "userConfig",
+        "workflows",
+    }
+)
+"""The fields of an entry that describe a plugin only when it has no `plugin.json`."""
 
 
 class Claude:
@@ -130,7 +156,7 @@ class Claude:
                 raise Rejected("NAME_MISMATCH", f"{name}: plugin.json names another plugin")
             shared = common(manifest)
         consumed = {"name", *shared.consumed}
-        named = _named(manifest)
+        named = _named(manifest, entry)
         hooks = found(files, CLAUDE.name, Kind.HOOKS, named)
         if isinstance(manifest.get("hooks"), str):
             consumed.add("hooks")
@@ -143,7 +169,13 @@ class Claude:
         components: list[Component] = [
             *skills_in(files, named, CLAUDE, name),
             *(
-                agent_at(files, key.removeprefix("agents/").removesuffix(".md"), key, name)
+                agent_at(
+                    files,
+                    key.removeprefix("agents/").removesuffix(".md"),
+                    key,
+                    agenttools.CLAUDE,
+                    name,
+                )
                 for key in found(files, CLAUDE.name, Kind.AGENT, named)
             ),
             *(
@@ -213,38 +245,24 @@ class Claude:
 
         place = build.places[plugin.name]
         skills = build.skills_scan(market, plugin, fixed=CLAUDE_SKILLS)
-        payload = build.unpack(market, plugin, root, Named(skills=skills.directory))
+        manifestless = CLAUDE.name in plugin.extensions and _manifestless(plugin)
+        stated = {} if manifestless else section(plugin.extensions, CLAUDE.name, "manifest") or {}
+        read = agentlist.read(stated, entry)
+        payload = build.unpack(
+            market, plugin, root, Named(skills=skills.directory, claude_agents=read)
+        )
         files = payload.files
         stored = tuple(files)
         hooks = self._hooks(build, plugin, payload, entry)
-        registration = self._registration(plugin, hooks.paths)
-        _unregistered(build, plugin, skills)
+        _unregistered(build, plugin, skills, payload)
         for key, file in files.items():
             build.put(place, key, file)
 
-        if CLAUDE.name in plugin.extensions and _manifestless(plugin):
-            entry.update(registration)
-            build.report_found(plugin, stored, _named({}))
-            return entry
-        manifest = manifest_fields(plugin)
-        manifest.update(registration)
-        manifest.update(without(hooks.manifest, set(manifest)))
-        build.put_json(place, MANIFEST, manifest)
-        build.report_found(plugin, stored, _named(manifest))
+        manifest = _manifest(build, plugin, payload, hooks, entry)
+        if manifest:
+            build.put_json(place, MANIFEST, manifest)
+        build.report_found(plugin, stored, _named(manifest, entry))
         return entry
-
-    def _registration(self, plugin: Plugin, hooks: tuple[str, ...]) -> JsonObject:
-        """Manifest fields for non-default component paths. `hooks` has at most one path."""
-        registration: JsonObject = {}
-        for path in hooks:
-            if path != CLAUDE_HOOKS:
-                registration["hooks"] = "./" + path
-        mcp = plugin.of(Mcp)
-        if len(mcp) > 1:
-            raise Rejected("INVALID_SHAPE", f"{plugin.name}: Claude accepts one MCP file")
-        if mcp and mcp[0].path != CLAUDE_MCP:
-            registration["mcpServers"] = "./" + mcp[0].path
-        return registration
 
     def _hooks(
         self, build: Builder, plugin: Plugin, payload: Payload, entry: JsonObject
@@ -259,30 +277,134 @@ class Claude:
         return build.register_hooks(plugin, payload, OneDocument(CLAUDE_HOOKS, detail), entry)
 
 
-def _named(manifest: JsonObject) -> Named:
-    """What a manifest changes about where Claude looks."""
+def _named(manifest: JsonObject, entry: JsonObject) -> Named:
+    """What a manifest and an entry change about where Claude looks."""
     mcp = manifest.get("mcpServers")
-    return Named(mcp=relative(mcp) if isinstance(mcp, str) else None)
+    return Named(
+        mcp=relative(mcp) if isinstance(mcp, str) else None,
+        claude_agents=agentlist.read(manifest, entry),
+    )
 
 
-def _unregistered(build: Builder, plugin: Plugin, skills: SkillsScan) -> None:
-    """Report components outside Claude's default discovery locations."""
+def _manifest(
+    build: Builder, plugin: Plugin, payload: Payload, hooks: RegisteredHooks, entry: JsonObject
+) -> JsonObject:
+    """The fields of `plugin.json`, or none for a plugin whose entry, changed here, is its manifest."""
+    manifestless = CLAUDE.name in plugin.extensions and _manifestless(plugin)
+    withheld = Fate.WITHHELD in payload.agents.values()
+    registration = _registration(plugin, hooks.paths)
+    manifest: JsonObject = {}
+    if not manifestless:
+        manifest.update(manifest_fields(plugin))
+        manifest.update(registration)
+        manifest.update(without(hooks.manifest, set(manifest)))
+    elif withheld:
+        manifest.update(_new_manifest(build, plugin, registration, entry))
+    else:
+        entry.update(registration)
+    if withheld:
+        _list_agents(build, plugin, payload, manifest, entry)
+    return manifest
+
+
+def _registration(plugin: Plugin, hooks: tuple[str, ...]) -> JsonObject:
+    """Manifest fields for non-default component paths. `hooks` has at most one path."""
+    registration: JsonObject = {}
+    for path in hooks:
+        if path != CLAUDE_HOOKS:
+            registration["hooks"] = "./" + path
+    mcp = plugin.of(Mcp)
+    if len(mcp) > 1:
+        raise Rejected("INVALID_SHAPE", f"{plugin.name}: Claude accepts one MCP file")
+    if mcp and mcp[0].path != CLAUDE_MCP:
+        registration["mcpServers"] = "./" + mcp[0].path
+    return registration
+
+
+def _list_agents(
+    build: Builder, plugin: Plugin, payload: Payload, manifest: JsonObject, entry: JsonObject
+) -> None:
+    """Name each agent that Claude must register, so that it scans for no other one.
+
+    The list is in `plugin.json`, because only that key replaces the scan. An entry can only add
+    agents, so its list goes there too.
+    """
+    where = f"{plugin.name}: {CLAUDE.name}"
+    stated = agentlist.spelled(manifest, f"{where}.manifest")
+    authored = {*stated, *agentlist.spelled(entry, f"{where}.entry")}
+    before = agentlist.read(manifest, entry)
+    own = build.market.origin == CLAUDE.name and isinstance(plugin.source, LocalSource)
+    if own and before.listed is None:  # the source registers these files too
+        authored |= {"./" + path for path in payload.files if before.registers(path)}
+    agents = agentlist.agent_list(payload.agents, authored)
+    value = agents.spelled()
+    if before.listed is None:
+        _note_names(build, plugin, agents)
+        detail = "Lists the agents for Claude, which would also register an agent without a tool"
+        build.note(plugin.name, Code.DERIVED, "claude.manifest.agents", detail)
+        manifest[AGENTS] = value
+    elif set(stated) != set(value):
+        detail = "Lists the agents for Claude again, without an agent that has no tool"
+        build.note(plugin.name, Code.REWRITTEN, "claude.manifest.agents", detail)
+        manifest[AGENTS] = value
+    if entry.pop(AGENTS, None) is not None:
+        detail = "The list of the manifest has these agents, because an entry only adds to it"
+        build.note(plugin.name, Code.REWRITTEN, "claude.entry.agents", detail)
+    joined = sorted(entry.keys() & JOINED)
+    if entry.get("strict") is False and joined:
+        del entry["strict"]
+        detail = (
+            f"Claude refuses 'strict: false' in an entry that has {', '.join(joined)} beside a "
+            "plugin.json, and without the key it joins the two"
+        )
+        build.note(plugin.name, Code.DROPPED, "claude.entry.strict", detail)
+
+
+def _new_manifest(
+    build: Builder, plugin: Plugin, registration: JsonObject, entry: JsonObject
+) -> JsonObject:
+    """A `plugin.json` for a plugin whose entry was its manifest, with what an entry cannot add."""
+    moved = {key: entry.pop(key) for key in sorted(entry.keys() & NOT_JOINED)}
+    names = (
+        f", with {', '.join(moved)} of the entry, which Claude reads only there" if moved else ""
+    )
+    detail = f"Written because only this file can keep Claude from an agent without a tool{names}"
+    build.note(plugin.name, Code.DERIVED, MANIFEST, detail)
+    return {**manifest_fields(plugin), **moved, **registration}
+
+
+def _note_names(build: Builder, plugin: Plugin, agents: AgentList) -> None:
+    """Report each agent in a subfolder, whose name on Claude has the folders only after a scan."""
+    for path in agents.paths:
+        folders = path.split("/")[1:-1]
+        if path.startswith(CLAUDE_AGENTS + "/") and folders:
+            detail = (
+                f"Claude names a listed agent without its folders, so the name of this one loses "
+                f"{':'.join(folders) + ':'!r}"
+            )
+            build.note(plugin.name, Code.REWRITTEN, path, detail)
+
+
+def _unregistered(build: Builder, plugin: Plugin, skills: SkillsScan, payload: Payload) -> None:
+    """Report components that Claude does not register."""
     for component in plugin.components:
         if skills.unread and isinstance(component, Skill):
             continue
-        reason = _unregistered_reason(component)
+        reason = _unregistered_reason(component, payload)
         if reason is not None:
             build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
 
 
-def _unregistered_reason(component: Component) -> str | None:
-    """Why Claude's default layout does not register this component, or None if it does."""
+def _unregistered_reason(component: Component, payload: Payload) -> str | None:
+    """Why Claude does not register this component, or None if it does."""
     path = component.path
     match component:
         case Skill():
             at = component_at(CLAUDE.name, component.kind, path + "/SKILL.md", Named())
             registered = at == path and path.endswith("/" + component.name)
-        case Agent() | Command():
+        case Agent():
+            registered = payload.agents[path] is Fate.REGISTERED
+        case Command():
             registered = component_at(CLAUDE.name, component.kind, path, Named()) == path
         case Hooks() | Mcp():
             registered = True

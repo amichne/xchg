@@ -1,0 +1,28 @@
+{
+  "name": "example-tools-pi",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./review-kit/skills/plan",
+      "./review-kit/skills/review"
+    ],
+    "prompts": [
+      "./review-kit/prompts/example-tools-barred.md",
+      "./review-kit/prompts/example-tools-caller.md",
+      "./review-kit/prompts/example-tools-finder.md",
+      "./review-kit/prompts/example-tools-free.md",
+      "./review-kit/prompts/example-tools-keeper.md",
+      "./review-kit/prompts/example-tools-limited.md",
+      "./review-kit/prompts/example-tools-planner.md",
+      "./review-kit/prompts/example-tools-reader.md",
+      "./review-kit/prompts/example-tools-unnamed.md",
+      "./review-kit/prompts/example-tools-unread.md"
+    ],
+    "extensions": []
+  }
+}

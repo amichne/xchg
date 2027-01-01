@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "origin": "claude",
   "name": "example-tools",
   "owner": {
@@ -27,42 +27,91 @@
           "kind": "AGENT",
           "name": "critic",
           "path": "agents/critic.md",
+          "description": "Find what a change misses.\n\nName the line.\n",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": []
         },
         {
           "kind": "AGENT",
           "name": "editor",
           "path": "agents/editor.md",
+          "description": "Shorten a text and keep its facts.\nReport what you cut.\n",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": []
         },
         {
           "kind": "AGENT",
           "name": "guide",
           "path": "agents/guide.md",
+          "description": "Use when: a change touches many files",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": []
         },
         {
           "kind": "AGENT",
           "name": "historian",
           "path": "agents/historian.md",
+          "description": "Look for earlier work, and report the author's reason.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": []
         },
         {
           "kind": "AGENT",
           "name": "keeper",
           "path": "agents/keeper.md",
+          "description": "keeper",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": []
         },
         {
           "kind": "AGENT",
           "name": "navigator",
           "path": "agents/navigator.md",
+          "description": "Keep a change on its plan. Report each step that the plan does not name.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": []
         },
         {
           "kind": "AGENT",
           "name": "scout",
           "path": "agents/scout.md",
+          "description": "Find the files that a change touches.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": []
         }
       ],

@@ -1,0 +1,8 @@
+[
+  {
+    "plugin": "release-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/review/reviewer.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  }
+]

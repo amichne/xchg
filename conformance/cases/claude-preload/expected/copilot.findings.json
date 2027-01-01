@@ -3,6 +3,6 @@
     "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": "agents/critic.md",
-    "detail": "Removed the model field; its value names another host's models"
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same model"
   }
 ]

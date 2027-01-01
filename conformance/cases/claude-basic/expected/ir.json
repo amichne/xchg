@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "origin": "claude",
   "name": "example-tools",
   "owner": {
@@ -48,6 +48,15 @@
           "kind": "AGENT",
           "name": "reviewer",
           "path": "agents/reviewer.md",
+          "description": "Review a diff for correctness.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "NATIVE",
+            "host": "claude",
+            "name": "sonnet"
+          },
           "skills": []
         },
         {

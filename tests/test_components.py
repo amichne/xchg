@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,13 +10,17 @@ import pytest
 from xchg.hosts import HOSTS
 from xchg.ir import (
     Agent,
+    Capability,
     Command,
     Component,
+    EveryTool,
     Hooks,
+    InheritedModel,
     Instruction,
     LocalSource,
     Marketplace,
     Mcp,
+    OnlyTools,
     Plugin,
 )
 from xchg.jsonvalue import Rejected
@@ -26,6 +31,10 @@ if TYPE_CHECKING:
     from xchg.hosts.base import Projection
     from xchg.jsonvalue import JsonObject
 
+AGENT = Agent(
+    "x", "parts/x", description="Works.", tools=EveryTool(), model=InheritedModel(), skills=()
+)
+READER = replace(AGENT, tools=OnlyTools((Capability.READ,)))
 NO_HOOKS = '{"hooks": {}}'
 
 
@@ -84,9 +93,10 @@ def test_a_directory_between_hosts_that_share_a_root_variable_is_kept(
 @pytest.mark.parametrize(
     ("origin", "target", "components"),
     [
-        ("claude", "copilot", (Agent("x", "parts/x", skills=()),)),
-        ("claude", "pi", (Agent("x", "parts/x", skills=()),)),
-        ("pi", "pi", (Agent("x", "parts/x", skills=()),)),
+        ("claude", "claude", (READER,)),
+        ("claude", "copilot", (READER,)),
+        ("claude", "pi", (AGENT,)),
+        ("pi", "pi", (AGENT,)),
         ("claude", "claude", (Hooks("h", "h.json"), Hooks("x", "parts/x"))),
         ("claude", "codex", (Hooks("x", "parts/x"),)),
         ("codex", "copilot", (Hooks("x", "parts/x"),)),

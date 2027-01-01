@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from xchg import yamltext
+from xchg import agentfile, yamltext
 from xchg.findings import Code
 from xchg.hosts import HOSTS
-from xchg.ir import Agent, LocalSource, Marketplace, Plugin
+from xchg.ir import Agent, EveryTool, InheritedModel, LocalSource, Marketplace, Plugin
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,7 +25,14 @@ def projected(root: Path, document: str) -> tuple[str, list[tuple[Code, str]]]:
     """The prompt of an agent with this file, and the findings about the prompt."""
     (root / "kit/agents").mkdir(parents=True)
     _ = (root / "kit/agents/scout.md").write_bytes(document.encode())
-    agent = Agent("scout", "agents/scout.md", skills=())
+    agent = Agent(
+        "scout",
+        "agents/scout.md",
+        description=agentfile.description(document.encode(), "scout"),
+        tools=EveryTool(),
+        model=InheritedModel(),
+        skills=(),
+    )
     plugin = Plugin("kit", LocalSource("kit"), version="1.0.0", components=(agent,))
     projection = HOSTS["pi"].project(Marketplace("claude", "tools", (plugin,)), root)
     (prompt,) = [file.data for path, file in projection.files.items() if path.endswith(PROMPT)]
@@ -69,9 +76,6 @@ READ = {
     "single-quoted that wraps below the key": (" # c\n  'Find\n\n  files.'", "Find\nfiles."),
     "double-quoted with a comment that touches it": ('"Find"#c', "Find"),
     "double-quoted with two halves of a character": ('"\\ud83d\\ude00"', "\U0001f600"),
-    "empty": ('""', ""),
-    "an empty block scalar": ("|", ""),
-    "an empty block scalar with a blank line": (">-\n", ""),
     "literal with a tab": ("|\n  Find\n  \tfiles.", "Find\n\tfiles.\n"),
     "folded with a tab": (">\n  Find\n  \tfiles.\n  Now.", "Find\n\tfiles.\nNow.\n"),
     "literal below the key": ("\n  |\n  Find\n  files.", "Find\nfiles.\n"),
@@ -418,7 +422,10 @@ def test_an_alias_of_an_anchor_above_gets_a_finding(tmp_path: Path) -> None:
     [
         BODY,
         f"---\nname: scout\n---\n{BODY}",
-        *(f"---\ndescription: {value}\n---\n{BODY}" for value in ("# c", "~", "null", "NULL # c")),
+        *(
+            f"---\ndescription: {value}\n---\n{BODY}"
+            for value in ("# c", "~", "null", "NULL # c", '""', "''", "|", ">-\n")
+        ),
         f"---\ndescription:\n  null\n---\n{BODY}",
     ],
 )

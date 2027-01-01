@@ -1,0 +1,23 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".agents/plugins/review-kit",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:2673a1695fb929440905785d4df2f055a32572915ef2dd0335a575df590217c7",
+        "agents/helper.agent.md": "sha256:70781cf642634eab5f97337f5dabfa1399edf0c164895ba876f909f0d29fb688",
+        "agents/maker.agent.md": "sha256:8fc9ce7bbdffaf4d6af7fcf60fb7e5530abc78ee321618690161650990277b10",
+        "agents/reader.agent.md": "sha256:2090989e8b21c39138124ebb3da43a395999d1a108b2ce4f197a3e6790778088",
+        "agents/researcher.agent.md": "sha256:eba914312d6399692b358f8faa1531524454eef9c2709b08012a689759be548f",
+        "agents/star.agent.md": "sha256:c47ed2ac9495c2a25d21eabd976093fa999b5602acdfe0d11fea6ea0c681c022",
+        "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
+        "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
+      },
+      "executables": []
+    }
+  ]
+}

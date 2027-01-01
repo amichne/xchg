@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "origin": "claude",
   "name": "example-tools",
   "plugins": [
@@ -33,6 +33,13 @@
           "name": "absent",
           "path": "agents/absent.md",
           "source": "source/absent.md",
+          "description": "The file names no skill.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": [
             "plan",
             "review"
@@ -43,6 +50,13 @@
           "name": "agrees",
           "path": "agents/agrees.md",
           "source": "source/agrees.md",
+          "description": "The file agrees.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": [
             "plan",
             "review"
@@ -53,6 +67,13 @@
           "name": "differs",
           "path": "agents/differs.md",
           "source": "source/differs.md",
+          "description": "The file names another skill.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": [
             "plan",
             "review"
@@ -63,6 +84,13 @@
           "name": "emptied",
           "path": "agents/emptied.md",
           "source": "source/emptied.md",
+          "description": "The file names a skill and the IR none.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
           "skills": []
         }
       ]

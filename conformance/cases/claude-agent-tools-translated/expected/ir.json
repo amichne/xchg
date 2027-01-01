@@ -1,0 +1,202 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 4,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/review-kit"
+      },
+      "version": "1.0.0",
+      "description": "Review a change.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "plan",
+          "path": "skills/plan",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "barred",
+          "path": "agents/barred.md",
+          "description": "Use no tool.",
+          "tools": {
+            "type": "NONE"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "caller",
+          "path": "agents/caller.md",
+          "description": "Use a skill.",
+          "tools": {
+            "type": "NATIVE",
+            "host": "claude",
+            "names": [
+              "Skill"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "finder",
+          "path": "agents/finder.md",
+          "description": "Find a word.",
+          "tools": {
+            "type": "NATIVE",
+            "host": "claude",
+            "names": [
+              "Grep"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "free",
+          "path": "agents/free.md",
+          "description": "Use all but the shell.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "keeper",
+          "path": "agents/keeper.md",
+          "description": "Read and keep to one server.",
+          "tools": {
+            "type": "NATIVE",
+            "host": "claude",
+            "names": [
+              "Read",
+              "Skill",
+              "mcp__docs__*"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "limited",
+          "path": "agents/limited.md",
+          "description": "Read and run nothing.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "planner",
+          "path": "agents/planner.md",
+          "description": "Plan with others.",
+          "tools": {
+            "type": "NATIVE",
+            "host": "claude",
+            "names": [
+              "Task",
+              "TodoWrite",
+              "NotebookEdit",
+              "PowerShell"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "reader",
+          "path": "agents/reader.md",
+          "description": "Read a page.",
+          "tools": {
+            "type": "NATIVE",
+            "host": "claude",
+            "names": [
+              "Read",
+              "WebFetch"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "unnamed",
+          "path": "agents/unnamed.md",
+          "description": "unnamed",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "unread",
+          "path": "agents/unread.md",
+          "description": "unread",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "entry": {
+            "description": "Review a change."
+          }
+        }
+      }
+    }
+  ]
+}

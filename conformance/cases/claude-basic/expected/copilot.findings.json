@@ -14,6 +14,12 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
+    "subject": "agents/reviewer.md",
+    "detail": "Agent 'reviewer' runs on the claude model 'sonnet': the name is good on no other host, so copilot chooses the model"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
     "subject": "claude.entry.category",
     "detail": "No copilot field holds this claude value"
   },
@@ -51,7 +57,7 @@
     "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": "agents/reviewer.md",
-    "detail": "Removed the model field; its value names another host's models"
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same model"
   },
   {
     "plugin": "review-kit",

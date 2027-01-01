@@ -6,17 +6,28 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, override
 
 import pytest
+from hiddenkeys import framed, hidden
 from support import CASES, ROOT, case_spec, market
 
 from xchg import ir, preload
+from xchg.agenttools import NoAgentFile
 from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.hosts.claude import Claude
-from xchg.ir import Agent, ComposedSource, FileRef, Invocation, LocalSource, Marketplace, Plugin
+from xchg.ir import (
+    Agent,
+    ComposedSource,
+    EveryTool,
+    FileRef,
+    InheritedModel,
+    Invocation,
+    LocalSource,
+    Marketplace,
+    Plugin,
+)
 from xchg.jsonvalue import Rejected
 from xchg.normal import check
 from xchg.paths import Memory
-from xchg.preload import Slot
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,11 +35,10 @@ if TYPE_CHECKING:
     from xchg.hosts.base import Projection
 
 WHERE = "kit: agents/critic.md"
-SLOTS = {name: host.convention.preload for name, host in HOSTS.items()}
-
-
-def framed(text: str) -> bytes:
-    return f"---\nname: critic\n{text}---\nBody.\n".encode()
+STATING = {
+    name for name, host in HOSTS.items() if not isinstance(host.convention.agent_file, NoAgentFile)
+}
+"""The hosts with an agent file that xchg knows."""
 
 
 READ = {
@@ -161,117 +171,16 @@ WITHOUT_KEY = {
 @pytest.mark.parametrize("data", WITHOUT_KEY.values(), ids=WITHOUT_KEY)
 def test_a_file_without_the_key_needs_no_readable_frontmatter(data: bytes) -> None:
     assert preload.names(data, WHERE) == ()
-    assert preload.write(data, (), WHERE) == data
 
 
-HIDDEN_KEY = {
-    "below a wrapped description": framed('description: "a\n  b"\nskills: [review]\n'),
-    "at the left edge of an open quote": framed('description: "a\nskills: [review]\nb"\n'),
-    "with an escape": framed('"sk\\x69lls": [review]\n'),
-    "as an explicit key": framed("? skills\n: [review]\n"),
-    "in a flow mapping": b"---\n{name: critic, skills: [review]}\n---\n",
-    "in a merged mapping": framed("base: &b\n  skills: [review]\n<<: *b\n"),
-    "after an anchor": framed("&a skills: [review]\n"),
-    "as an explicit key on the next line": framed("?\n  skills\n: [review]\n"),
-    "as an explicit key with an anchor": framed("? &a skills\n: [review]\n"),
-    "as an explicit key with a tag": framed("? !!str skills\n: [review]\n"),
-    "as an explicit key with two properties": framed("? !!str &a 'skills' # k\n: [review]\n"),
-    "as an explicit key in a block scalar": framed("? |-\n  skills\n: [review]\n"),
-    "as an explicit key that wraps": framed('? "ski\\\n  lls"\n: [review]\n'),
-    "as an explicit key after a tab": framed("?\tskills\n: [review]\n"),
-    "as an alias": framed("name: &k skills\n*k : [review]\n"),
-    "as an alias of a quoted value": framed("name: &k\t'skills'\n*k : [review]\n"),
-    "as an alias of a list item": framed("names:\n  - &k skills\n*k : [review]\n"),
-    "as an explicit alias": framed("name: &k skills\n? *k\n: [review]\n"),
-    "after a tag": framed("!!str skills: [review]\n"),
-    "below an anchor": framed("&a\nskills: [review]\n"),
-    "on its own line in a flow mapping": b"---\n{name: critic,\n  'skills'\n  : [review]}\n---\n",
-    "after an anchor in a flow mapping": b"---\n{&a skills : [review]}\n---\n",
-    "without a value in a flow mapping": b"---\n{name: critic, skills}\n---\n",
-    "in a merged flow mapping": framed("base: &b {skills: [review]}\n<<: *b\n"),
-    "as an explicit key in a merged mapping": framed(
-        "base: &b\n  ? skills\n  : [review]\n<<: *b\n"
-    ),
-    "in a merged list of mappings": framed("base: &b\n  - skills: [review]\n<<: *b\n"),
-    "in an indented mapping": b"---\n  name: critic\n  skills: [review]\n---\n",
-    "after a byte order mark": b"\xef\xbb\xbf---\nskills: [review]\n---\n",
-    "after a commented delimiter": b"--- # agent\nskills: [review]\n---\n",
-    "without a closing delimiter": b"---\nskills: [review]\n",
-    "in a file that is not UTF-8": b"---\nname: \xff\nskills: [review]\n---\n",
-    "after an unusual line break": framed("name: a\rskills: [review]\n"),
-    "below dashes that only YAML 1.1 puts on a line": framed(
-        "name: a\u2028---\nskills: [review]\n"
-    ),
-    "as a compact explicit key": b'---\n{?"skills": [review]}\n---\n',
-    "as a compact explicit key without quotes": b"---\n{?skills: [review]}\n---\n",
-    "as a compact explicit key after a comma": b"---\n{name: critic,?'skills': [review]}\n---\n",
-    "as a compact explicit key on its own line": b"---\n{\n?skills\n: [review]}\n---\n",
-    "as a compact explicit key with an escape": b'---\n{?"sk\\x69lls": [review]}\n---\n',
-    "as a compact explicit key that wraps": b'---\n{?"ski\\\n  lls": [review]}\n---\n',
-    "as a compact explicit key in a merged mapping": framed(
-        "base: &b {?skills: [review]}\n<<: *b\n"
-    ),
-    "in a flow mapping on the opening line": b"--- {name: critic, skills: [review]}\n---\n",
-    "in a flow mapping that starts on the opening line": (
-        b"--- {name: critic,\n  skills: [review]}\n---\n"
-    ),
-    "in a flow mapping after a tab": b"---\t{skills: [review]}\n---\n",
-    "in a flow mapping after a tag and an anchor": b"--- !!map &a {skills: [review]}\n---\n",
-    "below a tag on the opening line": b"--- !!map\n  name: critic\n  skills: [review]\n---\n",
-    "in a block mapping on the opening line": b"--- skills: [review]\n---\n",
-    "on a second opening line": b"---\n\n--- {skills: [review]}\n---\n",
-    "below a second opening line": b"---\n--- # agent\n  skills: [review]\n---\n",
-    "below a document end": b"---\n...\n  skills: [review]\n---\n",
-    "below a directive": b"---\n%YAML 1.1\n--- # agent\n  skills: [review]\n---\n",
-    "after a byte order mark below the delimiter": (b"---\n\xef\xbb\xbfskills: [review]\n---\n"),
-    "after a byte order mark that hides the depth": (
-        b"---\n\xef\xbb\xbf  name: critic\n  skills: [review]\n...\n---\n"
-    ),
-    "on a line of a flow mapping that a byte order mark starts": (
-        b"---\n{name: x,\n\xef\xbb\xbf# a, skills: [review]}\n---\n"
-    ),
-    "after a byte order mark in a flow mapping": (
-        b"---\n{name: x,\n\xef\xbb\xbfskills: [review]}\n---\n"
-    ),
-    "beside a key that a byte order mark moves": (
-        b"---\n\xef\xbb\xbfname: x\n skills: [review]\n---\n"
-    ),
-    "beside an indented key that a byte order mark moves": (
-        b"---\n\xef\xbb\xbf  name: x\n   skills: [review]\n---\n"
-    ),
-    "below a comment after a byte order mark": (
-        b"---\n\xef\xbb\xbf# a\n  skills: [review]\n...\n---\n"
-    ),
-    "in an indented second document": (b"---\nname: x\n--- # two\n  skills: [review]\n---\n"),
-    "in an indented document below a document end": (
-        b"---\nname: x\n...\n  skills: [review]\n---\n"
-    ),
-    "below a second opening line with a space": b"---\n--- \nskills: [review]\n---\n",
-    "below a delimiter that ends at a carriage return": (
-        b"---\nname: x\r---\rskills: [review]\n---\n"
-    ),
-    "after a string that wraps at a number sign": (
-        b'---\n{name: "a\n  # b", skills: [review]}\n---\n'
-    ),
-    "after a second string that opens on a wrapped line with a number sign": (
-        b"---\n{name: \"a\n  # b\", note: 'c\n  # d', skills: [review]}\n---\n"
-    ),
-    "above a document end": b"--- {skills: [review]}\n...\nmore\n---\n",
-    "after dashes in a wrapped description": framed(
-        'description: "a\n  ---\n  b"\nskills: [review]\n'
-    ),
-}
+HIDDEN_KEY = hidden("skills")
 
 
 @pytest.mark.parametrize("data", HIDDEN_KEY.values(), ids=HIDDEN_KEY)
 def test_a_key_that_a_host_could_find_is_never_dropped(data: bytes) -> None:
-    for refuse in (
-        lambda: preload.names(data, WHERE),
-        lambda: preload.write(data, (), WHERE),
-    ):
-        with pytest.raises(Rejected) as outcome:
-            _ = refuse()
-        assert outcome.value.code == "UNDECIDABLE_PRELOAD"
+    with pytest.raises(Rejected) as outcome:
+        _ = preload.names(data, WHERE)
+    assert outcome.value.code == "UNDECIDABLE_PRELOAD"
 
 
 WORD_IN_ANOTHER_PLACE = {
@@ -308,70 +217,6 @@ def test_the_word_in_another_place_rejects_too(data: bytes) -> None:
     assert outcome.value.code == "UNDECIDABLE_PRELOAD"
 
 
-@pytest.mark.parametrize("wanted", [(), ("plan",), ("review", "plan"), ("release notes", "3d")])
-@pytest.mark.parametrize("text", [text for text, _ in READ.values()], ids=READ)
-def test_a_written_file_states_the_list(text: str, wanted: tuple[str, ...]) -> None:
-    for data in (framed(text), framed(text).replace(b"\n", b"\r\n")):
-        written = preload.write(data, wanted, WHERE)
-        assert preload.names(written, WHERE) == wanted
-        assert preload.write(written, wanted, WHERE) == written
-        assert (written == data) == (preload.names(data, WHERE) == wanted)
-        assert (b"\r\n" in written) == (b"\r\n" in data)
-        assert written.replace(b"\r\n", b"\n").endswith(b"---\nBody.\n")
-
-
-def test_the_written_form_is_a_block_list_in_place() -> None:
-    data = framed("skills: [review]\nmodel: x\n")
-    assert preload.write(data, ("plan", "review"), WHERE) == framed(
-        "skills:\n  - plan\n  - review\nmodel: x\n"
-    )
-    assert preload.write(data, (), WHERE) == framed("model: x\n")
-    assert preload.write(framed(""), ("plan",), WHERE) == framed("skills:\n  - plan\n")
-    assert preload.write(b"Body.\n", ("plan",), WHERE) == b"---\nskills:\n  - plan\n---\nBody.\n"
-
-
-EMPTIED = {
-    "a comment of the list": (
-        "description: |\n  text\nskills:\n  - review\n  # note\n",
-        "description: |\n  text\n",
-    ),
-    "a comment below a list in brackets": (
-        "description: |\n  text\nskills: [review]\n\n  # note\nmodel: x\n",
-        "description: |\n  text\nmodel: x\n",
-    ),
-    "a blank line that a scalar would keep": (
-        "description: |+\n  text\nskills:\n  - review\n\nmodel: x\n",
-        "description: |+\n  text\nmodel: x\n",
-    ),
-    "a comment at the left edge, which ends the scalar": (
-        "description: |+\n  text\nskills:\n  - review\n  # note\n# The model\n\nmodel: x\n",
-        "description: |+\n  text\n# The model\n\nmodel: x\n",
-    ),
-}
-
-
-@pytest.mark.parametrize(("text", "expected"), EMPTIED.values(), ids=EMPTIED)
-def test_a_removed_list_leaves_no_line_to_the_scalar_above_it(text: str, expected: str) -> None:
-    assert preload.write(framed(text), (), WHERE) == framed(expected)
-    windows = framed(text).replace(b"\n", b"\r\n")
-    assert preload.write(windows, (), WHERE) == framed(expected).replace(b"\n", b"\r\n")
-
-
-def test_a_list_that_stays_keeps_the_comment_below_it() -> None:
-    text = "description: |\n  text\nskills:\n  - review\n  # note\n"
-    assert preload.write(framed(text), ("plan",), WHERE) == framed(text.replace("review", "plan"))
-
-
-@pytest.mark.parametrize(
-    ("data", "name"),
-    [(framed(""), "true"), (framed(""), "a: b"), (framed('d: "a\n  b"\n'), "plan")],
-)
-def test_a_list_that_ingest_could_not_read_back_is_not_written(data: bytes, name: str) -> None:
-    with pytest.raises(Rejected) as outcome:
-        _ = preload.write(data, (name,), WHERE)
-    assert outcome.value.code == "UNDECIDABLE_PRELOAD"
-
-
 def agents(source: Marketplace) -> dict[tuple[str, str], tuple[str, ...]]:
     return {(p.name, a.path): a.skills for p in source.plugins for a in p.of(Agent)}
 
@@ -396,7 +241,7 @@ def test_a_preload_survives_a_host_pair_or_a_finding_names_it(case: Path, target
         kept = after.get((plugin, path), ())
         assert all(name in detail for name in skills if name not in kept)
         assert list(kept) == [name for name in skills if name in kept]
-        if SLOTS[target] is Slot.NO_SLOT:
+        if target not in STATING:
             assert kept == ()
             assert bool(detail) == bool(skills)
     assert lost == {}
@@ -411,14 +256,13 @@ def test_the_cases_take_a_preload_from_each_host_that_states_one_to_every_host()
         for origin, targets in (case_spec(case),)
         for target in targets
     }
-    stating = {name for name, slot in SLOTS.items() if slot is Slot.FRONTMATTER}
-    assert pairs == {(origin, target) for origin in stating for target in HOSTS}
+    assert pairs == {(origin, target) for origin in STATING for target in HOSTS}
 
 
 def test_a_case_loses_a_part_of_a_list_on_each_host_that_reads_it() -> None:
     """A case that loses a whole list does not show that the other names stay."""
     case = ROOT / "conformance/cases/composed-preload-in-part"
-    for target in (name for name, slot in SLOTS.items() if slot is Slot.FRONTMATTER):
+    for target in STATING:
         projection = HOSTS[target].project(market(case), case / "input")
         kept = agents(HOSTS[target].ingest(Memory(projection.files)))
         assert kept == {("review-kit", "agents/critic.md"): ("plan",)}
@@ -514,7 +358,14 @@ def test_an_agent_directory_cannot_state_a_list(target: str, tmp_path: Path) -> 
         (tmp_path / path).parent.mkdir(parents=True)
         _ = (tmp_path / path).write_text("---\nname: a\n---\n")
     review = ir.Skill("review", "skills/review", invocation=Invocation.IMPLICIT, governs=())
-    team = Agent("team", "agents/team", skills=("review",))
+    team = Agent(
+        "team",
+        "agents/team",
+        description="Works.",
+        tools=EveryTool(),
+        model=InheritedModel(),
+        skills=("review",),
+    )
     source = Marketplace(
         "claude", "tools", (Plugin("kit", LocalSource("kit"), components=(review, team)),)
     )

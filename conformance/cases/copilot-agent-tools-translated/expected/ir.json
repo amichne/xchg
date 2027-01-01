@@ -1,0 +1,137 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 4,
+  "origin": "copilot",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "extensions": {
+    "copilot": {
+      "marketplace": {
+        "metadata": {
+          "pluginRoot": ".github/plugin"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".github/plugin/review-kit"
+      },
+      "version": "1.0.0",
+      "description": "Review a change.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "plan",
+          "path": "skills/plan",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "caller",
+          "path": "agents/caller.agent.md",
+          "description": "Use one server.",
+          "tools": {
+            "type": "NATIVE",
+            "host": "copilot",
+            "names": [
+              "github/*"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "finder",
+          "path": "agents/finder.agent.md",
+          "description": "Find a word.",
+          "tools": {
+            "type": "NATIVE",
+            "host": "copilot",
+            "names": [
+              "Grep",
+              "powershell"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "planner",
+          "path": "agents/planner.agent.md",
+          "description": "Plan with others.",
+          "tools": {
+            "type": "NATIVE",
+            "host": "copilot",
+            "names": [
+              "agent",
+              "todo"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "reader",
+          "path": "agents/reader.agent.md",
+          "description": "Read a page.",
+          "tools": {
+            "type": "NATIVE",
+            "host": "copilot",
+            "names": [
+              "read",
+              "web",
+              "docs/search"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "thinker",
+          "path": "agents/thinker.agent.md",
+          "description": "Think and use no tool.",
+          "tools": {
+            "type": "NONE"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        }
+      ],
+      "extensions": {
+        "copilot": {
+          "entry": {
+            "version": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}
