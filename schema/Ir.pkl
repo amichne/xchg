@@ -1,4 +1,4 @@
-/// The host-neutral marketplace IR, schema version 5.
+/// The host-neutral marketplace IR, schema version 6.
 ///
 /// This module is the language-neutral contract. Implementations decode IR JSON
 /// into their own types; the conformance suite checks that each one accepts and
@@ -328,7 +328,7 @@ class Provenance {
 
 class Marketplace {
   type: "XCHG_MARKETPLACE"
-  schemaVersion: Int(this == 5)
+  schemaVersion: Int(this == 6)
   /// The host whose conventions the referenced payload bytes follow.
   origin: Identity
   name: Identity

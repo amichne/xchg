@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from xchg.governs import GovernedAction
 
 TYPE = "XCHG_MARKETPLACE"
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 MAX_IR_DEPTH = MAX_DEPTH + 5
 """The depth of the deepest IR that ingest prints.
 

@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "origin": "codex",
   "name": "workshop",
   "owner": {
