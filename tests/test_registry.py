@@ -43,6 +43,7 @@ PACKAGE = "@openai/codex"
 LOCAL = "127.0.0.1"
 ROOMY = Limits(size=8, wait=5, total=5)
 OK = b"HTTP/1.1 200 OK\r\n"
+ENDED = "the connection ended before the answer"
 CHUNKED = OK + b"Transfer-Encoding: chunked\r\n\r\n"
 STEP = 0.1
 """The seconds between two parts of an answer."""
@@ -220,12 +221,41 @@ def test_a_document_of_the_size_of_the_cap_is_whole(answer: bytes) -> None:
 
 
 @pytest.mark.parametrize(
-    "answer",
-    [OK + b"Content-Length: 5\r\n\r\n123", CHUNKED + b"5\r\n123", b"no status line\r\n\r\n"],
+    ("answer", "cause"),
+    [
+        (b"", ENDED),
+        (b"HTTP/1.1 200 OK", ENDED),
+        (OK, ENDED),
+        (OK + b"X: a", ENDED),
+        (OK + b"Content-Length: 2\r\n", ENDED),
+        (b"HTTP/1.1 100 Continue\r\n\r\n", ENDED),
+        (OK + b"Content-Length: 5\r\n\r\n123", "2 bytes are missing"),
+        (CHUNKED, ENDED),
+        (CHUNKED + b"5\r\n123", "2 bytes are missing"),
+        (CHUNKED + b"2\r\n{}", "a chunk does not end where its size says"),
+        (CHUNKED + b"2\r\n{}\r\n", ENDED),
+        (CHUNKED + b"2\r\n{}\r\n0\r\n", ENDED),
+        (CHUNKED + b"2\r\n{}\r\n0\r\na: b\r\n", ENDED),
+    ],
 )
-def test_an_answer_that_stops_early_is_no_document(answer: bytes) -> None:
+def test_an_answer_that_stops_early_is_no_document(answer: bytes, cause: str) -> None:
     with serving(answer) as peer:
-        assert isinstance(get(at(peer), PACKAGE, ROOMY), BrokenOff)
+        assert get(at(peer), PACKAGE, ROOMY) == BrokenOff(cause)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        OK + b"Content-Length: 9\r\n\r\n",
+        CHUNKED + b"9\r\n",
+        CHUNKED + b"f" * 16 + b"\r\n",
+        CHUNKED + b"5\r\n12345\r\n4\r\n",
+    ],
+)
+def test_a_size_over_the_cap_is_refused_before_its_bytes_come(answer: bytes) -> None:
+    """The server sends nothing more, so a client that reads on runs out of time."""
+    with serving(answer, silent=True) as peer:
+        assert get(at(peer), PACKAGE, ROOMY) == TooLarge(8)
 
 
 @pytest.mark.parametrize(
@@ -391,18 +421,108 @@ def test_a_chunk_longer_than_its_size_is_a_broken_answer() -> None:
         )
 
 
-@pytest.mark.parametrize(("count", "whole"), [(50, True), (150, False)])
-def test_interim_answers_headers_and_trailers_have_a_limit(count: int, whole: bool) -> None:  # noqa: FBT001
-    interim, lines = b"HTTP/1.1 100 Continue\r\n\r\n" * count, b"a: b\r\n" * count
-    answers = (
-        interim + OK + b"\r\n{}",
-        OK + lines + b"\r\n{}",
-        CHUNKED + b"2\r\n{}\r\n0\r\n" + lines + b"\r\n",
-    )
-    for answer in answers:
+@pytest.mark.parametrize("line", [b"2;name=value", b"2 ; name", b"2  ", b"02"])
+def test_what_follows_the_size_of_a_chunk_does_not_count(line: bytes) -> None:
+    with serving(CHUNKED + line + b"\r\n{}\r\n0;last\r\n\r\n") as peer:
+        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+
+
+CAPPED = {
+    "interim": (b"", b"HTTP/1.1 100 Continue\r\n\r\n", OK + b"\r\n{}", "interim answers"),
+    "headers": (OK, b"a: b\r\n", b"\r\n{}", "header lines"),
+    "trailers": (CHUNKED + b"2\r\n{}\r\n0\r\n", b"a: b\r\n", b"\r\n", "header lines"),
+}
+
+
+@pytest.mark.parametrize(("before", "each", "after", "what"), CAPPED.values(), ids=CAPPED)
+def test_one_hundred_is_the_most_of_what_an_answer_repeats(
+    before: bytes, each: bytes, after: bytes, what: str
+) -> None:
+    with serving(before + each * 100 + after) as peer:
+        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+    with serving(before + each * 101 + after) as peer:
+        assert get(at(peer), PACKAGE, ROOMY) == BrokenOff(f"it has over 100 {what}")
+
+
+@pytest.mark.parametrize("before", [OK, CHUNKED + b"2\r\n{}\r\n0\r\n"], ids=["head", "trailers"])
+def test_a_line_has_at_most_64_kib(before: bytes) -> None:
+    after = b"\r\n\r\n" if before != OK else b"\r\n\r\n{}"
+    with serving(before + b"X: " + b"x" * (65536 - 5) + after) as peer:
+        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+    with serving(before + b"X: " + b"x" * (65536 - 4) + after) as peer:
+        assert get(at(peer), PACKAGE, ROOMY) == BrokenOff("a line is over 65536 bytes")
+
+
+NO_HEADERS = {
+    "no colon": b"no colon",
+    "no name": b": a",
+    "space before the colon": b"X : a",
+    "name outside ASCII": b"X\xe9: a",
+    "CR in the value": b"X: a\r",
+    "NUL in the value": b"X: a\0",
+    "folded value": b"X: a\r\n b",
+    "folded length": b"Content-Length:\r\n 2",
+    "nested messages": b"Content-Type:message/rfc822\r\r" * 1000,
+}
+
+
+@pytest.mark.parametrize("line", NO_HEADERS.values(), ids=NO_HEADERS)
+def test_a_line_that_is_no_header_breaks_the_answer(line: bytes) -> None:
+    """In the head it could hide the length that follows it. Nothing of it counts in a trailer."""
+    head = OK + line + b"\r\nContent-Length: 9\r\n\r\n{}"
+    trailers = CHUNKED + b"2\r\n{}\r\n0\r\n" + line + b"\r\n\r\n"
+    interim = b"HTTP/1.1 100 Continue\r\n" + line + b"\r\n\r\n" + OK + b"\r\n{}"
+    for answer in (head, trailers, interim):
         with serving(answer) as peer:
-            found = get(at(peer), PACKAGE, ROOMY)
-        assert found == Fetched(b"{}") if whole else isinstance(found, BrokenOff)
+            assert get(at(peer), PACKAGE, ROOMY) == BrokenOff("a line is no header")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        b"HTTP/1.1 200 OK\n\r\n{}",
+        OK + b"X: a\n\r\n{}",
+        OK + b"\n{}",
+        CHUNKED + b"2\n{}\r\n0\r\n\r\n",
+        CHUNKED + b"2\r\n{}\r\n0\r\n\n",
+    ],
+)
+def test_a_line_without_a_cr_breaks_the_answer(answer: bytes) -> None:
+    with serving(answer) as peer:
+        assert get(at(peer), PACKAGE, ROOMY) == BrokenOff("a line does not end with CR LF")
+
+
+NPM_HEAD = b"""\
+Date: Fri, 01 Jan 2027 00:00:00 GMT
+Content-Type: application/json
+Connection: close
+CF-Ray: 9b0c1d2e3f405162-IAD
+CF-Cache-Status: HIT
+Access-Control-Allow-Origin: *
+Age: 12
+Cache-Control: public, max-age=300
+ETag: W/"0123456789abcdef0123456789abcdef"
+last-modified: Thu, 31 Dec 2026 23:00:00 GMT
+Vary: accept-encoding, accept
+X-Empty:
+Set-Cookie: _cfuvid=a.b-1-0.0.1.1-604800000; path=/; domain=.npmjs.org; HttpOnly; Secure
+Server: cloudflare
+""".replace(b"\n", b"\r\n")
+"""Made up in the form of an answer of a registry behind a proxy. No request gave it."""
+
+
+@pytest.mark.parametrize(
+    "rest",
+    [
+        b"Content-Length: 2\r\n\r\n{}",
+        b"content-length:2 \t\r\n\r\n{}",
+        b"Transfer-Encoding: chunked\r\n\r\n1\r\n{\r\n1\r\n}\r\n0\r\n\r\n",
+        b"TRANSFER-ENCODING:\tChunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n",
+    ],
+)
+def test_the_head_of_a_usual_answer_is_read(rest: bytes) -> None:
+    with serving(OK + NPM_HEAD + rest) as peer:
+        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
 
 
 @pytest.mark.parametrize("line", [b"HTTP/1.1 0200 OK", b"HTTP/1.1 +200 OK", b"HTTP/2 200", b""])
@@ -412,10 +532,14 @@ def test_another_first_line_is_a_broken_answer(line: bytes) -> None:
     assert found == BrokenOff("it does not start with a status line of HTTP/1")
 
 
-@pytest.mark.parametrize("line", [b"Transfer-Encoding: gzip, chunked", b"no colon"])
-def test_a_head_that_does_not_say_how_to_read_the_document_is_broken(line: bytes) -> None:
-    with serving(OK + line + b"\r\nContent-Length: 2\r\n\r\n{}") as peer:
-        assert isinstance(get(at(peer), PACKAGE, ROOMY), BrokenOff)
+@pytest.mark.parametrize(
+    "coding", [b"gzip, chunked", b"identity", b"", b"chunked\xa0", b"chunked\x0b", b"\x85chunked"]
+)
+def test_another_coding_than_chunked_breaks_the_answer(coding: bytes) -> None:
+    lines = b"Transfer-Encoding: " + coding + b"\r\nContent-Length: 2\r\n\r\n{}"
+    with serving(OK + lines) as peer:
+        found = get(at(peer), PACKAGE, ROOMY)
+    assert found == BrokenOff("it has another Transfer-Encoding than chunked")
 
 
 def test_a_server_without_tls_is_insecure() -> None:

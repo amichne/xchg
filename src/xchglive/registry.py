@@ -8,8 +8,9 @@ socket gets its time from `_Deadline`. Only the lookup runs on a thread, because
 timeout. A thread for the whole request would be simpler, but after the deadline it would still hold
 the connection.
 
-This module reads the answer itself, apart from the header lines. `HTTPResponse` of one Python build
-refuses a length, a chunk size, or a number of interim answers that the one of another build accepts.
+This module reads the bytes of the answer itself, and calls no parser of the library on them. `HTTPResponse`
+of one Python build refuses a length or a chunk size that the one of another build accepts. And `email`,
+which `http.client` gives the header lines to, can end the head before the line with the length.
 """
 
 from __future__ import annotations
@@ -20,7 +21,6 @@ import ssl
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
-from http.client import HTTPException, parse_headers
 from io import BufferedReader, RawIOBase
 from queue import Empty, SimpleQueue
 from threading import Thread
@@ -30,7 +30,6 @@ from urllib.parse import quote
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
-    from http.client import HTTPMessage
 
     from _typeshed import WriteableBuffer
 
@@ -38,11 +37,18 @@ HOST = "registry.npmjs.org"
 USER_AGENT = "xchg-drift"
 _OK = 200
 _PART = 65536
+
 _LONGEST_LINE = 65536
+"""The most bytes of a line of the answer, with its CR LF."""
+_MOST_HEADERS = 100
+"""The most header lines of one head, and the most trailers."""
 _MOST_INTERIM = 100
-_STATUS_LINE = re.compile(rb"HTTP/1\.[0-9] ([0-9]{3})(?: [^\r\n]*)?\r?\n")
-_LENGTH = re.compile(r"[0-9]{1,19}")
-_CHUNK_LINE = re.compile(rb"([0-9a-fA-F]{1,16})[ \t]*(?:;[^\r\n]*)?\r?\n")
+_STATUS_LINE = re.compile(rb"HTTP/1\.[0-9] ([0-9]{3})(?: [^\r\n\0]*)?")
+_HEADER = re.compile(rb"([!#$%&'*+.^_`|~0-9A-Za-z-]+):([^\r\n\0]*)")
+"""The name is a token of RFC 9110. So a line that goes on with the value of the last one is no header."""
+_CHUNK_LINE = re.compile(rb"([0-9a-fA-F]{1,16})[ \t]*(?:;[^\r\n\0]*)?")
+"""The size, and an extension that does not count."""
+_LENGTH = re.compile(rb"[0-9]{1,19}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,9 +214,6 @@ class _Deadline:
             raise _Stopped(Insecure(_cause(error))) from error
         except OSError as error:
             raise _Stopped(broken(_cause(error))) from error
-        except HTTPException as error:
-            # Its text can hold bytes of the server.
-            raise _Stopped(BrokenOff(type(error).__name__)) from error
 
 
 def _cause(error: OSError) -> str:
@@ -328,15 +331,51 @@ def _ask(
             return _body(answer, _framing(headers), deadline.limits.size)
 
 
-def _head(answer: _Answer) -> tuple[int, HTTPMessage]:
+def _line(answer: _Answer) -> bytes:
+    """The next line without its CR LF. Nothing else ends a line."""
+    line = answer.readline(_LONGEST_LINE)
+    if line.endswith(b"\r\n"):
+        return line[:-2]
+    if line.endswith(b"\n"):
+        raise _broken("a line does not end with CR LF")
+    if len(line) == _LONGEST_LINE:
+        raise _broken(f"a line is over {_LONGEST_LINE} bytes")
+    raise _broken("the connection ended before the answer")
+
+
+@dataclass(frozen=True, slots=True)
+class _Header:
+    name: bytes
+    """In lower case."""
+    value: bytes
+    """Without the spaces and tabs around it."""
+
+
+type _Headers = tuple[_Header, ...]
+
+
+def _headers(answer: _Answer) -> _Headers:
+    """Read header lines up to the blank line, which has to be there. Trailers have this form too."""
+    found: list[_Header] = []
+    while line := _line(answer):
+        if len(found) == _MOST_HEADERS:
+            raise _broken(f"it has over {_MOST_HEADERS} header lines")
+        header = _HEADER.fullmatch(line)
+        if header is None:
+            raise _broken("a line is no header")
+        found.append(_Header(header[1].lower(), header[2].strip(b" \t")))
+    return tuple(found)
+
+
+def _head(answer: _Answer) -> tuple[int, _Headers]:
     """The status and the headers of the final answer, after each interim one, such as `100`."""
     for _ in range(_MOST_INTERIM + 1):
-        line = _STATUS_LINE.fullmatch(answer.readline(_LONGEST_LINE))
+        line = _STATUS_LINE.fullmatch(_line(answer))
         if line is None:
             raise _broken("it does not start with a status line of HTTP/1")
-        status, headers = int(line[1]), parse_headers(answer)
+        headers = _headers(answer)
         if not line[1].startswith(b"1"):
-            return status, headers
+            return int(line[1]), headers
     raise _broken(f"it has over {_MOST_INTERIM} interim answers")
 
 
@@ -361,61 +400,57 @@ class _ToTheEnd:
 type _Framing = _Length | _Chunks | _ToTheEnd
 
 
-def _framing(headers: HTTPMessage) -> _Framing:
+def _framing(headers: _Headers) -> _Framing:
     """How the document ends. With chunks, a length does not count."""
-    if headers.defects:
-        raise _broken("a line of its head is no header")
-    codings = headers.get_all("Transfer-Encoding", [])
+    codings = [header.value.lower() for header in headers if header.name == b"transfer-encoding"]
     if codings:
-        if [coding.strip().lower() for coding in codings] != ["chunked"]:
+        if codings != [b"chunked"]:
             raise _broken("it has another Transfer-Encoding than chunked")
         return _Chunks()
-    stated = headers.get_all("Content-Length", [])
+    stated = [header.value for header in headers if header.name == b"content-length"]
     if not stated:
         return _ToTheEnd()
-    lengths = {length.strip(" \t") for value in stated for length in value.split(",")}
+    lengths = {length.strip(b" \t") for value in stated for length in value.split(b",")}
     length = lengths.pop()
     if lengths or not _LENGTH.fullmatch(length):
         raise _broken("Content-Length is not one number of at most 19 digits")
     return _Length(int(length))
 
 
-def _body(answer: _Answer, framing: _Framing, size: int) -> Fetched | TooLarge:
+def _body(answer: _Answer, framing: _Framing, size: int) -> Fetched:
     data = bytearray()
-    for part in _parts(answer, framing):
-        data += part
-        if len(data) > size:
-            return TooLarge(size)
+    match framing:
+        case _Length(count):
+            _take(answer, count, data, size)
+        case _ToTheEnd():
+            while part := answer.read1(_PART):
+                data += part
+                if len(data) > size:
+                    raise _Stopped(TooLarge(size))
+        case _Chunks():
+            while count := _chunk_size(answer):
+                _take(answer, count, data, size)
+                if answer.read(2) != b"\r\n":
+                    raise _broken("a chunk does not end where its size says")
+            # Nobody reads the trailers.
+            _ = _headers(answer)
     return Fetched(bytes(data))
 
 
-def _parts(answer: _Answer, framing: _Framing) -> Iterator[bytes]:
-    match framing:
-        case _Length(count):
-            yield from _exactly(answer, count)
-        case _ToTheEnd():
-            while part := answer.read1(_PART):
-                yield part
-        case _Chunks():
-            while size := _chunk_size(answer):
-                yield from _exactly(answer, size)
-                if answer.readline(2) != b"\r\n":
-                    raise _broken("a chunk does not end where its size says")
-            # The trailers have the form of headers. Nobody reads them.
-            _ = parse_headers(answer)
-
-
-def _exactly(answer: _Answer, count: int) -> Iterator[bytes]:
+def _take(answer: _Answer, count: int, data: bytearray, size: int) -> None:
+    """Add exactly `count` bytes. More than the cap has room for are refused before they come."""
+    if len(data) + count > size:
+        raise _Stopped(TooLarge(size))
     while count:
         part = answer.read1(min(count, _PART))
         if not part:
             raise _broken(f"{count} bytes are missing")
         count -= len(part)
-        yield part
+        data += part
 
 
 def _chunk_size(answer: _Answer) -> int:
-    line = _CHUNK_LINE.fullmatch(answer.readline(_LONGEST_LINE))
+    line = _CHUNK_LINE.fullmatch(_line(answer))
     if line is None:
         raise _broken("a chunk has no size of at most 16 hex digits")
     return int(line[1], 16)

@@ -3328,13 +3328,25 @@ follows no redirect. It sends no credential and no contact detail: besides what 
 variable, because a proxy URL can hold a password. So behind a proxy the command needs `--listing`. A
 document has at most 64 MiB. One wait on the network has at most 30 seconds. Everything has at most 120
 seconds together: the lookup of the name, the connection, TLS, the headers, the document, and its trailers.
-Each failure rejects with `REGISTRY_UNAVAILABLE`, the host, and the cause: no
-connection, no trusted TLS connection, another HTTP status than 200, a document over the limit, a step that ran out
-of time, or an answer that broke off. The last one is also an answer that does not say plainly where it
-ends, such as one with two different `Content-Length` values, or with a length of more than 19 digits. An
-answer without a length and without chunks ends with the connection, under the same limits. One host that fails leaves the output empty. The tests use a
-server on `127.0.0.1`; no run has asked the real registry yet, so the limits are not measured against its
-documents.
+Each failure rejects with `REGISTRY_UNAVAILABLE`, the host, and the cause: no connection, no trusted TLS
+connection, another HTTP status than 200, a document over the limit, a step that ran out of time, or an
+answer that broke off. One host that fails leaves the output empty.
+
+An answer that does not say plainly where it ends counts as broken off. The module reads the bytes itself, so
+the rules do not depend on the build of Python:
+
+- A line ends with CR LF and has at most 65536 bytes. A bare LF breaks the answer.
+- A head has a status line of HTTP/1, at most 100 header lines, and a blank line. Each header line is a name
+  from the characters of an RFC 9110 token, a colon, and a value without CR, LF, or NUL. A value that goes
+  on in the next line breaks the answer. At most 100 interim answers, such as `100 Continue`, can come first.
+- `Transfer-Encoding` is `chunked` or absent. An extension after the size of a chunk is ignored. Trailers
+  follow the rules of header lines, with the blank line, and are ignored too.
+- Without chunks, `Content-Length` is one number of at most 19 digits. Without either, the document ends with
+  the connection, so a cut one shows only as invalid JSON.
+- A length, or a chunk, that does not fit under 64 MiB is refused before its bytes are read.
+
+The tests use a server on `127.0.0.1`. No run has asked the real registry yet, so neither the limits nor these
+rules are measured against its answers.
 
 **One job.** `judge_all` in `src/xchglive/continuity.py` takes the chosen versions and judges one after the
 other, each on the record that the one before it left. A job must use it. With the record from the start of
