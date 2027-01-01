@@ -30,6 +30,7 @@ from xchg.hosts.base import (
     component_file,
     kept_keys,
     locked,
+    not_projected,
     plugin_from,
     redundant_fields,
     section,
@@ -39,6 +40,7 @@ from xchg.ir import (
     Agent,
     Command,
     Component,
+    HookBindings,
     Hooks,
     Instruction,
     LocalSource,
@@ -294,7 +296,9 @@ class Amp:
         build.put(place, ENTRYPOINT, File(self._entrypoint(build, plugin, files), 0o644))
         return entry
 
-    def _entrypoint(self, build: Builder, plugin: Plugin, files: dict[str, File]) -> bytes:
+    def _entrypoint(  # noqa: C901 - one arm for each answer about a kind.
+        self, build: Builder, plugin: Plugin, files: dict[str, File]
+    ) -> bytes:
         description = plugin.description or ""
         if plugin.description is None:
             build.note(plugin.name, Code.DERIVED, "description", "Amp exports an empty description")
@@ -324,6 +328,8 @@ class Amp:
             match component:
                 case Skill() | Instruction():
                     pass
+                case HookBindings():
+                    raise not_projected(component)
                 case Agent() | Command() | Hooks() | Mcp():
                     build.note(
                         plugin.name,

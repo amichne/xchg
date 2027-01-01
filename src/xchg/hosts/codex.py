@@ -42,6 +42,7 @@ from xchg.hosts.base import (
     manifest_fields,
     mark_default,
     modeled,
+    not_projected,
     plugin_from,
     redundant_fields,
     section,
@@ -53,6 +54,7 @@ from xchg.ir import (
     Command,
     Component,
     ComposedSource,
+    HookBindings,
     Hooks,
     Instruction,
     Kind,
@@ -387,6 +389,8 @@ def _unregistered_reason(component: Component) -> str | None:
             return None
         case Agent():
             return None  # `_write_agents` reports each one
+        case HookBindings():
+            raise not_projected(component)
         case Command() | Instruction():
             return f"Codex plugins do not register {component.kind.value} components"
     assert_never(component)

@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING, assert_never
 
 import pytest
 
-from xchg import ir
+from xchg import hookbinding, ir
+from xchg.hookbinding import Payload, Stop
 from xchg.hosts import HOSTS
 from xchg.ir import (
     Agent,
@@ -20,6 +21,7 @@ from xchg.ir import (
     Command,
     ComposedSource,
     EveryTool,
+    HookBindings,
     Hooks,
     InheritedModel,
     Instruction,
@@ -71,8 +73,12 @@ def refusal(source: Marketplace, target: str, root: Path) -> Rejected:
     return outcome.value
 
 
-def sharing(kind: Kind) -> Component:
-    """A component of this kind that reads `FILE`."""
+PLACED = [kind for kind in Kind if kind is not Kind.HOOK_BINDINGS]
+"""The kinds whose bytes the source holds. `HOOK_BINDINGS` shares its path with nothing."""
+
+
+def sharing(kind: Kind) -> Component:  # noqa: PLR0911 - one return for each kind.
+    """A component of this kind that reads or gets `FILE`."""
     match kind:
         case Kind.SKILL:
             return SKILL
@@ -82,6 +88,14 @@ def sharing(kind: Kind) -> Component:
             return Command("review", FILE, "source/SKILL.md")
         case Kind.HOOKS:
             return Hooks("review", FILE, "source/SKILL.md")
+        case Kind.HOOK_BINDINGS:
+            stop = Stop(
+                payload=Payload.SNAKE_CASE,
+                command=hookbinding.Command("true", "test"),
+                timeout=None,
+                status=None,
+            )
+            return HookBindings("review", FILE, (stop,))
         case Kind.MCP:
             return Mcp("review", FILE, "source/SKILL.md")
         case Kind.INSTRUCTION:
@@ -107,7 +121,7 @@ def test_an_agent_does_not_take_the_policy_from_a_skill_that_the_target_finds(
     assert refusal(source, "claude", tmp_path).code == "OUTPUT_CONFLICT"
 
 
-@pytest.mark.parametrize("kind", [kind for kind in Kind if kind is not Kind.AGENT])
+@pytest.mark.parametrize("kind", [kind for kind in PLACED if kind is not Kind.AGENT])
 @pytest.mark.parametrize("target", ["claude", "copilot"])
 def test_no_header_of_an_agent_goes_into_the_file_of_another_component(
     kind: Kind, target: str, tmp_path: Path
@@ -120,7 +134,7 @@ def test_no_header_of_an_agent_goes_into_the_file_of_another_component(
     assert refusal(source, target, tmp_path).code == "OUTPUT_CONFLICT"
 
 
-@pytest.mark.parametrize("kind", [kind for kind in Kind if kind is not Kind.SKILL])
+@pytest.mark.parametrize("kind", [kind for kind in PLACED if kind is not Kind.SKILL])
 @pytest.mark.parametrize("target", HOSTS)
 def test_no_policy_of_a_skill_goes_into_the_file_of_another_component(
     kind: Kind, target: str, tmp_path: Path
@@ -132,6 +146,16 @@ def test_no_policy_of_a_skill_goes_into_the_file_of_another_component(
         _ = HOSTS[target].project(source, tmp_path)
     else:
         assert refusal(source, target, tmp_path).code == "OUTPUT_CONFLICT"
+
+
+@pytest.mark.parametrize("kind", [kind for kind in Kind if kind is not Kind.SKILL])
+def test_hooks_without_a_file_share_their_path_with_no_component(
+    kind: Kind, tmp_path: Path
+) -> None:
+    """The path of a skill is a directory, so it is never the one of a hook file."""
+    with pytest.raises(Rejected) as outcome:
+        _ = market(tmp_path, TEXT, sharing(kind), sharing(Kind.HOOK_BINDINGS))
+    assert outcome.value.code == "DUPLICATE_HOOKS"
 
 
 def test_the_hooks_of_a_file_do_not_replace_the_tools_of_its_agent(tmp_path: Path) -> None:
