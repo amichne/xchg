@@ -1,0 +1,19 @@
+{
+  "host": "codex",
+  "version": "0.181.0",
+  "type": "UNVERIFIED",
+  "reasons": [
+    "CONTRADICTED"
+  ],
+  "unproven": [],
+  "doubts": [
+    {
+      "type": "CONTRADICTED",
+      "case": "both",
+      "held": "CONFIRMED",
+      "by": {
+        "version": "0.181.0"
+      }
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "host": "codex",
+  "version": "0.181.0",
+  "type": "UNVERIFIED",
+  "reasons": [
+    "UNSTABLE"
+  ],
+  "unproven": [],
+  "doubts": [
+    {
+      "type": "UNSTABLE",
+      "case": "both",
+      "features": [
+        "HOOK_EVENT_STOP"
+      ],
+      "missing": [
+        {
+          "event": "STOP",
+          "marker": "stop"
+        }
+      ],
+      "unexpected": [
+        {
+          "event": "STOP",
+          "marker": "stop"
+        }
+      ],
+      "version": "0.181.0",
+      "run": "https://github.com/o/r/actions/runs/1"
+    }
+  ]
+}

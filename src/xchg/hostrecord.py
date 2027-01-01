@@ -510,7 +510,9 @@ class WithheldReason(StrEnum):
 class Withheld:
     """What ran does not count, because the runner or the record is in doubt.
 
-    So the version stays unverified, and the row counts as a try of the case.
+    So the row says nothing about the version that was to be tried, and counts as a try of the case. Without
+    a conclusive row, the case of the version stays unverified. With one, before or after, that row stands.
+    Only `RECORD_CONTRADICTED` says something: it puts the outcome of the binary in doubt.
     """
 
     reason: WithheldReason

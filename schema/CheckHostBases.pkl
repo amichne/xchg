@@ -1,0 +1,47 @@
+/// Decode a table of live cases named by `-p input=<uri>` and render it through the typed schema.
+@ModuleInfo { minPklVersion = "0.32.0" }
+module xchg.CheckHostBases
+
+import "Document.pkl"
+import "HostRecord.pkl"
+import "HostVerdict.pkl"
+
+function provenHook(raw: Mapping): HostVerdict.ProvenHook = (
+  Document
+    .checked(raw, List("event", "places", "manifest", "files", "form"))
+    .toTyped(HostVerdict.ProvenHook)
+) {
+  places = new Listing<HostRecord.Feature> { for (p in Document.array(raw["places"])) { p } }
+  files = new Listing<HostVerdict.HookFile> {
+    for (f in Document.array(raw["files"])) {
+      Document.checked(f, List("place", "state")).toTyped(HostVerdict.HookFile)
+    }
+  }
+}
+
+function caseBasis(raw: Mapping): HostVerdict.CaseBasis = (
+  Document
+    .checked(raw, List("host", "case", "basis", "frame", "proves"))
+    .toTyped(HostVerdict.CaseBasis)
+) {
+  frame =
+    Document
+      .checked(raw["frame"], List("marketplace", "entry", "manifest", "hooks", "files"))
+      .toTyped(HostVerdict.Frame)
+  proves = new Listing<HostVerdict.ProvenHook> {
+    for (h in Document.array(raw["proves"])) { provenHook(h) }
+  }
+}
+
+function bases(raw: Mapping): HostVerdict.HostBases = (
+  Document.checked(raw, List("schemaVersion", "cases")).toTyped(HostVerdict.HostBases)
+) {
+  cases = new Listing<HostVerdict.CaseBasis> {
+    for (c in Document.array(raw["cases"])) { caseBasis(c) }
+  }
+}
+
+output {
+  value = bases(Document.input())
+  renderer = new JsonRenderer { omitNullProperties = true }
+}

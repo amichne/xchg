@@ -1,0 +1,1198 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "host": "claude",
+      "case": "claude-default-file",
+      "basis": "sha256:f8bd7ebbbc8edcf022281405f02be65c65dc2d98d3224d12ff5cf9940958d318",
+      "frame": {
+        "marketplace": "sha256:a2f533e2d75fcb6046b13bf3147c487c65ddd032c148743808952ad63c9763bf",
+        "entry": "sha256:6c3206b67bcb5b00fa50d1a8a6ce86a7e8dba56a19e1ee3a0ae8ccd74dc97454",
+        "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
+        "hooks": "sha256:b687c34f24d26989c83babde76dd0138cb6d80ae87d302f3e76ad6362c667165",
+        "files": "sha256:e8721cdb006dae463d36a39ddddba193d309a17f703309cf646297cb6143d1fe"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_DEFAULT_PLACE"
+          ],
+          "manifest": "NOT_NAMED",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:cf48fc539206a81c7755bcd9d273448a153ecdfc5134e8fc9bcc34a885f76da8"
+        },
+        {
+          "event": "PROMPT_SUBMIT",
+          "places": [
+            "HOOKS_DEFAULT_PLACE"
+          ],
+          "manifest": "NOT_NAMED",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:8ad745a363702ae5a4a824c8e84afb26e38a179db7b31808bef793ecab85f3e3"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_DEFAULT_PLACE"
+          ],
+          "manifest": "NOT_NAMED",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:26a2bacb13e67c4d029c38ed210eb643c409e9652538b0e08386cd8bc7d95ba0"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_DEFAULT_PLACE"
+          ],
+          "manifest": "NOT_NAMED",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:71f6c0bcb43f69a7b42c79f06aaf253477337b15c792d09ccb4a202d1dff4637"
+        }
+      ]
+    },
+    {
+      "host": "claude",
+      "case": "codex-default-file",
+      "basis": "sha256:7474a205c54fbde1a36fb41077dce3ad5a43a475d4090f936857865e9ad129f3",
+      "frame": {
+        "marketplace": "sha256:a2f533e2d75fcb6046b13bf3147c487c65ddd032c148743808952ad63c9763bf",
+        "entry": "sha256:6c3206b67bcb5b00fa50d1a8a6ce86a7e8dba56a19e1ee3a0ae8ccd74dc97454",
+        "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
+        "hooks": "sha256:b687c34f24d26989c83babde76dd0138cb6d80ae87d302f3e76ad6362c667165",
+        "files": "sha256:e8721cdb006dae463d36a39ddddba193d309a17f703309cf646297cb6143d1fe"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_DEFAULT_PLACE"
+          ],
+          "manifest": "NOT_NAMED",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:456d111eef7da5ceefaf98a3e7a0afe4d215eaef3f07d6a1d3349342c4a3b9ba"
+        },
+        {
+          "event": "PROMPT_SUBMIT",
+          "places": [
+            "HOOKS_DEFAULT_PLACE"
+          ],
+          "manifest": "NOT_NAMED",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:b4975bad77bc67cd84b778967511f9870d86905004f29263645d6f09050f5f81"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_DEFAULT_PLACE"
+          ],
+          "manifest": "NOT_NAMED",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:3318483949c77e75ab20170c47c17918950ac0dc80c4cc203cf6f20fbc25718b"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_DEFAULT_PLACE"
+          ],
+          "manifest": "NOT_NAMED",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:4eb3c1b72db7dccbee93beb731875c42bd745a57e3938efceee7fba7ce811cf4"
+        }
+      ]
+    },
+    {
+      "host": "claude",
+      "case": "codex-own-file",
+      "basis": "sha256:45bbdd6d74b9c3180f46075fc4e16fab6461d22c905b0d70c4a0ac4be352780d",
+      "frame": {
+        "marketplace": "sha256:a2f533e2d75fcb6046b13bf3147c487c65ddd032c148743808952ad63c9763bf",
+        "entry": "sha256:6c3206b67bcb5b00fa50d1a8a6ce86a7e8dba56a19e1ee3a0ae8ccd74dc97454",
+        "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
+        "hooks": "sha256:07a35c6e7111a25f3a6b14133f4be98f8d05f5b812c53c645a686dbd38a6dcf8",
+        "files": "sha256:2d3bb7e71effe207e75b9730b1327e131603106c4d41f5f9cb6be0d56b8d19e0"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:1aaf37b8f2be77e272c054b02fc00a370634c7fc0092f413cfb4e4dd236eee8b"
+        },
+        {
+          "event": "PROMPT_SUBMIT",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:f1d77640fd490d28693a6184ba9b3117a0bc2fef810f7beb3ad872a94ec125bc"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:cb8625aff7b68a3344aaa238f7ad3fea43a74c5e23014dc18d403644dc641ff0"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:a07b46222f82d82a307d3e6f0caa03398e746a4107a657ae42fea73baac186e3"
+        }
+      ]
+    },
+    {
+      "host": "claude",
+      "case": "copilot-basic",
+      "basis": "sha256:f7fcfa99828c39def93555a626a06c4824c393745bfcff3ca70bb5b38d86193c",
+      "frame": {
+        "marketplace": "sha256:a2f533e2d75fcb6046b13bf3147c487c65ddd032c148743808952ad63c9763bf",
+        "entry": "sha256:6c3206b67bcb5b00fa50d1a8a6ce86a7e8dba56a19e1ee3a0ae8ccd74dc97454",
+        "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
+        "hooks": "sha256:9b384dfaf19def0be82b06a84e9510637b500e8fe48b6bdab7a45072af78846c",
+        "files": "sha256:9d33aa62aade7ead838e3a65b2bd891c54856b986ccb2845f93e5a430df3346d"
+      },
+      "proves": [
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:d74a36a2bb6adce863cd4afe4a99a36b63d534cf43179d299a7fe8f1d3310d3a"
+        }
+      ]
+    },
+    {
+      "host": "claude",
+      "case": "copilot-camel-case-event",
+      "basis": "sha256:3ae1bcad53abe7c9ec343e4aa0fe86ea43e9fad8ab145aaef32570e026b940a9",
+      "frame": {
+        "marketplace": "sha256:a2f533e2d75fcb6046b13bf3147c487c65ddd032c148743808952ad63c9763bf",
+        "entry": "sha256:6c3206b67bcb5b00fa50d1a8a6ce86a7e8dba56a19e1ee3a0ae8ccd74dc97454",
+        "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
+        "hooks": "sha256:9b384dfaf19def0be82b06a84e9510637b500e8fe48b6bdab7a45072af78846c",
+        "files": "sha256:9d33aa62aade7ead838e3a65b2bd891c54856b986ccb2845f93e5a430df3346d"
+      },
+      "proves": [
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:339f38168da56b0a34cd751b313cf217d826a7705f6a930285bde9cba873decd"
+        }
+      ]
+    },
+    {
+      "host": "claude",
+      "case": "copilot-snake-case-events",
+      "basis": "sha256:8263433c7868f640cbc19876a1205f765729b6a5eed1d81759b2a27a12ceb72c",
+      "frame": {
+        "marketplace": "sha256:a2f533e2d75fcb6046b13bf3147c487c65ddd032c148743808952ad63c9763bf",
+        "entry": "sha256:6c3206b67bcb5b00fa50d1a8a6ce86a7e8dba56a19e1ee3a0ae8ccd74dc97454",
+        "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
+        "hooks": "sha256:9b384dfaf19def0be82b06a84e9510637b500e8fe48b6bdab7a45072af78846c",
+        "files": "sha256:9d33aa62aade7ead838e3a65b2bd891c54856b986ccb2845f93e5a430df3346d"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:3d34d36819d83f02c4f68522f63f8d3f3b10bee4f0d7ec63470d3d31daf184e6"
+        },
+        {
+          "event": "PROMPT_SUBMIT",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:615eceb48fd207f45c85854ab9906f0e0bbb41448f90da9623f445074799d09c"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:339f38168da56b0a34cd751b313cf217d826a7705f6a930285bde9cba873decd"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:d74a36a2bb6adce863cd4afe4a99a36b63d534cf43179d299a7fe8f1d3310d3a"
+        }
+      ]
+    },
+    {
+      "host": "codex",
+      "case": "claude-default-file",
+      "basis": "sha256:9a2f5aab6a2f27649ae3c4da5619396d494ad23aada423fe42f3b4ebd126f6bb",
+      "frame": {
+        "marketplace": "sha256:5542084ef5502a32325ab337dfbddf4e5833fcfa387fc9264b3d2bdc999fd5af",
+        "entry": "sha256:83d63e69155c23525f67a30d0e6e76d82de6329b569a044c6d9885142b5b850f",
+        "manifest": "sha256:cc490ae781d2bbc7dc544353c35e37596f77de20600fda5cc002cca985440946",
+        "hooks": "sha256:445c886018e8444e1f8ccdf3216b3cebed80fefa1e91374c4dd4127cd0b4ac8d",
+        "files": "sha256:e8721cdb006dae463d36a39ddddba193d309a17f703309cf646297cb6143d1fe"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED"
+          ],
+          "manifest": "PATH_LIST",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:126581fa3c2bac7a6f376ed7ef165f529ef5d4b89e7a75667e8c33583030f73c"
+        },
+        {
+          "event": "PROMPT_SUBMIT",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED"
+          ],
+          "manifest": "PATH_LIST",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:f934f5a2cce171116d02d6049a1cfa1795c82f1bbc5a4013d73c74851906c67c"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED"
+          ],
+          "manifest": "PATH_LIST",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:4c77119a74562ee43fcd7e04c3b8e6100c1110d9e4636692e758d341a053e785"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED"
+          ],
+          "manifest": "PATH_LIST",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:285169fb86b962e422585cedba73e02788feba9548a97a7a5a018db2d4f113b8"
+        }
+      ]
+    },
+    {
+      "host": "codex",
+      "case": "codex-default-file",
+      "basis": "sha256:02049d163d4bbea52ab5dbdc90bcf03fd4db6d5b432c81076b270c7196963d6b",
+      "frame": {
+        "marketplace": "sha256:5542084ef5502a32325ab337dfbddf4e5833fcfa387fc9264b3d2bdc999fd5af",
+        "entry": "sha256:83d63e69155c23525f67a30d0e6e76d82de6329b569a044c6d9885142b5b850f",
+        "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
+        "hooks": "sha256:b687c34f24d26989c83babde76dd0138cb6d80ae87d302f3e76ad6362c667165",
+        "files": "sha256:e8721cdb006dae463d36a39ddddba193d309a17f703309cf646297cb6143d1fe"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_DEFAULT_PLACE"
+          ],
+          "manifest": "NOT_NAMED",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:f4f5b043bdb7dd21702e9667350e894753ccd5a864a76706574e06773fb67dce"
+        },
+        {
+          "event": "PROMPT_SUBMIT",
+          "places": [
+            "HOOKS_DEFAULT_PLACE"
+          ],
+          "manifest": "NOT_NAMED",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:e942add14ac181be106624ed08891c2f264160323df0919cbefc063138fe99b1"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_DEFAULT_PLACE"
+          ],
+          "manifest": "NOT_NAMED",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:a189a07d49d6b2ba7be3f05d071c4c704125878d9ca414afe3ebda966e601709"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_DEFAULT_PLACE"
+          ],
+          "manifest": "NOT_NAMED",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:01211529d5560dc26633e225a943952aca0c91a537a1aa6e32f42c548c09fa8f"
+        }
+      ]
+    },
+    {
+      "host": "codex",
+      "case": "codex-own-file",
+      "basis": "sha256:8f1a09a9ed28dc5ae1bbc6c68c9eede2dbcb6c87a505ebc68a6d5cb67c86b3e3",
+      "frame": {
+        "marketplace": "sha256:5542084ef5502a32325ab337dfbddf4e5833fcfa387fc9264b3d2bdc999fd5af",
+        "entry": "sha256:83d63e69155c23525f67a30d0e6e76d82de6329b569a044c6d9885142b5b850f",
+        "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
+        "hooks": "sha256:07a35c6e7111a25f3a6b14133f4be98f8d05f5b812c53c645a686dbd38a6dcf8",
+        "files": "sha256:2d3bb7e71effe207e75b9730b1327e131603106c4d41f5f9cb6be0d56b8d19e0"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:40099a28d1446aaf776e1bd9e272907e40a63c26e6fc62bf6485291ed20410d5"
+        },
+        {
+          "event": "PROMPT_SUBMIT",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:0290e64652d1998c8968e8913308e90170904f0955437dbc92fd0a962c2d14ac"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:d1fd690a4489a88587974122aa623cbfbde1fe6ce296474c16b2f7afea779473"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:7824388cdf8b097378bee5ab0c59ea0c1f4c81135fb4efdf8202de723b5069c8"
+        }
+      ]
+    },
+    {
+      "host": "codex",
+      "case": "codex-own-file-beside-default",
+      "basis": "sha256:108dbbc70ecb7269c0bde2259a8d882ce619ab21f65348f3560e97160978e828",
+      "frame": {
+        "marketplace": "sha256:5542084ef5502a32325ab337dfbddf4e5833fcfa387fc9264b3d2bdc999fd5af",
+        "entry": "sha256:83d63e69155c23525f67a30d0e6e76d82de6329b569a044c6d9885142b5b850f",
+        "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
+        "hooks": "sha256:07a35c6e7111a25f3a6b14133f4be98f8d05f5b812c53c645a686dbd38a6dcf8",
+        "files": "sha256:c6be5539b803bf5e4f094411a5815e9a85b2a64dfec4a302a0b0254be8b16728"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_REPLACED",
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            },
+            {
+              "place": "hooks/hooks.json",
+              "state": "LEFT_OUT"
+            }
+          ],
+          "form": "sha256:3757dc6578154aec3a7058fe5b857742212373c4401a353d567c53430a19de1a"
+        },
+        {
+          "event": "PROMPT_SUBMIT",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_REPLACED",
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            },
+            {
+              "place": "hooks/hooks.json",
+              "state": "LEFT_OUT"
+            }
+          ],
+          "form": "sha256:dc73de662533df78adf3ed443b2fcae4990b9e60935116b175c041d29a426869"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_REPLACED",
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            },
+            {
+              "place": "hooks/hooks.json",
+              "state": "LEFT_OUT"
+            }
+          ],
+          "form": "sha256:a9a3a69bc3172f1da7932117b7a2771b97e8226f0a9df593261fb45b9f48cf89"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_REPLACED",
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            },
+            {
+              "place": "hooks/hooks.json",
+              "state": "LEFT_OUT"
+            }
+          ],
+          "form": "sha256:457ba6fe9cbe51f6d07a23ce2c971ff402c0dac5d9858d8bbee34ce26377e8b9"
+        }
+      ]
+    },
+    {
+      "host": "codex",
+      "case": "copilot-basic",
+      "basis": "sha256:73f556b2d71d7367be319d1815de4132ed910c91a54c250be06eb90bcb92ef74",
+      "frame": {
+        "marketplace": "sha256:5542084ef5502a32325ab337dfbddf4e5833fcfa387fc9264b3d2bdc999fd5af",
+        "entry": "sha256:83d63e69155c23525f67a30d0e6e76d82de6329b569a044c6d9885142b5b850f",
+        "manifest": "sha256:cc490ae781d2bbc7dc544353c35e37596f77de20600fda5cc002cca985440946",
+        "hooks": "sha256:e4b844934830aaf300689c1446d78c4fe5a081c38480e8a782d91d25c44c9146",
+        "files": "sha256:9d33aa62aade7ead838e3a65b2bd891c54856b986ccb2845f93e5a430df3346d"
+      },
+      "proves": [
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "PATH_LIST",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:afdbfb2cc765fbf5d0487ad2c6e5ea35f8d343d63728048608c7d0e04130074b"
+        }
+      ]
+    },
+    {
+      "host": "codex",
+      "case": "copilot-camel-case-event",
+      "basis": "sha256:4e4ade3084386f5d326d1e7f9e0dceebdc8388863b61ce70b639cd48354bb667",
+      "frame": {
+        "marketplace": "sha256:5542084ef5502a32325ab337dfbddf4e5833fcfa387fc9264b3d2bdc999fd5af",
+        "entry": "sha256:83d63e69155c23525f67a30d0e6e76d82de6329b569a044c6d9885142b5b850f",
+        "manifest": "sha256:cc490ae781d2bbc7dc544353c35e37596f77de20600fda5cc002cca985440946",
+        "hooks": "sha256:e4b844934830aaf300689c1446d78c4fe5a081c38480e8a782d91d25c44c9146",
+        "files": "sha256:9d33aa62aade7ead838e3a65b2bd891c54856b986ccb2845f93e5a430df3346d"
+      },
+      "proves": [
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "PATH_LIST",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:29ed461672e8a539c836ee4ee39e5a651a39543424f0da5615bc1084a742dde5"
+        }
+      ]
+    },
+    {
+      "host": "codex",
+      "case": "copilot-snake-case-events",
+      "basis": "sha256:8c5d2961cdc6b5af862e169fad692953aabbb27873bb7a4b9094cb9c835bebc3",
+      "frame": {
+        "marketplace": "sha256:5542084ef5502a32325ab337dfbddf4e5833fcfa387fc9264b3d2bdc999fd5af",
+        "entry": "sha256:83d63e69155c23525f67a30d0e6e76d82de6329b569a044c6d9885142b5b850f",
+        "manifest": "sha256:cc490ae781d2bbc7dc544353c35e37596f77de20600fda5cc002cca985440946",
+        "hooks": "sha256:e4b844934830aaf300689c1446d78c4fe5a081c38480e8a782d91d25c44c9146",
+        "files": "sha256:9d33aa62aade7ead838e3a65b2bd891c54856b986ccb2845f93e5a430df3346d"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "PATH_LIST",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:4b27f1b4ab4689056173c4b1dff9f6e26f7773ff67605ee68c8239a78d2fce0a"
+        },
+        {
+          "event": "PROMPT_SUBMIT",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "PATH_LIST",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:9debb555471c2b0d8db2f9118be096d872a4a87b6a6637ae935748eec3bec475"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "PATH_LIST",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:29ed461672e8a539c836ee4ee39e5a651a39543424f0da5615bc1084a742dde5"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_MANIFEST_FILE"
+          ],
+          "manifest": "PATH_LIST",
+          "files": [
+            {
+              "place": "ELSEWHERE",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:afdbfb2cc765fbf5d0487ad2c6e5ea35f8d343d63728048608c7d0e04130074b"
+        }
+      ]
+    },
+    {
+      "host": "copilot",
+      "case": "claude-default-file",
+      "basis": "sha256:6941e4f346d0406dcdd0aa1ce75eb4d4ccc78e00cf8f0340603eb1aab6fbfd26",
+      "frame": {
+        "marketplace": "sha256:fc23ff9639d2ceed61a62832318903caf73dc46b459a5abba9306d76ab413cbb",
+        "entry": "sha256:fab7477c0ebbe73dae795861ca57bb31d1bc5fdf27af1747e35f5dd9a2896254",
+        "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
+        "hooks": "sha256:9b384dfaf19def0be82b06a84e9510637b500e8fe48b6bdab7a45072af78846c",
+        "files": "sha256:8f34ad6739c5bc45562c726c6f04ca98bd3b7c31356aec06082f898d333ded88"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            },
+            {
+              "place": "hooks/hooks.json",
+              "state": "FOREIGN"
+            }
+          ],
+          "form": "sha256:f488a3c6a01681e9f70adc80469bef607a804d7e4b325ddc1d95476bb65e6fb8"
+        },
+        {
+          "event": "PROMPT_SUBMIT",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            },
+            {
+              "place": "hooks/hooks.json",
+              "state": "FOREIGN"
+            }
+          ],
+          "form": "sha256:71fc2bfe2eedbce2246e0c95b095bcf27d7eaba69252c900b907ac5ca4cc4459"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            },
+            {
+              "place": "hooks/hooks.json",
+              "state": "FOREIGN"
+            }
+          ],
+          "form": "sha256:42a7d3dc4304d95737be468b0980c131ce526458c94443249d40019628afe0ac"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            },
+            {
+              "place": "hooks/hooks.json",
+              "state": "FOREIGN"
+            }
+          ],
+          "form": "sha256:d6940de3aff13e7d9fbf6d3ee22f139c8fb53396a3bb17de781a7a2ece59890e"
+        }
+      ]
+    },
+    {
+      "host": "copilot",
+      "case": "codex-default-file",
+      "basis": "sha256:775bf5782d82c2b26f901bee3190b80c26388f872daebf75da1ca0e1bf692c74",
+      "frame": {
+        "marketplace": "sha256:fc23ff9639d2ceed61a62832318903caf73dc46b459a5abba9306d76ab413cbb",
+        "entry": "sha256:fab7477c0ebbe73dae795861ca57bb31d1bc5fdf27af1747e35f5dd9a2896254",
+        "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
+        "hooks": "sha256:9b384dfaf19def0be82b06a84e9510637b500e8fe48b6bdab7a45072af78846c",
+        "files": "sha256:8f34ad6739c5bc45562c726c6f04ca98bd3b7c31356aec06082f898d333ded88"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            },
+            {
+              "place": "hooks/hooks.json",
+              "state": "FOREIGN"
+            }
+          ],
+          "form": "sha256:6925c06bd86b0d4441c32910799fa9a4fe064fda9c83b7741c19ae3284b978c2"
+        },
+        {
+          "event": "PROMPT_SUBMIT",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            },
+            {
+              "place": "hooks/hooks.json",
+              "state": "FOREIGN"
+            }
+          ],
+          "form": "sha256:045620ed5bc130c7b03699074c0f94203081480d2daa9133a938b7647e07366b"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            },
+            {
+              "place": "hooks/hooks.json",
+              "state": "FOREIGN"
+            }
+          ],
+          "form": "sha256:44a1e532acc8086b38136b218fa3b4ad46e32f46e2e7937eea49c5b23bf8bf08"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            },
+            {
+              "place": "hooks/hooks.json",
+              "state": "FOREIGN"
+            }
+          ],
+          "form": "sha256:0c215aedd52f891c7012da887f365ce89b71334794bb5d8489062158a19ccd9d"
+        }
+      ]
+    },
+    {
+      "host": "copilot",
+      "case": "codex-own-file",
+      "basis": "sha256:33794308029ebe5b2a466c64baf95edfc4cc9b3c5ea96938d6a1279bdeced9d7",
+      "frame": {
+        "marketplace": "sha256:fc23ff9639d2ceed61a62832318903caf73dc46b459a5abba9306d76ab413cbb",
+        "entry": "sha256:fab7477c0ebbe73dae795861ca57bb31d1bc5fdf27af1747e35f5dd9a2896254",
+        "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
+        "hooks": "sha256:9b384dfaf19def0be82b06a84e9510637b500e8fe48b6bdab7a45072af78846c",
+        "files": "sha256:0f3a009d105408a373397035d2fd95b63fe433b849b40d6d89871f4708747dfb"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:f8cf24a0b3a6284de09fb241273bf1f319a4bbb59163210ce93cb29d4aa48dbb"
+        },
+        {
+          "event": "PROMPT_SUBMIT",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:95d0f4332090e7a3acce2bae069d52bbddaaee8bfdf6850137185ca735be3f77"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:5a3c1260bbd981595ae5f827a023032d29cddbe2c9b60f6fb2bdfce58ca035fb"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:9b7a642b25d6089c6e2efde82ff6a15840d77082c4614cb5aa6da4b6fcfb326e"
+        }
+      ]
+    },
+    {
+      "host": "copilot",
+      "case": "copilot-basic",
+      "basis": "sha256:8359ac013dd904c1143a335ecf78db432fc7dc53d2ca167f483928486c8c5620",
+      "frame": {
+        "marketplace": "sha256:fc23ff9639d2ceed61a62832318903caf73dc46b459a5abba9306d76ab413cbb",
+        "entry": "sha256:42c1db14711aaddfdd87742f1b78dcaa149438b92d559b5259cdff8a918adc94",
+        "manifest": "sha256:6148eb7b8164fd3813fa82250c9944f2746703da08046043e24ebac2803767ab",
+        "hooks": "sha256:9b384dfaf19def0be82b06a84e9510637b500e8fe48b6bdab7a45072af78846c",
+        "files": "sha256:0f3a009d105408a373397035d2fd95b63fe433b849b40d6d89871f4708747dfb"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_CAMEL_CASE_EVENTS",
+            "HOOKS_DEFAULT_PLACE_NAMED"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:0670896921954208cd962a8f386403fcea6603e4a422e6a6203803c771f58c53"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_CAMEL_CASE_EVENTS",
+            "HOOKS_DEFAULT_PLACE_NAMED"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:10afa32d73f225b0c6a59cb364bf3f19a6dcff484e802efa573e1d67f3e816e7"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:9b7a642b25d6089c6e2efde82ff6a15840d77082c4614cb5aa6da4b6fcfb326e"
+        }
+      ]
+    },
+    {
+      "host": "copilot",
+      "case": "copilot-camel-case-event",
+      "basis": "sha256:460a5ab9a0495a750eabc956bc2b75f36e63fd50aea7a1ba9254fc9ed1e71406",
+      "frame": {
+        "marketplace": "sha256:fc23ff9639d2ceed61a62832318903caf73dc46b459a5abba9306d76ab413cbb",
+        "entry": "sha256:42c1db14711aaddfdd87742f1b78dcaa149438b92d559b5259cdff8a918adc94",
+        "manifest": "sha256:6148eb7b8164fd3813fa82250c9944f2746703da08046043e24ebac2803767ab",
+        "hooks": "sha256:9b384dfaf19def0be82b06a84e9510637b500e8fe48b6bdab7a45072af78846c",
+        "files": "sha256:0f3a009d105408a373397035d2fd95b63fe433b849b40d6d89871f4708747dfb"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_CAMEL_CASE_EVENTS",
+            "HOOKS_DEFAULT_PLACE_NAMED"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:0670896921954208cd962a8f386403fcea6603e4a422e6a6203803c771f58c53"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:5a3c1260bbd981595ae5f827a023032d29cddbe2c9b60f6fb2bdfce58ca035fb"
+        }
+      ]
+    },
+    {
+      "host": "copilot",
+      "case": "copilot-snake-case-events",
+      "basis": "sha256:9bb11eaa6a29f3883306f278ffb0cb7451694d25be4a8e933ce64b1e5e382cef",
+      "frame": {
+        "marketplace": "sha256:fc23ff9639d2ceed61a62832318903caf73dc46b459a5abba9306d76ab413cbb",
+        "entry": "sha256:42c1db14711aaddfdd87742f1b78dcaa149438b92d559b5259cdff8a918adc94",
+        "manifest": "sha256:6148eb7b8164fd3813fa82250c9944f2746703da08046043e24ebac2803767ab",
+        "hooks": "sha256:9b384dfaf19def0be82b06a84e9510637b500e8fe48b6bdab7a45072af78846c",
+        "files": "sha256:0f3a009d105408a373397035d2fd95b63fe433b849b40d6d89871f4708747dfb"
+      },
+      "proves": [
+        {
+          "event": "PRE_TOOL",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:f8cf24a0b3a6284de09fb241273bf1f319a4bbb59163210ce93cb29d4aa48dbb"
+        },
+        {
+          "event": "PROMPT_SUBMIT",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:95d0f4332090e7a3acce2bae069d52bbddaaee8bfdf6850137185ca735be3f77"
+        },
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:5a3c1260bbd981595ae5f827a023032d29cddbe2c9b60f6fb2bdfce58ca035fb"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:9b7a642b25d6089c6e2efde82ff6a15840d77082c4614cb5aa6da4b6fcfb326e"
+        }
+      ]
+    }
+  ]
+}

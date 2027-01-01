@@ -1,0 +1,17 @@
+{
+  "host": "codex",
+  "version": "0.181.0",
+  "type": "UNVERIFIED",
+  "reasons": [
+    "WITHHELD"
+  ],
+  "unproven": [],
+  "doubts": [
+    {
+      "type": "WITHHELD",
+      "case": "both",
+      "reason": "NO_CONTROL",
+      "run": "https://github.com/o/r/actions/runs/1"
+    }
+  ]
+}

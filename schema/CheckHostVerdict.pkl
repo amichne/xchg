@@ -1,0 +1,85 @@
+/// Decode a host verdict named by `-p input=<uri>` and render it through the typed schema.
+@ModuleInfo { minPklVersion = "0.32.0" }
+module xchg.CheckHostVerdict
+
+import "CheckHostRecord.pkl"
+import "Document.pkl"
+import "HostRecord.pkl"
+import "HostVerdict.pkl"
+
+local about = List("host", "version", "type")
+
+function regression(raw: Mapping): HostVerdict.Regression = (
+  Document
+    .checked(raw, List("case", "features", "missing", "unexpected", "other", "version", "run"))
+    .toTyped(HostVerdict.Regression)
+) {
+  features = new Listing<HostRecord.Feature> { for (f in Document.array(raw["features"])) { f } }
+  missing = CheckHostRecord.hookRuns(raw["missing"])
+  unexpected = CheckHostRecord.hookRuns(raw["unexpected"])
+  other = CheckHostRecord.other(raw["other"])
+}
+
+function doubt(raw: Mapping): HostVerdict.Doubt =
+  let (type = raw.getOrNull("type"))
+    if (type == "WITHHELD")
+      Document
+        .checked(raw, List("type", "case", "reason", "version", "run"))
+        .toTyped(HostVerdict.WithheldCase)
+    else if (type == "UNSTABLE")
+      (
+        Document
+          .checked(raw, List("type", "case", "features", "missing", "unexpected", "version", "run"))
+          .toTyped(HostVerdict.UnstableCase)
+      ) {
+        features = new Listing<HostRecord.Feature> {
+          for (f in Document.array(raw["features"])) { f }
+        }
+        missing = CheckHostRecord.hookRuns(raw["missing"])
+        unexpected = CheckHostRecord.hookRuns(raw["unexpected"])
+      }
+    else if (type == "CONTRADICTED")
+      (
+        Document
+          .checked(raw, List("type", "case", "held", "by"))
+          .toTyped(HostVerdict.ContradictedCase)
+      ) {
+        by =
+          Document.checked(raw["by"], List("version", "run")).toTyped(HostVerdict.ContradictingRun)
+      }
+    else
+      throw("A doubt must be WITHHELD, UNSTABLE, or CONTRADICTED")
+
+function verdict(raw: Mapping): HostVerdict.HostVerdict =
+  let (type = raw.getOrNull("type"))
+    if (type == "REGRESSED")
+      (Document.checked(raw, about + List("regressions")).toTyped(HostVerdict.Regressed)) {
+        regressions = new Listing<HostVerdict.Regression> {
+          for (r in Document.array(raw["regressions"])) { regression(r) }
+        }
+      }
+    else if (type == "VALIDATED")
+      Document.checked(raw, about).toTyped(HostVerdict.Validated)
+    else if (type == "UNVERIFIED")
+      (
+        Document
+          .checked(raw, about + List("reasons", "unproven", "doubts"))
+          .toTyped(HostVerdict.Unverified)
+      ) {
+        reasons = new Listing<HostVerdict.Reason> {
+          for (r in Document.array(raw["reasons"])) { r }
+        }
+        unproven = new Listing<HostRecord.Feature | HostVerdict.Unproven> {
+          for (u in Document.array(raw["unproven"])) { u }
+        }
+        doubts = new Listing<HostVerdict.Doubt> {
+          for (d in Document.array(raw["doubts"])) { doubt(d) }
+        }
+      }
+    else
+      throw("A verdict must be REGRESSED, VALIDATED, or UNVERIFIED")
+
+output {
+  value = verdict(Document.input())
+  renderer = new JsonRenderer { omitNullProperties = true }
+}

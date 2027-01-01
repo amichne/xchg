@@ -1,0 +1,238 @@
+/// The two documents beside the host record, schema version 1: the table of the live cases that this
+/// xchg has, and what the record says about one exact version of a host for one projected tree.
+@ModuleInfo { minPklVersion = "0.32.0" }
+module xchg.HostVerdict
+
+import "HostRecord.pkl"
+import "Ir.pkl"
+import "Lock.pkl"
+
+/// A hook file of a plugin: one that the host loads, or another one at a place where it can look.
+/// `LEFT_OUT` is a hook file of the host that it does not load, `FOREIGN` is a hook file of another
+/// host, and `UNREADABLE` is any other file.
+class HookFile {
+  place: "hooks.json" | "hooks/hooks.json" | "com.github.copilot/hooks/hooks.json" | "ELSEWHERE"
+  state: "LOADED" | "LEFT_OUT" | "FOREIGN" | "UNREADABLE"
+}
+
+/// One hook that a live case runs, with everything that decides whether the host runs it. It proves
+/// only a hook that is equal to it: features that two hooks prove say nothing about a third one.
+class ProvenHook {
+  event: HostRecord.Event
+  /// How the host gets to the hook file, and on Copilot the spelling of the event name.
+  places: Listing<HostRecord.Feature>(
+    !isEmpty && isDistinct && every((each) -> !each.startsWith("HOOK_EVENT_")),
+  )
+  /// What the manifest of the plugin says about its hook files.
+  manifest: "NO_MANIFEST" | "NOT_NAMED" | "ONE_PATH" | "PATH_LIST" | "OTHER"
+  /// All hook files of the plugin. Their order has no meaning.
+  files: Listing<HookFile>(!isEmpty)
+  /// Of all that these files hold for the event, without the text of a command.
+  form: Lock.Digest
+}
+
+const function hookKey(hook: ProvenHook): List =
+  List(
+    hook.event,
+    hook.places.toSet(),
+    hook.manifest,
+    hook.files.toList().map((each) -> "\(each.place) \(each.state)").sort(),
+    hook.form,
+  )
+
+/// All of a tree besides its hooks, as digests of its raw values without descriptive text. A case proves
+/// a tree only when the two frames are equal.
+class Frame {
+  /// Without its plugins.
+  marketplace: Lock.Digest
+  /// With each masked key whose value is another one than in the manifest.
+  entry: Lock.Digest
+  /// Without `hooks`.
+  manifest: Lock.Digest
+  /// The value of `hooks` in the manifest, or that there is none.
+  hooks: Lock.Digest
+  /// The path and the top level of each hook file.
+  files: Lock.Digest
+}
+
+/// One live case on one host.
+class CaseBasis {
+  host: HostRecord.Host
+  /// The directory of the case in `conformance/live`.
+  `case`: Ir.Identity
+  /// What a run of the case stands on now. A row of the record with another one is stale.
+  basis: Lock.Digest
+  frame: Frame
+  /// The hook behind each run that the case expects of the host.
+  proves: Listing<ProvenHook>(!isEmpty && isDistinctBy((each) -> hookKey(each)))
+}
+
+/// `conformance/live/bases.json`. A generator writes it, so a reader needs no live case.
+class HostBases {
+  schemaVersion: Int(this == 1)
+  cases: Listing<CaseBasis>(
+    isDistinctBy((each) -> List(each.host, each.`case`)),
+    toList().map((each) -> each.host).toSet() == Set("claude", "codex", "copilot"),
+  )
+}
+
+/// A part of a tree that no live case can prove.
+typealias Unproven =
+  "SKILL"
+    | "AGENT"
+    | "COMMAND"
+    | "MCP"
+    | "INSTRUCTION"
+    | "HOOKS"
+    | "HOOK_BINDINGS"
+    | "HOOK_PART"
+    | "HOOKS_VALUE"
+    | "HOOKS_FIXED_PLACE"
+    | "HOOKS_SECOND_PLACE"
+    | "HOST_FIELD"
+    | "HOOK_COMBINATION"
+    | "REMOTE_PLUGIN"
+    | "UNKNOWN_FILE"
+    | "TREE_SHAPE"
+
+typealias Reason =
+  "NO_DRIVER"
+    | "NOT_RUN"
+    | "STALE_BASIS"
+    | "INCONCLUSIVE"
+    | "WITHHELD"
+    | "UNSTABLE"
+    | "CONTRADICTED"
+    | "REGRESSED_ELSEWHERE"
+    | "UNPROVEN_FEATURES"
+
+hidden const reasonOrder: List<Reason> =
+  List(
+    "NO_DRIVER",
+    "NOT_RUN",
+    "STALE_BASIS",
+    "INCONCLUSIVE",
+    "WITHHELD",
+    "UNSTABLE",
+    "CONTRADICTED",
+    "REGRESSED_ELSEWHERE",
+    "UNPROVEN_FEATURES",
+  )
+
+/// A regression of the host in a feature that the tree uses.
+class Regression {
+  `case`: Ir.Identity
+  /// The features that the tree uses, of the ones that the regression puts in doubt.
+  features: Listing<HostRecord.Feature>(!isEmpty && isDistinct)
+  missing: Listing<HostRecord.HookRun>
+  unexpected: Listing<HostRecord.HookRun>(HostRecord.isDifference(missing, this))
+  /// What a second run did in another way, as the row has it.
+  other: HostRecord.Other
+  /// The version that ran. It can be another one with the same binary.
+  version: HostRecord.Version
+  run: HostRecord.ActionsRun
+}
+
+/// A case that puts a version in doubt. `type` is the reason that it stands for.
+abstract class Doubt {
+  type: "WITHHELD" | "UNSTABLE" | "CONTRADICTED"
+  `case`: Ir.Identity
+}
+
+/// The record does not count what ran.
+class WithheldCase extends Doubt {
+  type: "WITHHELD"
+  reason: HostRecord.WithheldReason
+  /// The version of the row. It can be another one with the same binary.
+  version: HostRecord.Version
+  run: HostRecord.ActionsRun
+}
+
+/// Of two runs, one matched, and the other one differed in this way.
+class UnstableCase extends Doubt {
+  type: "UNSTABLE"
+  /// Every feature that the difference puts in doubt.
+  features: Listing<HostRecord.Feature>(!isEmpty && isDistinct)
+  missing: Listing<HostRecord.HookRun>
+  unexpected: Listing<HostRecord.HookRun>(HostRecord.isDifference(missing, this))
+  /// The version that ran. It can be another one with the same binary.
+  version: HostRecord.Version
+  run: HostRecord.ActionsRun
+}
+
+/// A run that had another outcome than the record. Its version can be another one with the same binary.
+class ContradictingRun {
+  version: HostRecord.Version
+  run: HostRecord.ActionsRun
+}
+
+class ContradictedCase extends Doubt {
+  type: "CONTRADICTED"
+  /// The outcome that is in doubt now: the one of this version, else the first one that the record has for
+  /// its binary at another version. `NONE` when the record has no outcome for the binary.
+  held: "CONFIRMED" | "REGRESSED" | "UNSTABLE" | "NONE"
+  by: ContradictingRun
+}
+
+/// Two binaries of one version can put one case in doubt in two ways.
+const function doubtKey(doubt: Doubt): List =
+  if (doubt is UnstableCase)
+    List(doubt.type, doubt.`case`, doubt.version)
+  else if (doubt is ContradictedCase)
+    List(doubt.type, doubt.`case`, doubt.held)
+  else if (doubt is WithheldCase)
+    List(doubt.type, doubt.`case`, doubt.version, doubt.reason)
+  else
+    throw("A doubt must be WITHHELD, UNSTABLE, or CONTRADICTED")
+
+/// The answer for one exact version of one host. It says nothing about another version.
+abstract class HostVerdict {
+  host: HostRecord.Host | "amp" | "pi"
+  version: HostRecord.Version
+  type: "REGRESSED" | "VALIDATED" | "UNVERIFIED"
+}
+
+class Regressed extends HostVerdict {
+  host: HostRecord.Host
+  type: "REGRESSED"
+  /// A version that was published again has two binaries, so one case can be here twice.
+  regressions: Listing<Regression>(
+    !isEmpty,
+    isDistinctBy((each) -> List(each.`case`, each.version)),
+  )
+}
+
+/// One case of this version is confirmed, has each hook of the tree, and has an equal frame. No part is
+/// unproven.
+class Validated extends HostVerdict {
+  host: HostRecord.Host
+  type: "VALIDATED"
+}
+
+class Unverified extends HostVerdict {
+  host: HostRecord.Host | "amp" | "pi"
+  type: "UNVERIFIED"
+  /// Each reason that holds, in the order of `reasonOrder`. No reason about a run comes with
+  /// `NO_DRIVER`, which holds exactly for a host that no live run starts.
+  reasons: Listing<Reason>(
+    !isEmpty,
+    toList() == reasonOrder.filter((each) -> toList().contains(each)),
+    toList().contains("NO_DRIVER") == List("amp", "pi").contains(host),
+    !toList().contains("NO_DRIVER")
+      || toList().every((each) -> List("NO_DRIVER", "UNPROVEN_FEATURES").contains(each)),
+  )
+  /// What `UNPROVEN_FEATURES` is about.
+  unproven: Listing<HostRecord.Feature | Unproven>(
+    isDistinct,
+    isEmpty != reasons.toList().contains("UNPROVEN_FEATURES"),
+  )
+  /// The cases behind `WITHHELD`, `UNSTABLE`, and `CONTRADICTED`.
+  doubts: Listing<Doubt>(
+    isDistinctBy((each) -> doubtKey(each)),
+    toList().map((each) -> each.type).toSet()
+      == reasons
+        .toList()
+        .filter((each) -> List("WITHHELD", "UNSTABLE", "CONTRADICTED").contains(each))
+        .toSet(),
+  )
+}

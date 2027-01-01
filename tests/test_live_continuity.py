@@ -76,7 +76,7 @@ if TYPE_CHECKING:
 START_RUN, STOP_RUN = Run(Event.SESSION_START, "start"), Run(Event.STOP, "stop")
 EXPECTED = Observation((START_RUN, STOP_RUN))
 PROOF = Proof(LiveHost.CODEX, frozenset({PlaceFeature.HOOKS_MANIFEST_FILE}), EXPECTED)
-SIDE, TWIN = Side(CASE, BASIS, PROOF), Side("twin", OTHER_BASIS, PROOF)
+SIDE, TWIN = Side(CASE, BASIS, PROOF, {}), Side("twin", OTHER_BASIS, PROOF, {})
 NEW = files(ONE)
 """The files of the candidate. The rows of `row` have `files(ONE, TWO)`."""
 OLD = files(ONE, TWO)

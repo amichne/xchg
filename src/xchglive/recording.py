@@ -68,6 +68,8 @@ class Side:
     case: str
     basis: record.Basis
     proof: Proof
+    files: Mapping[str, File]
+    """The tree that the host installs."""
 
 
 def read_sides(case: Case) -> tuple[Side, ...]:
@@ -76,7 +78,7 @@ def read_sides(case: Case) -> tuple[Side, ...]:
 
     def side(host: record.LiveHost, files: Mapping[str, File]) -> Side:
         proof = case.proves[host]
-        return Side(case.name, basis_of(case.session, proof.expected, files), proof)
+        return Side(case.name, basis_of(case.session, proof.expected, files), proof, files)
 
     market = HOSTS[case.origin].ingest(root)
     return (
