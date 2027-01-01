@@ -193,35 +193,50 @@ class Specified:
     """The heading in `docs/evaluation.md` with the contract."""
 
 
+class MeasuredWays(Enum):
+    """The ways to fail that live cases cover, by the `kind` of each one in `tool-hook.json`.
+
+    No run covers a timeout or a signal.
+    """
+
+    EXIT_1_OR_COMMAND_ABSENT = ("EXIT_1", "COMMAND_ABSENT")
+
+
+@dataclass(frozen=True, slots=True)
+class Measured:
+    """Runs of the real host show it, for some ways to fail and no other."""
+
+    cases: tuple[str, *tuple[str, ...]]
+    """The directories in `conformance/live`. Every result that they expect agrees with the fact."""
+    ways: MeasuredWays
+
+
+type FailureEvidence = Documentation | Specified | Measured
+
+
 @dataclass(frozen=True, slots=True)
 class FailureFact:
     """What a side does about a failed hook, which cannot be stated without evidence."""
 
     call: FailedHook
-    evidence: Documentation | Specified
+    evidence: tuple[FailureEvidence, *tuple[FailureEvidence, ...]]
 
 
-class NotKnown(Enum):
-    """No evidence says what the side does about a failed hook. An assumption is none."""
+class EveryWay(Enum):
+    """Each way in which a hook can fail."""
 
-    NOT_KNOWN = "NOT_KNOWN"
+    EVERY_WAY = "EVERY_WAY"
 
 
-@dataclass(frozen=True, slots=True)
-class FailureNotKnown:
-    """A reason to lose a hook before a tool: one side of the pair has no `FailureFact`.
-
-    A guard could then block every call on the target, or let every call pass, and nothing would
-    say so.
-    """
-
-    side: HookSide
-    """The side without a fact."""
+type FailureWays = EveryWay | MeasuredWays
+"""The ways to fail for which the evidence of both sides states a difference."""
 
 
 @dataclass(frozen=True, slots=True)
 class FailureBlocks:
     """A hook that fails before a tool call blocks the call on the target, and not on the source."""
+
+    ways: FailureWays
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,9 +246,11 @@ class FailureAllows:
     So a guard that cannot run lets every call pass on the target.
     """
 
+    ways: FailureWays
+
 
 class SameFailure(Enum):
-    """A failed hook does the same on both sides, or the pair predates the rule about it."""
+    """No evidence states a difference, or the hook has no tool call that its failure can block."""
 
     SAME_FAILURE = "SAME_FAILURE"
 
@@ -353,7 +370,7 @@ class NotWritten:
     """
 
     read: Read
-    refused: Refused | FailureNotKnown
+    refused: Refused
 
 
 @dataclass(frozen=True, slots=True)
@@ -571,26 +588,7 @@ def _decided(
             return _Lost(Dropped(position, entry))
         case Exact() | SpellingOnly() | Respelled():
             side = target.host if isinstance(target, Writer) else target
-            match _failure(source, side, entry.binding):
-                case FailureNotKnown() as unknown:
-                    refused = _refusal(side, entry.binding, unknown)
-                    return _Lost(Dropped(position, NotWritten(entry, refused)))
-                case SameFailure() | FailureBlocks() | FailureAllows() as failure:
-                    return _put(position, entry, source, target, failure)
-
-
-def _refusal(
-    side: HookSide, binding: Binding, unknown: FailureNotKnown
-) -> Refused | FailureNotKnown:
-    """Why a hook is lost. What the target cannot hold comes before what nobody knows.
-
-    A `Writer` keeps what it can place, so a new one gives the answer.
-    """
-    match _held(Writer(side) if isinstance(side, HookHost) else side, 0, binding):
-        case MissingRows() | SplitEvent() as refused:
-            return refused
-        case Held():
-            return unknown
+            return _put(position, entry, source, target, _failure(source, side, entry.binding))
 
 
 def _put(
@@ -701,57 +699,80 @@ CLAUDE_FAILURE = Documentation(
 """
 
 
-def failed_hook(side: HookSide) -> FailureFact | NotKnown:
+def failed_hook(side: HookSide) -> FailureFact:
     """What each side does when a hook before a tool fails, with the evidence for it."""
+    measured = MeasuredWays.EXIT_1_OR_COMMAND_ABSENT
     match side:
         case HookHost.CLAUDE:
-            return FailureFact(FailedHook.ALLOWS, CLAUDE_FAILURE)
-        case HookHost.CODEX | HookHost.COPILOT:
-            return NotKnown.NOT_KNOWN
+            runs = Measured(("claude-failed-tool-hook",), measured)
+            return FailureFact(FailedHook.ALLOWS, (CLAUDE_FAILURE, runs))
+        case HookHost.CODEX:
+            runs = Measured(("codex-failed-tool-hook",), measured)
+            return FailureFact(FailedHook.ALLOWS, (runs,))
+        case HookHost.COPILOT:
+            cases = ("copilot-failed-tool-hook", "copilot-failed-tool-hook-snake-case")
+            return FailureFact(FailedHook.BLOCKS, (Measured(cases, measured),))
         case Extension.PI:
-            return FailureFact(FailedHook.BLOCKS, Specified("Hooks without a hook file"))
+            return FailureFact(FailedHook.BLOCKS, (Specified("Hooks without a hook file"),))
 
 
-def compared_failures(read: FailedHook, written: FailedHook) -> SameFailure | FailureDifference:
+def _ways(read: FailureFact, written: FailureFact) -> FailureWays:
+    """The ways to fail that the evidence of both sides covers.
+
+    Each member is named, so a new one does not type-check until its overlap with the others is
+    stated here.
+    """
+    match _covered(read), _covered(written):
+        case EveryWay.EVERY_WAY, ways:
+            return ways
+        case (
+            MeasuredWays.EXIT_1_OR_COMMAND_ABSENT,
+            (EveryWay.EVERY_WAY | MeasuredWays.EXIT_1_OR_COMMAND_ABSENT),
+        ):
+            return MeasuredWays.EXIT_1_OR_COMMAND_ABSENT
+
+
+def _covered(fact: FailureFact) -> FailureWays:
+    """A page or a contract speaks of every failure. Without one, only the runs say something."""
+    first, *others = fact.evidence
+    ways = _covered_by(first)
+    for evidence in others:
+        match _covered_by(evidence):
+            case EveryWay() as every:
+                return every
+            case MeasuredWays.EXIT_1_OR_COMMAND_ABSENT:
+                pass
+    return ways
+
+
+def _covered_by(evidence: FailureEvidence) -> FailureWays:
+    match evidence:
+        case Documentation() | Specified():
+            return EveryWay.EVERY_WAY
+        case Measured(ways=ways):
+            return ways
+
+
+def compared_failures(read: FailureFact, written: FailureFact) -> SameFailure | FailureDifference:
     """Whether a failed hook does something else on the target."""
-    match read, written:
+    match read.call, written.call:
         case FailedHook.ALLOWS, FailedHook.BLOCKS:
-            return FailureBlocks()
+            return FailureBlocks(_ways(read, written))
         case FailedHook.BLOCKS, FailedHook.ALLOWS:
-            return FailureAllows()
+            return FailureAllows(_ways(read, written))
         case (FailedHook.ALLOWS, FailedHook.ALLOWS) | (FailedHook.BLOCKS, FailedHook.BLOCKS):
             return SameFailure.SAME_FAILURE
 
 
 def _failure(
     source: HookSide, target: HookSide, binding: Binding
-) -> SameFailure | FailureDifference | FailureNotKnown:
+) -> SameFailure | FailureDifference:
     """Only the hook before a tool has a call that its failure can block."""
     match binding:
         case PreTool():
-            match failed_hook(source), failed_hook(target):
-                case FailureFact(call=read), FailureFact(call=written):
-                    return compared_failures(read, written)
-                case NotKnown(), (FailureFact() | NotKnown()):
-                    return _without_fact(source, target, source)
-                case FailureFact(), NotKnown():
-                    return _without_fact(source, target, target)
+            return compared_failures(failed_hook(source), failed_hook(target))
         case SessionStart() | PromptSubmit() | Stop():
             return SameFailure.SAME_FAILURE
-
-
-def _without_fact(
-    source: HookSide, target: HookSide, unknown: HookSide
-) -> SameFailure | FailureNotKnown:
-    """A hook is lost when nobody knows the failure on one side, if the other one is an extension.
-
-    The pairs of two hosts with hook files predate this rule and keep the hook.
-    """
-    match source, target:
-        case HookHost(), HookHost():
-            return SameFailure.SAME_FAILURE
-        case (Extension.PI, HookHost() | Extension.PI) | (HookHost(), Extension.PI):
-            return FailureNotKnown(unknown)
 
 
 PI_ENVIRONMENT = HostVariable(
@@ -830,11 +851,15 @@ class DifferenceCode(StrEnum):
     VARIABLE_WIDER_SCOPE = "VARIABLE_WIDER_SCOPE"
 
 
+class WaysCode(StrEnum):
+    EVERY_WAY = "EVERY_WAY"
+    EXIT_1_OR_COMMAND_ABSENT = "EXIT_1_OR_COMMAND_ABSENT"
+
+
 class ReasonCode(StrEnum):
     UNMODELED = "UNMODELED"
     MISSING_ROWS = "MISSING_ROWS"
     SPLIT_EVENT = "SPLIT_EVENT"
-    FAILURE_NOT_KNOWN = "FAILURE_NOT_KNOWN"
 
 
 class RowCode(StrEnum):
@@ -894,7 +919,10 @@ def _encoded_difference(difference: Difference) -> JsonObject:
         case StatusNotAlwaysShown(status=status):
             return {"type": DifferenceCode.STATUS_NOT_ALWAYS_SHOWN.value, "status": status.text}
         case FailureBlocks() | FailureAllows():
-            return {"type": _failure_code(difference).value}
+            return {
+                "type": _failure_code(difference).value,
+                "ways": _ways_code(difference.ways).value,
+            }
         case NotDocumented() | NarrowerScope() | WiderScope():
             return _encoded_variable(difference)
 
@@ -905,6 +933,14 @@ def _failure_code(difference: FailureDifference) -> DifferenceCode:
             return DifferenceCode.FAILURE_BLOCKS
         case FailureAllows():
             return DifferenceCode.FAILURE_ALLOWS
+
+
+def _ways_code(ways: FailureWays) -> WaysCode:
+    match ways:
+        case EveryWay.EVERY_WAY:
+            return WaysCode.EVERY_WAY
+        case MeasuredWays.EXIT_1_OR_COMMAND_ABSENT:
+            return WaysCode.EXIT_1_OR_COMMAND_ABSENT
 
 
 def _encoded_variable(difference: VariableDifference) -> JsonObject:
@@ -935,7 +971,7 @@ def _encoded_reason(reason: Unmodeled | NotWritten) -> JsonObject:
             return _encoded_refusal(refused)
 
 
-def _encoded_refusal(refused: Refused | FailureNotKnown) -> JsonObject:
+def _encoded_refusal(refused: Refused) -> JsonObject:
     match refused:
         case MissingRows(rows=rows):
             return {
@@ -948,8 +984,6 @@ def _encoded_refusal(refused: Refused | FailureNotKnown) -> JsonObject:
                 "event": event.value,
                 "payload": payload.value,
             }
-        case FailureNotKnown(side=side):
-            return {"type": ReasonCode.FAILURE_NOT_KNOWN.value, "side": side.value}
 
 
 def _encoded_row(row: Row) -> JsonObject:
@@ -1331,7 +1365,8 @@ def _shown_difference(difference: Difference) -> str:
                 "the target shows no status message in its print and JSON modes"
             )
         case FailureBlocks() | FailureAllows():
-            return f"{_failure_code(difference)}: {_shown_failure(difference)}"
+            ways = _ways_code(difference.ways)
+            return f"{_failure_code(difference)} {ways}: {_shown_failure(difference)}"
         case NotDocumented() | NarrowerScope() | WiderScope():
             return _shown_variable(difference)
 
@@ -1339,9 +1374,17 @@ def _shown_difference(difference: Difference) -> str:
 def _shown_failure(difference: FailureDifference) -> str:
     match difference:
         case FailureBlocks():
-            return "a hook that fails blocks the tool call on the target"
+            where = "blocks the tool call on the target and not on the source"
         case FailureAllows():
-            return "a hook that fails blocks the tool call on the source and not on the target"
+            where = "blocks the tool call on the source and not on the target"
+    match difference.ways:
+        case EveryWay():
+            return f"a hook that fails {where}"
+        case MeasuredWays.EXIT_1_OR_COMMAND_ABSENT:
+            return (
+                f"a hook that exits with 1 or whose command is absent {where}, "
+                "and no run covers a timeout or a signal"
+            )
 
 
 def _shown_variable(difference: VariableDifference) -> str:
@@ -1374,7 +1417,7 @@ def _shown_reason(reason: Unmodeled | NotWritten) -> str:
             return f"{_shown_refusal(refused)}, so the target file has no such entry"
 
 
-def _shown_refusal(refused: Refused | FailureNotKnown) -> str:
+def _shown_refusal(refused: Refused) -> str:
     match refused:
         case MissingRows(host=host, rows=rows):
             shown = ", ".join(map(_shown_row, rows))
@@ -1383,11 +1426,6 @@ def _shown_refusal(refused: Refused | FailureNotKnown) -> str:
             return (
                 f"{ReasonCode.SPLIT_EVENT} {event} {payload}: the hooks before this one are "
                 "for the same event and then for another one"
-            )
-        case FailureNotKnown(side=side):
-            return (
-                f"{ReasonCode.FAILURE_NOT_KNOWN} {side.value}: xchg cannot say whether a hook that "
-                f"fails blocks the tool call on {side.value}"
             )
 
 

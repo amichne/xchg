@@ -33,7 +33,10 @@ from xchg.hooktranslate import (
     AsRead,
     Changed,
     Dropped,
+    FailureAllows,
+    FailureBlocks,
     Held,
+    MeasuredWays,
     NarrowerScope,
     Needed,
     NotDocumented,
@@ -263,7 +266,11 @@ def test_the_target_reads_back_the_kept_bindings_in_their_order(
 def test_another_host_keeps_the_meaning_only_with_every_part_and_two_exact_matchers(
     source: HookHost, target: HookHost
 ) -> None:
-    """The written coverage comes from reading the target file, and not from the translation."""
+    """The written coverage comes from reading the target file, and not from the translation.
+
+    A hook before a tool also changes when only one of the two hosts is Copilot, because Copilot
+    blocks the call when the hook fails.
+    """
     changed = 0
     for data in FILES[source]:
         translation = translate(source, target, data)
@@ -279,9 +286,15 @@ def test_another_host_keeps_the_meaning_only_with_every_part_and_two_exact_match
                 tools.append(NotProven(read, written))
                 changed += 1
             _, lost = fitted(target, found.read.binding)
-            assert isinstance(found, Changed) is bool(tools or lost)
+            failure: list[FailureBlocks | FailureAllows] = []
+            if isinstance(found.read.binding, PreTool):
+                if target is COPILOT:
+                    failure.append(FailureBlocks(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT))
+                elif source is COPILOT:
+                    failure.append(FailureAllows(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT))
+            assert isinstance(found, Changed) is bool(tools or lost or failure)
             if isinstance(found, Changed):
-                assert found.differences == (*tools, *lost)
+                assert found.differences == (*tools, *lost, *failure)
     assert changed
 
 
@@ -570,7 +583,14 @@ def test_the_example_of_the_documentation_for_copilot() -> None:
         written_file(COPILOT, [("SessionStart", start), ("PreToolUse", entry)]),
         (
             Changed(0, READ_START, (SourcesWidened(STARTUP),)),
-            Changed(1, READ_EDIT, (NotProven(NARROWER, Coverage.EXACT),)),
+            Changed(
+                1,
+                READ_EDIT,
+                (
+                    NotProven(NARROWER, Coverage.EXACT),
+                    FailureBlocks(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT),
+                ),
+            ),
             UNKNOWN,
         ),
     )

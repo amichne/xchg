@@ -8,7 +8,8 @@
       "outcome": "CHANGED",
       "differences": [
         {
-          "type": "FAILURE_ALLOWS"
+          "type": "FAILURE_ALLOWS",
+          "ways": "EVERY_WAY"
         }
       ]
     },
@@ -17,7 +18,8 @@
       "outcome": "CHANGED",
       "differences": [
         {
-          "type": "FAILURE_ALLOWS"
+          "type": "FAILURE_ALLOWS",
+          "ways": "EVERY_WAY"
         },
         {
           "type": "VARIABLE_WIDER_SCOPE",
@@ -37,7 +39,8 @@
           "written": "NARROWER"
         },
         {
-          "type": "FAILURE_ALLOWS"
+          "type": "FAILURE_ALLOWS",
+          "ways": "EVERY_WAY"
         }
       ]
     }

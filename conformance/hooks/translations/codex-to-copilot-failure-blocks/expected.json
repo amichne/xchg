@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "${PLUGIN_ROOT}/hooks/guard.sh",
+        "matcher": "Bash"
+      }
+    ]
+  }
+}

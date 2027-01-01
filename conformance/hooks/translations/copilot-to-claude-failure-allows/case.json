@@ -1,0 +1,22 @@
+{
+  "source": "copilot",
+  "target": "claude",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "EXACT",
+          "written": "NARROWER"
+        },
+        {
+          "type": "FAILURE_ALLOWS",
+          "ways": "EXIT_1_OR_COMMAND_ABSENT"
+        }
+      ]
+    }
+  ]
+}

@@ -29,6 +29,10 @@
           "written": "EXACT"
         },
         {
+          "type": "FAILURE_BLOCKS",
+          "ways": "EXIT_1_OR_COMMAND_ABSENT"
+        },
+        {
           "type": "VARIABLE_NOT_DOCUMENTED",
           "variable": "CLAUDE_EFFORT"
         },

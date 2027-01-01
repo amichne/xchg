@@ -17,16 +17,17 @@ from xchg.jsonvalue import array, load, obj, string
 if TYPE_CHECKING:
     from pathlib import Path
 
-FACT = "return FailureFact(FailedHook.ALLOWS, CLAUDE_FAILURE)"
+FACT = "return FailureFact(FailedHook.ALLOWS, (CLAUDE_FAILURE, runs))"
+MEASURED = "return FailureFact(FailedHook.ALLOWS, (Measured({}),))"
 
 
-def reported(tree: Path, row: str) -> list[tuple[str, str]]:
-    """The rule and the line of each error when `failed_hook` has another row for Claude."""
+def reported(tree: Path, old: str, new: str) -> list[tuple[str, str]]:
+    """The rule and the line of each error when the module has another text in one place."""
     _ = shutil.copytree(ROOT / "src/xchg", tree / "xchg")
     module = tree / "xchg/hooktranslate.py"
     source = module.read_text(encoding="utf-8")
-    assert source.count(FACT) == 1
-    _ = module.write_text(source.replace(FACT, row), encoding="utf-8")
+    assert source.count(old) == 1
+    _ = module.write_text(source.replace(old, new), encoding="utf-8")
     config = {"include": ["xchg/hooktranslate.py"], "typeCheckingMode": "strict"}
     _ = (tree / "pyrightconfig.json").write_text(json.dumps(config))
     result = subprocess.run(
@@ -52,9 +53,28 @@ def reported(tree: Path, row: str) -> list[tuple[str, str]]:
     [
         (FACT, []),
         ("return FailureFact(FailedHook.ALLOWS)", ["reportCallIssue"]),
+        ("return FailureFact(FailedHook.ALLOWS, ())", ["reportArgumentType"]),
         ("return FailedHook.ALLOWS", ["reportReturnType"]),
+        (MEASURED.format('("a",), measured'), []),
+        (MEASURED.format("(), measured"), ["reportArgumentType"]),
+        (MEASURED.format('("a",)'), ["reportCallIssue"]),
     ],
-    ids=["evidence", "fact-without-evidence", "bare-call"],
+    ids=[
+        "evidence",
+        "fact-without-evidence",
+        "no-evidence-in-the-tuple",
+        "bare-call",
+        "measured",
+        "measured-without-a-case",
+        "measured-without-the-ways",
+    ],
 )
 def test_a_row_type_checks_only_with_evidence(tmp_path: Path, row: str, rules: list[str]) -> None:
-    assert reported(tmp_path, row) == [(rule, row) for rule in rules]
+    assert reported(tmp_path, FACT, row) == [(rule, row) for rule in rules]
+
+
+def test_new_measured_ways_do_not_type_check_before_their_overlap_is_stated(tmp_path: Path) -> None:
+    ways = '    EXIT_1_OR_COMMAND_ABSENT = ("EXIT_1", "COMMAND_ABSENT")\n'
+    errors = reported(tmp_path, ways, f'{ways}    TIMEOUT = ("TIMEOUT",)\n')
+    for match in ("_covered(read), _covered(written)", "_covered_by(evidence)"):
+        assert ("reportMatchNotExhaustive", f"match {match}:") in errors

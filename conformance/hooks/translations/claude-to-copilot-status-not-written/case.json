@@ -41,6 +41,10 @@
         {
           "type": "STATUS_NOT_WRITTEN",
           "status": "Guarding"
+        },
+        {
+          "type": "FAILURE_BLOCKS",
+          "ways": "EXIT_1_OR_COMMAND_ABSENT"
         }
       ]
     }
