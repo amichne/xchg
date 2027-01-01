@@ -3,5 +3,9 @@
   "version": "1.0.0",
   "description": "Review a change.",
   "skills": "./skills",
-  "agents": "./agents"
+  "agents": [
+    "./agents/critic.md",
+    "./agents/navigator.md",
+    "./agents/scout.md"
+  ]
 }

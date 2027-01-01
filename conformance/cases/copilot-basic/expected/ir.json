@@ -76,7 +76,8 @@
             "category": "Engineering",
             "tags": [
               "pairing"
-            ]
+            ],
+            "agents": "./agents"
           }
         }
       }

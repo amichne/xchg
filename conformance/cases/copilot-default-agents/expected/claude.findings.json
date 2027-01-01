@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No claude field holds this copilot value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/x.agent.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  }
+]

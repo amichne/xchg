@@ -1,0 +1,10 @@
+{
+  "name": "review-kit",
+  "version": "1.0.0",
+  "description": "Review a change.",
+  "agents": {
+    "paths": [
+      "./custom"
+    ]
+  }
+}

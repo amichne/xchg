@@ -2,5 +2,6 @@
   "name": "craft",
   "version": "2.0.0",
   "description": "Plan, critique, and scope a change.",
-  "skills": "./skills"
+  "skills": "./skills",
+  "agents": []
 }

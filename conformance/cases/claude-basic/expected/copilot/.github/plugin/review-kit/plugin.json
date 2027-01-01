@@ -12,6 +12,8 @@
     "checklist"
   ],
   "skills": "./skills",
-  "agents": "./agents",
+  "agents": [
+    "./agents/reviewer.md"
+  ],
   "hooks": "./hooks.json"
 }
