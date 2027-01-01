@@ -1,0 +1,3 @@
+name = "free"
+description = "Fixes a \"finding\": one at a time."
+developer_instructions = "# Free\n\n1. Match `\\d+\\s`, and keep the tab\there.\n2. Say \"done\" → 😀, with DEL \u007f.\n"

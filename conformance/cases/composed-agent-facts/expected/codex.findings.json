@@ -39,6 +39,12 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/differs.md",
+    "detail": "Agent 'differs' has the key 'color' of claude, which xchg does not write for codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/differs.md",
     "detail": "Agent 'differs' may use only READ, SEARCH, FILE_EDIT, SHELL: xchg knows no codex field for the tools, so the agent gets every tool on codex"
   },
   {
@@ -63,24 +69,24 @@
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/bare.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/bare.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/differs.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/differs.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/freed.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/freed.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/native.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/native.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   }
 ]

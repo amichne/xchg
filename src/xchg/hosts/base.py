@@ -20,6 +20,7 @@ from xchg import (
     preload,
     skillfacts,
 )
+from xchg.agentfile import NoInstructions
 from xchg.agentlist import Fate, fate
 from xchg.agenttools import EmptyList, NoAgentFile, ToolTable
 from xchg.claudehooks import InlineHooks, Manifest, NoInlineHooks, NoManifest
@@ -211,7 +212,7 @@ CODEX = Convention(
     Format.CLAUDE,
     HookHost.CODEX,
     Encoding.OPENAI,
-    NoAgentFile.NO_AGENT_FILE,
+    NoAgentFile.OUTSIDE_PLUGINS,
     EntryKeys(frozenset({"name", "source"}), frozenset({"source", "path"})),
     frozenset({"apps", "hooks", "mcpServers", "onboardingSkill", "skills"}),
 )
@@ -893,12 +894,23 @@ class Builder:
         result = stating.files
         own = origin == self.target
         match self.target.agent_file:
-            case NoAgentFile():
-                reason = f"xchg knows no {self.target.name} field for this list"
+            case NoAgentFile() as place:
+                target = self.target.name
                 for agent in plugin.of(Agent):
-                    self._lose_preload(plugin, agent, agent.skills, reason)
-                    self._lose_tools(plugin, agent)
-                    self._lose_model(plugin, agent)
+                    if _never_registers(place, agent, result, plugin.name):
+                        skills = tools = model = f"{target} registers no such agent"
+                    else:
+                        skills = f"xchg knows no {target} field for this list"
+                        tools = (
+                            f"xchg knows no {target} field for the tools, so the agent gets every "
+                            f"tool on {target}"
+                        )
+                        model = (
+                            f"xchg knows no {target} field for the model, so {target} chooses it"
+                        )
+                    self._lose_preload(plugin, agent, agent.skills, skills)
+                    self._lose_tools(plugin, agent, tools)
+                    self._lose_model(plugin, agent, model)
                     self._lose_denials(plugin, origin, agent, result)
             case ToolTable() as table:
                 paths = found(result, self.target.name, Kind.SKILL, named)
@@ -1009,11 +1021,7 @@ class Builder:
             case agentheader.Unchanged():
                 return
             case agentheader.Untold(reason):
-                detail = (
-                    f"Agent {agent.name!r} can have keys of {origin.name} that "
-                    f"{self.target.name} does not read, and xchg cannot tell them: {reason}"
-                )
-                self.note(plugin.name, Code.DROPPED, agent.path, detail)
+                self._lose_untold(plugin, origin, agent, reason)
                 return
             case agentheader.Written(data=data, differs=differs, dropped=dropped):
                 stating.state(agent, agent.path, File(data, file.mode))
@@ -1025,6 +1033,32 @@ class Builder:
         detail = f"Wrote the header of the agent from the IR, {reason}"
         self.note(plugin.name, Code.REWRITTEN, agent.path, detail)
         self._lose_keys(plugin, origin, agent, dropped)
+        self._note_description(plugin, agent, file)
+
+    def leave_header(self, plugin: Plugin, agent: Agent, file: File) -> None:
+        """Report what the target loses with the header of an agent that it gets in another form.
+
+        `unpack` already reported the facts of the IR, and the denied tools of a host that has them.
+        """
+        origin = CONVENTIONS[self.market.origin]
+        match agentheader.other_keys(file.data):
+            case agentheader.Untold(reason):
+                self._lose_untold(plugin, origin, agent, reason)
+            case keys:
+                reported = {agenttools.DENIED} if _reads_denials(origin) else set[str]()
+                left = tuple(key for key in keys if key not in reported)
+                self._lose_keys(plugin, origin, agent, left)
+        self._note_description(plugin, agent, file)
+
+    def _lose_untold(self, plugin: Plugin, origin: Convention, agent: Agent, reason: str) -> None:
+        detail = (
+            f"Agent {agent.name!r} can have keys of {origin.name} that "
+            f"{self.target.name} does not read, and xchg cannot tell them: {reason}"
+        )
+        self.note(plugin.name, Code.DROPPED, agent.path, detail)
+
+    def _note_description(self, plugin: Plugin, agent: Agent, file: File) -> None:
+        """Report a written description that is only the name, because the source states none."""
         if agent.description == agent.name:
             match agentfile.described(file.data):
                 case Text():
@@ -1065,7 +1099,7 @@ class Builder:
             f"which the IR cannot hold, so {self.target.name} denies none of them"
         )
 
-    def _lose_tools(self, plugin: Plugin, agent: Agent) -> None:
+    def _lose_tools(self, plugin: Plugin, agent: Agent, reason: str) -> None:
         match agent.tools:
             case EveryTool():
                 return
@@ -1075,24 +1109,16 @@ class Builder:
                 may = f"only {', '.join(names)}"
             case NativeTools(host=host, names=names):
                 may = f"only {', '.join(names)} of {host}"
-        target = self.target.name
-        detail = (
-            f"Agent {agent.name!r} may use {may}: xchg knows no {target} field for the "
-            f"tools, so the agent gets every tool on {target}"
-        )
+        detail = f"Agent {agent.name!r} may use {may}: {reason}"
         self.note(plugin.name, Code.DROPPED, agent.path, detail)
 
-    def _lose_model(self, plugin: Plugin, agent: Agent) -> None:
+    def _lose_model(self, plugin: Plugin, agent: Agent, reason: str) -> None:
         match agent.model:
             case InheritedModel():
                 return
             case NativeModel(host=host, name=name):
-                target = self.target.name
-        detail = (
-            f"Agent {agent.name!r} runs on the {host} model {name!r}: xchg knows no {target} "
-            f"field for the model, so {target} chooses it"
-        )
-        self.note(plugin.name, Code.DROPPED, agent.path, detail)
+                detail = f"Agent {agent.name!r} runs on the {host} model {name!r}: {reason}"
+                self.note(plugin.name, Code.DROPPED, agent.path, detail)
 
     def _lose_denials(
         self, plugin: Plugin, origin: Convention, agent: Agent, result: Mapping[str, File]
@@ -1266,17 +1292,18 @@ class Builder:
         return SharedFile(after, mode)
 
     def _shared(self, plugin: Plugin, path: str) -> bool:
-        """Whether something else than a hook component names a file, or a directory that holds it.
+        """Whether something else than a hook component names a file, or a directory that holds it."""
+        others = (c.path for c in plugin.components if not isinstance(c, Hooks))
+        return self.named_by(plugin, path, others)
 
-        That is another component, or a path that the IR keeps for the manifest or the entry of
-        the target. A value is a path in a field that the target reads as one, in any spelling.
-        In another field only a string that starts with `./` is one, so a category is none.
+    def named_by(self, plugin: Plugin, path: str, components: Iterable[str]) -> bool:
+        """Whether a path of a component or a kept path names a file, or a directory that holds it.
+
+        The IR keeps paths for the manifest or the entry of the target. A value is a path in a
+        field that the target reads as one, in any spelling. In another field only a string that
+        starts with `./` is one, so a category is none.
         """
-        components = [
-            PluginPath.of_key(component.path)
-            for component in plugin.components
-            if not isinstance(component, Hooks)
-        ]
+        named = [PluginPath.of_key(component) for component in components]
         kept = (
             section(plugin.extensions, self.target.name, part) for part in ("manifest", "entry")
         )
@@ -1288,7 +1315,7 @@ class Builder:
             if isinstance(item, str) and (key in self.target.path_fields or item.startswith("./"))
         ]
         file = PluginPath.of_key(path)
-        return any(named is not None and file.within(named) for named in (*components, *values))
+        return any(place is not None and file.within(place) for place in (*named, *values))
 
     def _merged(self, plugin: Plugin, origin: Convention, files: dict[str, File]) -> File:
         """One document for all hook files of a pair of hosts that has no `HookRoute`."""
@@ -1862,6 +1889,19 @@ def _reads_denials(host: Convention) -> bool:
             return key is not None
         case NoAgentFile():
             return False
+
+
+def _never_registers(
+    place: NoAgentFile, agent: Agent, files: Mapping[str, File], plugin: str
+) -> bool:
+    """Whether the host registers the agent from no file, because it has no instructions."""
+    match place:
+        case NoAgentFile.NO_AGENT_FILE:
+            return False
+        case NoAgentFile.OUTSIDE_PLUGINS:
+            file = component_file(files, agent, plugin)
+            document = utf8(file.data, f"{plugin}: {agent.path}")
+            return agentfile.instructions(document) is NoInstructions.NO_INSTRUCTIONS
 
 
 def _says_no_tool(files: Mapping[str, File], agent: Agent, table: ToolTable) -> bool:

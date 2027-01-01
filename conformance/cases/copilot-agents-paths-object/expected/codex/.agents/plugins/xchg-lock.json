@@ -9,9 +9,9 @@
       "path": ".agents/plugins/review-kit",
       "files": {
         ".codex-plugin/plugin.json": "sha256:9f4bc99c0975479f533d740a865ab118d9ca946f008a3aa43ad28701c05283df",
-        "agents/x.agent.md": "sha256:4eda6a7f242800daedeccd38ddb9ad11c91dc53ed1afeced7af25451462e31bf",
-        "agents/y.md": "sha256:f49d4e8fa3daeeb7938ae49fbe4a17d3916021f84d20c007dbbacdc85e3d53f6",
-        "custom/z.md": "sha256:3cc68c3f66aaf210fb55e4582be1c4a4b1904dc588cce5b09bb5461c8886171c"
+        "agents/x.agent.toml": "sha256:9d7813ee3dae9ac03474cd9e4bc21c9d7fb995ad2d17b401fa8ead5731cb91a7",
+        "agents/y.toml": "sha256:511bb948731dec905b333dfcdac0bbf0c4a97ca45d60caf7d65d8d297b5d6751",
+        "custom/z.toml": "sha256:2d8e11fe4e7fff2a2891f7682791279b44892c22d13306ad1bf6f3aa84f9ab51"
       },
       "executables": []
     }

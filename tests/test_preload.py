@@ -370,7 +370,7 @@ def test_an_agent_directory_cannot_state_a_list(target: str, tmp_path: Path) -> 
     source = Marketplace(
         "claude", "tools", (Plugin("kit", LocalSource("kit"), components=(review, team)),)
     )
-    if target in ("codex", "amp"):
+    if target == "amp":
         findings = HOSTS[target].project(source, tmp_path).findings
         assert ("DROPPED", "agents/team") in [(f.code.value, f.subject) for f in findings]
         return

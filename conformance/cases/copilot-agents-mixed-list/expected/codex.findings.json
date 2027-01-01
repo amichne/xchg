@@ -39,12 +39,12 @@
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/y.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/y.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "custom/z.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'custom/z.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   }
 ]

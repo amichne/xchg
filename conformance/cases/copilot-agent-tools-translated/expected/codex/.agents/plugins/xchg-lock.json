@@ -9,11 +9,11 @@
       "path": ".agents/plugins/review-kit",
       "files": {
         ".codex-plugin/plugin.json": "sha256:2673a1695fb929440905785d4df2f055a32572915ef2dd0335a575df590217c7",
-        "agents/caller.agent.md": "sha256:24f13550d240a7043355064c1fa4b8ccde15d16e24b5b318d93924df7a16e403",
-        "agents/finder.agent.md": "sha256:503fbe5551c98fcbe487ed7f54a157520e8a59a01d7f82cad7ef919fd05fd27e",
-        "agents/planner.agent.md": "sha256:c8c592caf7060b0ae202e05eae3507ec1a42c99e0ab6cf541943f55b928d4a20",
-        "agents/reader.agent.md": "sha256:4ab5fb99d85beeec1dbd77461637f21a897067854ff6f08363520cddd13084f6",
-        "agents/thinker.agent.md": "sha256:9f45727382c75fbf297edb9ae4c1d167910058c279936895c3a53adfc51ccd86",
+        "agents/caller.agent.toml": "sha256:dab15d82d2c62c4474a45b7d2126aea83f27f37088223ec7de1a158a2cd68716",
+        "agents/finder.agent.toml": "sha256:5b3a3c1cbc0a6cf75bfbe19c9b194de69a7dab3810f1728f3c0a5714ddf1f3fe",
+        "agents/planner.agent.toml": "sha256:8168e7ce2bb9c0fe0c1a433e4c7b684d79f8f18958d8ef8ffe0ba37f0ccfa0c4",
+        "agents/reader.agent.toml": "sha256:f9d51efa8832ed1d597e3e911c4df1e72c9128621ad507a226813c51c6f17e18",
+        "agents/thinker.agent.toml": "sha256:7e60034f4f88c2a2d7e014792fbc22d35a5e80641c2bd74df1e7af12b237e8f2",
         "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
         "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
       },

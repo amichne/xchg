@@ -1,0 +1,3 @@
+name = "limited"
+description = "Reads a change."
+developer_instructions = "# Limited\n\nRead the change. Write nothing.\n"

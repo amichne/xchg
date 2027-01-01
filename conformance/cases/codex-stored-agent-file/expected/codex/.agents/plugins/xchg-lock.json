@@ -1,0 +1,18 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".agents/plugins/review-kit",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:b48a3f96536ccce5e28487ec635633c10d87725892384f82ab694df0e1475bae",
+        "agents/critic.toml": "sha256:32bbacdca5bfd0ae32518117eee4c967b2d267de55c8993f26cb9527fb509944",
+        "skills/review/SKILL.md": "sha256:efb77d17ff261da05a228fe644a62b7dccd657721c6daa1dca4c4966935c9015"
+      },
+      "executables": []
+    }
+  ]
+}
