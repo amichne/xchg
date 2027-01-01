@@ -328,10 +328,8 @@ def test_a_new_manifest_gets_each_field_that_an_entry_cannot_give(tmp_path: Path
         assert findings_about(findings, "claude.entry.strict") == dropped
 
 
-LISTED = (
-    "{0!r}, because beside a plugin.json Claude Code 2.1.358 lists an inline server of the entry "
-    "only if the plugin has no {1}"
-)
+DETAILS = "beside a plugin.json 'claude plugin details' of Claude Code 2.1.358 lists "
+LISTED = "{0!r}, because " + DETAILS + "an inline server of the entry only if the plugin has no {1}"
 DOCUMENTED = (
     "{0!r}, because the documentation of Claude says that it does not apply in an entry beside a "
     "plugin.json"
@@ -353,7 +351,7 @@ MOVED = {
 
 def test_the_finding_says_for_each_field_why_it_moved(tmp_path: Path) -> None:
     """A measurement and a page of the vendor are different evidence, and they disagree on a server."""
-    entry: JsonObject = {key: {} for key in MOVED}
+    entry: JsonObject = {key: {"docs": {"command": "docs"}} for key in MOVED}
     source = market(tmp_path)
     (plugin,) = source.plugins
     sections: JsonObject = {"claude": {"entry": entry, "manifestless": True}}
@@ -365,6 +363,44 @@ def test_the_finding_says_for_each_field_why_it_moved(tmp_path: Path) -> None:
         "Written because only this file can keep Claude from an agent without a tool. It gets "
         "these fields of the entry: " + "; ".join(MOVED[key] for key in sorted(MOVED))
     )
+
+
+INLINE: JsonObject = {"docs": {"command": "docs"}}
+ONLY_INLINE = DETAILS + "an inline server of the entry only if the plugin has no {}"
+NO_PATH = DETAILS + "no server of a file that the entry names"
+REFUSED = "Claude Code 2.1.358 installs no plugin whose entry has this value"
+SERVERS: dict[str, tuple[Json, str]] = {
+    "inline": (INLINE, ", because " + ONLY_INLINE),
+    "a path": ("./servers.json", ", because " + NO_PATH),
+    "a list of inline": ([INLINE], ", because " + ONLY_INLINE),
+    "a list of paths": (["./a.json", "./b.json"], ", because " + NO_PATH),
+    "both": (["./a.json", INLINE], ", because " + ONLY_INLINE + ", and " + NO_PATH),
+    "an empty object": ({}, ", which names no server"),
+    "an empty list": ([], ", which names no server"),
+    "null": (None, ", because " + REFUSED),
+    "a truth value": (True, ", because " + REFUSED),
+    "a number": (1, ", because " + REFUSED),
+    "a list with null": ([INLINE, None], ", because " + REFUSED),
+    "a list in a list": ([[INLINE]], ", because " + REFUSED),
+}
+
+
+@pytest.mark.parametrize(
+    ("field", "file"), [("mcpServers", ".mcp.json"), ("lspServers", ".lsp.json")]
+)
+@pytest.mark.parametrize(("value", "why"), SERVERS.values(), ids=SERVERS)
+def test_the_finding_about_servers_is_about_the_form_of_the_value(
+    value: Json, why: str, field: str, file: str, tmp_path: Path
+) -> None:
+    """Claude lists the server of a file, or an inline one, under different conditions."""
+    source = market(tmp_path)
+    (plugin,) = source.plugins
+    sections: JsonObject = {"claude": {"entry": {field: value}, "manifestless": True}}
+    source = replace(source, plugins=(replace(plugin, extensions=sections),))
+    files, findings = claude(source, tmp_path)
+    assert manifest_of(files)[field] == value
+    (note,) = [f for f in findings if f.subject == ".claude-plugin/plugin.json"]
+    assert note.detail.partition("fields of the entry: ")[2] == repr(field) + why.format(file)
 
 
 @pytest.mark.parametrize("target", HOSTS)

@@ -86,14 +86,43 @@ JOINED = frozenset({"agents", "commands", "hooks", "outputStyles", "skills", "th
 """The fields of an entry that Claude joins to a `plugin.json`. Its `strict` is about these only."""
 
 
-class InlineServers(Enum):
-    """A field whose inline servers Claude Code 2.1.358 lists from an entry beside a `plugin.json`.
+class DefaultServers(Enum):
+    """The default file of a field that names servers. `Servers` says what was measured with it.
 
-    It does so only if the plugin does not have this file. The vendor says that it never does.
+    The vendor says that such a field of an entry does not apply beside a `plugin.json`.
     """
 
     MCP = CLAUDE_MCP
     LSP = ".lsp.json"
+
+
+class Servers(Enum):
+    """A form in which a value names servers. Claude lists those of an entry by the form."""
+
+    INLINE = "INLINE"
+    FILE = "FILE"
+    REFUSED = "REFUSED"
+    """Claude Code 2.1.358 refuses the whole entry."""
+
+
+def servers(value: Json) -> tuple[Servers, ...]:
+    """The forms in a `mcpServers` or `lspServers` value, or none if it names no server."""
+    forms = {_server(item) for item in value} if isinstance(value, list) else {_server(value)}
+    if value in ({}, []):
+        return ()
+    return (
+        (Servers.REFUSED,) if Servers.REFUSED in forms else tuple(f for f in Servers if f in forms)
+    )
+
+
+def _server(item: Json) -> Servers:
+    match item:
+        case dict():
+            return Servers.INLINE
+        case str():
+            return Servers.FILE
+        case list() | None | bool() | int() | float():
+            return Servers.REFUSED
 
 
 class Unapplied(Enum):
@@ -103,11 +132,11 @@ class Unapplied(Enum):
     UNNAMED = "does not name it among the fields of an entry that join a plugin.json"
 
 
-NOT_JOINED: Mapping[str, InlineServers | Unapplied] = {
+NOT_JOINED: Mapping[str, DefaultServers | Unapplied] = {
     "channels": Unapplied.DOCUMENTED,
     "experimental": Unapplied.UNNAMED,
-    "lspServers": InlineServers.LSP,
-    "mcpServers": InlineServers.MCP,
+    "lspServers": DefaultServers.LSP,
+    "mcpServers": DefaultServers.MCP,
     "monitors": Unapplied.UNNAMED,
     "network": Unapplied.UNNAMED,
     "types": Unapplied.UNNAMED,
@@ -412,21 +441,35 @@ def _new_manifest(
     moved = {key: entry.pop(key) for key in sorted(entry.keys() & NOT_JOINED.keys())}
     detail = "Written because only this file can keep Claude from an agent without a tool"
     if moved:
-        reasons = "; ".join(_why_moved(key, NOT_JOINED[key]) for key in moved)
+        reasons = "; ".join(_why_moved(key, value, NOT_JOINED[key]) for key, value in moved.items())
         detail += f". It gets these fields of the entry: {reasons}"
     build.note(plugin.name, Code.DERIVED, MANIFEST, detail)
     return {**manifest_fields(plugin), **moved, **registration}
 
 
-def _why_moved(key: str, evidence: InlineServers | Unapplied) -> str:
+def _why_moved(key: str, value: Json, evidence: DefaultServers | Unapplied) -> str:
     match evidence:
-        case InlineServers(value=file):
-            return (
-                f"{key!r}, because beside a plugin.json Claude Code 2.1.358 lists an inline server "
-                f"of the entry only if the plugin has no {file}"
-            )
+        case DefaultServers():
+            forms = servers(value)
+            if not forms:
+                return f"{key!r}, which names no server"
+            return f"{key!r}, because {', and '.join(_listed(form, evidence) for form in forms)}"
         case Unapplied(value=says):
             return f"{key!r}, because the documentation of Claude {says}"
+
+
+def _listed(form: Servers, default: DefaultServers) -> str:
+    """What was measured for servers of this form in an entry."""
+    details = "beside a plugin.json 'claude plugin details' of Claude Code 2.1.358 lists"
+    match form:
+        case Servers.INLINE:
+            return (
+                f"{details} an inline server of the entry only if the plugin has no {default.value}"
+            )
+        case Servers.FILE:
+            return f"{details} no server of a file that the entry names"
+        case Servers.REFUSED:
+            return "Claude Code 2.1.358 installs no plugin whose entry has this value"
 
 
 def _note_names(build: Builder, plugin: Plugin, agents: AgentList) -> None:
