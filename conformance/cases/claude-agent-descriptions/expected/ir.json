@@ -1,0 +1,78 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 3,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/review-kit"
+      },
+      "version": "1.0.0",
+      "description": "Review a change.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "critic",
+          "path": "agents/critic.md",
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "editor",
+          "path": "agents/editor.md",
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "guide",
+          "path": "agents/guide.md",
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "historian",
+          "path": "agents/historian.md",
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "keeper",
+          "path": "agents/keeper.md",
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "navigator",
+          "path": "agents/navigator.md",
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "scout",
+          "path": "agents/scout.md",
+          "skills": []
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "entry": {
+            "description": "Review a change."
+          }
+        }
+      }
+    }
+  ]
+}

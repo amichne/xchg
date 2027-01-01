@@ -187,7 +187,7 @@ eight codes:
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, or the policy of a skill that only the target registers; only the target registers a stored file; or a skill's `skill.json` was written |
+| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, the description of a Pi prompt that xchg cannot read, or the policy of a skill that only the target registers; only the target registers a stored file; or a skill's `skill.json` was written |
 | `DROPPED` | A value has no slot on the target, such as the skills that an agent preloads on Codex, or the target cannot hold a hook |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
@@ -1570,6 +1570,43 @@ edited tree on purpose, delete its lock.
     ["pi-package", ...]` and a `pi` block of skills, prompts, and extensions.
   - Agents become `prompts/<marketplace>-<agent>.md` with only a `description`.
     Commands are registered as prompts unchanged.
+  - The description is the text that a YAML reader gives for the key. `yamltext.py` reads a
+    plain, single-quoted, or double-quoted value, on one line or wrapped, and a block scalar
+    (`|` or `>`). The value can start on the line of the key or below it. A comment is no
+    part of the text. The prompt states the text in double quotes on one line,
+    with `\u` escapes for the characters that end a line in YAML 1.1 or that YAML refuses raw.
+  - A value on one line for which YAML has no text goes to the prompt as the line stands. YAML
+    refuses `Use when: files change`, `[Beta] Find files`, `'tis a file`, and `@scout finds files`.
+    It reads `true`, `1.5`, `2027-01-01`, and `[Find files]` as another type. In
+    `'It's a file'` the outer quotes go. A comment stays in a line that YAML refuses and after a
+    list or a mapping in brackets.
+  - An agent without a description gets its name in the prompt, with a `DERIVED` finding. So does
+    one whose description is null: no value, `~`, or `null`.
+  - These descriptions also get the name of the agent, and a `DERIVED` finding with the reason:
+    - A value that starts with a tag (`!`) or an anchor (`&a`), and an alias (`*a`) when a line
+      above has its anchor. Readers differ on a tag, and the line is not the text.
+    - A list, a mapping, or a tag or an anchor below the key, and a list in brackets that wraps.
+    - A value on more lines that YAML refuses: text with a colon and a space, text below a comment
+      or below the end of a string, a string that does not end, and an unknown escape. The first
+      line is not the whole value.
+    - A string or a text that goes on at the left edge, or after a tab at the start of a line.
+      YAML 1.2 refuses it, and some readers accept it.
+    - A block scalar with a line that is not as deep as its text, or with a deeper blank line
+      above the text.
+    - Half of a surrogate pair (`"\ud83d"`), which UTF-8 cannot hold.
+    - A value, or a line above it, with a character that ends a line in YAML 1.1 only.
+    - A description below a quote or a bracket that no line closes before it, or below `...`.
+      `yamlspan.py` follows each value above to its end, so one that wraps and ends is no
+      obstacle.
+    - A description above a line that can state the key again: an explicit key (`?`), an alias,
+      a string with an escape, or this key or a quoted key after a tag or an anchor. Of two plain
+      `description` lines, the last one counts.
+    - A file without a plain `description` line in which another line can hide the key: one of
+      the lines above, a merge (`<<`), or a mapping in braces.
+  - When xchg cannot tell where the frontmatter ends, the prompt has the whole agent file below
+    the name, and the same finding. This is so without a closing `---`, with text after the
+    dashes of the first or the closing line, and with a space after the first `---`. Spaces
+    after the closing one are no obstacle.
   - With `extensions.pi.entrypoint.runtime`, `native.ts` calls that module's
     `register` with Slopsentral's adapter JSON. Only `SessionStart`,
     `UserPromptSubmit`, and `Stop` command hooks at `hooks/<name>.hooks.json`
