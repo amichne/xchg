@@ -278,10 +278,10 @@ class Amp:
         path = place.path.removeprefix(AMP.layout.plugins + "/")
         entry: JsonObject = {"name": plugin.name, "path": path}
         entry.update(build.held_entry(plugin) or {})
-        files = build.payload(market, plugin, root, scanned=None)
-        build.report_found(plugin, files, Named())
+        files = build.payload(market, plugin, root, Named())
         for key, file in files.items():
             build.put(place, key, file)
+        build.report_found(plugin, files, Named())
         package: JsonObject = {"type": "module"}
         if plugin.version is not None:
             package["version"] = plugin.version

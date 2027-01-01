@@ -404,11 +404,13 @@ states exactly this list, in either form, keeps its bytes. Any other file is `RE
 comments between the old items are lost. An empty list removes the key, with the blank lines and
 the indented comments below it, which a block scalar above the key would take as its text. A host
 without a slot gets one `DROPPED` finding for each agent that preloads a skill, with the agent and
-the names. The agent file is copied as it is, and the host does not register it.
+the names, and the agent file is copied as it is. Codex and Amp do not register it. Pi registers a
+prompt that xchg converts from it, and the prompt does not hold the list.
 
 A host finds a preloaded skill by its name. When the target registers no such skill of the plugin,
 because it does not look in that directory, the name leaves the file with a `DROPPED` finding. So
-the projection ingests on its target. An agent file that only the target registers has no list in
+the projection ingests on its target. When the target does not register the agent itself, because
+of its directory, the `DROPPED` finding names the whole list. An agent file that only the target registers has no list in
 the IR. Its `DERIVED` finding names what it preloads, and a list that ingest would reject rejects
 the projection with the same code.
 

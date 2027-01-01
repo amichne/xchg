@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No claude field holds this copilot value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/h.md:noSuchEvent[0]",
+    "detail": "UNMODELED UNKNOWN_EVENT: xchg cannot translate this part, so the target file has no such entry"
+  }
+]

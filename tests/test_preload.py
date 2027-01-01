@@ -357,6 +357,15 @@ def test_a_stored_agent_rejects_with_the_code_of_an_ingest(
     assert outcome.value.code == code
 
 
+def test_a_finding_about_a_location_names_only_a_file_that_the_output_holds() -> None:
+    """Claude keeps no hook of this file, so it finds no agent where the source has the file."""
+    case = ROOT / "conformance/cases/copilot-hooks-in-agents"
+    projection = HOSTS["claude"].project(market(case), case / "input")
+    assert not any(path.endswith("/agents/h.md") for path in projection.files)
+    findings = [(f.code, f.subject) for f in projection.findings if f.plugin]
+    assert findings == [(Code.DROPPED, "agents/h.md:noSuchEvent[0]")]
+
+
 @pytest.mark.parametrize("target", HOSTS)
 def test_an_agent_directory_cannot_state_a_list(target: str, tmp_path: Path) -> None:
     for path in ("kit/skills/review/SKILL.md", "kit/agents/team/a.md"):

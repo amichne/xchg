@@ -213,7 +213,7 @@ class Claude:
 
         place = build.places[plugin.name]
         skills = build.skills_scan(market, plugin, fixed=CLAUDE_SKILLS)
-        payload = build.unpack(market, plugin, root, scanned=skills.directory)
+        payload = build.unpack(market, plugin, root, Named(skills=skills.directory))
         files = payload.files
         stored = tuple(files)
         hooks = self._hooks(build, plugin, payload, entry)

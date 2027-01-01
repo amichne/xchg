@@ -274,7 +274,8 @@ cannot hold rejects, and the message names the file:
 | `UNDECIDABLE_PRELOAD` | `skills` has another form, such as `review, plan`, a quoted name, or a name that YAML reads as another type, such as `true`; or xchg cannot read the frontmatter around it without a guess |
 
 A skill that Claude or Copilot does not register after a projection, because of its directory,
-leaves the list with a `DROPPED` finding.
+leaves the list with a `DROPPED` finding. An agent that the target does not register gets one for
+its whole list.
 [Preloaded skills](docs/evaluation.md#preloaded-skills) has the sources and the limits.
 
 ## Contract
