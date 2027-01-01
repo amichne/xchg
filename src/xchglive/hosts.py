@@ -30,6 +30,8 @@ class Claude:
     dialect: Dialect = Dialect.MESSAGES
     install_verb: str = "install"
     account_marks: tuple[str, ...] = ("Please run /login",)
+    natives: tuple[str, ...] = ()
+    """`.bin/claude` is the binary itself, since the install script put it there."""
 
     def environment(self, home: Path, provider: str) -> dict[str, str]:
         return {
@@ -58,6 +60,8 @@ class Codex:
     dialect: Dialect = Dialect.RESPONSES
     install_verb: str = "add"
     account_marks: tuple[str, ...] = ("Run `codex login`",)
+    natives: tuple[str, ...] = ("@openai/codex-*/vendor/*/bin/codex",)
+    """`.bin/codex` is a Node script, and it starts the binary of the platform."""
 
     def environment(self, home: Path, provider: str) -> dict[str, str]:
         del provider  # `config.toml` names it.
@@ -196,6 +200,8 @@ class Copilot:
     dialect: Dialect = Dialect.CHAT_COMPLETIONS
     install_verb: str = "install"
     account_marks: tuple[str, ...] = ("To authenticate, you can use",)
+    natives: tuple[str, ...] = ("@github/copilot-*/copilot",)
+    """`.bin/copilot` is a Node script, and it starts the binary of the platform."""
 
     def environment(self, home: Path, provider: str) -> dict[str, str]:
         return {

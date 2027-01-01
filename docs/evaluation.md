@@ -2073,8 +2073,46 @@ refuses a binary that reports another version.
 proxy variables of the caller. Codex and Copilot have no install script. Claude Code needs its own, which
 puts the binary for the platform in place. npm runs that one script in a second step, and gives it
 `PATH`, a new empty `HOME`, and npm's own variables, without a proxy or a token. The script still runs
-as the user, so it can read each file that the user can read. Then each binary must report its pinned
+as the user, so it can read each file that the user can read. Then each binary must report its exact
 version.
+
+The install has two steps, and each runs alone. `bin/live --install download` gets the packages and
+runs nothing of them. `bin/live --install prepare` runs that script and asks each binary for its
+version, and it needs no network. It rejects with `NOT_DOWNLOADED` when the packages are not there at
+the right version.
+
+**Another version of a host.** `--host codex=0.181.0` uses that version in place of the pinned one.
+Repeat the option for another host. The version is one exact release, such as `0.181.0`,
+`0.181.0-alpha.9`, or `1.0.130-23`. A range or a tag rejects with `VERSION_NOT_EXACT`, and nothing asks
+the registry what a tag means. So does a build for one platform, such as `0.180.0-linux-x64`, which
+holds no command `codex`. An unknown host rejects with `HOST_UNKNOWN`, and a second version of a host
+with `HOST_REPEATED`. With `--install`, the option installs these versions and no other host.
+
+With `--host`, a side of a case runs exactly when its host is named, whether that host is the origin or
+a target. xchg converts the input tree without the origin host, so a target needs no run of its origin.
+Each side that runs is compared with what the case expects. The comparison with the peer follows only
+where the origin and the target are both named; the output names each target that has none. Where both
+match what the case expects, that comparison depends only on the case and on xchg, and `bin/check`
+makes it. A named host without a side in any case rejects with `NO_CASES`.
+
+The pinned versions share the hosts directory. Another version has its own directory below it, such as
+`codex/0.181.0`, so no install replaces another one.
+
+**The report.** `--report FILE` writes one JSON document after the last case. It empties the file before
+the first one, so a run that stops leaves no older report there. `src/xchglive/report.py` holds its
+codec. The document has a `schemaVersion` and one entry for each host that ran:
+
+- the host, its exact version, and the protocol of the fake provider;
+- `artifact`: the npm integrity value of each installed package that the host needs, and the SHA-256 of
+  each file that the driver starts. On Codex and Copilot that is a Node script and the binary that the
+  script starts. On Claude it is the binary alone. The values come from the disk, before the first run.
+  A package without an integrity value is `MISSING`, and an install that nothing identifies is
+  `UNIDENTIFIED` with a reason;
+- `runs`: for each case, `MATCHED` or `DIFFERED` with every hook that ran, or `INCONCLUSIVE` with the
+  code that stopped the run. `DIFFERED` also lists the missing and the unexpected hook runs.
+
+The report does not hold the peer comparison or a message of a host. Both are in the output. So a run
+can fail while every entry of its report is `MATCHED`.
 
 The first run of `codex-default-file` found a defect. Claude completed no hook of the converted tree:
 xchg took the file for a stored file, so the commands still named `$PLUGIN_ROOT`, which Claude does not

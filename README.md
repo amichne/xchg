@@ -331,6 +331,13 @@ bin/live --install   # the exact versions of conformance/live/versions.json, fro
 bin/live
 ```
 
+To try another version of a host, name it. Only the sides of that host run:
+
+```sh
+bin/live --install --host codex=0.181.0
+bin/live --host codex=0.181.0 --report report.json   # what ran, and what each host did
+```
+
 [Live runs](docs/evaluation.md#live-runs) says what this proves and what it does not.
 
 The tests need Pkl 0.32 or later on `PATH`, or `PKL_BIN` set to its path. CI pins

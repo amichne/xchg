@@ -1,23 +1,24 @@
-"""The exact version of each host, and the one command that installs them."""
+"""The exact version and the place of each host, and the steps that install it."""
 
 from __future__ import annotations
 
-import re
 import subprocess
 import tempfile
-from dataclasses import dataclass
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
+from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from xchg.jsonvalue import Rejected, exact, load, obj, text
 from xchglive.observation import LiveHost
+from xchglive.version import Version
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping
 
     from xchg.jsonvalue import Json
 
-_EXACT = re.compile(r"\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?")
 _PASSED = (
     "PATH",
     "HTTP_PROXY",
@@ -35,7 +36,47 @@ _NEEDS_SCRIPT = LiveHost.CLAUDE
 @dataclass(frozen=True, slots=True)
 class Pin:
     package: str
-    version: str
+    version: Version
+
+
+@dataclass(frozen=True, slots=True)
+class Release:
+    """One version of one host, and the directory into which npm installs it."""
+
+    pin: Pin
+    folder: Path
+
+    @property
+    def modules(self) -> Path:
+        return self.folder / "node_modules"
+
+    def binary(self, host: LiveHost) -> Path:
+        return self.modules / ".bin" / host.value
+
+
+@dataclass(frozen=True, slots=True)
+class Install:
+    """Everything that one call of npm installs into one directory."""
+
+    folder: Path
+    pins: Mapping[LiveHost, Pin]
+
+
+@dataclass(frozen=True, slots=True)
+class Downloaded:
+    """An install whose packages are there, so that the next step needs no network."""
+
+    install: Install
+
+
+class Step(StrEnum):
+    """What `--install` does."""
+
+    ALL = "all"
+    DOWNLOAD = "download"
+    """Get the packages. It needs the registry, and it runs no script of a package."""
+    PREPARE = "prepare"
+    """Run the one install script, then ask each binary for its version. It needs no network."""
 
 
 def read_versions(path: Path) -> dict[LiveHost, Pin]:
@@ -46,10 +87,34 @@ def read_versions(path: Path) -> dict[LiveHost, Pin]:
 
 def _pin(value: Json, where: str) -> Pin:
     raw = exact(obj(value, where), {"package", "version"}, where)
-    version = text(raw.get("version"), f"{where}.version")
-    if not _EXACT.fullmatch(version):
-        raise Rejected("INVALID_SHAPE", f"{where}.version must be one exact version")
+    try:
+        version = Version(text(raw.get("version"), f"{where}.version"))
+    except Rejected as error:
+        raise Rejected("INVALID_SHAPE", f"{where}.version must be one exact version") from error
     return Pin(text(raw.get("package"), f"{where}.package"), version)
+
+
+def select(
+    pins: Mapping[LiveHost, Pin], asked: Mapping[LiveHost, Version], root: Path
+) -> dict[LiveHost, Release]:
+    """The hosts of a run: each pinned one, or only the ones that the caller asked for.
+
+    The pinned versions share `root`. Another version has a directory of its own below it, so no
+    install replaces another one.
+    """
+    wanted = {host: replace(pins[host], version=version) for host, version in asked.items()} or pins
+    return {
+        host: Release(pin, root if pin == pins[host] else root / host.value / pin.version.text)
+        for host, pin in wanted.items()
+    }
+
+
+def installs(releases: Mapping[LiveHost, Release]) -> tuple[Install, ...]:
+    folders = dict.fromkeys(release.folder for release in releases.values())
+    return tuple(
+        Install(folder, {h: r.pin for h, r in releases.items() if r.folder == folder})
+        for folder in folders
+    )
 
 
 def command(npm: str, pins: Mapping[LiveHost, Pin], target: Path) -> list[str]:
@@ -74,17 +139,48 @@ def script_environment(caller: Mapping[str, str], home: Path) -> dict[str, str]:
     return {"PATH": caller["PATH"], "HOME": str(home)}
 
 
-def install(
-    npm: str, pins: Mapping[LiveHost, Pin], target: Path, caller: Mapping[str, str]
-) -> None:
-    target.mkdir(parents=True, exist_ok=True)
-    rebuild = [npm, "rebuild", "--prefix", str(target), "--offline", pins[_NEEDS_SCRIPT].package]
+def download(npm: str, install: Install, caller: Mapping[str, str]) -> Downloaded:
+    install.folder.mkdir(parents=True, exist_ok=True)
+    with _home() as home:
+        arguments = command(npm, install.pins, install.folder)
+        _npm(arguments, registry_environment(caller, home), install.folder)
+    return Downloaded(install)
+
+
+def find_download(install: Install) -> Downloaded:
+    """Check that an earlier run downloaded this install, at these versions."""
+    for host, pin in install.pins.items():
+        path = install.folder / "node_modules" / pin.package / "package.json"
+        try:
+            found = obj(load(path.read_bytes(), path.name), path.name).get("version")
+        except OSError:
+            found = None
+        if found != pin.version.text:
+            raise Rejected(
+                "NOT_DOWNLOADED",
+                f"{host} {pin.version} is not in {install.folder}; use `--install download` first",
+            )
+    return Downloaded(install)
+
+
+def prepare(npm: str, downloaded: Downloaded, caller: Mapping[str, str]) -> None:
+    """Run the install script of Claude. An install without Claude has nothing to prepare."""
+    install = downloaded.install
+    if _NEEDS_SCRIPT not in install.pins:
+        return
+    package = install.pins[_NEEDS_SCRIPT].package
+    with _home() as home:
+        rebuild = [npm, "rebuild", "--prefix", str(install.folder), "--offline", package]
+        _npm(rebuild, script_environment(caller, home), install.folder)
+
+
+@contextmanager
+def _home() -> Iterator[Path]:
     with tempfile.TemporaryDirectory(prefix="xchg-live-npm-") as folder:
-        home = Path(folder)
-        for arguments, environment in (
-            (command(npm, pins, target), registry_environment(caller, home)),
-            (rebuild, script_environment(caller, home)),
-        ):
-            ended = subprocess.run(arguments, env=environment, cwd=target, check=False)
-            if ended.returncode:
-                raise Rejected("INSTALL_FAILED", f"npm {arguments[1]}: exit {ended.returncode}")
+        yield Path(folder)
+
+
+def _npm(arguments: list[str], environment: dict[str, str], folder: Path) -> None:
+    ended = subprocess.run(arguments, env=environment, cwd=folder, check=False)
+    if ended.returncode:
+        raise Rejected("INSTALL_FAILED", f"npm {arguments[1]}: exit {ended.returncode}")
