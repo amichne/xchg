@@ -541,9 +541,12 @@ function serveInstructions(pi, { root, plugin, instructions }) {
         ? undefined
         : { systemPrompt: `${systemPrompt}\n\n${block}` };
     }
-    // Another package can have a plugin of this name, or this same plugin.
+    // Other packages can have a plugin of this name, or this same plugin.
     const held = options.sections[section];
-    options.sections[section] = held === undefined || held === text ? text : `${held}\n\n${text}`;
+    if (held === undefined) options.sections[section] = text;
+    else if (!`\n\n${held}\n\n`.includes(`\n\n${text}\n\n`)) {
+      options.sections[section] = `${held}\n\n${text}`;
+    }
     return undefined;
   });
 }

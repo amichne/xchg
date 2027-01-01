@@ -62,8 +62,8 @@ JAVASCRIPT_TESTS = {
     "decisions.test.mjs": 181,
     "factory.test.mjs": 15,
     "hooks.test.mjs": 76,
-    # Twelve cases and four others.
-    "instructions.test.mjs": 16,
+    # Fourteen cases and four others.
+    "instructions.test.mjs": 18,
     # One test for each case, and one for the files of the contract.
     "payloads.test.mjs": 86,
 }

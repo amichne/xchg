@@ -3058,7 +3058,8 @@ files of the instructions and what Pi then has.
   goes, and so do spaces, tabs, carriage returns and line feeds around a text. Other white space
   stays. A file without text adds nothing.
 - Two packages can have a plugin with the same name, as those of two marketplaces. The section then
-  holds the texts of both, in the order in which Pi loads them. Equal texts come once.
+  holds the texts of both, in the order in which Pi loads them. A
+  text that the section already has as whole paragraphs does not come again.
 - Pi records the section once in a session, and again when it changes. An extension that
   puts a whole prompt in place of that of Pi makes Pi ignore every section. After such an extension
   the texts follow its prompt, unless it already holds them. Before it, that extension decides what it keeps.

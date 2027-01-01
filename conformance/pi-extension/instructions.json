@@ -100,6 +100,22 @@
       "expected": {"type": "SECTION", "section": "xchg-craft", "text": "A"}
     },
     {
+      "name": "the same plugin in a third package",
+      "plugin": "craft",
+      "files": ["A"],
+      "session": "parent",
+      "prompt": {"type": "SHARED", "section": "xchg-craft", "text": "A\n\nOther"},
+      "expected": {"type": "SECTION", "section": "xchg-craft", "text": "A\n\nOther"}
+    },
+    {
+      "name": "another package whose text has this one only inside a paragraph",
+      "plugin": "craft",
+      "files": ["A"],
+      "session": "parent",
+      "prompt": {"type": "SHARED", "section": "xchg-craft", "text": "A B\n\nB A"},
+      "expected": {"type": "SECTION", "section": "xchg-craft", "text": "A B\n\nB A\n\nA"}
+    },
+    {
       "name": "a byte order mark, and white space that is not of ASCII",
       "plugin": "craft",
       "files": ["\ufeff \tA", "\u00a0B\u0085\r\n"],
