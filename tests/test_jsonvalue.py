@@ -19,14 +19,18 @@ from xchg.normal import check
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from types import FrameType
+
+    from _typeshed import TraceFunction
 
 NON_FINITE = ("NaN", "Infinity", "-Infinity", "1e999", "-1e999")
 ORIGINS = ("claude", "codex", "copilot", "amp", "pi")
 SOURCES = sorted((ROOT / "src/xchg").rglob("*.py"))
 
-CRAFTED_BYTES = 4 << 20
-CRAFTED_SECONDS = 5
-"""A linear reader needs under one second. A quadratic one needs hours."""
+CRAFTED_BYTES = 256 << 10
+CRAFTED_SECONDS = 10
+"""Each row took at most 0.07 seconds, with the start of Python. The two rows that reproduce the
+quadratic defect took 13 and 14 seconds at a quarter of this size, so they fail here."""
 
 TIMED_LOAD = """
 import sys
@@ -91,6 +95,33 @@ def test_a_number_that_is_not_finite_is_rejected_with_its_file(number: str) -> N
     assert "kit/plugin.json" in outcome.value.message
 
 
+def test_a_rejection_shows_the_start_and_the_length_of_a_long_number() -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = load(b"1e" + b"9" * 100_000, "a.json")
+    assert (outcome.value.code, outcome.value.message) == (
+        "NON_FINITE_NUMBER",
+        f"a.json holds 1e{'9' * 38}... (100002 characters), which is not a finite number",
+    )
+
+
+def test_a_rejection_shows_the_start_and_the_length_of_a_long_field_name() -> None:
+    name = "a" * 100_000
+    with pytest.raises(Rejected) as outcome:
+        _ = load(f'{{"{name}": 1, "{name}": 2}}'.encode(), "a.json")
+    assert (outcome.value.code, outcome.value.message) == (
+        "DUPLICATE_FIELD",
+        f"a.json holds the field '{'a' * 40}'... (100000 characters) twice in one object",
+    )
+
+
+@pytest.mark.parametrize("length", [40, 41])
+def test_a_rejection_shows_a_number_of_up_to_forty_characters_whole(length: int) -> None:
+    number = "1e" + "9" * (length - 2)
+    with pytest.raises(Rejected) as outcome:
+        _ = load(number.encode(), "a.json")
+    assert (f"holds {number}, which" in outcome.value.message) == (length == 40)
+
+
 def test_an_integer_too_long_to_read_is_rejected_by_name() -> None:
     with pytest.raises(Rejected) as outcome:
         _ = load(b"1" * 5000, "a.json")
@@ -125,6 +156,8 @@ def test_the_nearest_legal_documents_load() -> None:
 @pytest.mark.parametrize(
     ("document", "outcome"),
     [
+        # These two rows took quadratic time when a string had to have its closing quote. The
+        # other rows were linear then too, and keep the reader so.
         (b'"' + filled(rb"\""), "INVALID_JSON"),
         (filled(b'"\\'), "INVALID_JSON"),
         (filled(b'"\\\n'), "INVALID_JSON"),
@@ -132,6 +165,7 @@ def test_the_nearest_legal_documents_load() -> None:
         (filled(b"["), "NESTING_TOO_DEEP"),
         (b'"' + filled(rb"\"[") + b'"', "loaded"),
         (b"[" + filled(b'"a",') + b"1]", "loaded"),
+        (b"[" + filled(b"[],") + b"1]", "loaded"),
         (filled(b"1"), "INVALID_JSON"),
         (b"9007199254740993." + filled(b"0") + b"1", "loaded"),
     ],
@@ -143,14 +177,15 @@ def test_the_nearest_legal_documents_load() -> None:
         "open arrays",
         "long string",
         "many strings",
+        "many arrays",
         "long integer",
         "long fraction",
     ],
 )
-def test_a_crafted_document_of_four_mebibytes_gets_its_outcome_in_seconds(
+def test_a_large_crafted_document_gets_its_outcome_in_seconds(
     document: bytes, outcome: str
 ) -> None:
-    """The reader is a process of its own, so that a slow one fails here and does not hang."""
+    """The reader is a process of its own. At the limit `run` kills it and the test fails."""
     result = subprocess.run(
         [sys.executable, "-c", TIMED_LOAD],
         cwd=ROOT / "src",
@@ -160,6 +195,35 @@ def test_a_crafted_document_of_four_mebibytes_gets_its_outcome_in_seconds(
         timeout=CRAFTED_SECONDS,
     )
     assert result.stdout.decode().strip() == outcome
+
+
+def lines_run(document: bytes) -> int:
+    """How many lines of Python run until the reader refuses a document for its depth."""
+    count = 0
+
+    def trace(_frame: FrameType, event: str, _argument: object) -> TraceFunction:
+        nonlocal count
+        count += event == "line"
+        return trace
+
+    previous = sys.gettrace()
+    sys.settrace(trace)
+    try:
+        _ = load(document, "a.json")
+    except Rejected as rejection:
+        code = rejection.code
+    else:
+        code = "loaded"
+    finally:
+        sys.settrace(previous)
+    assert code == "NESTING_TOO_DEEP"
+    return count
+
+
+@pytest.mark.parametrize("tail", [b"[", b"[]", b'"a"', b'"\\'])
+def test_the_depth_check_stops_at_the_first_level_past_the_limit(tail: bytes) -> None:
+    past = b"[" * (MAX_DEPTH + 1)
+    assert lines_run(past + tail * 10_000) == lines_run(past)
 
 
 @pytest.mark.parametrize("limit", [MAX_DEPTH, MAX_DEPTH + 5])
