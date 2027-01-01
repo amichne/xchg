@@ -59,7 +59,7 @@ PIN = Pin(PACKAGE, Version("0.177.0"))
 LISTING = read_listing(LiveHost.CODEX, PIN, (ROOT / "tests/data/npm-codex.json").read_bytes())
 LATER = Instant("2027-01-01T00:00:00Z")
 PROOF = Proof(LiveHost.CODEX, frozenset({PlaceFeature.HOOKS_DEFAULT_PLACE}), Observation(()))
-SIDE = Side(CASE, BASIS, PROOF)
+SIDE = Side(CASE, BASIS, PROOF, {})
 
 
 def document(times: dict[str, str], **fields: object) -> bytes:

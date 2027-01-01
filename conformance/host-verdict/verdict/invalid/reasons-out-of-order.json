@@ -1,0 +1,13 @@
+{
+  "host": "codex",
+  "version": "0.181.0",
+  "type": "UNVERIFIED",
+  "reasons": [
+    "UNPROVEN_FEATURES",
+    "NOT_RUN"
+  ],
+  "unproven": [
+    "SKILL"
+  ],
+  "doubts": []
+}

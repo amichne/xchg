@@ -1,0 +1,119 @@
+{
+  "host": "claude",
+  "version": "2.1.400",
+  "type": "UNVERIFIED",
+  "reasons": [
+    "NOT_RUN",
+    "STALE_BASIS",
+    "INCONCLUSIVE",
+    "WITHHELD",
+    "UNSTABLE",
+    "CONTRADICTED",
+    "REGRESSED_ELSEWHERE",
+    "UNPROVEN_FEATURES"
+  ],
+  "unproven": [
+    "AGENT",
+    "COMMAND",
+    "HOOKS",
+    "HOOKS_CAMEL_CASE_EVENTS",
+    "HOOKS_DEFAULT_PLACE",
+    "HOOKS_DEFAULT_PLACE_NAMED",
+    "HOOKS_DEFAULT_PLACE_REPLACED",
+    "HOOKS_FIXED_PLACE",
+    "HOOKS_MANIFEST_FILE",
+    "HOOKS_SECOND_PLACE",
+    "HOOKS_SNAKE_CASE_EVENTS",
+    "HOOKS_VALUE",
+    "HOOK_COMBINATION",
+    "HOOK_EVENT_PRE_TOOL",
+    "HOOK_EVENT_PROMPT_SUBMIT",
+    "HOOK_EVENT_SESSION_START",
+    "HOOK_EVENT_STOP",
+    "HOOK_PART",
+    "HOST_FIELD",
+    "INSTRUCTION",
+    "MCP",
+    "REMOTE_PLUGIN",
+    "SKILL",
+    "TREE_SHAPE",
+    "UNKNOWN_FILE"
+  ],
+  "doubts": [
+    {
+      "type": "WITHHELD",
+      "case": "only-start",
+      "reason": "NO_CONTROL",
+      "version": "0.181.0",
+      "run": "https://github.com/o/r/actions/runs/1"
+    },
+    {
+      "type": "UNSTABLE",
+      "case": "both",
+      "features": [
+        "HOOK_EVENT_STOP"
+      ],
+      "missing": [
+        {
+          "event": "STOP",
+          "marker": "stop"
+        }
+      ],
+      "unexpected": [],
+      "version": "0.181.0",
+      "run": "https://github.com/o/r/actions/runs/1"
+    },
+    {
+      "type": "UNSTABLE",
+      "case": "both",
+      "features": [
+        "HOOK_EVENT_STOP"
+      ],
+      "missing": [
+        {
+          "event": "STOP",
+          "marker": "stop"
+        }
+      ],
+      "unexpected": [],
+      "version": "2.1.401",
+      "run": "https://github.com/o/r/actions/runs/1"
+    },
+    {
+      "type": "CONTRADICTED",
+      "case": "third",
+      "held": "CONFIRMED",
+      "by": {
+        "version": "0.181.0",
+        "run": "https://github.com/o/r/actions/runs/1"
+      }
+    },
+    {
+      "type": "CONTRADICTED",
+      "case": "third",
+      "held": "REGRESSED",
+      "by": {
+        "version": "0.181.0",
+        "run": "https://github.com/o/r/actions/runs/1"
+      }
+    },
+    {
+      "type": "CONTRADICTED",
+      "case": "third",
+      "held": "UNSTABLE",
+      "by": {
+        "version": "0.181.0",
+        "run": "https://github.com/o/r/actions/runs/1"
+      }
+    },
+    {
+      "type": "CONTRADICTED",
+      "case": "third",
+      "held": "NONE",
+      "by": {
+        "version": "0.181.0",
+        "run": "https://github.com/o/r/actions/runs/1"
+      }
+    }
+  ]
+}

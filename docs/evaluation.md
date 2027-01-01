@@ -3031,6 +3031,301 @@ Its reason is one of these:
 | `FILES_CHANGED` | another case of this version has a result from other files |
 | `OTHER_CASE_IN_DOUBT` | one of the reasons about a control or a stored output holds for another case |
 
+### The verdict for a host version
+
+`src/xchg/hostverdict.py` says what the record means for one projected tree and one exact version of its
+host. It is a pure function, and no command calls it yet. The caller passes the record and the table of
+the bases as documents: xchg runs from its checkout, and nothing bundles a data file for the runtime.
+
+**What a tree uses.** `used_features` reads the projected tree through the ingest of its host and
+`discovery.py`. It gives the place, spelling, and event features of the hooks, in the terms of `proves`.
+A test holds this reading to `proves` for each tree of the live cases. Each other part has a name in the
+closed set `Unproven`, because no live case can prove it today:
+
+| Name | The part |
+| --- | --- |
+| `SKILL`, `AGENT`, `COMMAND`, `MCP`, `INSTRUCTION` | a component of this kind, a manifest or entry field that names one, or a file with the name or in a directory of one, whether this host looks there or not |
+| `HOOKS` | the hooks of a host without a driver, which is Pi; an Amp bundle registers none |
+| `HOOK_PART` | a part of a hook file that xchg does not model, such as another event, another matcher, or a prompt hook. Also an event that stands only in a file that the host does not load |
+| `HOOKS_VALUE` | hooks that stand in a manifest or a catalog entry, and a value of `hooks` in a manifest that no case has |
+| `HOOKS_FIXED_PLACE` | the hook file that Copilot loads with an Agent Plugins manifest |
+| `HOOKS_SECOND_PLACE` | `hooks/hooks.json` with a legacy manifest of Copilot, whether the manifest names it or not |
+| `HOST_FIELD` | a key or a value of a marketplace, an entry, or a manifest that no case has there |
+| `HOOK_COMBINATION` | a hook that no case ran in this way, although cases prove each of its features |
+| `REMOTE_PLUGIN` | a plugin that the catalog names and the tree does not hold |
+| `UNKNOWN_FILE` | any other file that no hook runs, such as a README |
+| `TREE_SHAPE` | a tree that is put together as in no case, such as one without a hook or with two plugins |
+
+`judge` adds `HOOK_COMBINATION`, `TREE_SHAPE`, `HOST_FIELD`, and most of `HOOKS_VALUE`, because they depend on
+the table.
+
+**Denied by default.** `VALIDATED` means that the tree differs from one confirmed case of the host only in
+descriptive text, and in parts of the case that it does not have. `judge` has no list of what is harmful.
+It looks for one confirmed case that accounts for the whole tree, and a tree without one gets a name from
+the table above, `TREE_SHAPE` if nothing else fits. Two cases never add up. A case accounts for a tree when
+three things hold:
+
+1. *Each file has a class.* The class is the marketplace, the lock, the manifest, a hook file at a place of
+   the layout, the payload, or any other file, and each other file is unproven. The payload is a file
+   directly in `hooks`, where each case has its own, that the command of a loaded hook names after a
+   variable. In another directory, such as `bin`, a host can read a file for its own reasons. An
+   ingest verified the lock, no host knows it, and each host has a case with one and a case without.
+2. *The frame is equal.* The frame has the marketplace, the entry, the manifest, the value of `hooks`, and
+   the path and the top level of each hook file. The values are raw: `hooks/own.json` and
+   `./hooks/own.json` are two values. A tree with another number of plugins than one has no frame.
+3. *Each hook is equal to one of the case.* A hook has its event, place, spelling, and layout, and all that
+   the hook files hold for the event: each entry with each key, in each file and under each name.
+
+Only this text is masked. `masks` in `hostverdict.py` is the one table of it, and a test holds these rows to
+that function. Each key has exactly one form. A value of any other form or type is raw, and so is a key that
+is not here:
+
+| Object | Key | Form | Can be absent | Hosts |
+| --- | --- | --- | --- | --- |
+| marketplace | `interface.displayName` | `LINE` | no | codex |
+| marketplace | `metadata.description` | `LINE` | yes | claude, copilot |
+| marketplace | `name` | `NAME` | no | claude, codex, copilot |
+| marketplace | `owner.name` | `LINE` | no | claude, copilot |
+| entry | `description` | `LINE` | no | claude, copilot |
+| entry | `name` | `PLUGIN_NAME` | no | claude, codex, copilot |
+| entry | `source` | `ROOT` | no | claude, copilot |
+| entry | `source.path` | `ROOT` | no | codex |
+| entry | `tags` | `LINES` | yes | copilot |
+| entry | `version` | `VERSION` | no | copilot |
+| manifest | `author.name` | `LINE` | yes | claude, codex, copilot |
+| manifest | `description` | `LINE` | no | claude, codex, copilot |
+| manifest | `interface.developerName` | `LINE` | no | codex |
+| manifest | `interface.displayName` | `LINE` | no | codex |
+| manifest | `interface.longDescription` | `LINE` | no | codex |
+| manifest | `interface.shortDescription` | `LINE` | no | codex |
+| manifest | `keywords` | `LINES` | yes | claude, codex, copilot |
+| manifest | `license` | `LINE` | yes | claude, codex, copilot |
+| manifest | `name` | `PLUGIN_NAME` | no | claude, codex, copilot |
+| manifest | `tags` | `LINES` | yes | copilot |
+| manifest | `version` | `VERSION` | no | claude, codex, copilot |
+
+**A text that stands twice.** The entry and the manifest both have `name`. On Claude both also have
+`description`, and on Copilot `version`, `description`, and `tags`. A host can compare the two, so each such
+text is masked only together: a tree whose entry says another thing than its manifest, or where only one of
+them has the key, differs from a case that has them equal. It is `UNVERIFIED` with `HOST_FIELD`. These are
+the pairs of texts in a tree that are equal in the live cases:
+
+| Pair | Equal in the cases | Rule |
+| --- | --- | --- |
+| `name` of the entry and of the manifest | each one | equal, else the ingest rejects with `NAME_MISMATCH` |
+| `name` of the entry and the directory of the plugin, which is the last segment of `source` or `source.path` | each one | equal, by the form `ROOT` |
+| `version` of the entry and of the manifest (Copilot) | each one | equal |
+| `description` of the entry and of the manifest (Claude, Copilot) | each one | equal |
+| `tags` of the entry and of the manifest (Copilot) | each one that has them | equal, or in neither |
+| `shortDescription`, `longDescription`, and `description` of a Codex manifest | each one that has them | not compared: three texts with three uses in one file |
+| `author.name` of the manifest and `owner.name` of the marketplace, or `developerName` | each one that has both | not compared: the author of a plugin and the owner of a marketplace can be two people |
+
+The forms are strict:
+
+| Form | The value |
+| --- | --- |
+| `LINE` | a string: one line of printable characters that is not blank |
+| `LINES` | a list with one or more such strings, and nothing else |
+| `VERSION` | a string: three numbers with dots between them |
+| `NAME` | a string that matches `[a-z0-9-]{1,64}`, which is the form of the name in each case |
+| `PLUGIN_NAME` | the same, and equal to the `name` of the entry |
+| `ROOT` | a string: a path whose last segment is the `name` of the entry, in that form. The path before it is raw |
+
+`VALIDATED` takes on trust that no host decides by such a value whether it runs a hook. Each one is a label, a
+text about the origin, or a text for a list or a search. No case has a name of another form, such as
+`my.notes`, and a host can limit its names, so a plugin with one is `UNVERIFIED`.
+
+In a hook entry, the text of `command` or `bash` is masked too, because the shell reads it. Raw are each
+variable, as `$X`, `${X}`, or `{{x}}`, and whether the file behind it is there and can run.
+
+`category`, `strict`, `policy`, `capabilities`, a matcher, and a timeout are raw. `homepage`, `repository`, and
+`$schema` are in no case, so a plugin with one of them is `UNVERIFIED`.
+
+**What can be validated today.** A tree with one plugin, with hooks in one of these forms, with the files
+that they run, and with nothing else. It can have fewer events than the row. The matcher of a tool event is
+the one of the case. A plugin with a skill, an agent, a README, or another file is always `UNVERIFIED`, and
+the live cases themselves have skills. So no ordinary plugin gets `VALIDATED` before a live case observes a
+skill. A test holds this table to the cases:
+
+| Host | `hooks` in the manifest | Hook files | Events | Variables of the commands |
+| --- | --- | --- | --- | --- |
+| claude | `"./hooks.json"` | `hooks.json` | SessionStart | `$CLAUDE_PLUGIN_ROOT` |
+| claude | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
+| claude | `"./hooks.json"` | `hooks.json` | Stop | `$CLAUDE_PLUGIN_ROOT` |
+| claude | `"./hooks/own.json"` | `hooks/own.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
+| claude | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
+| claude | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${CLAUDE_PLUGIN_ROOT}` |
+| codex | `"./hooks/own.json"` | `hooks/hooks.json`, `hooks/own.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
+| codex | `"./hooks/own.json"` | `hooks/own.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
+| codex | `["./hooks.json"]` | `hooks.json` | SessionStart | `$PLUGIN_ROOT` |
+| codex | `["./hooks.json"]` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
+| codex | `["./hooks.json"]` | `hooks.json` | Stop | `$PLUGIN_ROOT` |
+| codex | `["./hooks/hooks.json"]` | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
+| codex | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
+| copilot | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
+| copilot | `"./hooks.json"` | `hooks.json` | SessionStart, preToolUse | `$PLUGIN_ROOT` |
+| copilot | `"./hooks.json"` | `hooks.json` | preToolUse, Stop | `$PLUGIN_ROOT` |
+| copilot | `"./hooks.json"` | `hooks.json`, `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
+| copilot | `"./hooks.json"` | `hooks.json`, `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
+
+The cases behind these rows also have parts that no run observes, such as a skill. A tree that lacks such a
+part can be `VALIDATED`, see the limits below.
+
+**One hook, one combination.** A host must find the file, read the event name, and start the hook for one
+hook at a time. Two features that two hooks prove say nothing about a third hook that needs both. On
+Copilot, `copilot-basic` runs `sessionStart`, `preToolUse`, and `Stop`. That proves the camelCase spelling
+and the `Stop` event, and says nothing about `agentStop`, so a tree with that hook is `UNVERIFIED`.
+
+**One layout.** A host decides about one hook file with the manifest and the other files in view. The
+layout has what the manifest says: `NO_MANIFEST` (only Claude takes such a plugin), `NOT_NAMED` (no `hooks`
+key), `ONE_PATH`, `PATH_LIST`, or `OTHER`. It also has each hook file that the host loads, and each other
+file at a place where the host can look by itself:
+
+- `LOADED`: the host loads it;
+- `LEFT_OUT`: it has the format of the host, and by the rules of `discovery.py` the host does not load it;
+- `FOREIGN`: it is a whole hook file in the format of another host, such as the one of Claude that a
+  projection leaves in a Copilot plugin;
+- `UNREADABLE`: it is any other file, so nothing says what the host makes of it.
+
+A path that only a manifest leads to is `ELSEWHERE`.
+
+`tests/test_hook_shapes.py` keeps the rule. It changes each value, each key, each file, the places and the
+events of the hooks, and the number of plugins in the tree of each case. A second reader that shares no
+code with `used_features` compares the raw files. With every case confirmed, a changed tree is `VALIDATED`
+only when that reader finds a case with the same shape.
+
+**One place, one path.** A feature for a default place stands for one path of a host. Claude and Codex have
+one, `hooks/hooks.json`. Copilot has two with a legacy manifest. It takes the root `hooks.json` first, and
+every live case names that one, so only the root file counts as `HOOKS_DEFAULT_PLACE` or
+`HOOKS_DEFAULT_PLACE_NAMED`. The other one is `HOOKS_SECOND_PLACE`, and when a manifest names it beside a
+root file, the tree also uses `HOOKS_DEFAULT_PLACE_REPLACED`. `HOOKS_MANIFEST_FILE` covers every path
+that is no default place, because only the value of the manifest leads there.
+
+These limits remain:
+
+- `HOOKS_DEFAULT_PLACE_REPLACED` has no case on Copilot. The cases from Claude and Codex leave a
+  `hooks/hooks.json` in the format of Claude beside the root file, and that does not show what Copilot does
+  with a second file in its own format. Such a tree is `UNVERIFIED`.
+- The text of a command and the content of a payload are not compared. The claim is that the host starts the
+  hook, and it says nothing about what the hook does.
+- The length of a masked line has no limit here, and a host can have one.
+- Removal of a skill or an agent is assumed to change no hook. So a tree without the ones of the confirmed
+  case can be `VALIDATED`, and no run shows that tree.
+- Reserved names are not modeled. A host can keep a name of a marketplace or a plugin for itself, no case
+  shows that, and names are masked.
+
+**The current bases.** A row counts only at the basis that its case has now. `conformance/live/bases.json`
+has that basis for each case on each host, and in `proves` the hook behind each expected run: its event,
+its places and spelling, its layout, and a digest of its entries. `frame` has the digests of the frame. The marker of the run tells the entry, and a
+run that fits no hook, or hooks of two kinds, rejects with `UNCLEAR_PROOF`. The file names no commit of
+xchg, so nothing can tell that it belongs to another one: the runtime must read the table of its own
+checkout, and never a fetched one.
+`src/xchglive/bases.py` is its one author. When a case, or the tree that xchg writes for it, changes, a
+test fails with `STALE_BASES` and names the command that writes the file again, the one for the goldens.
+
+**The verdict.** `judge` takes what the record says of each case of the host for each binary that the
+version has:
+
+- `REGRESSED`: a row says `REGRESSED`, and its scope has a feature that the tree uses. The verdict has
+  each such regression with the features in common and the version of its row. Of more rows of one case with
+  the same outcome, one is kept: the one of this version, else the first in the record. When two runs differed in two ways, `other` has the second
+  difference, and the features are the ones of both. A contradiction of such a row does not clear it.
+- `VALIDATED`: one case that accounts for the tree, as above, is `CONFIRMED`, and no part is unproven. For
+  no case of the host and no binary of the version does a withheld row or a contradiction stand, as the
+  table below says, or an unstable row in a feature that the tree uses.
+- `UNVERIFIED`, with each reason that holds, in this order:
+  1. `NO_DRIVER`: no live run starts the host (Amp and Pi), so no reason about a run is there too;
+  2. `NOT_RUN`: a case that accounts for the tree has no row for this version;
+  3. `STALE_BASIS`: such a case has rows for this version, and only at another basis;
+  4. `INCONCLUSIVE`: each run of such a case gave no observation;
+  5. `WITHHELD`: a case of the host was to run, and the record does not count what happened;
+  6. `UNSTABLE`: of two runs of a case, one matched and one differed;
+  7. `CONTRADICTED`: a run of this binary had another outcome than the record, so the outcome is in doubt;
+  8. `REGRESSED_ELSEWHERE`: such a case regressed, but not in a feature that the tree uses. Its row is
+     not `CONFIRMED`, so it proves nothing, and it does not reject either;
+  9. `UNPROVEN_FEATURES`: the tree uses a part, a feature on this host, or a hook that no case shows. The
+     verdict names each one.
+
+Reasons 5 to 7 have an item in `doubts` for each case:
+
+| Reason | In `doubts` |
+| --- | --- |
+| `WITHHELD` | the case, the reason of the row, such as `NO_CONTROL`, the version of the row, and the run |
+| `UNSTABLE` | the case, every feature in the scope of the row, the difference, the version of the row, and the run |
+| `CONTRADICTED` | the case; `held`, which is the outcome in doubt: the one of this version, else the first one that the record has for the same binary at another version, as `CONFIRMED`, `REGRESSED`, or `UNSTABLE`, or `NONE` when it has none; and `by`, the version and the run that say otherwise. The version can be another one with the same binary |
+
+A withheld or contradicted case, and a case that is unstable in a feature that the tree uses, count against
+each tree, also when another case is confirmed. A withheld row and a contradiction have no scope, so nothing
+bounds the doubt. When the contradicted case holds a regression in other features, `REGRESSED_ELSEWHERE`
+comes with it, also beside a confirmed case. Each other reason of 2 to 8 is there only when no case that
+accounts for the tree is confirmed. For a tree that no case accounts for, it is there when no case of the
+host is confirmed.
+
+**Which row of a case stands.** A binary can have more than one row for a case and a basis, at one version or
+at more. One stands, and only the third line of this table looks at the order of two rows. The rows are the
+ones of this version, and the ones of its other versions except `CONFIRMED` and `INCONCLUSIVE`:
+
+| Rows of the case | The row that stands |
+| --- | --- |
+| a contradiction (`WITHHELD` with `RECORD_CONTRADICTED`) and any other row | the contradiction, with the outcome that it puts in doubt |
+| a conclusive row, and a `WITHHELD` or `INCONCLUSIVE` one | the conclusive row: `CONFIRMED`, `REGRESSED`, or `UNSTABLE` |
+| two `WITHHELD` rows | the newest |
+| a `WITHHELD` and an `INCONCLUSIVE` row | the `WITHHELD` row |
+| only `INCONCLUSIVE` rows | no row: the reason is `INCONCLUSIVE` |
+| none at this version, and a `REGRESSED`, `UNSTABLE`, or `WITHHELD` one or a contradiction at another one | the row of the other version. `NOT_RUN` holds too |
+| only `INCONCLUSIVE` ones at this version, and such a row at another one | the row of the other version. `INCONCLUSIVE` holds too |
+| a `CONFIRMED` one at this version, and a `WITHHELD` one at another one | the `CONFIRMED` row, as inside one version |
+| a `WITHHELD` one at this version, and a `CONFIRMED` one at another one | the `WITHHELD` row: the other version clears only itself |
+| none or only `INCONCLUSIVE` ones at this version, and its binary `CONFIRMED` at another one | no row: a confirmed row counts only for its own version |
+
+Two conclusive rows of one binary have one outcome, or the record rejects the second. A row at another basis stands for
+nothing.
+
+So a run without a result never changes what the record says. An `INCONCLUSIVE` row at any place in the record
+leaves the verdict as it is, with one exception that changes no more than the name of a reason. For a case
+without a row at the current basis, one at that basis makes `NOT_RUN` or `STALE_BASIS` an `INCONCLUSIVE`, and
+for a case without any row of the version, one at another basis makes `NOT_RUN` a `STALE_BASIS`. The other
+exception is the first run that shows a binary of the version: from then on, what the record says against
+that binary counts, and that never makes a version `VALIDATED`.
+
+**The record speaks of binaries.** The binaries of a version are the keys in all its rows at the current
+basis of each case, whatever the case and the result. What the record says of a case for a binary counts for
+each version that has it, from the row of any version. `_Local` in `hostverdict.py` names all that is about
+one version only, and a type check fails for a new kind of a result that is on neither side:
+
+- `CONFIRMED`: it proves only a version that has its row, which can be a `SAME_ARTIFACT` copy. Else one run
+  would fill in other versions;
+- `NOT_RUN`, `STALE_BASIS`, and `INCONCLUSIVE`: they say that this version has no result for the case.
+
+A confirmed version does not clear a withheld row of another version of its binary, by design: the withheld
+row is a try without an answer, since nothing told the host from the runner, and that version is tried again
+when there is a control.
+
+So two versions that each have one binary, the same one, and the same confirmed cases have the same type of verdict and regressions in
+the same features, whatever other rows the record has at either one.
+
+Two kinds of a row say nothing about a binary of another version. An artifact without a key proves no
+sameness: a version with one can be `VALIDATED` while another one with the same file is `REGRESSED`. And a
+row at another basis is about another tree or session.
+
+A version that was published again can have rows with two binaries. Then what the record says of either one
+counts. The record rejects two conclusive rows of one case with two keys at one version, and accepts them
+for two cases, or when one of them has no result. One case can then have two regressions in an answer, from
+two versions. A binary can also contradict the row that another binary has at the same version. Then it is in
+doubt at each of its versions, and the outcome of the other binary counts only where that one is. A row of this version without a key can be of any of its binaries, so it counts for each one.
+
+A `SAME_ARTIFACT` row counts as the outcome that it has, and is the only way for a confirmed outcome to reach
+another version. Nothing fills in a version from its neighbors: between two confirmed versions, one
+without a row is `NOT_RUN`.
+
+**What the shipped cases cannot tell apart.** A host that loses only its `Stop` hooks should not affect a
+plugin that uses only `SessionStart`. With the cases of today the verdict is coarser. On Claude and Codex,
+`copilot-basic` has only a `Stop` hook. Without it nothing runs, so `HOOKS_MANIFEST_FILE` is in doubt, and
+each plugin that uses that feature is `REGRESSED`. On Copilot, a lost event puts each spelling that the
+case proves in doubt, so each plugin with an event name of that spelling is `REGRESSED`. A plugin at the
+default place of Claude or Codex is `UNVERIFIED` with `REGRESSED_ELSEWHERE`, because each case for that
+place has a `Stop` hook. `tests/test_live_bases.py` holds these results.
+
 ## Pkl as the IR contract
 
 **Decision:** `schema/Ir.pkl` is the language-neutral IR contract. It replaces a

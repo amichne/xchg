@@ -1,0 +1,10 @@
+{
+  "host": "pi",
+  "version": "1.0.0",
+  "type": "UNVERIFIED",
+  "reasons": [
+    "NO_DRIVER"
+  ],
+  "unproven": [],
+  "doubts": []
+}

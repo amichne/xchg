@@ -14,6 +14,8 @@ from test_lock_contract import verify
 
 from xchg import hookbinding, ir, skillfacts
 from xchg.hostrecordjson import decode_output, decode_record
+from xchg.hostverdict import decode_bases
+from xchg.hostverdictjson import decode_verdict
 from xchg.jsonvalue import Json, JsonObject, Rejected, dumps, identity, load
 from xchg.paths import canonical
 
@@ -61,6 +63,8 @@ DOCUMENTS = {
     "CheckSkillFacts.pkl": ("skill-facts/valid/*.json",),
     "CheckHostRecord.pkl": ("host-record/record/valid/*.json",),
     "CheckHostOutput.pkl": ("host-record/output/valid/*.json",),
+    "CheckHostBases.pkl": ("host-verdict/bases/valid/*.json", "live/bases.json"),
+    "CheckHostVerdict.pkl": ("host-verdict/verdict/valid/*.json",),
 }
 DECODE: dict[str, Callable[[Json], object]] = {
     "Check.pkl": ir.decode,
@@ -69,6 +73,8 @@ DECODE: dict[str, Callable[[Json], object]] = {
     "CheckSkillFacts.pkl": lambda raw: skillfacts.decode(raw, "test"),
     "CheckHostRecord.pkl": decode_record,
     "CheckHostOutput.pkl": decode_output,
+    "CheckHostBases.pkl": decode_bases,
+    "CheckHostVerdict.pkl": decode_verdict,
 }
 
 FREE: JsonObject = {"default": {"default": 1, "length": [{"default": True}]}, "toMap": "x"}

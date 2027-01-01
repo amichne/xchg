@@ -1,0 +1,25 @@
+{
+  "host": "codex",
+  "version": "0.181.0",
+  "type": "REGRESSED",
+  "regressions": [
+    {
+      "case": "both",
+      "features": [
+        "HOOK_EVENT_STOP"
+      ],
+      "missing": [
+        {
+          "event": "STOP",
+          "marker": "stop"
+        }
+      ],
+      "unexpected": [],
+      "other": {
+        "type": "SAME"
+      },
+      "version": "0.181.0",
+      "run": "https://github.com/o/r/actions/runs/1"
+    }
+  ]
+}
