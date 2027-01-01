@@ -9,9 +9,10 @@ from random import Random
 from typing import TYPE_CHECKING
 
 import pytest
-from support import ROOT, market
+from support import ALL_CASES, ROOT, market
 
 from xchg import agentfile, agenttoml
+from xchg.agentfile import Instructions, NoInstructions
 from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.ir import (
@@ -123,8 +124,8 @@ def test_any_three_texts_come_back(seed: int) -> None:
     def text() -> str:
         return "".join(random.choice(alphabet) for _ in range(random.randrange(30)))
 
-    name, description, instructions = text(), text(), text()
-    written = agenttoml.document(name, description, instructions)
+    name, description, instructions = (f"x{text()}" for _ in range(3))
+    written = agenttoml.document(name, description, Instructions(instructions))
     assert tomllib.loads(written.decode()) == {
         "name": name,
         "description": description,
@@ -141,13 +142,11 @@ def test_a_text_without_u007f_is_written_like_json() -> None:
 @pytest.mark.parametrize(
     ("body", "instructions"),
     [
-        ("", "\n"),
-        ("\n \n", "\n"),
         ("\n\nFind it.\n\n\n", "Find it.\n"),
         ("One.\r\nTwo.\r\n", "One.\r\nTwo.\n"),
         ("One.\n---\nTwo.\n", "One.\n---\nTwo.\n"),
     ],
-    ids=["empty", "blank", "blank lines around", "carriage returns", "rule"],
+    ids=["blank lines around", "carriage returns", "rule"],
 )
 def test_the_instructions_are_the_text_below_the_header(
     body: str, instructions: str, tmp_path: Path
@@ -155,7 +154,101 @@ def test_the_instructions_are_the_text_below_the_header(
     document = f"---\nname: critic\ndescription: Look.\n---\n{body}"
     files, _ = project(tmp_path, {"agents/critic.md": document}, CRITIC)
     assert read(files["agents/critic.toml"])["developer_instructions"] == instructions
-    assert agentfile.instructions(document) == instructions
+    assert agentfile.instructions(document) == Instructions(instructions)
+
+
+BLANK = ["", "\n", " ", "\n \t\r\n", "\u00a0\n"]
+
+
+@pytest.mark.parametrize("body", BLANK)
+def test_an_agent_without_instructions_gets_no_codex_file(body: str, tmp_path: Path) -> None:
+    """Codex 0.180.0 answers `unknown agent_type` for a file with blank instructions."""
+    document = f"---\nname: critic\ndescription: Look.\ncolor: red\n---\n{body}"
+    files, findings = project(tmp_path, {"agents/critic.md": document}, CRITIC)
+    assert agentfile.instructions(document) is NoInstructions.NO_INSTRUCTIONS
+    assert "agents/critic.toml" not in files
+    assert files["agents/critic.md"].data == document.encode()
+    assert [(f.code, f.subject, f.detail) for f in findings] == [
+        (
+            Code.REFERENCE_ONLY,
+            "agents/critic.md",
+            "Codex registers no agent without instructions, and agent 'critic' has none. So xchg "
+            "writes no agent file of Codex for it, and the Markdown file stays as it is",
+        )
+    ]
+
+
+def test_no_finding_says_what_an_unregistered_agent_can_do(tmp_path: Path) -> None:
+    limit = OnlyTools((Capability.READ,))
+    agent = replace(CRITIC, tools=limit, model=NativeModel("claude", "opus"))
+    document = "---\nname: critic\ndescription: Look.\ntools: Read\nmodel: opus\n---\n"
+    _, findings = project(tmp_path, {"agents/critic.md": document}, agent)
+    assert sorted(f.detail for f in findings if f.code is Code.DROPPED) == [
+        "Agent 'critic' may use only READ: codex registers no such agent",
+        "Agent 'critic' runs on the claude model 'opus': codex registers no such agent",
+    ]
+
+
+@pytest.mark.parametrize("text", BLANK)
+def test_no_blank_text_is_an_instruction(text: str) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = Instructions(text)
+    assert outcome.value.code == "INVALID_SHAPE"
+
+
+@pytest.mark.parametrize("description", [text for text in BLANK if text])
+def test_a_blank_description_becomes_the_name(description: str, tmp_path: Path) -> None:
+    """Codex registers no agent with an empty one, which the IR refuses. It admits these."""
+    agent = replace(CRITIC, description=description)
+    files, findings = project(tmp_path, {"agents/critic.md": DOCUMENT}, agent)
+    assert read(files["agents/critic.toml"])["description"] == "critic"
+    assert [f.detail for f in findings if f.code is Code.DERIVED] == [
+        "The description of the agent is only white space, so the file states its name"
+    ]
+
+
+def test_a_blank_stated_name_is_not_written(tmp_path: Path) -> None:
+    document = DOCUMENT.replace("name: critic", 'name: " "')
+    files, findings = project(tmp_path, {"agents/critic.md": document}, CRITIC)
+    assert read(files["agents/critic.toml"])["name"] == "critic"
+    assert [f.detail for f in findings if f.code is Code.DERIVED] == [
+        "The file states the name that the agent has in the IR, because the one in "
+        "agents/critic.md is only white space"
+    ]
+
+
+@pytest.mark.parametrize(("name", "description"), [(" ", "Look."), ("critic", "")])
+def test_the_writer_refuses_a_blank_value(name: str, description: str) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = agenttoml.document(name, description, Instructions("Find it.\n"))
+    assert outcome.value.code == "INVALID_SHAPE"
+
+
+def test_each_codex_file_of_each_case_has_three_keys_that_are_not_blank() -> None:
+    """Codex refuses a file with another key, and one with a blank value registers no agent."""
+    kept = written = 0
+    for case in ALL_CASES:
+        try:
+            source = market(case)
+            projection = HOSTS["codex"].project(source, case / "input")
+        except Rejected:
+            continue
+        tree = HOSTS["codex"].convention.layout.tree(source.name)
+        for plugin in source.plugins:
+            for agent in plugin.of(Agent):
+                path = agenttoml.path(agent.path, plugin.name)
+                file = projection.files.get(f"{tree}/{plugin.name}/{path}")
+                if file is None:
+                    details = [f.detail for f in projection.findings if f.subject == agent.path]
+                    assert any("without instructions" in detail for detail in details)
+                    kept += 1
+                    continue
+                document = read(file)
+                assert list(document) == ["name", "description", "developer_instructions"]
+                assert all(isinstance(v, str) and v.strip() for v in document.values())
+                written += 1
+    assert kept
+    assert written
 
 
 @pytest.mark.parametrize(

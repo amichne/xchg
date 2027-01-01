@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
 from xchg import agentfile, hookformat
+from xchg.agentfile import Instructions, NoInstructions
 from xchg.discovery import Named
 from xchg.findings import Code
 from xchg.headervalue import quoted
@@ -434,7 +435,7 @@ class Pi:
             source = component_file(files, agent, plugin.name).data
             document = utf8(source, f"{plugin.name}: {agent.path}")
             reading = agentfile.described(source)
-            body = agentfile.instructions(document)
+            body = _prompt_body(document)
             converted = f"Converted {agent.path} to a Pi prompt that keeps only its description"
             if agent.description == agent.name:
                 match reading:
@@ -493,6 +494,15 @@ class Pi:
 
         instructions = [c.path for c in sorted(plugin.of(Instruction), key=lambda c: c.name)]
         return native(Native(plugin.name, instructions, registered, runtime), files, drop=drop)
+
+
+def _prompt_body(document: str) -> str:
+    """The text of a prompt. An agent without instructions gives an empty line."""
+    match agentfile.instructions(document):
+        case Instructions(text):
+            return text
+        case NoInstructions():
+            return "\n"
 
 
 def _unregistered_reason(component: Component) -> str | None:

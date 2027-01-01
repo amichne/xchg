@@ -641,6 +641,17 @@ Run with Codex CLI 0.180.0 and a scripted model provider, 2027-01-01:
 | `[agents.<name>] config_file` in the configuration | The same |
 | A Markdown file in `agents/` of `$CODEX_HOME` or of the project | No |
 
+The same version on the same day read files with these contents in `$CODEX_HOME/agents/`:
+
+| Content of the file | Registered |
+| --- | --- |
+| Each file that xchg wrote for the cases of `conformance/`, with instructions | Yes, and a request of the agent had its instructions |
+| A `name` with a hyphen | Yes |
+| `developer_instructions` is `""`, `"\n"`, or `" "`, or the key is absent | No |
+| `description` is `""`, or the key is absent | No |
+| The three keys and an unknown one | No |
+| No `name` | Not measured |
+
 `agenttoml.py` is the one writer of the file, and this is the rule:
 
 - The file has the path of the agent with `.toml` for `.md`, so `agents/critic.agent.md` gives
@@ -650,23 +661,29 @@ Run with Codex CLI 0.180.0 and a scripted model provider, 2027-01-01:
   another component, a skill directory that Codex scans, or a kept manifest path has it too.
 - `name` follows the rule for a written header: the IR for a composed plugin, and for a local one
   the name that the file states. When xchg cannot read that one, the file has the name in the IR, with
-  a `DERIVED` finding. `description` is the one in the IR.
+  a `DERIVED` finding. `description` is the one in the IR. When one of the two is only white
+  space, the file has the name in the IR, with a `DERIVED` finding. A composed agent whose name in the
+  IR is only white space rejects with `INVALID_SHAPE`.
 - `developer_instructions` is the text below the header without the white space around it, and with one
-  line break at the end, as in a Pi prompt. So an agent without text gives `"\n"`. When xchg cannot
-  tell where the header ends, it is the whole file.
+  line break at the end, as in a Pi prompt. When xchg cannot tell where the header ends, it is the
+  whole file.
+- An agent with only white space below the header gets no TOML file, because Codex registers none
+  without instructions. Its Markdown file stays as it is, and the `REFERENCE_ONLY` finding gives this
+  reason. The `DROPPED` findings for its tools, model, and skills say that Codex has no such agent.
 - Each value is a basic string on one line. It is the JSON string of the value, except that U+007F is
   written as `\u007f`, because TOML does not allow it as it is. A test reads every Unicode character
   back with `tomllib`.
-- The file never has a tool limit, a `model`, or a `[features]` table. Each agent has one
-  `REFERENCE_ONLY` finding with the places where Codex registers the file. `DROPPED` findings name the
+- The file has only these three keys. So it has no tool limit, `model`, or `[features]` table. Each
+  agent with a file has one `REFERENCE_ONLY` finding with the places where Codex registers the file.
+  `DROPPED` findings name the
   tools, the model, the preloaded skills, and each other key of the header, because no copy of the
   header is left.
 - Ingest gives no `AGENT` component for a TOML file below `agents/` of a Codex plugin, because Codex
   does not load it from there. Every projection copies it with its bytes. The
   `codex-stored-agent-file` case has one.
 
-No run has loaded a file that xchg wrote, an agent with empty instructions, a name with characters
-other than letters and `_`, or two agents with one name.
+No run covers which other characters Codex takes as white space, a blank `description` or `name`
+other than `""`, or two agents with one name.
 
 ### Limits of agent files
 

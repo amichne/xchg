@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, assert_never
 
 from xchg import agentfile, agenttoml
+from xchg.agentfile import Instructions, NoInstructions
 from xchg.discovery import (
     CODEX_HOOKS,
     CodexDefault,
@@ -248,7 +249,7 @@ class Codex:
         if mcp:
             result["mcpServers"] = "./" + mcp[0].path
         for component in plugin.components:
-            reason = _unregistered_reason(component, plugin.name)
+            reason = _unregistered_reason(component)
             if reason is not None:
                 build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
         return result
@@ -308,27 +309,56 @@ def _stem(path: str) -> str:
 
 
 def _write_agents(build: Builder, plugin: Plugin, named: Named, files: dict[str, File]) -> None:
-    """Write each agent as the file that Codex reads, in place of its Markdown file.
+    """Write each agent that has instructions as the file that Codex reads, and report each agent.
 
-    The Markdown file stays when it is also a file of another component.
+    The file takes the place of the Markdown file, which stays when it is also a file of another
+    component. An agent without instructions keeps its Markdown file, because no file registers it.
     """
     for agent in plugin.of(Agent):
         path = agenttoml.path(agent.path, plugin.name)
         file = component_file(files, agent, plugin.name)
-        document = utf8(file.data, f"{plugin.name}: {agent.path}")
-        name = _agent_name(build, plugin, agent, file)
-        data = agenttoml.document(name, agent.description, agentfile.instructions(document))
-        existing = files.get(path)
-        if any(key.startswith(path + "/") for key in files) or (
-            existing is not None and existing.data != data
-        ):
-            raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {path} already exists")
-        build.leave_header(plugin, agent, file)
-        others = [component.path for component in plugin.components if component != agent]
-        others += found(files, CODEX.name, Kind.SKILL, named)
-        if not build.named_by(plugin, agent.path, others):
-            del files[agent.path]
-        files[path] = File(data, 0o644)
+        match agentfile.instructions(utf8(file.data, f"{plugin.name}: {agent.path}")):
+            case NoInstructions():
+                detail = (
+                    f"Codex registers no agent without instructions, and agent {agent.name!r} has "
+                    "none. So xchg writes no agent file of Codex for it, and the Markdown file "
+                    "stays as it is"
+                )
+            case Instructions() as instructions:
+                name = _agent_name(build, plugin, agent, file)
+                description = _agent_description(build, plugin, agent)
+                data = agenttoml.document(name, description, instructions)
+                _check_free(files, path, data, plugin.name)
+                build.leave_header(plugin, agent, file)
+                others = [component.path for component in plugin.components if component != agent]
+                others += found(files, CODEX.name, Kind.SKILL, named)
+                if not build.named_by(plugin, agent.path, others):
+                    del files[agent.path]
+                files[path] = File(data, 0o644)
+                detail = (
+                    f"Codex registers no agent from a plugin. {path!r} is the agent file that "
+                    "Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from "
+                    ".codex/agents/ of a trusted project"
+                )
+        build.note(plugin.name, Code.REFERENCE_ONLY, agent.path, detail)
+
+
+def _check_free(files: Mapping[str, File], path: str, data: bytes, plugin: str) -> None:
+    """Reject a path at which the plugin stores other bytes or a directory."""
+    existing = files.get(path)
+    if any(key.startswith(path + "/") for key in files) or (
+        existing is not None and existing.data != data
+    ):
+        raise Rejected("OUTPUT_CONFLICT", f"{plugin}: {path} already exists")
+
+
+def _agent_description(build: Builder, plugin: Plugin, agent: Agent) -> str:
+    """The description in the IR, which is not empty but can be only white space."""
+    if agent.description.strip():
+        return agent.description
+    detail = "The description of the agent is only white space, so the file states its name"
+    build.note(plugin.name, Code.DERIVED, agent.path, detail)
+    return agent.name
 
 
 def _agent_name(build: Builder, plugin: Plugin, agent: Agent, file: File) -> str:
@@ -336,30 +366,26 @@ def _agent_name(build: Builder, plugin: Plugin, agent: Agent, file: File) -> str
     if isinstance(plugin.source, ComposedSource):
         return agent.name
     match agentfile.stated(file.data, "name"):
-        case Text(name):
+        case Text(name) if name.strip():
             return name
         case Missing():
             return agent.name
-        case Unread(reason):
-            detail = (
-                "The file states the name that the agent has in the IR, because xchg cannot read "
-                f"the one in {agent.path}: {reason}"
-            )
-            build.note(plugin.name, Code.DERIVED, agent.path, detail)
-            return agent.name
+        case Text():
+            reason = f"the one in {agent.path} is only white space"
+        case Unread(unread):
+            reason = f"xchg cannot read the one in {agent.path}: {unread}"
+    detail = f"The file states the name that the agent has in the IR, because {reason}"
+    build.note(plugin.name, Code.DERIVED, agent.path, detail)
+    return agent.name
 
 
-def _unregistered_reason(component: Component, plugin: str) -> str | None:
-    """Why Codex never registers this kind, or None for a kind that the manifest can name."""
+def _unregistered_reason(component: Component) -> str | None:
+    """Why Codex never registers this kind, or None for one that is registered or reported."""
     match component:
         case Skill() | Hooks() | Mcp():
             return None
         case Agent():
-            return (
-                f"Codex registers no agent from a plugin. {agenttoml.path(component.path, plugin)!r} "
-                "is the agent file that Codex reads, and Codex registers it from "
-                "$CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
-            )
+            return None  # `_write_agents` reports each one
         case Command() | Instruction():
             return f"Codex plugins do not register {component.kind.value} components"
     assert_never(component)

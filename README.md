@@ -301,7 +301,8 @@ its whole list.
 
 Codex registers no agent from a plugin. A projection to Codex writes each agent as the TOML file that
 Codex reads in `$CODEX_HOME/agents/` or `.codex/agents/`, such as `agents/critic.toml` for
-`agents/critic.md`, and a `REFERENCE_ONLY` finding says so. xchg does not install it.
+`agents/critic.md`, and a `REFERENCE_ONLY` finding says so. xchg does not install it. An agent without
+instructions keeps its Markdown file, because Codex registers none.
 [Agent files of Codex](docs/evaluation.md#agent-files-of-codex) has the rule.
 
 ## Contract

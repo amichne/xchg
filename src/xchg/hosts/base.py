@@ -20,6 +20,7 @@ from xchg import (
     preload,
     skillfacts,
 )
+from xchg.agentfile import NoInstructions
 from xchg.agentlist import Fate, fate
 from xchg.agenttools import EmptyList, NoAgentFile, ToolTable
 from xchg.claudehooks import InlineHooks, Manifest, NoInlineHooks, NoManifest
@@ -211,7 +212,7 @@ CODEX = Convention(
     Format.CLAUDE,
     HookHost.CODEX,
     Encoding.OPENAI,
-    NoAgentFile.NO_AGENT_FILE,
+    NoAgentFile.OUTSIDE_PLUGINS,
     EntryKeys(frozenset({"name", "source"}), frozenset({"source", "path"})),
     frozenset({"apps", "hooks", "mcpServers", "onboardingSkill", "skills"}),
 )
@@ -893,12 +894,23 @@ class Builder:
         result = stating.files
         own = origin == self.target
         match self.target.agent_file:
-            case NoAgentFile():
-                reason = f"xchg knows no {self.target.name} field for this list"
+            case NoAgentFile() as place:
+                target = self.target.name
                 for agent in plugin.of(Agent):
-                    self._lose_preload(plugin, agent, agent.skills, reason)
-                    self._lose_tools(plugin, agent)
-                    self._lose_model(plugin, agent)
+                    if _never_registers(place, agent, result, plugin.name):
+                        skills = tools = model = f"{target} registers no such agent"
+                    else:
+                        skills = f"xchg knows no {target} field for this list"
+                        tools = (
+                            f"xchg knows no {target} field for the tools, so the agent gets every "
+                            f"tool on {target}"
+                        )
+                        model = (
+                            f"xchg knows no {target} field for the model, so {target} chooses it"
+                        )
+                    self._lose_preload(plugin, agent, agent.skills, skills)
+                    self._lose_tools(plugin, agent, tools)
+                    self._lose_model(plugin, agent, model)
                     self._lose_denials(plugin, origin, agent, result)
             case ToolTable() as table:
                 paths = found(result, self.target.name, Kind.SKILL, named)
@@ -1087,7 +1099,7 @@ class Builder:
             f"which the IR cannot hold, so {self.target.name} denies none of them"
         )
 
-    def _lose_tools(self, plugin: Plugin, agent: Agent) -> None:
+    def _lose_tools(self, plugin: Plugin, agent: Agent, reason: str) -> None:
         match agent.tools:
             case EveryTool():
                 return
@@ -1097,24 +1109,16 @@ class Builder:
                 may = f"only {', '.join(names)}"
             case NativeTools(host=host, names=names):
                 may = f"only {', '.join(names)} of {host}"
-        target = self.target.name
-        detail = (
-            f"Agent {agent.name!r} may use {may}: xchg knows no {target} field for the "
-            f"tools, so the agent gets every tool on {target}"
-        )
+        detail = f"Agent {agent.name!r} may use {may}: {reason}"
         self.note(plugin.name, Code.DROPPED, agent.path, detail)
 
-    def _lose_model(self, plugin: Plugin, agent: Agent) -> None:
+    def _lose_model(self, plugin: Plugin, agent: Agent, reason: str) -> None:
         match agent.model:
             case InheritedModel():
                 return
             case NativeModel(host=host, name=name):
-                target = self.target.name
-        detail = (
-            f"Agent {agent.name!r} runs on the {host} model {name!r}: xchg knows no {target} "
-            f"field for the model, so {target} chooses it"
-        )
-        self.note(plugin.name, Code.DROPPED, agent.path, detail)
+                detail = f"Agent {agent.name!r} runs on the {host} model {name!r}: {reason}"
+                self.note(plugin.name, Code.DROPPED, agent.path, detail)
 
     def _lose_denials(
         self, plugin: Plugin, origin: Convention, agent: Agent, result: Mapping[str, File]
@@ -1885,6 +1889,19 @@ def _reads_denials(host: Convention) -> bool:
             return key is not None
         case NoAgentFile():
             return False
+
+
+def _never_registers(
+    place: NoAgentFile, agent: Agent, files: Mapping[str, File], plugin: str
+) -> bool:
+    """Whether the host registers the agent from no file, because it has no instructions."""
+    match place:
+        case NoAgentFile.NO_AGENT_FILE:
+            return False
+        case NoAgentFile.OUTSIDE_PLUGINS:
+            file = component_file(files, agent, plugin)
+            document = utf8(file.data, f"{plugin}: {agent.path}")
+            return agentfile.instructions(document) is NoInstructions.NO_INSTRUCTIONS
 
 
 def _says_no_tool(files: Mapping[str, File], agent: Agent, table: ToolTable) -> bool:

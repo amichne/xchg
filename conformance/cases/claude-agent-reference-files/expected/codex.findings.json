@@ -69,6 +69,6 @@
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/silent.md",
-    "detail": "Codex registers no agent from a plugin. 'agents/silent.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
+    "detail": "Codex registers no agent without instructions, and agent 'silent' has none. So xchg writes no agent file of Codex for it, and the Markdown file stays as it is"
   }
 ]

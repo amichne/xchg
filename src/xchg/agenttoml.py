@@ -7,8 +7,12 @@ in place. No other module writes TOML.
 from __future__ import annotations
 
 import json
+from typing import TYPE_CHECKING
 
 from xchg.jsonvalue import Rejected
+
+if TYPE_CHECKING:
+    from xchg.agentfile import Instructions
 
 MARKDOWN = ".md"
 TOML = ".toml"
@@ -24,12 +28,16 @@ def path(markdown: str, plugin: str) -> str:
     return markdown.removesuffix(MARKDOWN) + TOML
 
 
-def document(name: str, description: str, instructions: str) -> bytes:
+def document(name: str, description: str, instructions: Instructions) -> bytes:
+    """The whole file. Codex refuses one with another key, or with a blank value."""
     fields = (
         ("name", name),
         ("description", description),
-        ("developer_instructions", instructions),
+        ("developer_instructions", instructions.text),
     )
+    for key, value in fields:
+        if not value.strip():
+            raise Rejected("INVALID_SHAPE", f"an agent file of Codex needs a text for {key!r}")
     return "".join(f"{key} = {string(value)}\n" for key, value in fields).encode()
 
 

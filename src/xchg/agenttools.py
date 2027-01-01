@@ -73,6 +73,9 @@ class NoAgentFile(Enum):
     """No file in a plugin registers an agent on the host, so the host reads no fact of one there."""
 
     NO_AGENT_FILE = "NO_AGENT_FILE"
+    """It registers none from a file that xchg writes."""
+    OUTSIDE_PLUGINS = "OUTSIDE_PLUGINS"
+    """It registers one from another place, and only an agent with instructions."""
 
 
 @dataclass(frozen=True, slots=True)
