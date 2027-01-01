@@ -2672,6 +2672,172 @@ sends, and its files hold no session source and no status message.
 `render` and `Writer` leave nothing out. They refuse a binding with a part that has no row, and
 `translate` gives `Writer` the binding without it.
 
+## Data file of the Pi extension
+
+xchg will serve the hooks, instructions, and MCP servers of a plugin on Pi with an extension that it
+owns. The extension is one JavaScript file with the same bytes in every package, and a data file,
+`xchg/plugin.json`, that says what one plugin gives to it. This section is the contract of the data
+file. No projection writes the file yet, no JavaScript reads it, and no run of Pi covers it.
+
+`schema/PiExtension.pkl` is the contract, schema version 1, and `src/xchg/piextension.py` has the
+types and the only Python codec. Both give the same answer for each document in
+`conformance/pi-extension`. An `expected.json` names the reason and the place of each refusal.
+`test_pi_extension_contract.py` holds the error of Pkl to the same place and cause.
+
+```json
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "craft",
+  "instructions": [{"name": "style", "path": "instructions/style.md"}],
+  "hooks": [
+    {
+      "name": "scope",
+      "bindings": {"type": "HOOK_BINDINGS", "schemaVersion": 3, "bindings": []}
+    }
+  ],
+  "mcp": [
+    {
+      "name": "craft",
+      "source": ".mcp.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "review-index",
+          "command": "${XCHG_PLUGIN_ROOT}/bin/index-server",
+          "args": ["--stdio"],
+          "env": {}
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `runtime` is the version of the contract with the JavaScript file, which states the same number.
+  Only 1 exists.
+- Every field is required except the `cwd` of a server and the `timeout` and `status` of a binding.
+  Null is not legal. An unknown field refuses at every level. So a document states an empty list, as
+  [hook bindings](#hook-bindings) do.
+- A number is an integer without a fraction and an exponent, so `1.0` and `1e0` are not 1.
+- `instructions`, `hooks`, and `mcp` have one entry for each component. A name occurs once in a
+  list. The IR does not demand that: two MCP files of a Claude plugin both have the name `mcp`. A
+  projection must give them different names. A name of a server occurs once in the whole document,
+  because Pi names a tool `mcp__<server>__<tool>`.
+- `bindings` is a whole document of `schema/Hooks.pkl`, schema version 3, which is its only author.
+  This contract refuses three things that it admits: a NUL in a command (`INVALID_TEXT`), a text or a
+  list past its bound, and the payload `CAMEL_CASE` (`UNSERVED_PAYLOAD`), because the runtime sends
+  only `SNAKE_CASE`. A projection leaves such a hook out and reports it.
+- A document needs at least one instruction, binding, or MCP server. An entry without a binding or
+  a server is legal next to one of these, because its component can be empty too.
+
+An MCP server has one of two forms, and only these fields:
+
+| `type` | Fields | Optional |
+| --- | --- | --- |
+| `STDIO` | `name`, `command`, `args`, `env` | `cwd` |
+| `HTTP` | `name`, `url`, `headers` | none |
+
+The JavaScript file will run the command and open the URL of a server, and check nothing again. So
+each text has a closed set of legal values, a type in `piextension.py`, and the same pattern in both
+readers:
+
+| Text | Type | Legal | Longest | Refused with | Expanded by the runtime |
+| --- | --- | --- | --- | --- | --- |
+| `name` of an entry or a server | `EntryName` | one line: at least one character, no control character, no U+2028 or U+2029 | 128 | `INVALID_NAME` | no |
+| `plugin` | `PluginName` | an identity of the IR: ASCII letters, digits, `.`, `_`, `-`, the first a letter or a digit | 128 | `INVALID_NAME` | no |
+| `path`, `source`, and the `path` in a `cwd` | `PluginPath` | a normalized path below the directory of the plugin: no `/` at the start or the end, no empty, `.`, or `..` segment, no backslash, `%`, `?`, `#`, or control character, no space at an end of the path, no `:` or `\|` in the first segment, no `XCHG_PLUGIN_ROOT` | 1024 | `UNSAFE_PATH` | no |
+| `command` | `Program` | no NUL, and not only spaces, tabs, and line breaks | 4096 | `INVALID_TEXT` | yes |
+| an item of `args` | `Argument` | no NUL; an empty text is a legal argument | 32768 | `INVALID_TEXT` | yes |
+| a name in `env` | `EnvName` | `[A-Za-z_][A-Za-z0-9_]*`, except the reserved names below | 256 | `INVALID_ENV` | no |
+| a value in `env` | `EnvValue` | no NUL | 32768 | `INVALID_ENV` | yes |
+| `url` | `Url` | see below | 8000 | `INVALID_URL` | no |
+| a name in `headers` | `HeaderName` | a token of RFC 9110, except the reserved names below; `A` and `a` are one name, and it occurs once | 256 | `INVALID_HEADER`, `DUPLICATE_NAME` | no |
+| a value in `headers` | `HeaderValue` | tab, U+0020 to U+007E, and U+0080 to U+00FF, each as one byte; so no CR, LF, or NUL | 8192 | `INVALID_HEADER` | no |
+
+A longer text refuses with `TOO_LONG`, and a list or an object with more than 256 entries with
+`TOO_MANY`. The bound comes before the pattern, except that Pkl reads `plugin` with the pattern of
+the IR first, which repeats no group. The document as a whole has no bound in bytes: xchg writes it,
+and a reader holds all of it in memory. The unit is a Unicode code point, so JavaScript counts
+`[...text].length`. The command of a hook has at most 8192 characters, and its status 1024. The
+bounds are larger than the known files need, and small enough that Java's engine, which recurses for
+each repeat of a group, never fails on one. Three follow a standard or a limit: a path to a program
+has at most 4096 bytes on Linux, a command line 32767 characters on Windows, and RFC 9110 asks each
+reader to take a URL of 8000 octets. `conformance/pi-extension/bounds.json` lists each bound for a
+third reader, and the test makes the documents at the bound and one past it.
+
+The runtime resolves each path against the root directory of the plugin, which is the parent of the
+directory `xchg` that holds the data file and the JavaScript file. As a URL, the base is that of the
+root directory with its final slash: in the JavaScript file, `new URL("../", import.meta.url)` and
+not `import.meta.url`, which would look for `instructions/style.md` in `xchg`. A path is a file
+name, and `new URL(path, base)` names the same file, because every character that a URL gives
+another meaning refuses: `%2e%2e/x` leaves the directory in that reading, and `a#b` names `a`. So a
+file with one of these characters in its name is a loss of the projection.
+
+The reserved names refuse with `RESERVED_NAME`, in upper and lower case: HTTP has one header for
+all spellings of a name, and `env` has the same rule, so no name that differs only in case can be
+taken for a reserved one. In `env` they are `XCHG_PLUGIN_ROOT`,
+`PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, and `CLAUDE_PROJECT_DIR`. The contract does not say whether a
+server gets these variables. In `headers` they are `Host`, `Content-Length`, `Transfer-Encoding`,
+and `Connection`, which the HTTP client sets. `__proto__` is a legal name in both. So the JavaScript
+reader copies these objects into a `Map` or an object without a prototype, because a plain object
+loses that name.
+
+A URL starts with `http://` or `https://` in lower case. Its host has at most 253 characters, as a
+name in DNS has. It is an IPv4 address of four decimal numbers, or a name of ASCII letters, digits,
+`_`, and `-` whose last label is no number. A port is from 1 to 65535. The path and the query have
+the characters of RFC 3986, with `%` only before two hexadecimal digits. A user or a password
+refuses, because a secret does not belong in a generated file, and so does a fragment, which no
+server gets. An IPv6 address, a dot at the end of a name, and a name outside ASCII are outside the
+contract.
+
+In a text that the last column marks with "yes", the runtime puts the absolute path of the plugin's
+directory in place of each `${XCHG_PLUGIN_ROOT}`, and changes nothing else. These are `command`,
+each item of `args`, and each value in `env`. The design did not name the texts, so the contract has
+the smallest set: what a process gets. The runtime expands no other spelling and no other variable:
+`$XCHG_PLUGIN_ROOT`, `${CLAUDE_PLUGIN_ROOT}`, and `${TOKEN}` stay as they are. So a projection must
+write the neutral variable in place of the root variable of a host. Two rules follow for a
+projection:
+
+- A `${VAR}` in a `url` refuses, because a brace is not legal there.
+- A `${VAR}` in the value of a header is legal and stays literal text, so the server gets it as it is.
+
+The `cwd` of a server has three states:
+
+| `cwd` | Meaning |
+| --- | --- |
+| absent | The document says nothing about the directory. The runtime passes no `cwd`, and the host's default applies. |
+| `{"type": "PLUGIN_ROOT"}` | The directory of the plugin itself, as `"${CLAUDE_PLUGIN_ROOT}"` states in a file of Claude. |
+| `{"type": "INSIDE", "path": "servers/index"}` | A directory below the directory of the plugin. |
+
+A bare string refuses with `WRONG_TYPE`, and another `type` with `UNKNOWN_DIRECTORY`. A projection
+reports a directory outside the plugin as a loss, and so each other field or transport of a host's
+`.mcp.json`.
+
+`encode` gives one form: fields in the order of the example, `env` and `headers` in the order of their
+names, an indent of two spaces, and a line break at the end. `decode` also takes another form of the
+same document: another order of fields, other whitespace, and escapes such as `"\u0063raft"`. It
+gives the value or a `Refusal` with a `Reason`, a path such as `$.mcp[0].servers[1].name`, and a
+detail, and raises nothing. A refused binding gives a `BindingsRefusal`: its reason is
+`INVALID_BINDINGS`, its `code` is the one of `hookbinding`, and its path leads to the value inside the
+bindings. For an unknown field that path ends at the object that holds it.
+
+### Files that a parser repairs
+
+A JSON parser can turn an illegal file into a legal value. `conformance/pi-extension/invalid-bytes`
+holds such files, with their own `expected.json`, and the JavaScript reader must refuse them too:
+
+| In the file | What `JSON.parse` or a text read does |
+| --- | --- |
+| one field twice in an object, in any spelling | keeps the last one |
+| half of a surrogate pair, as in `\ud800` | gives a string that UTF-8 cannot hold |
+| bytes that are not UTF-8 | replaces them with U+FFFD |
+| a byte order mark | can remove it |
+| `1.0` or `1e0` for an integer | gives 1 |
+
+Python and Pkl refuse each of these files. U+FFFD itself is legal.
+
 ## Live runs
 
 `bin/live` runs the real binaries of Claude, Codex, and Copilot on the cases in `conformance/live`.

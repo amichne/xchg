@@ -1,0 +1,9 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "craft",
+  "instructions": [],
+  "hooks": [],
+  "mcp": []
+}

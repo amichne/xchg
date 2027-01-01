@@ -1,0 +1,100 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "craft",
+  "instructions": [
+    {
+      "name": "style",
+      "path": "instructions/style.md"
+    },
+    {
+      "name": "naming",
+      "path": "naming.md"
+    }
+  ],
+  "hooks": [
+    {
+      "name": "scope",
+      "bindings": {
+        "type": "HOOK_BINDINGS",
+        "schemaVersion": 3,
+        "bindings": [
+          {
+            "event": "SESSION_START",
+            "payload": "SNAKE_CASE",
+            "sources": {
+              "type": "ONLY",
+              "names": [
+                "STARTUP",
+                "COMPACT"
+              ]
+            },
+            "command": "${XCHG_PLUGIN_ROOT}/hooks/start.sh"
+          },
+          {
+            "event": "PROMPT_SUBMIT",
+            "payload": "SNAKE_CASE",
+            "command": "true"
+          },
+          {
+            "event": "PRE_TOOL",
+            "payload": "SNAKE_CASE",
+            "tool": "FILE_EDIT",
+            "command": "python3 \"${XCHG_PLUGIN_ROOT}/hooks/guard.py\"",
+            "timeout": 10,
+            "status": "Checking scope"
+          },
+          {
+            "event": "STOP",
+            "payload": "SNAKE_CASE",
+            "command": "true"
+          }
+        ]
+      }
+    },
+    {
+      "name": "scope 2",
+      "bindings": {
+        "type": "HOOK_BINDINGS",
+        "schemaVersion": 3,
+        "bindings": [
+          {
+            "event": "STOP",
+            "payload": "SNAKE_CASE",
+            "command": "true"
+          }
+        ]
+      }
+    }
+  ],
+  "mcp": [
+    {
+      "name": "craft",
+      "source": ".mcp.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "review-index",
+          "command": "${XCHG_PLUGIN_ROOT}/bin/index-server",
+          "args": [
+            "--stdio"
+          ],
+          "env": {}
+        }
+      ]
+    },
+    {
+      "name": "remote",
+      "source": "config/servers.json",
+      "servers": [
+        {
+          "type": "HTTP",
+          "name": "tracker",
+          "url": "https://tracker.example.com/mcp",
+          "headers": {}
+        }
+      ]
+    }
+  ]
+}

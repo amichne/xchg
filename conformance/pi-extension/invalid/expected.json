@@ -1,0 +1,1021 @@
+{
+  "absolute-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "absolute-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "absolute-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "array-cwd.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[0].cwd"
+  },
+  "array-document.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$"
+  },
+  "array-env.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[0].env"
+  },
+  "backslash-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "backslash-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "backslash-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "backslash-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "bad-escape-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "bindings-version-2.json": {
+    "reason": "INVALID_BINDINGS",
+    "code": "UNSUPPORTED_HOOK_BINDINGS",
+    "at": "$.hooks[0].bindings"
+  },
+  "blank-command.json": {
+    "reason": "INVALID_TEXT",
+    "at": "$.mcp[0].servers[0].command"
+  },
+  "boolean-in-headers.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[1].headers[\"X-Team\"]"
+  },
+  "boolean-runtime.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.runtime"
+  },
+  "boolean-version.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.schemaVersion"
+  },
+  "camel-case-payload.json": {
+    "reason": "UNSERVED_PAYLOAD",
+    "at": "$.hooks[0].bindings.bindings[0].payload"
+  },
+  "claude-root-in-hook.json": {
+    "reason": "INVALID_BINDINGS",
+    "code": "INVALID_SHAPE",
+    "at": "$.hooks[0].bindings.bindings[0].command"
+  },
+  "colon-in-header-name.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers[\"A:\"]"
+  },
+  "control-in-header.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers.A"
+  },
+  "cr-in-header.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers.A"
+  },
+  "cwd-without-type.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.mcp[0].servers[0].cwd.type"
+  },
+  "deep-parent-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "delete-in-header.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers.A"
+  },
+  "digit-in-env-name.json": {
+    "reason": "INVALID_ENV",
+    "at": "$.mcp[0].servers[0].env[\"1A\"]"
+  },
+  "dot-segment-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "dot-segment-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "dot-segment-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "drive-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "drive-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "drive-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "drive-relative-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "drive-relative-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "drive-relative-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "empty-command.json": {
+    "reason": "INVALID_TEXT",
+    "at": "$.mcp[0].servers[0].command"
+  },
+  "empty-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "empty-env-name.json": {
+    "reason": "INVALID_ENV",
+    "at": "$.mcp[0].servers[0].env[\"\"]"
+  },
+  "empty-extension.json": {
+    "reason": "EMPTY_EXTENSION",
+    "at": "$"
+  },
+  "empty-fragment-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "empty-header-name.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers[\"\"]"
+  },
+  "empty-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "empty-label-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "empty-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "empty-name-in-hooks.json": {
+    "reason": "INVALID_NAME",
+    "at": "$.hooks[0].name"
+  },
+  "empty-name-in-instructions.json": {
+    "reason": "INVALID_NAME",
+    "at": "$.instructions[0].name"
+  },
+  "empty-name-in-mcp.json": {
+    "reason": "INVALID_NAME",
+    "at": "$.mcp[0].name"
+  },
+  "empty-object-cwd.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.mcp[0].servers[0].cwd.type"
+  },
+  "empty-plugin.json": {
+    "reason": "INVALID_NAME",
+    "at": "$.plugin"
+  },
+  "empty-port-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "empty-segment-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "empty-segment-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "empty-segment-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "empty-server-name.json": {
+    "reason": "INVALID_NAME",
+    "at": "$.mcp[0].servers[0].name"
+  },
+  "empty-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "encoded-host-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "encoded-parent-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "encoded-parent-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "encoded-parent-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "equals-in-env-name.json": {
+    "reason": "INVALID_ENV",
+    "at": "$.mcp[0].servers[0].env[\"A=B\"]"
+  },
+  "field-named-default-in-binding.json": {
+    "reason": "INVALID_BINDINGS",
+    "code": "UNKNOWN_FIELD",
+    "at": "$.hooks[0].bindings.bindings[0]"
+  },
+  "field-named-default-in-http.json": {
+    "reason": "UNKNOWN_FIELD",
+    "at": "$.mcp[0].servers[1].default"
+  },
+  "field-named-default.json": {
+    "reason": "UNKNOWN_FIELD",
+    "at": "$.default"
+  },
+  "file-host-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "file-path-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "file-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "final-dot-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "final-newline-in-header.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers.A"
+  },
+  "final-newline-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "final-slash-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "final-slash-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "final-slash-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "final-space-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "final-space-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "final-space-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "fragment-after-host-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "fragment-after-query-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "fragment-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "fragment-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "fragment-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "fragment-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "ftp-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "hex-host-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "host-with-port-only-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "http-with-cwd.json": {
+    "reason": "UNKNOWN_FIELD",
+    "at": "$.mcp[0].servers[1].cwd"
+  },
+  "hyphen-in-env-name.json": {
+    "reason": "INVALID_ENV",
+    "at": "$.mcp[0].servers[0].env[\"A-B\"]"
+  },
+  "hyphen-label-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "inner-parent-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "inner-parent-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "inner-parent-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "inside-cwd-at-dot.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "inside-cwd-with-null-path.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "inside-cwd-without-path.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "ipv6-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "javascript-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "leading-space-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "leading-space-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "leading-space-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "leading-space-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "leading-zero-octet-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "lf-in-header.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers.A"
+  },
+  "line-break-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "line-break-in-header-name.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers[\"A\\r\\nB\"]"
+  },
+  "line-break-in-name-in-hooks.json": {
+    "reason": "INVALID_NAME",
+    "at": "$.hooks[0].name"
+  },
+  "line-break-in-name-in-instructions.json": {
+    "reason": "INVALID_NAME",
+    "at": "$.instructions[0].name"
+  },
+  "line-break-in-name-in-mcp.json": {
+    "reason": "INVALID_NAME",
+    "at": "$.mcp[0].name"
+  },
+  "line-break-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "line-break-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "newline-in-env-name.json": {
+    "reason": "INVALID_ENV",
+    "at": "$.mcp[0].servers[0].env[\"A\\n\"]"
+  },
+  "newline-in-header-name.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers[\"A\\n\"]"
+  },
+  "nul-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "nul-in-args.json": {
+    "reason": "INVALID_TEXT",
+    "at": "$.mcp[0].servers[0].args[1]"
+  },
+  "nul-in-command.json": {
+    "reason": "INVALID_TEXT",
+    "at": "$.mcp[0].servers[0].command"
+  },
+  "nul-in-env-name.json": {
+    "reason": "INVALID_ENV",
+    "at": "$.mcp[0].servers[0].env[\"A\\u0000\"]"
+  },
+  "nul-in-env.json": {
+    "reason": "INVALID_ENV",
+    "at": "$.mcp[0].servers[0].env.A"
+  },
+  "nul-in-header-name.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers[\"A\\u0000\"]"
+  },
+  "nul-in-header.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers.A"
+  },
+  "nul-in-hook-command.json": {
+    "reason": "INVALID_TEXT",
+    "at": "$.hooks[0].bindings.bindings[0].command"
+  },
+  "nul-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "nul-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "nul-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "null-cwd-type.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[0].cwd.type"
+  },
+  "null-cwd.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[0].cwd"
+  },
+  "null-hooks.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.hooks"
+  },
+  "null-in-env.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[0].env.PORT"
+  },
+  "null-instructions.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.instructions"
+  },
+  "null-mcp.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp"
+  },
+  "null-server-type.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[0].type"
+  },
+  "null-status-in-binding.json": {
+    "reason": "INVALID_BINDINGS",
+    "code": "INVALID_SHAPE",
+    "at": "$.hooks[0].bindings.bindings[0].status"
+  },
+  "number-cwd.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[0].cwd"
+  },
+  "number-host-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "number-in-args.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[0].args[1]"
+  },
+  "number-in-env-default.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[0].env.default"
+  },
+  "number-in-env.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[0].env.PORT"
+  },
+  "object-as-bindings.json": {
+    "reason": "INVALID_BINDINGS",
+    "code": "INVALID_SHAPE",
+    "at": "$.hooks[0].bindings.bindings"
+  },
+  "object-hooks.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.hooks"
+  },
+  "object-instructions.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.instructions"
+  },
+  "object-mcp.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp"
+  },
+  "object-servers.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers"
+  },
+  "octet-256-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "one-header-in-two-cases.json": {
+    "reason": "DUPLICATE_NAME",
+    "at": "$.mcp[0].servers[1].headers.a"
+  },
+  "only-empty-entries.json": {
+    "reason": "EMPTY_EXTENSION",
+    "at": "$"
+  },
+  "parent-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "parent-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "parent-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "password-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "percent-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "percent-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "percent-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "pipe-drive-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "pipe-drive-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "pipe-drive-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "plugin-root-cwd-with-path.json": {
+    "reason": "UNKNOWN_FIELD",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "plugin-with-dot.json": {
+    "reason": "INVALID_NAME",
+    "at": "$.plugin"
+  },
+  "plugin-with-newline.json": {
+    "reason": "INVALID_NAME",
+    "at": "$.plugin"
+  },
+  "plugin-with-slash.json": {
+    "reason": "INVALID_NAME",
+    "at": "$.plugin"
+  },
+  "port-0-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "port-65536-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "protocol-relative-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "query-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "query-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "query-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "query-without-host-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "relative-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "repeated-name-in-hooks.json": {
+    "reason": "DUPLICATE_NAME",
+    "at": "$.hooks[1].name"
+  },
+  "repeated-name-in-instructions.json": {
+    "reason": "DUPLICATE_NAME",
+    "at": "$.instructions[1].name"
+  },
+  "repeated-name-in-mcp.json": {
+    "reason": "DUPLICATE_NAME",
+    "at": "$.mcp[1].name"
+  },
+  "repeated-name-in-servers-of-two-files.json": {
+    "reason": "DUPLICATE_NAME",
+    "at": "$.mcp[1].servers[0].name"
+  },
+  "repeated-name-in-servers.json": {
+    "reason": "DUPLICATE_NAME",
+    "at": "$.mcp[0].servers[1].name"
+  },
+  "reserved-env-CLAUDE_PLUGIN_ROOT.json": {
+    "reason": "RESERVED_NAME",
+    "at": "$.mcp[0].servers[0].env.CLAUDE_PLUGIN_ROOT"
+  },
+  "reserved-env-CLAUDE_PROJECT_DIR.json": {
+    "reason": "RESERVED_NAME",
+    "at": "$.mcp[0].servers[0].env.CLAUDE_PROJECT_DIR"
+  },
+  "reserved-env-PLUGIN_ROOT.json": {
+    "reason": "RESERVED_NAME",
+    "at": "$.mcp[0].servers[0].env.PLUGIN_ROOT"
+  },
+  "reserved-env-Plugin_Root.json": {
+    "reason": "RESERVED_NAME",
+    "at": "$.mcp[0].servers[0].env.Plugin_Root"
+  },
+  "reserved-env-XCHG_PLUGIN_ROOT.json": {
+    "reason": "RESERVED_NAME",
+    "at": "$.mcp[0].servers[0].env.XCHG_PLUGIN_ROOT"
+  },
+  "reserved-header-Connection.json": {
+    "reason": "RESERVED_NAME",
+    "at": "$.mcp[0].servers[1].headers.Connection"
+  },
+  "reserved-header-Content-Length.json": {
+    "reason": "RESERVED_NAME",
+    "at": "$.mcp[0].servers[1].headers[\"Content-Length\"]"
+  },
+  "reserved-header-Host.json": {
+    "reason": "RESERVED_NAME",
+    "at": "$.mcp[0].servers[1].headers.Host"
+  },
+  "reserved-header-Transfer-Encoding.json": {
+    "reason": "RESERVED_NAME",
+    "at": "$.mcp[0].servers[1].headers[\"Transfer-Encoding\"]"
+  },
+  "reserved-header-hOST.json": {
+    "reason": "RESERVED_NAME",
+    "at": "$.mcp[0].servers[1].headers.hOST"
+  },
+  "root-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "root-variable-as-cwd.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[0].cwd"
+  },
+  "root-variable-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "root-variable-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "root-variable-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "runtime-0.json": {
+    "reason": "UNSUPPORTED_RUNTIME",
+    "at": "$.runtime"
+  },
+  "runtime-2.json": {
+    "reason": "UNSUPPORTED_RUNTIME",
+    "at": "$.runtime"
+  },
+  "scheme-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "scheme-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "scheme-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "separator-in-server-name.json": {
+    "reason": "INVALID_NAME",
+    "at": "$.mcp[0].servers[0].name"
+  },
+  "short-address-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "slash-in-header-name.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers[\"A/B\"]"
+  },
+  "space-in-env-name.json": {
+    "reason": "INVALID_ENV",
+    "at": "$.mcp[0].servers[0].env[\"A B\"]"
+  },
+  "space-in-header-name.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers[\"A B\"]"
+  },
+  "space-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "stdio-with-url.json": {
+    "reason": "UNKNOWN_FIELD",
+    "at": "$.mcp[0].servers[0].url"
+  },
+  "tab-cwd.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].servers[0].cwd.path"
+  },
+  "tab-instruction-path.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.instructions[0].path"
+  },
+  "tab-mcp-source.json": {
+    "reason": "UNSAFE_PATH",
+    "at": "$.mcp[0].source"
+  },
+  "tab-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "text-args.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[0].args"
+  },
+  "text-as-binding.json": {
+    "reason": "INVALID_BINDINGS",
+    "code": "INVALID_SHAPE",
+    "at": "$.hooks[0].bindings.bindings[0]"
+  },
+  "text-cwd.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0].servers[0].cwd"
+  },
+  "text-in-hooks.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.hooks[0]"
+  },
+  "text-in-instructions.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.instructions[0]"
+  },
+  "text-in-mcp.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.mcp[0]"
+  },
+  "text-port-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "text-runtime.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.runtime"
+  },
+  "unicode-host-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "unicode-in-env-name.json": {
+    "reason": "INVALID_ENV",
+    "at": "$.mcp[0].servers[0].env[\"\\u00c9\"]"
+  },
+  "unicode-in-header-name.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers[\"\\u00c9\"]"
+  },
+  "unicode-path-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "unknown-binding-field.json": {
+    "reason": "INVALID_BINDINGS",
+    "code": "UNKNOWN_FIELD",
+    "at": "$.hooks[0].bindings.bindings[0]"
+  },
+  "unknown-cwd-type.json": {
+    "reason": "UNKNOWN_DIRECTORY",
+    "at": "$.mcp[0].servers[0].cwd.type"
+  },
+  "unknown-event.json": {
+    "reason": "INVALID_BINDINGS",
+    "code": "INVALID_SHAPE",
+    "at": "$.hooks[0].bindings.bindings[0].event"
+  },
+  "unknown-field-in-hooks.json": {
+    "reason": "UNKNOWN_FIELD",
+    "at": "$.hooks[0].enabled"
+  },
+  "unknown-field-in-http.json": {
+    "reason": "UNKNOWN_FIELD",
+    "at": "$.mcp[0].servers[1].timeout"
+  },
+  "unknown-field-in-inside-cwd.json": {
+    "reason": "UNKNOWN_FIELD",
+    "at": "$.mcp[0].servers[0].cwd.create"
+  },
+  "unknown-field-in-instructions.json": {
+    "reason": "UNKNOWN_FIELD",
+    "at": "$.instructions[0].enabled"
+  },
+  "unknown-field-in-mcp.json": {
+    "reason": "UNKNOWN_FIELD",
+    "at": "$.mcp[0].enabled"
+  },
+  "unknown-field-in-plugin-root-cwd.json": {
+    "reason": "UNKNOWN_FIELD",
+    "at": "$.mcp[0].servers[0].cwd.create"
+  },
+  "unknown-field-in-stdio.json": {
+    "reason": "UNKNOWN_FIELD",
+    "at": "$.mcp[0].servers[0].disabled"
+  },
+  "unknown-field.json": {
+    "reason": "UNKNOWN_FIELD",
+    "at": "$.origin"
+  },
+  "unknown-server-type.json": {
+    "reason": "UNKNOWN_TRANSPORT",
+    "at": "$.mcp[0].servers[1].type"
+  },
+  "unknown-source-in-binding.json": {
+    "reason": "INVALID_BINDINGS",
+    "code": "INVALID_SHAPE",
+    "at": "$.hooks[0].bindings.bindings[0].sources.names"
+  },
+  "unordered-sources-in-binding.json": {
+    "reason": "INVALID_BINDINGS",
+    "code": "INVALID_SHAPE",
+    "at": "$.hooks[0].bindings.bindings[0].sources.names"
+  },
+  "upper-case-scheme-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "user-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "variable-in-path-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "variable-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "version-2.json": {
+    "reason": "UNSUPPORTED_SCHEMA_VERSION",
+    "at": "$.schemaVersion"
+  },
+  "wide-in-header.json": {
+    "reason": "INVALID_HEADER",
+    "at": "$.mcp[0].servers[1].headers.A"
+  },
+  "without-args.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.mcp[0].servers[0].args"
+  },
+  "without-bindings.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.hooks[0].bindings"
+  },
+  "without-command.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.mcp[0].servers[0].command"
+  },
+  "without-env.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.mcp[0].servers[0].env"
+  },
+  "without-headers.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.mcp[0].servers[1].headers"
+  },
+  "without-hooks.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.hooks"
+  },
+  "without-host-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "without-instruction-path.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.instructions[0].path"
+  },
+  "without-instructions.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.instructions"
+  },
+  "without-mcp-source.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.mcp[0].source"
+  },
+  "without-mcp.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.mcp"
+  },
+  "without-plugin.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.plugin"
+  },
+  "without-runtime.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.runtime"
+  },
+  "without-server-name.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.mcp[0].servers[0].name"
+  },
+  "without-server-type.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.mcp[0].servers[0].type"
+  },
+  "without-servers.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.mcp[0].servers"
+  },
+  "without-type.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.type"
+  },
+  "without-url.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.mcp[0].servers[1].url"
+  },
+  "without-version.json": {
+    "reason": "MISSING_FIELD",
+    "at": "$.schemaVersion"
+  },
+  "wrong-type.json": {
+    "reason": "WRONG_DOCUMENT",
+    "at": "$.type"
+  },
+  "zero-timeout-in-binding.json": {
+    "reason": "INVALID_BINDINGS",
+    "code": "INVALID_SHAPE",
+    "at": "$.hooks[0].bindings.bindings[0].timeout"
+  }
+}
