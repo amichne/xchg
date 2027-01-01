@@ -155,8 +155,9 @@ that holds a file at, beside, and below every place.
 | Copilot, legacy manifest | `HOOKS` | `hooks.json` or `hooks/hooks.json`, unless the manifest has `hooks` |
 | Copilot, Agent Plugins manifest | `HOOKS` | `com.github.copilot/hooks/hooks.json` |
 
-Amp and Pi find nothing by location. The table states what xchg's ingest does; no native
-host has confirmed it here.
+Amp and Pi find nothing by location. The table states what xchg's ingest does. Runs of Codex and
+Copilot confirm the rows for their hooks, see "Default places of hook files"; no native host has confirmed
+the other rows here.
 
 Projection therefore can turn on a file that the origin only stored, such as an agent or an MCP
 server. It asks the same table about the target manifest that it writes, and reports each such
@@ -814,30 +815,60 @@ Three hosts load a hook file that no manifest names. `location` in `src/xchg/dis
 author of these places, for an ingest and for a projection, and `hooks_rule` there says which value of a
 manifest replaces them:
 
-| Host | Place | What replaces it | Vendor text |
+| Host | Place | What replaces it | Basis |
 | --- | --- | --- | --- |
 | Claude | `hooks/hooks.json` | No manifest. Without one, the inline hooks of the entry | Measured, see the section above |
-| Codex | `hooks/hooks.json` | A path, a list of paths, or inline hooks in `hooks` of the manifest | "If a manifest defines `hooks`, Codex uses those manifest entries instead of the default `hooks/hooks.json`." |
-| Copilot, legacy manifest | `hooks.json` or `hooks/hooks.json` | A path or inline hooks in `hooks` of the manifest | "Legacy plugins: `hooks.json` or `hooks/hooks.json`." Of the path fields: "The CLI uses default conventions if omitted." |
-| Copilot, Agent Plugins manifest | `com.github.copilot/hooks/hooks.json` | Nothing | "These locations apply only to Agent Plugins 1.0 plugins." |
+| Codex | `hooks/hooks.json` | In `hooks` of the manifest, a path that starts with `./` or a list of such paths | Run with Codex 0.180.0 and a scripted model provider, 2027-01-01 |
+| Copilot, legacy manifest | `hooks.json` or `hooks/hooks.json` | In `hooks` of the manifest, a path to a file that exists, or inline hooks | Run with Copilot CLI 1.0.129 and a scripted model provider, 2027-01-01 |
+| Copilot, Agent Plugins manifest | `com.github.copilot/hooks/hooks.json` | Nothing | Run with Copilot CLI 1.0.129 and a scripted model provider, 2027-01-01, with versions 1.0.0 and 1.1.0 |
 
-No Codex or Copilot binary ran here. The sentence of Copilot says what an absent field does, so that a
-present one replaces the default is read from it. No page explains an empty value, `null`, a list on
-Copilot, or on Codex a path without `./`, an item that is neither a path nor inline hooks, or a list
-that has both kinds.
+Codex gives other `hooks` values a meaning that xchg does not model. Codex 0.180.0 did this, and an
+Agent Plugins `$schema` in the manifest changed nothing:
+
+| Value of `hooks` | What Codex 0.180.0 ran |
+| --- | --- |
+| `null`, `[]` | The default file |
+| A path without `./` | The default file. In a list, it ignored only that item |
+| An event map without an outer `hooks` key | The default file |
+| An object with an outer `hooks` key, alone or in a list | The hooks in the value, and not the default file |
+| `{}`, `[{}]`, `[null]`, or a list with a path and an inline object | No hook, without a message |
+| A path with `./` to a file that is absent | No hook of that path, and not the default file |
+
+`codex_hooks` in `src/xchg/discovery.py` is the one parser of this value. An ingest rejects each form
+that xchg does not model with `UNSUPPORTED_HOOKS`, also without a default file, and the message says
+what Codex did. A projection to Codex rejects such a value of an IR document with `INVALID_EXTENSION`.
+`null` and `[]` are the exception: without a default file they say the same as no value, so xchg accepts
+them there, and an ingest keeps none. Beside a default file an ingest rejects them with
+`UNSUPPORTED_HOOKS`, and a projection with `STORED_HOOKS`. A value that no run covers, such as a number,
+rejects like the others.
+
+Of Copilot CLI 1.0.129, xchg does not model these results:
+
+- With both legacy files, it ran only `hooks.json`, without a message.
+- With a path to an absent file, it ran the default `hooks.json`. So a projection to Copilot rejects
+  with `INVALID_EXTENSION` when the IR keeps such a path, and a path in a source rejects with
+  `MISSING_COMPONENT`.
+- Inline hooks ran as an event map. In an object with an outer `hooks` key no hook ran, and no default
+  file. xchg registers neither form as a component, and another host reports the value as `DROPPED`.
+- With an Agent Plugins 1.1.0 manifest it also ran a root `hooks.json` in the portable form, which has a
+  `$schema` and entries with `command` and `args`, beside the file in `com.github.copilot`. So a root
+  `hooks.json` in such a plugin rejects with `UNSUPPORTED_HOOKS`, in an ingest and as a stored file in a
+  projection, whatever its form. With 1.0.0 it did not run the root file, so xchg only copies it.
+
+For an empty value, `null`, or a list, no page of Copilot says what it does, and no run covers it.
 
 `copilot_manifest` reads the format of a Copilot manifest from its `$schema`. It applies to Copilot
-only: the same `$schema` in a manifest of Codex or Claude says nothing about its hooks. Copilot "recognizes the
-canonical `$schema` values for Agent Plugins" 1.0.0 and 1.1.0, and "a manifest without one of these
-exact values uses the legacy format".
+only: the same `$schema` in a manifest of Codex or Claude says nothing about its hooks. Copilot
+"recognizes the canonical `$schema` values for Agent Plugins" 1.0.0 and 1.1.0, and "a manifest without
+one of these exact values uses the legacy format".
 
 - In an Agent Plugins manifest, `hooks` is no field: "Unknown top-level fields are reported and
-  ignored." So an ingest registers only the file in `com.github.copilot`. The value stays in the
-  extension, and another host reports it as `DROPPED`. The `copilot-agent-plugin` case has an ignored
-  `hooks.json`.
+  ignored." Copilot CLI 1.0.129 did that. So an ingest registers only the file in `com.github.copilot`.
+  The value stays in the extension, and another host reports it as `DROPPED`. The `copilot-agent-plugin`
+  case has an ignored `hooks.json`.
 - Copilot rejects a plugin with another version of Agent Plugins, so xchg rejects it with
-  `UNSUPPORTED_MANIFEST`. That a URL below `https://agent-plugins.org/schemas/` is such a version is an
-  assumption.
+  `UNSUPPORTED_MANIFEST`. With 2.0.0, Copilot CLI 1.0.129 loaded nothing. That a URL below
+  `https://agent-plugins.org/schemas/` is such a version is an assumption.
 - For Copilot, xchg writes the manifest fields that the IR keeps for Copilot. So a plugin that had an
   Agent Plugins manifest there gets its `$schema` back, as in the `copilot-agent-plugin` case. An IR
   document that keeps no such `$schema` for Copilot, such as an ingest from another host, gets a legacy
@@ -851,32 +882,38 @@ exact values uses the legacy format".
 
 Copilot has more than one place for a manifest, and xchg reads only the `plugin.json` at the root. The
 page gives the order "`.plugin/plugin.json`, `plugin.json`, `.github/plugin/plugin.json`, or
-`.claude-plugin/plugin.json`" for legacy plugins, and a root manifest of Agent Plugins "takes precedence"
-over the others. So a legacy manifest at the root beside a `.plugin/plugin.json` rejects with
-`UNSUPPORTED_MANIFEST`, because xchg cannot say what Copilot loads. A projection to Copilot rejects the
-same when the plugin stores a file there, because Copilot would read it in place of the written manifest.
+`.claude-plugin/plugin.json`" for legacy plugins, and a root manifest of Agent Plugins "takes
+precedence" over the others. Copilot CLI 1.0.129 kept this order. So a legacy manifest at the root
+beside a `.plugin/plugin.json` rejects with `UNSUPPORTED_MANIFEST`, because xchg cannot say what Copilot
+loads. A projection to Copilot rejects the same when the plugin stores a file there, because Copilot
+would read it in place of the written manifest. A plugin whose only manifest is at
+`.github/plugin/plugin.json` or `.claude-plugin/plugin.json` loads in Copilot, and xchg rejects it with
+`MISSING_FILE`.
 
-A catalog entry of Copilot may have `hooks` too: "Path to hooks configuration or inline hooks object." No
-page says whether it replaces a hook file that Copilot loads by default, so the two together reject with
-`UNDECIDABLE_HOOKS`. In each other plugin xchg keeps the value for Copilot, and another host reports it
-as `DROPPED`. That includes a plugin whose manifest has `hooks`, where no page says which value wins.
+A catalog entry of Copilot may have `hooks` too: "Path to hooks configuration or inline hooks object."
+But in Copilot CLI 1.0.129 the value never ran: not as a path or inline, alone or beside files, with
+`strict: false`, or without a manifest. The default file or the `hooks` of the manifest ran instead. The
+page and the run disagree, so xchg does not model the value beside a default file, and rejects the two
+together with `UNDECIDABLE_HOOKS`. In each other plugin it keeps the value for Copilot, and another host
+reports it as `DROPPED`. The runs had legacy plugins only.
 
-- An ingest takes the file at such a place as a component. When the manifest has a value that no page
-  explains, and there is a file at such a place, it rejects with `UNDECIDABLE_HOOKS`.
+- An ingest takes the file at such a place as a component. When a Copilot manifest has a value that no
+  page explains, and there is a file at such a place, it rejects with `UNDECIDABLE_HOOKS`.
 - The extension of the host then has `"hooks": "DEFAULT"`, so a projection to the same host writes no
   `hooks` value that the author did not write. An IR document in which the mark has another value, or
   stands beside a `hooks` value of the manifest or without exactly one hook component at such a place,
-  rejects with `INVALID_EXTENSION` in a projection to that host. An Agent Plugins manifest needs no mark.
+  rejects with `INVALID_EXTENSION` in a projection to that host. An Agent Plugins manifest needs no
+  mark.
 - A projection rejects with `STORED_HOOKS` when it would leave a file at such a place that the target
   loads and that xchg did not register there. That is any stored file, whatever its origin. With a hook
   component for the target, Codex and Copilot get a `hooks` value, which replaces the default, so the
   file is copied. Claude rejects also then.
-- So does a source file at `hooks/hooks.json` when Copilot can hold none of its hooks. Nothing is written
-  to `hooks.json` then, and Copilot would load the file of the origin, whose hooks the findings report
-  as `DROPPED`.
+- So does a source file at `hooks/hooks.json` when Copilot can hold none of its hooks. Nothing is
+  written to `hooks.json` then, and Copilot would load the file of the origin, whose hooks the findings
+  report as `DROPPED`.
 - A legacy Copilot plugin with a file at both places and no `hooks` value rejects with
-  `UNDECIDABLE_HOOKS`, in an ingest and so in `check` and every projection. The page does not say which
-  one Copilot loads. An earlier xchg carried both as stored files.
+  `UNDECIDABLE_HOOKS`, in an ingest and so in `check` and every projection. Copilot CLI 1.0.129 ran only
+  `hooks.json`, and xchg does not model that. An earlier xchg carried both as stored files.
 
 **Slopsentral's policy becomes input.** Slopsentral computes a Codex category, brand
 color, or default prompt and writes it to `extensions.codex`. xchg emits it and
@@ -1708,7 +1745,8 @@ a path. The page about the plugin manifest of each vendor is the evidence:
   `extensions`, `mcpServers`, and `lspServers`.
 
 Claude and Codex want each path to start with `./`. A path without it still keeps its file, and the
-manifest gets the value as the IR spells it. No page that was read states these fields for Amp and
+manifest gets the value as the IR spells it. In `hooks` of Codex such a path rejects, because Codex 0.180.0
+ignores it. No page that was read states these fields for Amp and
 Pi, and no projection to them asks for the fields.
 
 The same rewrite applies to an MCP file, and to a source file that stays beside a merged document.
