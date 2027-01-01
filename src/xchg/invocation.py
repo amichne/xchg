@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 SKILL_FILE = "SKILL.md"
 OPENAI_FILE = "agents/openai.yaml"
 SIDECAR_FILE = "skill.json"
+STATING_FILES = (SKILL_FILE, OPENAI_FILE, SIDECAR_FILE)
+"""The files of a skill in which a host, or xchg, reads a fact of it."""
 DISABLE_MODEL = "disable-model-invocation"
 USER_INVOCABLE = "user-invocable"
 POLICY = "policy"

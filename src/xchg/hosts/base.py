@@ -36,11 +36,13 @@ from xchg.hooktranslate import (
 from xchg.invocation import Encoding
 from xchg.ir import (
     Agent,
+    Command,
     Component,
     ComposedSource,
     EveryTool,
     Hooks,
     InheritedModel,
+    Instruction,
     Kind,
     LocalSource,
     Marketplace,
@@ -271,6 +273,38 @@ class Payload:
     hooks: AuthoredHooks | NoRoute
     agents: Mapping[str, Fate]
     """What the target does with each agent, by its path. Empty for a target without agent files."""
+
+
+@dataclass(frozen=True, slots=True)
+class StatedFiles:
+    """The files of a plugin while its skills and agents state their facts in them.
+
+    `state` is the only way to change one here, and it knows the facts of one component. So it
+    refuses a file that another component names too, whatever the two kinds are.
+    """
+
+    plugin: str
+    components: tuple[Component, ...]
+    """Those of the IR, and each skill that only the target registers."""
+    _files: dict[str, File]
+
+    @property
+    def files(self) -> Mapping[str, File]:
+        return self._files
+
+    def state(self, writer: Skill | Agent, path: str, file: File) -> None:
+        """Put the file with the facts of its writer. Nothing else can read one that is new."""
+        if path in self._files:
+            for other in self.components:
+                same = (other.kind, other.path) == (writer.kind, writer.path)
+                if not same and _reads(other, path):
+                    raise Rejected(
+                        "OUTPUT_CONFLICT",
+                        f"{self.plugin}: xchg must change {path!r} for {writer.kind.value} "
+                        f"{writer.path!r}, but {other.kind.value} {other.path!r} also has its "
+                        "facts in it",
+                    )
+        self._files[path] = file
 
 
 class InPlace(Enum):
@@ -572,10 +606,11 @@ class Builder:
             self._follow_target(plugin, origin, hooks, result)
         stored = self._found_by_target(plugin, origin, named, result)
         own = origin == self.target and isinstance(plugin.source, LocalSource)
+        stating = StatedFiles(plugin.name, (*plugin.components, *stored), result)
         for skill in (*plugin.of(Skill), *stored):
-            self._state_invocation(plugin, skill, result, own=own)
-            self._state_facts(plugin, skill, result)
-        agents = self._state_agents(plugin, origin, named, result)
+            self._state_invocation(plugin, skill, stating, own=own)
+            self._state_facts(plugin, skill, stating)
+        agents = self._state_agents(plugin, origin, named, stating)
         self._note_unlisted(plugin, result)
         return Payload(result, hooks, agents)
 
@@ -684,7 +719,7 @@ class Builder:
                 return f"; it preloads {', '.join(agent.skills)}" if agent.skills else ""
 
     def _state_invocation(
-        self, plugin: Plugin, skill: Skill, result: dict[str, File], *, own: bool
+        self, plugin: Plugin, skill: Skill, stating: StatedFiles, *, own: bool
     ) -> None:
         """Write a skill's policy where the target reads it; a tree that agrees is unchanged.
 
@@ -701,9 +736,9 @@ class Builder:
                 f"{skill.invocation.value} became {applied.value}: "
                 "the target cannot turn off user invocation",
             )
-        facts = skillfacts.read(result, skill.path, plugin.name)
+        facts = skillfacts.read(stating.files, skill.path, plugin.name)
         changed = invocation.write(
-            result,
+            stating.files,
             skill.path,
             encoding,
             skill.invocation,
@@ -711,7 +746,7 @@ class Builder:
             ignored_frontmatter=own and facts is None and not skill.governs,
         )
         for path, file in changed.items():
-            result[path] = file
+            stating.state(skill, path, file)
             openai = path.endswith("/" + invocation.OPENAI_FILE)
             written = Encoding.OPENAI if openai else Encoding.FRONTMATTER
             states = invocation.nearest(written, skill.invocation)
@@ -722,27 +757,27 @@ class Builder:
                 f"States the skill's invocation policy as {states.value}",
             )
 
-    def _state_facts(self, plugin: Plugin, skill: Skill, result: dict[str, File]) -> None:
+    def _state_facts(self, plugin: Plugin, skill: Skill, stating: StatedFiles) -> None:
         """Make the sidecar state the IR's facts; a skill that governs nothing needs none."""
         path = f"{skill.path}/{invocation.SIDECAR_FILE}"
         wanted = SkillFacts(skill.invocation, skill.governs)
-        stated = skillfacts.read(result, skill.path, plugin.name)
+        stated = skillfacts.read(stating.files, skill.path, plugin.name)
         if stated == wanted or (stated is None and not skill.governs):
             return
         data = dumps(skillfacts.encode(wanted))
         if stated is None:
-            result[path] = File(data, 0o644)
+            stating.state(skill, path, File(data, 0o644))
             self.note(plugin.name, Code.DERIVED, path, "States the skill's governed actions")
             return
-        before = result[path]
-        result[path] = File(data, before.mode)
+        before = stating.files[path]
+        stating.state(skill, path, File(data, before.mode))
         detail = "States the skill's facts as the IR does"
         if before.data != dumps(skillfacts.encode(stated)):
             detail += "; the file was also reformatted"
         self.note(plugin.name, Code.REWRITTEN, path, detail)
 
     def _state_agents(
-        self, plugin: Plugin, origin: Convention, named: Named, result: dict[str, File]
+        self, plugin: Plugin, origin: Convention, named: Named, stating: StatedFiles
     ) -> dict[str, Fate]:
         """Make each agent file state the facts in the IR, or report what the target loses.
 
@@ -752,6 +787,7 @@ class Builder:
         The result has what the target does with each agent.
         """
         fates: dict[str, Fate] = {}
+        result = stating.files
         own = origin == self.target
         match self.target.agent_file:
             case NoAgentFile():
@@ -789,7 +825,7 @@ class Builder:
                     header = self._header(plugin, agent, held, tools)
                     plain = agentheader.states_nothing(header)
                     if agent.path in result or not plain:  # a directory states nothing
-                        self._state_agent(plugin, origin, agent, header, table, result)
+                        self._state_agent(plugin, origin, agent, header, table, stating)
         return fates
 
     def _header(
@@ -829,7 +865,7 @@ class Builder:
                     self.note(plugin.name, Code.UNSUPPORTED, agent.path, detail)
                 return written.tools
 
-    def _withhold(self, plugin: Plugin, agent: Agent, result: dict[str, File]) -> None:
+    def _withhold(self, plugin: Plugin, agent: Agent, result: Mapping[str, File]) -> None:
         """Report an agent without a tool, for which the target has no form. Its file stays."""
         _ = component_file(result, agent, plugin.name)
         target = self.target.name
@@ -861,9 +897,9 @@ class Builder:
         agent: Agent,
         header: agentheader.Header,
         table: ToolTable,
-        result: dict[str, File],
+        stating: StatedFiles,
     ) -> None:
-        file = component_file(result, agent, plugin.name)
+        file = component_file(stating.files, agent, plugin.name)
         own = origin == self.target
         keys = agentheader.Keys.OWN if own else agentheader.Keys.OF_ANOTHER_HOST
         match agentheader.write(file.data, header, table, keys, f"{plugin.name}: {agent.path}"):
@@ -877,7 +913,7 @@ class Builder:
                 self.note(plugin.name, Code.DROPPED, agent.path, detail)
                 return
             case agentheader.Written(data=data, differs=differs, dropped=dropped):
-                result[agent.path] = File(data, file.mode)
+                stating.state(agent, agent.path, File(data, file.mode))
         reason = (
             f"because the file did not state the same {', '.join(differs)}"
             if differs
@@ -956,7 +992,7 @@ class Builder:
         self.note(plugin.name, Code.DROPPED, agent.path, detail)
 
     def _lose_denials(
-        self, plugin: Plugin, origin: Convention, agent: Agent, result: dict[str, File]
+        self, plugin: Plugin, origin: Convention, agent: Agent, result: Mapping[str, File]
     ) -> None:
         """Report a key that denies tools to an agent with every other one. Only the file tells.
 
@@ -1605,6 +1641,21 @@ def component_file(files: Mapping[str, File], component: Component, plugin: str)
     if file is None:
         raise Rejected("INVALID_SHAPE", f"{plugin}: {component.path} is not a file")
     return file
+
+
+def _reads(component: Component, path: str) -> bool:
+    """Whether a component has its facts in this file, which its path can name as a directory.
+
+    A skill states facts in files of its own. An agent states them in one file, and a directory of
+    agents states none.
+    """
+    match component:
+        case Skill():
+            return path in {f"{component.path}/{name}" for name in invocation.STATING_FILES}
+        case Agent():
+            return path == component.path
+        case Command() | Hooks() | Mcp() | Instruction():
+            return PluginPath.of_key(path).within(PluginPath.of_key(component.path))
 
 
 def _own_fields(form: Format) -> frozenset[str]:

@@ -1,0 +1,42 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 4,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "source": "source/review",
+          "invocation": "EXPLICIT_ONLY",
+          "governs": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "review",
+          "path": "skills/review/SKILL.md",
+          "source": "source/review/SKILL.md",
+          "description": "Review a change.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        }
+      ]
+    }
+  ]
+}
