@@ -15,6 +15,7 @@ from xchg.discovery import (
     COPILOT_AGENT_PLUGINS_HOOKS,
     COPILOT_HOOKS,
     CopilotManifest,
+    FixedHooks,
     Named,
     component_at,
     copilot_manifest,
@@ -309,7 +310,7 @@ def _nameable(plugin: Plugin, hooks: RegisteredHooks) -> None:
     named = with_manifest(Named(), COPILOT.name, hooks.manifest)
     for path in hooks.paths:
         loads = component_at(COPILOT.name, Kind.HOOKS, path, named) == path
-        if named.copilot is CopilotManifest.AGENT_PLUGINS and not loads:
+        if isinstance(named.hooks, FixedHooks) and not loads:
             raise Rejected(
                 "UNSUPPORTED_MANIFEST",
                 f"{plugin.name}: an Agent Plugins manifest of copilot cannot name {path}, and "

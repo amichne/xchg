@@ -7,7 +7,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from xchg.discovery import CopilotManifest, HooksKey, HostName, Named, component_at
+from xchg.discovery import (
+    COPILOT_AGENT_PLUGINS_HOOKS,
+    FixedHooks,
+    HooksKey,
+    HostName,
+    Named,
+    component_at,
+)
 from xchg.hosts import HOSTS, amp
 from xchg.ir import Kind
 from xchg.paths import File, Memory
@@ -80,7 +87,7 @@ FINDS: list[tuple[HostName, JsonObject, Named, dict[Kind, set[str]]]] = [
     (
         HostName.COPILOT,
         AGENT_PLUGIN,
-        Named(copilot=CopilotManifest.AGENT_PLUGINS),
+        Named(hooks=FixedHooks((COPILOT_AGENT_PLUGINS_HOOKS,))),
         {Kind.HOOKS: {"com.github.copilot/hooks/hooks.json"}},
     ),
     (

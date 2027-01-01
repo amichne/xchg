@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from xchg.ir import Kind
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
     from xchg.jsonvalue import Json, JsonObject
 
@@ -107,6 +107,16 @@ class HooksKey(Enum):
     """No page says what the value does, so nothing may rely on it."""
 
 
+@dataclass(frozen=True, slots=True)
+class FixedHooks:
+    """The format of the manifest has no `hooks` field, so the host loads these files and no other."""
+
+    paths: tuple[str, ...]
+
+
+type HooksRule = HooksKey | FixedHooks
+
+
 class CopilotManifest(Enum):
     """Which format a root `plugin.json` of Copilot has. Its `$schema` alone decides."""
 
@@ -131,17 +141,29 @@ def copilot_manifest(manifest: JsonObject) -> CopilotManifest:
     return CopilotManifest.AGENT_PLUGINS if supported else CopilotManifest.UNSUPPORTED
 
 
-def hooks_key(host: HostName, manifest: JsonObject) -> HooksKey:
-    """docs/evaluation.md cites the page of each vendor."""
+def hooks_rule(host: HostName, manifest: JsonObject) -> HooksRule:
+    """What `hooks` means in a manifest of this host. docs/evaluation.md cites each vendor's page."""
     match host:
         case HostName.CODEX:
-            documents = _codex_documents
+            return _documented(manifest, _codex_documents)
         case HostName.COPILOT:
-            if copilot_manifest(manifest) is not CopilotManifest.LEGACY:
-                return HooksKey.ABSENT  # the page says that Copilot ignores the field
-            documents = _copilot_documents
+            return _copilot_rule(manifest)
         case HostName.CLAUDE | HostName.AMP | HostName.PI:
             return HooksKey.ABSENT
+
+
+def _copilot_rule(manifest: JsonObject) -> HooksRule:
+    """Copilot alone reads the format of a manifest from its `$schema`."""
+    match copilot_manifest(manifest):
+        case CopilotManifest.LEGACY:
+            return _documented(manifest, _copilot_documents)
+        case CopilotManifest.AGENT_PLUGINS:
+            return FixedHooks((COPILOT_AGENT_PLUGINS_HOOKS,))
+        case CopilotManifest.UNSUPPORTED:
+            return FixedHooks(())  # Copilot rejects the whole plugin
+
+
+def _documented(manifest: JsonObject, documents: Callable[[Json], bool]) -> HooksKey:
     if "hooks" not in manifest:
         return HooksKey.ABSENT
     return HooksKey.REPLACES if documents(manifest["hooks"]) else HooksKey.UNDOCUMENTED
@@ -170,16 +192,15 @@ class Named:
     """The agents directory. Claude has its own rule, so it does not use this value."""
     claude_agents: ClaudeAgents = ClaudeAgents()
     claude_hooks: ClaudeHooks = ClaudeHooks.MANIFEST
-    hooks: HooksKey = HooksKey.ABSENT
+    hooks: HooksRule = HooksKey.ABSENT
     """For Codex and Copilot. Claude has its own rule, so it does not use this value."""
-    copilot: CopilotManifest = CopilotManifest.LEGACY
     mcp: str | None = None
     """The MCP file, which Claude reads in place of the one at its default location."""
 
 
 def with_manifest(named: Named, host: HostName, manifest: JsonObject) -> Named:
     """`named`, with what the manifest of Codex or Copilot says about the default hook files."""
-    return replace(named, hooks=hooks_key(host, manifest), copilot=copilot_manifest(manifest))
+    return replace(named, hooks=hooks_rule(host, manifest))
 
 
 @dataclass(frozen=True, slots=True)
@@ -253,7 +274,7 @@ def _codex(kind: Kind, named: Named) -> Location:
         case Kind.SKILL:
             return Nowhere() if named.skills is None else SkillsIn(named.skills)
         case Kind.HOOKS:
-            return _default_hooks(named, (CODEX_HOOKS,))
+            return _default_hooks(named.hooks, (CODEX_HOOKS,))
         case Kind.AGENT | Kind.COMMAND | Kind.MCP | Kind.INSTRUCTION:
             return Nowhere()
 
@@ -265,19 +286,15 @@ def _copilot(kind: Kind, named: Named) -> Location:
         case Kind.AGENT:
             return Nowhere() if named.agents is None else MarkdownIn(named.agents)
         case Kind.HOOKS:
-            match named.copilot:
-                case CopilotManifest.LEGACY:
-                    return _default_hooks(named, COPILOT_LEGACY_HOOKS)
-                case CopilotManifest.AGENT_PLUGINS:
-                    return Files((COPILOT_AGENT_PLUGINS_HOOKS,))
-                case CopilotManifest.UNSUPPORTED:
-                    return Nowhere()
+            return _default_hooks(named.hooks, COPILOT_LEGACY_HOOKS)
         case Kind.COMMAND | Kind.MCP | Kind.INSTRUCTION:
             return Nowhere()
 
 
-def _default_hooks(named: Named, paths: tuple[str, ...]) -> Location:
-    match named.hooks:
+def _default_hooks(rule: HooksRule, paths: tuple[str, ...]) -> Location:
+    match rule:
+        case FixedHooks(fixed):
+            return Files(fixed)
         case HooksKey.REPLACES:
             return Nowhere()
         case HooksKey.ABSENT | HooksKey.UNDOCUMENTED:

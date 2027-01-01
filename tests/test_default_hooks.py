@@ -459,3 +459,60 @@ def test_a_stored_file_at_the_place_of_an_agent_plugin_rejects(tmp_path: Path) -
     assert HOSTS["copilot"].project(legacy, tmp_path).files
     source = agent_plugin(tmp_path, FILE, ROOT_FILE, hooks=(), origin="pi")
     assert HOSTS["copilot"].project(source, tmp_path).files
+
+
+SCHEMAS = [AGENT_PLUGINS.format(version) for version in (*VERSIONS, "2.0.0")]
+KEPT: dict[str, Json] = {"codex": [f"./{OWN}"], "claude": f"./{OWN}"}
+
+
+@pytest.mark.parametrize("schema", SCHEMAS)
+@pytest.mark.parametrize("host", ["codex", "claude"])
+def test_the_schema_of_another_host_says_nothing_about_its_hooks(
+    host: str, schema: str, tmp_path: Path
+) -> None:
+    """Only Copilot reads the format of a manifest from `$schema`."""
+    manifest: JsonObject = {"$schema": schema, "hooks": KEPT[host]}
+    source = tree(tmp_path, host, manifest, {}, OWN)
+    checked = check(HOSTS[host], source)
+    assert hook_paths(checked.market) == [OWN]
+    name = "/".join(TREES[host][1:])
+    written = json.loads(HOSTS[host].project(checked.market, source).files[name].data)
+    assert (written["$schema"], written["hooks"]) == (schema, KEPT[host])
+
+
+@pytest.mark.parametrize("schema", SCHEMAS)
+def test_the_schema_of_codex_keeps_the_value_that_replaces_the_default(
+    schema: str, tmp_path: Path
+) -> None:
+    manifest: JsonObject = {"$schema": schema, "hooks": [f"./{OWN}"]}
+    source = tree(tmp_path, "codex", manifest, {}, OWN, FILE)
+    assert hook_paths(check(HOSTS["codex"], source).market) == [OWN]
+
+
+@pytest.mark.parametrize("schema", SCHEMAS)
+def test_the_schema_of_codex_keeps_the_default_file(schema: str, tmp_path: Path) -> None:
+    source = tree(tmp_path, "codex", {"$schema": schema}, {}, FILE)
+    market = check(HOSTS["codex"], source).market
+    assert hook_paths(market) == [FILE]
+    name = "/".join(TREES["codex"][1:])
+    written = json.loads(HOSTS["codex"].project(market, source).files[name].data)
+    assert written == json.loads((source / name).read_bytes())
+
+
+@pytest.mark.parametrize("schema", SCHEMAS)
+@pytest.mark.parametrize("host", ["codex", "claude"])
+def test_the_schema_in_an_ir_of_another_origin_keeps_its_hooks(
+    host: str, schema: str, tmp_path: Path
+) -> None:
+    sections: JsonObject = {host: {"manifest": {"$schema": schema}}}
+    source = composed(tmp_path, hooks=(OWN,), sections=sections)
+    plain = composed(tmp_path, hooks=(OWN,), sections={host: {"manifest": {}}})
+    name = next(
+        path
+        for path in HOSTS[host].project(source, tmp_path).files
+        if path.endswith(TREES[host][2])
+    )
+    written = json.loads(HOSTS[host].project(source, tmp_path).files[name].data)
+    assert written.pop("$schema") == schema
+    assert written["hooks"]
+    assert written == json.loads(HOSTS[host].project(plain, tmp_path).files[name].data)

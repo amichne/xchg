@@ -25,12 +25,14 @@ from xchg.agenttools import EmptyList, NoAgentFile, ToolTable
 from xchg.claudehooks import InlineHooks, Manifest, NoInlineHooks, NoManifest
 from xchg.discovery import (
     CLAUDE_HOOKS,
-    CopilotManifest,
+    FixedHooks,
     HookFile,
     HooksKey,
+    HooksRule,
     HostName,
     Named,
     found,
+    hooks_rule,
     registers_agent,
     with_manifest,
 )
@@ -779,7 +781,7 @@ class Builder:
                     "STORED_HOOKS",
                     f"{plugin.name}: {self.target.name} loads hooks from {path} by default, but "
                     "xchg registers no hooks there for the plugin, and "
-                    f"{_keeps_no_default(self.target.name, named.copilot)}",
+                    f"{_keeps_no_default(self.target.name, named.hooks)}",
                 )
 
     def _written(self, plugin: Plugin, stored: Iterable[str]) -> dict[str, File]:
@@ -1506,12 +1508,12 @@ def claude_manifest(plugin: Plugin) -> Manifest:
     return section(plugin.extensions, CLAUDE.name, "manifest") or {}
 
 
-def _keeps_no_default(target: HostName, copilot: CopilotManifest) -> str:
+def _keeps_no_default(target: HostName, rule: HooksRule) -> str:
     """Why the manifest of the projection does not keep its host from a default hook file."""
     match target:
         case HostName.CLAUDE:
             return "no manifest keeps Claude from that"
-        case HostName.COPILOT if copilot is CopilotManifest.AGENT_PLUGINS:
+        case HostName.COPILOT if isinstance(rule, FixedHooks):
             return "no field of an Agent Plugins manifest replaces the default"
         case HostName.CODEX | HostName.COPILOT | HostName.AMP | HostName.PI:
             return (
@@ -1676,8 +1678,11 @@ def mark_default(extension: JsonObject, host: Convention, manifest: JsonObject) 
 
     An Agent Plugins manifest can name none, so its format already says it.
     """
-    if with_manifest(Named(), host.name, manifest).copilot is CopilotManifest.LEGACY:
-        extension["hooks"] = HooksNamed.DEFAULT.value
+    match hooks_rule(host.name, manifest):
+        case HooksKey():
+            extension["hooks"] = HooksNamed.DEFAULT.value
+        case FixedHooks():
+            pass
 
 
 def hooks_named(plugin: Plugin, host: Convention) -> HooksNamed:
@@ -1690,11 +1695,11 @@ def hooks_named(plugin: Plugin, host: Convention) -> HooksNamed:
     named = with_manifest(Named(), host.name, manifest)
     sections = plugin.extensions.get(host.name)
     if not isinstance(sections, dict) or "hooks" not in sections:
-        return (
-            HooksNamed.DEFAULT
-            if named.copilot is CopilotManifest.AGENT_PLUGINS
-            else HooksNamed.STATED
-        )
+        match named.hooks:
+            case HooksKey():
+                return HooksNamed.STATED
+            case FixedHooks():
+                return HooksNamed.DEFAULT
     where = f"{plugin.name}: extensions.{host.name}.hooks"
     if sections["hooks"] != HooksNamed.DEFAULT.value:
         raise Rejected("INVALID_EXTENSION", f"{where} must be {HooksNamed.DEFAULT.value!r}")
