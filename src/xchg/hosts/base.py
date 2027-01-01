@@ -1406,19 +1406,23 @@ class Builder:
 
         The IR can keep a `hooks` value for the target. On another host than the origin it loses
         each path at which the projection writes no hook file for the target. Bindings have no file
-        in the source, so with them the origin also loses a path at which there is none.
+        in the source, so with them the origin also loses a path at which there is none. No host
+        keeps the path of a file whose hooks are in the one document too, because it would run them
+        twice.
         """
         match form:
             case InPlace():
                 paths = self._hooks_in_place(plugin, payload)
                 own = hook_paths(plugin)
+                merged = frozenset[str]()
             case OneDocument():
                 paths = self._hooks_in_one(plugin, form, payload)
                 own = frozenset(paths)
+                merged = hook_paths(plugin)
         manifest = dict(section(plugin.extensions, self.target.name, "manifest") or {})
-        if self.market.origin != self.target.name or plugin.of(HookBindings):
-            own_file = self.market.origin == self.target.name
-            translated = set[str]() if own_file else hook_paths(plugin)
+        foreign = self.market.origin != self.target.name
+        if foreign or merged or plugin.of(HookBindings):
+            translated = hook_paths(plugin) if foreign else merged
             nameable = (payload.files.keys() - translated) | set(paths)
             self._keep_named(plugin, "manifest", manifest, nameable)
             self._keep_named(plugin, "entry", entry, nameable)

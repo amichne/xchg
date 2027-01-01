@@ -15,6 +15,7 @@ from test_project_hook_bindings import (
     bound,
     files,
     kit,
+    loaded_paths,
     project,
     refusal,
     registered,
@@ -221,24 +222,24 @@ def test_a_manifest_that_names_the_bindings_replaces_the_default_file(
 
 
 DEFAULT = "hooks/hooks.json"
-ACCEPTED: list[tuple[HookHost, tuple[str, ...], JsonObject, str]] = [
-    (HookHost.CODEX, (GUARD,), {"manifest": {"hooks": "./" + GUARD}}, GUARD),
-    (HookHost.CODEX, (GUARD,), {"manifest": {"hooks": ["./" + GUARD]}}, GUARD),
-    (HookHost.COPILOT, (GUARD,), {"manifest": {"hooks": "./" + GUARD}}, GUARD),
-    (HookHost.COPILOT, (GUARD,), {"manifest": {"hooks": GUARD}}, GUARD),
-    (HookHost.CLAUDE, (GUARD,), {"manifest": {"hooks": "./" + GUARD}}, GUARD),
-    (HookHost.CLAUDE, (DEFAULT, GUARD), {"manifest": {"hooks": "./" + GUARD}}, DEFAULT),
-    (HookHost.CLAUDE, (DEFAULT,), {}, DEFAULT),
-    (HookHost.CODEX, (DEFAULT,), {}, DEFAULT),
-    (HookHost.CODEX, (DEFAULT,), DEFAULT_MARK, DEFAULT),
-    (HookHost.COPILOT, (DEFAULT,), {}, DEFAULT),
-    (HookHost.COPILOT, (DEFAULT,), DEFAULT_MARK, DEFAULT),
+ACCEPTED: list[tuple[HookHost, tuple[str, ...], JsonObject]] = [
+    (HookHost.CODEX, (GUARD,), {"manifest": {"hooks": "./" + GUARD}}),
+    (HookHost.CODEX, (GUARD,), {"manifest": {"hooks": ["./" + GUARD]}}),
+    (HookHost.COPILOT, (GUARD,), {"manifest": {"hooks": "./" + GUARD}}),
+    (HookHost.COPILOT, (GUARD,), {"manifest": {"hooks": GUARD}}),
+    (HookHost.CLAUDE, (GUARD,), {"manifest": {"hooks": "./" + GUARD}}),
+    (HookHost.CLAUDE, (DEFAULT, GUARD), {"manifest": {"hooks": "./" + GUARD}}),
+    (HookHost.CLAUDE, (DEFAULT,), {}),
+    (HookHost.CODEX, (DEFAULT,), {}),
+    (HookHost.CODEX, (DEFAULT,), DEFAULT_MARK),
+    (HookHost.COPILOT, (DEFAULT,), {}),
+    (HookHost.COPILOT, (DEFAULT,), DEFAULT_MARK),
 ]
 
 
-@pytest.mark.parametrize(("origin", "paths", "extension", "file"), ACCEPTED)
-def test_the_origin_gets_the_file_of_bindings_that_it_loads(
-    origin: HookHost, paths: tuple[str, ...], extension: JsonObject, file: str, tmp_path: Path
+@pytest.mark.parametrize(("origin", "paths", "extension"), ACCEPTED)
+def test_the_origin_gets_each_file_of_bindings_that_it_loads(
+    origin: HookHost, paths: tuple[str, ...], extension: JsonObject, tmp_path: Path
 ) -> None:
     hooks = [bound(path, stop(f"echo {index}")) for index, path in enumerate(paths)]
     source = kit(tmp_path, origin, *hooks, extensions={origin.value: extension})
@@ -246,9 +247,9 @@ def test_the_origin_gets_the_file_of_bindings_that_it_loads(
         HOSTS, "written"
     )
     projection = project(source, origin, tmp_path)
-    assert registered(projection, origin).keys() == {file}
-    for index in range(len(paths)):
-        assert f"echo {index}".encode() in files(projection, origin)[file]
+    assert loaded_paths(projection, origin) == set(paths)
+    for index, path in enumerate(paths):
+        assert f"echo {index}".encode() in files(projection, origin)[path]
 
 
 STATES: dict[HookHost, list[JsonObject]] = {
@@ -339,8 +340,8 @@ def test_what_a_target_accepts_the_origin_registers(
     assert place not in dict(READ_BY_ITSELF)
     if origin == "pi":
         return
-    found = registered(project(source, origin, tmp_path), origin).keys()
-    merged = origin == "claude" and size > 1
+    found = loaded_paths(project(source, origin, tmp_path), HookHost(origin))
+    merged = origin == "claude" and state == 0 and len({*paths} - {"hooks/hooks.json"}) > 1
     assert found == ({"hooks/hooks.json"} if merged else set(paths))
 
 

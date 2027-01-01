@@ -224,6 +224,18 @@ def registered(projection: Projection, target: str) -> dict[str, bytes]:
     return {hooks.path: written[hooks.path] for hooks in plugin.of(Hooks)}
 
 
+def loaded_paths(projection: Projection, target: HookHost) -> set[str]:
+    """Each hook file that the target loads, also one that a list of Claude names.
+
+    An ingest of Claude keeps such a list as it is, and has no component for its files.
+    """
+    written = files(projection, target)
+    fields: JsonObject = json.loads(written.get(MANIFEST[target], b"{}"))
+    value = fields.get("hooks")
+    listed = value if isinstance(value, list) else []
+    return {*registered(projection, target), *(str(item).removeprefix("./") for item in listed)}
+
+
 @pytest.mark.parametrize(("origin", "target", "size"), PAIRS)
 def test_each_binding_is_in_a_registered_file_or_in_a_dropped_finding(
     origin: HookHost, target: str, size: int, tmp_path: Path
@@ -653,13 +665,13 @@ def test_a_hook_file_also_replaces_a_value_of_the_target(tmp_path: Path) -> None
     assert dropped == ["codex.manifest.hooks"]
 
 
-def test_claude_gets_no_path_back_at_which_its_own_hooks_were_merged(tmp_path: Path) -> None:
+def test_claude_keeps_each_file_that_its_own_manifest_names(tmp_path: Path) -> None:
     extensions: JsonObject = {"claude": {"manifest": {"hooks": ["./" + GUARD, "./" + OTHER]}}}
     hooks = (bound(GUARD, stop("a")), bound(OTHER, stop("b")))
     projection = project(kit(tmp_path, "claude", *hooks, extensions=extensions), "claude", tmp_path)
-    assert "hooks" not in manifest(projection, "claude")
-    assert registered(projection, "claude").keys() == {"hooks/hooks.json"}
-    assert "claude.manifest.hooks" in {f.subject for f in projection.findings}
+    assert manifest(projection, "claude")["hooks"] == ["./" + GUARD, "./" + OTHER]
+    assert loaded_paths(projection, HookHost.CLAUDE) == {GUARD, OTHER}
+    assert "claude.manifest.hooks" not in {f.subject for f in projection.findings}
 
 
 def test_an_mcp_file_stays_beside_the_bindings(tmp_path: Path) -> None:

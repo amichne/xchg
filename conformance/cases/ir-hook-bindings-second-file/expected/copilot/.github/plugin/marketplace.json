@@ -1,0 +1,17 @@
+{
+  "name": "tools",
+  "owner": {
+    "name": "tools"
+  },
+  "metadata": {
+    "pluginRoot": ".github/plugin"
+  },
+  "plugins": [
+    {
+      "name": "kit",
+      "source": "kit",
+      "version": "1.0.0",
+      "description": "The default file of Claude beside one that its manifest names."
+    }
+  ]
+}

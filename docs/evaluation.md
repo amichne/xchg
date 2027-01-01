@@ -2491,7 +2491,7 @@ order of the files. So no hook is lost because of another file.
 
 | Target | One hook file | Several hook files |
 | --- | --- | --- |
-| Claude | is translated at its path | become `hooks/hooks.json` |
+| Claude | is translated at its path | become `hooks/hooks.json`. From Claude itself, see [below](#hook-files-of-the-origin) |
 | Codex | is translated at its path | are each translated at their path |
 | Copilot | becomes `hooks.json` | become `hooks.json` |
 
@@ -2604,7 +2604,7 @@ a tool is what a finding compares with the matcher of the target.
 
 | Target | File | Manifest |
 | --- | --- | --- |
-| Claude | one hook component: its path; several: `hooks/hooks.json` | `hooks` for another path than the default |
+| Claude | one hook component: its path; several: `hooks/hooks.json`; from Claude itself see [below](#hook-files-of-the-origin) | `hooks` for another path than the default |
 | Codex | one file for each component, at its path | `hooks` lists them, or the plugin has the mark of the default place |
 | Copilot | `hooks.json`; from Copilot itself the path of the component | `hooks`, except in an Agent Plugins manifest |
 | Amp, Pi | none | none |
@@ -2681,6 +2681,21 @@ The findings about a changed payload file do not speak of bindings, because ther
 number counts the files. A stored hook file that the target would load beside the written one rejects
 with `STORED_HOOKS`, as in every projection.
 
+#### Hook files of the origin
+
+A projection to the origin registers each hook as often as the origin loaded it. This holds for files,
+for bindings, and for a mix:
+
+- Codex gets one file for each component, and its manifest lists each path once.
+- Copilot loads the hooks of one component, which has its file at its path.
+- Claude gets each component at its path when its manifest can register them so. That is when the kept
+  `hooks` value loads exactly the files of the components, and then the value stays as it is. Without
+  such a value it is when one component only is not at `hooks/hooks.json`, and then `hooks` names it. So
+  the default file and a second one that the manifest names come back with their bytes. The
+  `ir-hook-bindings-second-file` case has both.
+- Any other set of several components for Claude becomes `hooks/hooks.json`. A kept value then loses each
+  path whose hooks are in that document, with a `DROPPED` finding, because Claude would run them twice.
+
 No host ran the files of the cases `ir-hook-bindings*`. They come from the same writer as the hook
 files that the runs cover.
 
@@ -2688,7 +2703,7 @@ files that the runs cover.
 
 Amp is outside this model because it registers no hook file, so its hooks stay
 `REFERENCE_ONLY`. Pi is outside it because a generated `native.ts` registers its hooks in
-code. Amp's 13 hook files and Pi's 11 hook files in the cases are therefore not in the table.
+code. Amp's 14 hook files and Pi's 12 hook files in the cases are therefore not in the table.
 
 This is what every other hook file under `conformance/cases` reads as, with the host whose
 tree holds it. A Copilot tree also carries its origin's hook files in the origin's shape.
@@ -2701,9 +2716,9 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 51 | 44 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
-| Codex | 53 | 43 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
-| Copilot | 33 | 31 | `POWERSHELL` 2 |
+| Claude | 55 | 48 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
+| Codex | 56 | 46 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
+| Copilot | 36 | 34 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -2797,6 +2812,13 @@ The files that reject are not in these totals.
 | `ir-hook-bindings-camel-case/expected/codex/.agents/plugins/kit/hooks/turns.json` | 1 | 1 | none |
 | `ir-hook-bindings-camel-case/expected/copilot/kit/hooks/turns.json` | 3 | 3 | none |
 | `ir-hook-bindings-in-directory/input/source/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-second-file/expected/claude/kit/hooks/hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings-second-file/expected/claude/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-second-file/expected/codex/.agents/plugins/kit/hooks/hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings-second-file/expected/codex/.agents/plugins/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-second-file/expected/copilot/.github/plugin/kit/hooks/native.json` | none | none | rejects with `INVALID_SHAPE` |
+| `ir-hook-bindings-second-file/expected/copilot/.github/plugin/kit/hooks.json` | 3 | 3 | none |
+| `ir-hook-bindings-second-file/input/kit/hooks/native.json` | 1 | 1 | none |
 | `ir-hook-bindings-stored-default/input/kit/hooks/hooks.json` | 1 | 1 | none |
 | `ir-hook-bindings-stored-file/expected/claude/plugins/kit/hooks/turns.json` | 1 | 1 | none |
 | `ir-hook-bindings-stored-file/expected/codex/kit/hooks/turns.json` | 1 | 1 | none |

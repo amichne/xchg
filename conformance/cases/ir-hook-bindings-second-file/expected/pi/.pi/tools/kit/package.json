@@ -1,0 +1,16 @@
+{
+  "name": "tools-pi-kit",
+  "version": "1.0.0",
+  "description": "The default file of Claude beside one that its manifest names.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [],
+    "extensions": [
+      "./native.ts"
+    ]
+  }
+}

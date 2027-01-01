@@ -1,0 +1,6 @@
+{
+  "name": "kit",
+  "version": "1.0.0",
+  "description": "The default file of Claude beside one that its manifest names.",
+  "hooks": "./hooks.json"
+}
