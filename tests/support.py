@@ -61,6 +61,24 @@ def rejection(case: Path) -> str | None:
     return code if isinstance(code, str) else None
 
 
+STORED_HOOKS = {
+    (case, target)
+    for case in ("claude-entry-hooks", "ir-hidden-hooks", "ir-stored-claude-manifest")
+    for target in ("codex", "copilot")
+}
+"""Projections that a case does not list and that reject with this code.
+
+The plugin stores a hook file where the target loads hooks by default, and has no hook component.
+"""
+
+
+def declared(case: Path, target: str, code: str) -> bool:
+    """Whether a pair of any case and any host may reject with this code."""
+    if (case.name, target) in STORED_HOOKS and code == "STORED_HOOKS":
+        return True
+    return code in (rejection(case), check_rejection(case), projection_rejection(case))
+
+
 CASES = [
     case
     for case in ALL_CASES

@@ -321,7 +321,7 @@ class Claude:
                     )
         named = _named(manifest, entry)
         _unregistered(build, plugin, skills, payload, _unloaded(named.claude_hooks, hooks.paths))
-        build.report_found(plugin, stored, named)
+        build.report_found(plugin, stored, named, hooks)
         return entry
 
     def _hooks(

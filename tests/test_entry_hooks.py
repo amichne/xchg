@@ -105,38 +105,18 @@ HIDDEN = (
     "The inline hooks of the catalog entry replace this file on Claude, which has no plugin.json for "
     "the plugin, so Claude does not load it, and xchg carries it as a file"
 )
-ELSEWHERE = {
-    "claude": "",
-    "codex": (
-        "; the documentation of codex says that it loads this file by default when the manifest has "
-        "no 'hooks', so codex can run what Claude does not"
-    ),
-    "copilot": (
-        "; the documentation of copilot names this path as a place of hooks, so copilot can run "
-        "what Claude does not"
-    ),
-    "amp": "",
-    "pi": "",
-}
+KEEPS_A_COPY = ["claude", "amp", "pi"]
+"""Codex and Copilot load the file by default, so test_default_hooks.py has their rejection."""
 
 
-@pytest.mark.parametrize("target", PLACES)
+@pytest.mark.parametrize("target", KEEPS_A_COPY)
 def test_each_projection_carries_a_hidden_file_and_reports_it(target: str, tmp_path: Path) -> None:
     source = native(tmp_path, {"hooks": event("Stop")})
     projection = HOSTS[target].project(source, tmp_path)
     data = (tmp_path / "plugins/kit" / FILE).read_bytes()
     assert projection.files[f"{PLACES[target]}/{FILE}"].data == data
-    assert about(projection.findings, FILE) == [(Code.REFERENCE_ONLY, HIDDEN + ELSEWHERE[target])]
+    assert about(projection.findings, FILE) == [(Code.REFERENCE_ONLY, HIDDEN)]
     assert hook_paths(HOSTS[target].ingest(Memory(projection.files))) == []
-
-
-@pytest.mark.parametrize(
-    ("target", "manifest"), [("codex", ".codex-plugin/plugin.json"), ("copilot", "plugin.json")]
-)
-def test_no_manifest_names_a_hidden_file(target: str, manifest: str, tmp_path: Path) -> None:
-    source = native(tmp_path, {"hooks": event("Stop")})
-    files = HOSTS[target].project(source, tmp_path).files
-    assert "hooks" not in json.loads(files[f"{PLACES[target]}/{manifest}"].data)
 
 
 def test_check_reports_a_hidden_file(tmp_path: Path) -> None:
@@ -152,8 +132,10 @@ def test_a_file_that_claude_loads_is_not_reported_as_hidden(target: str, tmp_pat
     assert not any("replace this file" in f.detail for f in findings)
 
 
-@pytest.mark.parametrize("target", RUN)
-@pytest.mark.parametrize("manifest", [None, {"name": "kit"}], ids=["alone", "plugin.json"])
+@pytest.mark.parametrize(
+    ("manifest", "target"),
+    [(None, "amp"), (None, "pi"), *(({"name": "kit"}, target) for target in RUN)],
+)
 def test_the_lost_inline_hooks_are_named(
     manifest: JsonObject | None, target: str, tmp_path: Path
 ) -> None:
@@ -238,10 +220,15 @@ def test_the_inline_hooks_of_an_entry_stay_and_the_component_is_reported(
 
 
 def test_an_entry_without_hooks_does_not_get_a_path(tmp_path: Path) -> None:
-    projection = claude(composed(tmp_path, {}, KEPT, stored=(FILE,)), tmp_path)
+    projection = claude(composed(tmp_path, {}, KEPT), tmp_path)
     assert "hooks" not in entry_of(projection)
     assert about(projection.findings, KEPT) == [(Code.REFERENCE_ONLY, REFUSED)]
-    assert [code for code, _ in about(projection.findings, f"HOOKS {FILE}")] == [Code.DERIVED]
+
+
+def test_a_stored_file_that_an_entry_does_not_hide_rejects(tmp_path: Path) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = claude(composed(tmp_path, {}, KEPT, stored=(FILE,)), tmp_path)
+    assert outcome.value.code == "STORED_HOOKS"
 
 
 def test_a_component_at_the_default_path_is_reported_when_the_entry_hides_it(

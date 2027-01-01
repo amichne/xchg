@@ -26,12 +26,6 @@
   {
     "plugin": "release-kit",
     "code": "DERIVED",
-    "subject": "HOOKS hooks/hooks.json",
-    "detail": "The target registers this file because of its location, but the source has no HOOKS component at this path"
-  },
-  {
-    "plugin": "release-kit",
-    "code": "DERIVED",
     "subject": "MCP .mcp.json",
     "detail": "The target registers this file because of its location, but the source has no MCP component at this path"
   },
@@ -52,5 +46,11 @@
     "code": "DROPPED",
     "subject": "codex.manifest.interface",
     "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json",
+    "detail": "${PLUGIN_ROOT} -> ${CLAUDE_PLUGIN_ROOT}; target expansion is unverified"
   }
 ]

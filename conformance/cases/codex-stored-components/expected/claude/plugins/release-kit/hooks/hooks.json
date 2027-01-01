@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${PLUGIN_ROOT}/bin/stop"
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/stop"
           }
         ]
       }

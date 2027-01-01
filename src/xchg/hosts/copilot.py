@@ -11,10 +11,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, assert_never
 
 from xchg import agenttools
-from xchg.discovery import Named, found
+from xchg.discovery import Named, found, hooks_key
 from xchg.findings import Code
 from xchg.hosts.base import (
     COPILOT,
+    DEFAULT_HOOKS,
     Builder,
     Convention,
     InPlace,
@@ -25,7 +26,9 @@ from xchg.hosts.base import (
     SkillsScan,
     agent_at,
     common,
+    default_hooks,
     kept_keys,
+    left_to_default,
     locked,
     manifest_fields,
     modeled,
@@ -131,6 +134,10 @@ class Copilot:
         shared = common(manifest)
         consumed = {"name", *shared.consumed}
         components = _components(name, files, manifest, consumed)
+        by_default = default_hooks(files, COPILOT, manifest, name)
+        if by_default:
+            extension[DEFAULT_HOOKS] = True
+        components += [Hooks(_stem(path), path) for path in by_default]
         manifest_extras = without(manifest, consumed)
         if manifest_extras:
             extension["manifest"] = manifest_extras
@@ -203,17 +210,21 @@ class Copilot:
         stored = tuple(files)
         registration = self._registration(build, plugin, skills)
         hooks = self._hooks(build, market, plugin, payload, entry)
-        for path in hooks.paths:
-            registration["hooks"] = "./" + path
+        if not left_to_default(plugin, COPILOT, hooks.paths):
+            for path in hooks.paths:
+                registration["hooks"] = "./" + path
         for key, file in files.items():
             build.put(place, key, file)
         manifest = manifest_fields(plugin)
         manifest.update(registration)
         manifest.update(without(hooks.manifest, set(manifest)))
         build.put_json(place, MANIFEST, manifest)
-        build.report_found(
-            plugin, stored, Named(skills=skills.directory, agents=_directory(manifest, "agents"))
+        named = Named(
+            skills=skills.directory,
+            agents=_directory(manifest, "agents"),
+            hooks=hooks_key(COPILOT.name, manifest),
         )
+        build.report_found(plugin, stored, named, hooks)
         return entry
 
     def _registration(self, build: Builder, plugin: Plugin, skills: SkillsScan) -> JsonObject:

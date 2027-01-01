@@ -151,15 +151,18 @@ that holds a file at, beside, and below every place.
 | Claude | `MCP` | `.mcp.json`, unless the manifest names another MCP file |
 | Codex, Copilot | `SKILL` | `<name>/SKILL.md` in the directory that the manifest names in `skills` |
 | Copilot | `AGENT` | `*.md` in the directory that the manifest names in `agents` |
+| Codex | `HOOKS` | `hooks/hooks.json`, unless the manifest has `hooks` |
+| Copilot | `HOOKS` | `hooks.json` and `hooks/hooks.json`, unless the manifest has `hooks` |
 
 Amp and Pi find nothing by location. The table states what xchg's ingest does; no native
 host has confirmed it here.
 
-Projection therefore can turn on a file that the origin only stored, such as a hook or an MCP
+Projection therefore can turn on a file that the origin only stored, such as an agent or an MCP
 server. It asks the same table about the target manifest that it writes, and reports each such
 file as `DERIVED`, with the kind and the path as the subject. The files are copied, because
 the origin's author put them there, and they are not translated, because no component says
-which format they have: a stored Codex hook still uses `${PLUGIN_ROOT}` on Claude. A component
+which format they have. A hook file is the exception: it rejects, as
+[Default places of hook files](#default-places-of-hook-files) says. A component
 that names a directory registers no file in it, so the files that the target finds there are
 reported too. A stored skill has its own finding; see the invocation policy below.
 
@@ -753,8 +756,8 @@ projection to another of these three hosts reports it as `DROPPED` with the same
 - A registered hook file that `parse` rejects as malformed rejects the `check`, with the code and
   the message of a projection to another of these hosts. `check` accepted such a file before it read
   hook files. The `codex-malformed-hooks` case has one.
-- A hook file that the host only stores is not read. `codex-stored-components` has one, and its
-  `check` has no finding.
+- A hook file that the host only stores is not read. One at a default place of the host is registered,
+  so it is read.
 - Amp and Pi register no hook file, so `check` adds nothing there.
 - `check` does not read a `hooks` value that the IR keeps in `extensions`. That is an object or a
   list in the manifest of a Claude or Copilot plugin, or any `hooks` key of a catalog entry. No
@@ -781,9 +784,8 @@ projection, and the `HIDDEN_HOOKS` rule ask them. This was measured with Claude 
 
 - A replaced `hooks/hooks.json` is no component for an ingest. The file is copied, and `check` and each
   projection report it as `REFERENCE_ONLY`. The `claude-entry-hooks` case has one.
-- The documentation of Codex says that it loads `hooks/hooks.json` when the manifest has no `hooks`,
-  and that of Copilot names the path as a place of hooks. So these hosts can run the copied file. The
-  finding says so. No native host has confirmed it here, and xchg does not prevent it.
+- On Codex and Copilot the file would be at a default place, so a projection to them rejects. The
+  `claude-stored-hooks` case has one.
 - The IR has no component for the inline hooks. Another host loses them, and the `DROPPED` finding
   names their events and says that they do not run there.
 - Without a `plugin.json`, a projection to Claude never writes the path of a hook file into the entry.
@@ -793,11 +795,41 @@ projection, and the `HIDDEN_HOOKS` rule ask them. This was measured with Claude 
   rejects with `OUTPUT_CONFLICT`. Only an IR document of another origin gets there. The
   `ir-stored-claude-manifest` case has one.
 
-One exception of the last row is a known limit. With a `plugin.json`, an event that the entry also has
-runs only the hooks of the entry. xchg still takes the whole file as a component, so another host
-gets hooks of that event that Claude did not run, without a finding. `HIDDEN_HOOKS` does not use the
-exception either: it also rejects when the entry has every event of the file, where the new
-`plugin.json` would uncover nothing.
+With a `plugin.json`, an event that the entry also has runs only the hooks of the entry, also when its
+list there is empty. An ingest still takes the whole file as a component, so another host gets hooks of
+that event that Claude did not run, without a finding. `HIDDEN_HOOKS` does not use the exception: it
+also rejects when the entry has every event of the file, where the new `plugin.json` would uncover
+nothing.
+
+### Default places of hook files
+
+Three hosts load a hook file that no manifest names. `location` in `src/xchg/discovery.py` is the one
+author of these places, for an ingest and for a projection, and `hooks_key` there says which value of a
+manifest replaces them:
+
+| Host | Place | What replaces it | Vendor text |
+| --- | --- | --- | --- |
+| Claude | `hooks/hooks.json` | No manifest. Without one, the inline hooks of the entry | Measured, see the section above |
+| Codex | `hooks/hooks.json` | A path, a list of paths, or inline hooks in `hooks` of the manifest | "If a manifest defines `hooks`, Codex uses those manifest entries instead of the default `hooks/hooks.json`." |
+| Copilot | `hooks.json`, `hooks/hooks.json` | A path or inline hooks in `hooks` of the manifest | The table of file locations names both places. Of the path fields the page says: "The CLI uses default conventions if omitted." |
+
+No Codex or Copilot binary ran here. The sentence of Copilot says what an absent field does, so that a
+present one replaces the default is read from it. An empty value, `null`, and a list on Copilot are in
+no page.
+
+- An ingest takes the file at such a place as a component. When the manifest has a value that no page
+  explains, and there is a file at such a place, it rejects with `UNDECIDABLE_HOOKS`.
+- The extension of the host then has `defaultHooks`, so a projection to the same host writes no `hooks`
+  value that the author did not write.
+- A projection rejects with `STORED_HOOKS` when it would leave a file at such a place that the target
+  loads and that xchg did not register there. That is any stored file, whatever its origin. With a hook
+  component for the target, Codex and Copilot get a `hooks` value, which replaces the default, so the
+  file is copied. Claude rejects also then.
+- So does a source file at `hooks/hooks.json` when Copilot can hold none of its hooks. Nothing is written
+  to `hooks.json` then, and Copilot would load the file of the origin, whose hooks the findings report
+  as `DROPPED`.
+- Copilot with a file at both places and no `hooks` value has two components. The page does not say what
+  Copilot does then, and a projection to Copilot rejects with `INVALID_SHAPE`.
 
 **Slopsentral's policy becomes input.** Slopsentral computes a Codex category, brand
 color, or default prompt and writes it to `extensions.codex`. xchg emits it and
@@ -1667,14 +1699,13 @@ These limits apply:
   holds one command.
 - `Same` has no finding, although the translator writes its own layout and the target's spelling of
   each matcher.
-- A stored hook file that the source does not register is copied. `codex-stored-components` has one
-  that Claude then registers by its location, with a `DERIVED` finding.
+- A stored hook file that the source does not register is copied, unless the target would load it.
 
 A test projects every case to both other hosts. The target can read each entry of every hook file
 that stands for a component of the source, except the field of `ir-shared-hook-file` that belongs to
 no hook. Every path that a manifest or a catalog entry names in a path field of its host exists.
 When the two hosts have different root variables, no projected hook file or MCP file names the one
-of the source. The stored file of `codex-stored-components` is the one exception.
+of the source.
 
 ### Hook files in the cases
 
@@ -1693,9 +1724,9 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 34 | 26 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
-| Codex | 38 | 28 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
-| Copilot | 12 | 10 | `POWERSHELL` 2 |
+| Claude | 35 | 28 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
+| Codex | 37 | 27 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
+| Copilot | 13 | 11 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -1718,9 +1749,8 @@ The files that reject are not in these totals.
 | `claude-edit-guard/expected/copilot/.github/plugin/guard-kit/hooks.json` | 3 | 3 | none |
 | `claude-edit-guard/input/plugins/guard-kit/hooks/hooks.json` | 3 | 3 | none |
 | `claude-entry-hooks/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
-| `claude-entry-hooks/expected/codex/.agents/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
-| `claude-entry-hooks/expected/copilot/.github/plugin/review-kit/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `claude-entry-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
+| `claude-stored-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/claude/plugins/compass/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/codex/agent-tools/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/copilot/.github/plugin/compass/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
@@ -1739,9 +1769,10 @@ The files that reject are not in these totals.
 | `codex-locked/expected/codex/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-locked/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-malformed-hooks/input/.agents/plugins/notes/hooks/session.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
-| `codex-stored-components/expected/claude/plugins/release-kit/hooks/hooks.json` | 1 | 0 | `ROOT_VARIABLE` 1 |
+| `codex-stored-components/expected/claude/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/expected/codex/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/expected/copilot/.github/plugin/release-kit/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
+| `codex-stored-components/expected/copilot/.github/plugin/release-kit/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/input/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-unread-hooks/expected/claude/plugins/notes/hooks/hooks.json` | 2 | 2 | none |
 | `codex-unread-hooks/expected/claude/plugins/notes/hooks/session.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |

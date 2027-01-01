@@ -22,5 +22,11 @@
     "code": "DROPPED",
     "subject": "codex.manifest.interface",
     "detail": "No pi field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "hooks/hooks.json",
+    "detail": "Pi registers hooks only through a runtime named in extensions.pi.entrypoint"
   }
 ]

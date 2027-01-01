@@ -13,6 +13,7 @@ import pytest
 
 from xchg import ir
 from xchg.hosts import HOSTS
+from xchg.jsonvalue import Rejected
 from xchg.paths import Memory
 
 if TYPE_CHECKING:
@@ -120,7 +121,6 @@ PAIRS: list[tuple[str, Origin, str, str, str]] = [
     ("claude", codex, "skills/stored/SKILL.md", "SKILL", "skills/stored"),
     ("claude", codex, "agents/stored.md", "AGENT", "agents/stored.md"),
     ("claude", codex, "commands/deep/stored.md", "COMMAND", "commands/deep/stored.md"),
-    ("claude", codex, "hooks/hooks.json", "HOOKS", "hooks/hooks.json"),
     ("claude", codex, ".mcp.json", "MCP", ".mcp.json"),
     ("codex", pi, "skills/stored/SKILL.md", "SKILL", "skills/stored"),
     ("copilot", pi, "skills/stored/SKILL.md", "SKILL", "skills/stored"),
@@ -160,11 +160,9 @@ def test_a_registered_hook_file_does_not_keep_claude_from_the_stored_one(tmp_pat
         "kit", ir.LocalSource("kit"), components=(ir.Hooks("used", "hooks/used.json"),)
     )
     market = ir.Marketplace("codex", "tools", (plugin,))
-    projection = HOSTS["claude"].project(market, tmp_path)
-    assert activated("claude", market, projection) == {("HOOKS", "hooks/hooks.json")}
-    assert [f.subject for f in projection.findings if f.plugin == "kit"] == [
-        "HOOKS hooks/hooks.json"
-    ]
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["claude"].project(market, tmp_path)
+    assert outcome.value.code == "STORED_HOOKS"
 
 
 def test_a_registered_mcp_file_keeps_claude_from_the_stored_one(tmp_path: Path) -> None:
@@ -204,7 +202,7 @@ def test_a_claude_tree_leaves_no_agent_for_copilot_to_find(tmp_path: Path) -> No
 
 @pytest.mark.parametrize("target", ["codex", "copilot", "amp", "pi"])
 @pytest.mark.parametrize(
-    "stored", ["agents/stored.md", "commands/stored.md", "hooks/hooks.json", ".mcp.json"]
+    "stored", ["agents/stored.md", "commands/stored.md", "hooks/stored.json", ".mcp.json"]
 )
 def test_other_targets_leave_a_stored_file_unregistered(
     stored: str, target: str, tmp_path: Path

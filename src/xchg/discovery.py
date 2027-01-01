@@ -16,10 +16,15 @@ from xchg.ir import Kind
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from xchg.jsonvalue import JsonObject
+
 CLAUDE_AGENTS = "agents"
 CLAUDE_SKILLS = "skills"
 CLAUDE_HOOKS = "hooks/hooks.json"
 CLAUDE_MCP = ".mcp.json"
+CODEX_HOOKS = ("hooks/hooks.json",)
+COPILOT_HOOKS = ("hooks.json", "hooks/hooks.json")
+"""The page names both places, and does not say what Copilot does with two files."""
 
 
 class HostName(StrEnum):
@@ -88,6 +93,33 @@ class ClaudeHooks(Enum):
         return self.file(CLAUDE_HOOKS)
 
 
+class HooksKey(Enum):
+    """What the `hooks` value of a manifest does to the places where its host loads hooks by default."""
+
+    ABSENT = "ABSENT"
+    """Nothing, because the manifest has no value, or because no value of the host does more."""
+    REPLACES = "REPLACES"
+    """The vendor documents that a value of this form stands in place of the default."""
+    UNDOCUMENTED = "UNDOCUMENTED"
+    """No page says what the value does, so nothing may rely on it."""
+
+
+def hooks_key(host: HostName, manifest: JsonObject) -> HooksKey:
+    """docs/evaluation.md cites the page of each vendor."""
+    match host:
+        case HostName.CODEX:
+            documented = (str, dict, list)
+        case HostName.COPILOT:
+            documented = (str, dict)
+        case HostName.CLAUDE | HostName.AMP | HostName.PI:
+            return HooksKey.ABSENT
+    if "hooks" not in manifest:
+        return HooksKey.ABSENT
+    value = manifest["hooks"]
+    says = isinstance(value, documented) and bool(value)
+    return HooksKey.REPLACES if says else HooksKey.UNDOCUMENTED
+
+
 @dataclass(frozen=True, slots=True)
 class Named:
     """The paths in a plugin manifest that decide where its host looks."""
@@ -98,6 +130,8 @@ class Named:
     """The agents directory. Claude has its own rule, so it does not use this value."""
     claude_agents: ClaudeAgents = ClaudeAgents()
     claude_hooks: ClaudeHooks = ClaudeHooks.MANIFEST
+    hooks: HooksKey = HooksKey.ABSENT
+    """For Codex and Copilot. Claude has its own rule, so it does not use this value."""
     mcp: str | None = None
     """The MCP file, which Claude reads in place of the one at its default location."""
 
@@ -108,8 +142,10 @@ class Nowhere:
 
 
 @dataclass(frozen=True, slots=True)
-class OneFile:
-    path: str
+class Files:
+    """Files at fixed paths."""
+
+    paths: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,7 +169,7 @@ class SkillsIn:
     directory: str
 
 
-type Location = Nowhere | OneFile | MarkdownIn | MarkdownBelow | SkillsIn | ClaudeAgents
+type Location = Nowhere | Files | MarkdownIn | MarkdownBelow | SkillsIn | ClaudeAgents
 
 
 def location(host: HostName, kind: Kind, named: Named) -> Location:
@@ -159,9 +195,9 @@ def _claude(kind: Kind, named: Named) -> Location:
             return MarkdownBelow("commands")
         case Kind.HOOKS:
             loaded = named.claude_hooks.default is HookFile.LOADED
-            return OneFile(CLAUDE_HOOKS) if loaded else Nowhere()
+            return Files((CLAUDE_HOOKS,)) if loaded else Nowhere()
         case Kind.MCP:
-            return OneFile(CLAUDE_MCP) if named.mcp is None else Nowhere()
+            return Files((CLAUDE_MCP,)) if named.mcp is None else Nowhere()
         case Kind.INSTRUCTION:
             return Nowhere()
 
@@ -170,7 +206,9 @@ def _codex(kind: Kind, named: Named) -> Location:
     match kind:
         case Kind.SKILL:
             return Nowhere() if named.skills is None else SkillsIn(named.skills)
-        case Kind.AGENT | Kind.COMMAND | Kind.HOOKS | Kind.MCP | Kind.INSTRUCTION:
+        case Kind.HOOKS:
+            return _default_hooks(named, CODEX_HOOKS)
+        case Kind.AGENT | Kind.COMMAND | Kind.MCP | Kind.INSTRUCTION:
             return Nowhere()
 
 
@@ -180,8 +218,18 @@ def _copilot(kind: Kind, named: Named) -> Location:
             return Nowhere() if named.skills is None else SkillsIn(named.skills)
         case Kind.AGENT:
             return Nowhere() if named.agents is None else MarkdownIn(named.agents)
-        case Kind.COMMAND | Kind.HOOKS | Kind.MCP | Kind.INSTRUCTION:
+        case Kind.HOOKS:
+            return _default_hooks(named, COPILOT_HOOKS)
+        case Kind.COMMAND | Kind.MCP | Kind.INSTRUCTION:
             return Nowhere()
+
+
+def _default_hooks(named: Named, paths: tuple[str, ...]) -> Location:
+    match named.hooks:
+        case HooksKey.REPLACES:
+            return Nowhere()
+        case HooksKey.ABSENT | HooksKey.UNDOCUMENTED:
+            return Files(paths)
 
 
 def registers_agent(host: HostName, key: str, named: Named) -> bool:
@@ -193,7 +241,7 @@ def registers_agent(host: HostName, key: str, named: Named) -> bool:
     match location(host, Kind.AGENT, named):
         case ClaudeAgents() as agents:
             return agents.registers(key)
-        case Nowhere() | OneFile() | MarkdownIn() | MarkdownBelow() | SkillsIn():
+        case Nowhere() | Files() | MarkdownIn() | MarkdownBelow() | SkillsIn():
             return component_at(host, Kind.AGENT, key, named) == key
 
 
@@ -205,8 +253,8 @@ def component_at(host: HostName, kind: Kind, key: str, named: Named) -> str | No
     match location(host, kind, named):
         case Nowhere():
             return None
-        case OneFile(path):
-            return key if key == path else None
+        case Files(paths):
+            return key if key in paths else None
         case MarkdownIn(directory):
             return key if key.endswith(".md") and key.rpartition("/")[0] == directory else None
         case MarkdownBelow(directory):

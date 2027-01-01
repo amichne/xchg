@@ -9,17 +9,20 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, assert_never
 
-from xchg.discovery import Named
+from xchg.discovery import Named, hooks_key
 from xchg.findings import Code
 from xchg.hosts.base import (
     CODEX,
+    DEFAULT_HOOKS,
     Builder,
     Convention,
     InPlace,
     Projection,
     SkillsScan,
     common,
+    default_hooks,
     kept_keys,
+    left_to_default,
     locked,
     manifest_fields,
     modeled,
@@ -115,13 +118,16 @@ class Codex:
             if modeled(skills, directory, CODEX):
                 consumed.add("skills")
             components += skills
+        by_default = default_hooks(files, CODEX, manifest, name)
+        if by_default:
+            extension[DEFAULT_HOOKS] = True
+        components += [Hooks(_stem(path), path) for path in by_default]
         hooks = manifest.get("hooks")
         if hooks is not None:
             consumed.add("hooks")
             for hook in (hooks,) if isinstance(hooks, str) else texts(hooks, f"{name}.hooks"):
                 hook_path = relative(hook)
-                stem = hook_path.rsplit("/", 1)[-1].removesuffix(".json")
-                components.append(Hooks(stem, hook_path))
+                components.append(Hooks(_stem(hook_path), hook_path))
         if isinstance(manifest.get("mcpServers"), str):
             consumed.add("mcpServers")
             components.append(Mcp("mcp", relative(str(manifest["mcpServers"]))))
@@ -199,7 +205,7 @@ class Codex:
             manifest["interface"] = _interface(market, plugin, manifest, entry)
             build.note(plugin.name, Code.DERIVED, "manifest.interface", "From shared metadata")
         build.put_json(place, MANIFEST, manifest)
-        build.report_found(plugin, files, Named())
+        build.report_found(plugin, files, Named(hooks=hooks_key(CODEX.name, manifest)), hooks)
         return entry
 
     def _registration(
@@ -218,7 +224,7 @@ class Codex:
                     skill.path,
                     "Codex registers one skills directory per plugin",
                 )
-        if hooks:
+        if hooks and not left_to_default(plugin, CODEX, hooks):
             result["hooks"] = ["./" + path for path in hooks]
         mcp = plugin.of(Mcp)
         if len(mcp) > 1:
@@ -230,6 +236,10 @@ class Codex:
             if reason is not None:
                 build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
         return result
+
+
+def _stem(path: str) -> str:
+    return path.rsplit("/", 1)[-1].removesuffix(".json")
 
 
 def _unregistered_reason(component: Component) -> str | None:
