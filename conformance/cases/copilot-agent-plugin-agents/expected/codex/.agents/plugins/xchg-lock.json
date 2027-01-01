@@ -11,8 +11,8 @@
         ".codex-plugin/plugin.json": "sha256:9f4bc99c0975479f533d740a865ab118d9ca946f008a3aa43ad28701c05283df",
         "agents/x.agent.md": "sha256:4eda6a7f242800daedeccd38ddb9ad11c91dc53ed1afeced7af25451462e31bf",
         "agents/y.md": "sha256:f49d4e8fa3daeeb7938ae49fbe4a17d3916021f84d20c007dbbacdc85e3d53f6",
-        "com.github.copilot/agents/c.agent.md": "sha256:1284c33696f19020f4a5c20ce2b8f1a529c468f6095ab559360e7ea9a11238d2",
-        "com.github.copilot/agents/d.md": "sha256:0d0208e41d32f35028994e671ccac2473366242f2702bee910e13aec7669363d",
+        "com.github.copilot/agents/c.agent.toml": "sha256:546759127042b5bcbe1359dcf0dff30af560aad46ea5269aa1e094cfbf8f38b6",
+        "com.github.copilot/agents/d.toml": "sha256:65f763e3b94e07a80545822e00254f39eb23f04906a4f57afba6d41df9595592",
         "com.github.copilot/agents/sub/e.md": "sha256:264239a6ac2c8c88db428d971258c2f1bf5fa7185fabc0e2f4e33f759836c9ed"
       },
       "executables": []
