@@ -159,9 +159,8 @@ INLINE: Json = event("Stop")
 @pytest.mark.parametrize(
     ("target", "value"),
     [
-        ("codex", INLINE),
-        ("codex", [INLINE]),
         ("codex", f"./{FILE}"),
+        ("codex", [f"./{FILE}"]),
         ("copilot", INLINE),
         ("copilot", f"./{FILE}"),
     ],
@@ -176,16 +175,6 @@ def test_a_documented_value_that_the_ir_has_for_the_target_replaces_the_default(
 
 
 UNDOCUMENTED: list[tuple[str, Json]] = [
-    ("codex", []),
-    ("codex", {}),
-    ("codex", None),
-    ("codex", [{}]),
-    ("codex", [None]),
-    ("codex", [""]),
-    ("codex", ["./a.json", {}]),
-    ("codex", [f"./{FILE}", INLINE]),
-    ("codex", "own.json"),
-    ("codex", 1),
     ("copilot", {}),
     ("copilot", [INLINE]),
     ("copilot", None),
@@ -212,7 +201,7 @@ def test_ingest_rejects_a_default_file_beside_an_undocumented_value(
     )
 
 
-@pytest.mark.parametrize(("host", "value"), [("codex", []), ("copilot", {}), ("copilot", None)])
+@pytest.mark.parametrize(("host", "value"), [("copilot", {}), ("copilot", None)])
 def test_an_undocumented_value_without_a_default_file_is_read(
     host: str, value: Json, tmp_path: Path
 ) -> None:
@@ -275,7 +264,7 @@ def test_a_mark_that_contradicts_the_document_rejects(
     with pytest.raises(Rejected) as outcome:
         _ = HOSTS[target].project(marked(tmp_path, target, extension, *hooks), tmp_path)
     assert outcome.value.code == "INVALID_EXTENSION"
-    assert outcome.value.message.startswith(f"kit: extensions.{target}.hooks ")
+    assert outcome.value.message.startswith(f"kit: extensions.{target}.")
 
 
 @pytest.mark.parametrize("host", ["codex", "copilot"])
@@ -610,3 +599,107 @@ def test_an_ir_with_a_default_file_beside_the_hooks_of_a_copilot_entry_rejects(
     with pytest.raises(Rejected) as outcome:
         _ = HOSTS["copilot"].project(marked(tmp_path, "copilot", section, FILE), tmp_path)
     assert (outcome.value.code, outcome.value.message) == ("UNDECIDABLE_HOOKS", unranked(FILE))
+
+
+IGNORED = "ignores it and runs hooks/hooks.json by default"
+ITEMS = "ignores each item that does not start with './'"
+NOTHING = "runs no hook of the plugin"
+INLINE_RUNS = "runs the hooks that stand in the value"
+NOT_RUN = "was not tested with such a value"
+WRAPPED: JsonObject = {"hooks": event("Stop")}
+UNMODELED: list[tuple[Json, str]] = [
+    (OWN, IGNORED),
+    ("", IGNORED),
+    (event("Stop"), IGNORED),
+    ([OWN], ITEMS),
+    ([f"./{OWN}", OWN], ITEMS),
+    ({}, NOTHING),
+    ([{}], NOTHING),
+    ([None], NOTHING),
+    ([f"./{OWN}", WRAPPED], NOTHING),
+    (WRAPPED, INLINE_RUNS),
+    ([WRAPPED], INLINE_RUNS),
+    (1, NOT_RUN),
+    ([1], NOT_RUN),
+    ([event("Stop")], NOT_RUN),
+    ([None, {}], NOT_RUN),
+    ([f"./{OWN}", None], NOT_RUN),
+    ({"hooks": 1}, NOT_RUN),
+]
+"""Each form of `hooks` that xchg does not model, and what Codex 0.180.0 did with it."""
+
+
+@pytest.mark.parametrize("files", [(OWN,), (OWN, FILE)], ids=["no default file", "a default file"])
+@pytest.mark.parametrize(("value", "does"), UNMODELED)
+def test_ingest_rejects_hooks_of_codex_that_xchg_does_not_model(
+    value: Json, does: str, files: tuple[str, ...], tmp_path: Path
+) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["codex"].ingest(tree(tmp_path, "codex", {"hooks": value}, {}, *files))
+    assert (outcome.value.code, outcome.value.message) == (
+        "UNSUPPORTED_HOOKS",
+        "kit: the 'hooks' value of .codex-plugin/plugin.json must be a path that starts with './' or "
+        f"a list of such paths; Codex 0.180.0 {does}",
+    )
+
+
+@pytest.mark.parametrize("origin", ["codex", "pi"])
+@pytest.mark.parametrize("stored", [(), (FILE,)], ids=["no default file", "a default file"])
+@pytest.mark.parametrize(("value", "does"), UNMODELED)
+def test_a_projection_rejects_hooks_of_codex_that_xchg_does_not_model(
+    value: Json, does: str, stored: tuple[str, ...], origin: str, tmp_path: Path
+) -> None:
+    sections: JsonObject = {"codex": {"manifest": {"hooks": value}}}
+    for hooks in ((), (OWN,)):
+        source = composed(tmp_path, *stored, hooks=hooks, origin=origin, sections=sections)
+        with pytest.raises(Rejected) as outcome:
+            _ = HOSTS["codex"].project(source, tmp_path)
+        assert (outcome.value.code, outcome.value.message) == (
+            "INVALID_EXTENSION",
+            "kit: extensions.codex.manifest.hooks must be a path that starts with './' or a list of "
+            f"such paths; Codex 0.180.0 {does}",
+        )
+
+
+@pytest.mark.parametrize("value", [None, []])
+def test_an_empty_value_of_codex_is_no_value_without_a_default_file(
+    value: Json, tmp_path: Path
+) -> None:
+    """Codex 0.180.0 ran the default file beside such a value."""
+    source = tree(tmp_path / "plain", "codex", {"hooks": value}, {}, OWN)
+    checked = check(HOSTS["codex"], source)
+    assert hook_paths(checked.market) == []
+    name = "/".join(TREES["codex"][1:])
+    written = json.loads(HOSTS["codex"].project(checked.market, source).files[name].data)
+    assert "hooks" not in written
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["codex"].ingest(tree(tmp_path / "both", "codex", {"hooks": value}, {}, FILE))
+    assert outcome.value.code == "UNSUPPORTED_HOOKS"
+    assert outcome.value.message.endswith(f"Codex 0.180.0 {IGNORED}")
+    kept: JsonObject = {"manifest": {"hooks": value}}
+    refused("codex", composed(tmp_path, FILE, sections={"codex": kept}), tmp_path, FILE)
+    contradiction = marked(tmp_path, "codex", {**MARK, **kept}, FILE)
+    with pytest.raises(Rejected) as marked_too:
+        _ = HOSTS["codex"].project(contradiction, tmp_path)
+    assert marked_too.value.code == "INVALID_EXTENSION"
+
+
+def test_a_path_of_codex_that_leaves_the_plugin_rejects(tmp_path: Path) -> None:
+    value = "./../own.json"
+    with pytest.raises(Rejected) as read:
+        _ = HOSTS["codex"].ingest(tree(tmp_path, "codex", {"hooks": value}, {}))
+    assert read.value.code == "UNSAFE_PATH"
+    sections: JsonObject = {"codex": {"manifest": {"hooks": [value]}}}
+    source = composed(tmp_path, FILE, origin="codex", sections=sections)
+    with pytest.raises(Rejected) as written:
+        _ = HOSTS["codex"].project(source, tmp_path)
+    assert written.value.code == "INVALID_EXTENSION"
+    assert written.value.message == (
+        "kit: extensions.codex.manifest.hooks names no path in the plugin: "
+        f"{value!r} is not a safe relative path"
+    )
+
+
+def test_codex_does_not_load_a_hook_file_at_the_root(tmp_path: Path) -> None:
+    source = tree(tmp_path, "codex", {}, {}, ROOT_FILE)
+    assert hook_paths(check(HOSTS["codex"], source).market) == []

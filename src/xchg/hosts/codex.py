@@ -9,7 +9,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, assert_never
 
-from xchg.discovery import Named, with_manifest
+from xchg.discovery import (
+    CODEX_HOOKS,
+    CodexDefault,
+    CodexEmpty,
+    CodexPaths,
+    CodexUnmodeled,
+    Named,
+    codex_hooks,
+    with_manifest,
+)
 from xchg.findings import Code
 from xchg.hosts.base import (
     CODEX,
@@ -57,15 +66,15 @@ from xchg.jsonvalue import (
     load,
     obj,
     text,
-    texts,
     without,
 )
 from xchg.paths import read_required, read_tree, relative
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
-    from xchg.paths import Root
+    from xchg.paths import File, Root
 
 CATALOG = CODEX.layout.catalog
 MANIFEST = ".codex-plugin/plugin.json"
@@ -119,16 +128,12 @@ class Codex:
             if modeled(skills, directory, CODEX):
                 consumed.add("skills")
             components += skills
-        by_default = default_hooks(files, CODEX, manifest, name)
-        if by_default:
-            mark_default(extension, CODEX, manifest)
-        components += [Hooks(_stem(path), path) for path in by_default]
-        hooks = manifest.get("hooks")
-        if hooks is not None:
+        hook_paths = _registered_hooks(name, manifest, files)
+        if "hooks" in manifest:
             consumed.add("hooks")
-            for hook in (hooks,) if isinstance(hooks, str) else texts(hooks, f"{name}.hooks"):
-                hook_path = relative(hook)
-                components.append(Hooks(_stem(hook_path), hook_path))
+        elif hook_paths:
+            mark_default(extension, CODEX, manifest)
+        components += [Hooks(_stem(hook), hook) for hook in hook_paths]
         if isinstance(manifest.get("mcpServers"), str):
             consumed.add("mcpServers")
             components.append(Mcp("mcp", relative(str(manifest["mcpServers"]))))
@@ -181,6 +186,7 @@ class Codex:
                 return None
             return {"name": plugin.name, "source": plugin.source.spec, **(entry_extras or {})}
 
+        _check_kept_hooks(plugin)
         place = build.places[plugin.name]
         source: JsonObject = {"source": "local", "path": "./" + place.path}
         source.update(build.held_source(plugin))
@@ -237,6 +243,55 @@ class Codex:
             if reason is not None:
                 build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
         return result
+
+
+def _registered_hooks(
+    plugin: str, manifest: JsonObject, files: Mapping[str, File]
+) -> tuple[str, ...]:
+    """The hook files that Codex loads for a plugin, by a path in the manifest or by default."""
+    where = f"{plugin}: the 'hooks' value of {MANIFEST}"
+    match _modeled_hooks(manifest, "UNSUPPORTED_HOOKS", where):
+        case CodexDefault():
+            return tuple(default_hooks(files, CODEX, manifest, plugin))
+        case CodexPaths(paths):
+            return paths
+        case CodexEmpty():
+            if CODEX_HOOKS in files:
+                raise _unmodeled("UNSUPPORTED_HOOKS", where, CodexUnmodeled.IGNORES_VALUE)
+            return ()
+
+
+def _modeled_hooks(
+    manifest: JsonObject, code: str, where: str
+) -> CodexDefault | CodexPaths | CodexEmpty:
+    """The hooks of a manifest, or a rejection when Codex gives the value another meaning."""
+    match codex_hooks(manifest):
+        case CodexDefault() | CodexPaths() | CodexEmpty() as modeled_hooks:
+            return modeled_hooks
+        case CodexUnmodeled() as unmodeled:
+            raise _unmodeled(code, where, unmodeled)
+
+
+def _unmodeled(code: str, where: str, does: CodexUnmodeled) -> Rejected:
+    return Rejected(
+        code,
+        f"{where} must be a path that starts with './' or a list of such paths; "
+        f"Codex 0.180.0 {does.value}",
+    )
+
+
+def _check_kept_hooks(plugin: Plugin) -> None:
+    """Reject a `hooks` value that the IR keeps for the manifest, unless xchg models its meaning."""
+    where = f"{plugin.name}: extensions.codex.manifest.hooks"
+    kept = section(plugin.extensions, CODEX.name, "manifest") or {}
+    try:
+        _ = _modeled_hooks(kept, "INVALID_EXTENSION", where)
+    except Rejected as error:
+        if error.code == "INVALID_EXTENSION":
+            raise
+        raise Rejected(
+            "INVALID_EXTENSION", f"{where} names no path in the plugin: {error.message}"
+        ) from error
 
 
 def _stem(path: str) -> str:

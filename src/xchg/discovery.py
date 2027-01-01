@@ -12,9 +12,10 @@ from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
 from xchg.ir import Kind
+from xchg.paths import relative
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Container, Iterable
+    from collections.abc import Container, Iterable
 
     from xchg.jsonvalue import Json, JsonObject
 
@@ -102,9 +103,9 @@ class HooksKey(Enum):
     ABSENT = "ABSENT"
     """Nothing, because the manifest has no value, or because no value of the host does more."""
     REPLACES = "REPLACES"
-    """The vendor documents that a value of this form stands in place of the default."""
+    """A value of this form stands in place of the default. The vendor says so, or a run showed it."""
     UNDOCUMENTED = "UNDOCUMENTED"
-    """No page says what the value does, so nothing may rely on it."""
+    """xchg does not model what the value does, so nothing may rely on it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,11 +159,101 @@ def copilot_preferred(files: Container[str], manifest: JsonObject) -> str | None
             return None
 
 
+class CodexUnmodeled(Enum):
+    """What Codex 0.180.0 did with a `hooks` value that xchg does not model. See docs/evaluation.md."""
+
+    IGNORES_VALUE = f"ignores it and runs {CODEX_HOOKS} by default"
+    IGNORES_ITEMS = "ignores each item that does not start with './'"
+    RUNS_NOTHING = "runs no hook of the plugin"
+    RUNS_INLINE = "runs the hooks that stand in the value"
+    UNTESTED = "was not tested with such a value"
+
+
+@dataclass(frozen=True, slots=True)
+class CodexDefault:
+    """The manifest has no `hooks`, so Codex runs the file at its default place."""
+
+
+@dataclass(frozen=True, slots=True)
+class CodexPaths:
+    """Codex runs the hook files at these paths in the plugin, and not the one at its default place."""
+
+    paths: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CodexEmpty:
+    """`null` or an empty list, for which Codex 0.180.0 ran the file at its default place.
+
+    Without such a file it is the same as no value. xchg does not model it beside one.
+    """
+
+
+type CodexHooks = CodexDefault | CodexPaths | CodexEmpty | CodexUnmodeled
+
+
+def codex_hooks(manifest: JsonObject) -> CodexHooks:
+    """What the `hooks` value of a Codex manifest means. A path that leaves the plugin rejects."""
+    if "hooks" not in manifest:
+        return CodexDefault()
+    match manifest["hooks"]:
+        case None | []:
+            return CodexEmpty()
+        case list() as items:
+            return _codex_list(items)
+        case dict() as inline:
+            return _codex_object(inline)
+        case str() as path:
+            named = path.startswith("./")
+            return CodexPaths((relative(path),)) if named else CodexUnmodeled.IGNORES_VALUE
+        case bool() | int() | float():
+            return CodexUnmodeled.UNTESTED
+
+
+def _codex_object(value: JsonObject) -> CodexUnmodeled:
+    if not value:
+        return CodexUnmodeled.RUNS_NOTHING
+    if "hooks" not in value:
+        return CodexUnmodeled.IGNORES_VALUE
+    return CodexUnmodeled.RUNS_INLINE if _inline(value) else CodexUnmodeled.UNTESTED
+
+
+def _codex_list(items: list[Json]) -> CodexPaths | CodexUnmodeled:
+    """What a list that is not empty means."""
+    spelled = [item for item in items if isinstance(item, str)]
+    from_root = [item for item in spelled if item.startswith("./")]
+    if len(from_root) == len(items):
+        return CodexPaths(tuple(relative(item) for item in from_root))
+    if len(spelled) == len(items):
+        return CodexUnmodeled.IGNORES_ITEMS
+    if all(_inline(item) for item in items):
+        return CodexUnmodeled.RUNS_INLINE
+    mixed = bool(from_root) and all(item in from_root or _inline(item) for item in items)
+    if mixed or items in ([{}], [None]):
+        return CodexUnmodeled.RUNS_NOTHING
+    return CodexUnmodeled.UNTESTED
+
+
+def _inline(value: Json) -> bool:
+    """Whether a value has hooks in the form of a hook file, with the outer `hooks` key."""
+    return isinstance(value, dict) and isinstance(value.get("hooks"), dict)
+
+
+def _codex_rule(manifest: JsonObject) -> HooksRule:
+    match codex_hooks(manifest):
+        case CodexDefault():
+            return HooksKey.ABSENT
+        case CodexPaths():
+            return HooksKey.REPLACES
+        case CodexEmpty() | CodexUnmodeled():
+            return HooksKey.UNDOCUMENTED
+
+
 def hooks_rule(host: HostName, manifest: JsonObject) -> HooksRule:
     """What `hooks` means in a manifest of this host. docs/evaluation.md cites each vendor's page."""
     match host:
         case HostName.CODEX:
-            return _documented(manifest, _codex_documents)
+            return _codex_rule(manifest)
         case HostName.COPILOT:
             return _copilot_rule(manifest)
         case HostName.CLAUDE | HostName.AMP | HostName.PI:
@@ -173,25 +264,14 @@ def _copilot_rule(manifest: JsonObject) -> HooksRule:
     """Copilot alone reads the format of a manifest from its `$schema`."""
     match copilot_manifest(manifest):
         case CopilotManifest.LEGACY:
-            return _documented(manifest, _copilot_documents)
+            if "hooks" not in manifest:
+                return HooksKey.ABSENT
+            documented = _copilot_documents(manifest["hooks"])
+            return HooksKey.REPLACES if documented else HooksKey.UNDOCUMENTED
         case CopilotManifest.AGENT_PLUGINS:
             return FixedHooks((COPILOT_AGENT_PLUGINS_HOOKS,))
         case CopilotManifest.UNSUPPORTED:
             return FixedHooks(())  # Copilot rejects the whole plugin
-
-
-def _documented(manifest: JsonObject, documents: Callable[[Json], bool]) -> HooksKey:
-    if "hooks" not in manifest:
-        return HooksKey.ABSENT
-    return HooksKey.REPLACES if documents(manifest["hooks"]) else HooksKey.UNDOCUMENTED
-
-
-def _codex_documents(value: Json) -> bool:
-    """A path from `./`, inline hooks, or a list that has only paths or only inline hooks."""
-    items = value if isinstance(value, list) else [value]
-    paths = all(isinstance(item, str) and item.startswith("./") for item in items)
-    inline = all(isinstance(item, dict) and item for item in items)
-    return bool(items) and (paths or inline)
 
 
 def _copilot_documents(value: Json) -> bool:

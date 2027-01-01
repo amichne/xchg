@@ -447,27 +447,27 @@ INLINE: Json = {"Stop": [grouped("true")]}
 
 
 @pytest.mark.parametrize(
-    ("value", "expected"),
+    ("target", "value", "expected"),
     [
-        ("./own/hooks.json", "./own/hooks.json"),
-        (INLINE, INLINE),
-        (["./own/hooks.json", "./hooks/h.json", INLINE], ["./own/hooks.json", INLINE]),
-        (["./hooks/h.json", "./absent.json", "../outside.json"], None),
+        (HookHost.CODEX, "./own/hooks.json", "./own/hooks.json"),
+        (HookHost.COPILOT, INLINE, INLINE),
+        (HookHost.CODEX, ["./own/hooks.json", "./hooks/h.json"], ["./own/hooks.json"]),
+        (HookHost.CODEX, ["./hooks/h.json", "./absent.json"], None),
     ],
     ids=["a file of the target", "inline hooks", "one dropped path", "no path is left"],
 )
 def test_a_value_for_the_target_stays_when_it_names_a_file_that_is_its_own(
-    value: Json, expected: Json, tmp_path: Path
+    target: HookHost, value: Json, expected: Json, tmp_path: Path
 ) -> None:
     """The source does not register `own/hooks.json`, so its author wrote it for the target."""
     hooks: dict[str, Json] = {"hooks/h.json": UNKNOWN, "own/hooks.json": {"hooks": INLINE}}
     source = kit(tmp_path, HookHost.CLAUDE, hooks, "hooks/h.json")
-    source = authored(source, HookHost.CODEX, "manifest", value)
-    projection = HOSTS["codex"].project(source, tmp_path)
-    assert stated(projection, HookHost.CODEX, "manifest").get("hooks") == expected
+    source = authored(source, target, "manifest", value)
+    projection = HOSTS[target].project(source, tmp_path)
+    assert stated(projection, target, "manifest").get("hooks") == expected
     listed = value if isinstance(value, list) else [value]
     left = expected if isinstance(expected, list) else [] if expected is None else [expected]
-    dropped = of_hooks(projection, "codex.manifest.hooks")
+    dropped = of_hooks(projection, f"{target.value}.manifest.hooks")
     assert len(dropped) == len(listed) - len(left)
 
 
