@@ -91,14 +91,12 @@ class Case:
 
 
 def load_cases(root: Directory) -> tuple[Case, ...]:
-    found = tuple(
+    """Every case with a `case.json` below `root`, which may hold none."""
+    return tuple(
         read_case(Directory(path))
         for path in sorted(root.path.iterdir())
         if (path / "case.json").is_file()
     )
-    if not found:
-        raise Rejected("NO_CASES", f"{root.path} holds no directory with a case.json")
-    return found
 
 
 def read_case(root: Directory) -> Case:

@@ -187,10 +187,9 @@ def test_the_features_of_a_case_are_the_ones_that_its_trees_use(case: Case) -> N
         assert proof.places == places_in(host, files), host
 
 
-def test_a_directory_without_a_case_rejects(tmp_path: Path) -> None:
-    with pytest.raises(Rejected) as outcome:
-        _ = load_cases(Directory(tmp_path))
-    assert outcome.value.code == "NO_CASES"
+def test_a_directory_without_a_case_has_none(tmp_path: Path) -> None:
+    """`bin/live` decides whether that is an error: the directory can hold tool-hook cases."""
+    assert load_cases(Directory(tmp_path)) == ()
 
 
 def test_each_live_host_is_an_origin_and_a_target_of_the_cases() -> None:
