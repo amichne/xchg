@@ -521,9 +521,15 @@ skills:
   list of `plugin.json` lacks is no component for an ingest, and a projection reports it as
   `REFERENCE_ONLY`.
 - An entry cannot stop the scan. So the list of an entry goes to `plugin.json` when an agent has no
-  tool, with a `REWRITTEN` finding, and a plugin without `plugin.json` gets one. Claude loads no plugin
-  in which both the entry and `plugin.json` name components and the entry has `strict: false`. So
-  `strict: false` leaves the entry then, with a `DROPPED` finding. Without it Claude joins the two.
+  tool, with a `REWRITTEN` finding.
+- A plugin without `plugin.json` gets one for the list, with a `DERIVED` finding. Before, its entry was
+  its manifest. Beside a `plugin.json`, Claude joins only `agents`, `commands`, `hooks`,
+  `outputStyles`, `skills`, and `themes` of an entry. So the other fields of a manifest, such as
+  `mcpServers` and `userConfig`, move to the new file, and the finding names them. The joined ones
+  stay, because `commands` in `plugin.json` would replace the scan of `commands/`, and in the entry it
+  adds to it. This was measured with `claude plugin details` of Claude Code 2.1.358.
+- `strict: false` stays in an entry. Only when the entry still has one of the joined fields does Claude
+  refuse the plugin, so then the key goes, with a `DROPPED` finding, and Claude joins the two.
 - Claude names a scanned agent with its subfolders, as in `kit:review:critic`, and a listed one without
   them, as in `kit:critic`. A `REWRITTEN` finding names each agent that loses them. xchg does not look
   for two listed agents that get one name this way.

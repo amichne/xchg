@@ -223,10 +223,10 @@ def test_the_list_of_an_entry_goes_to_the_manifest(tmp_path: Path) -> None:
     """An entry only adds agents. So its list cannot stop a scan, and the manifest gets one list."""
     entry: JsonObject = {"agents": [f"./{CRITIC}", "./more/aide.md"], "strict": False}
     files, findings = claude(market(tmp_path, beside=OTHERS[1:2], entry=entry), tmp_path)
-    assert entry_of(files).keys() == {"name", "source"}
+    assert entry_of(files).keys() == {"name", "source", "strict"}
     assert manifest_of(files)["agents"] == ["./agents/b.md", "./more/aide.md"]
     assert findings_about(findings, "claude.entry.agents") == [Code.REWRITTEN]
-    assert findings_about(findings, "claude.entry.strict") == [Code.DROPPED]
+    assert findings_about(findings, "claude.entry.strict") == []
 
 
 SPELLED = {
@@ -269,6 +269,32 @@ def test_no_list_has_two_files_that_a_disk_can_take_for_one(tmp_path: Path) -> N
     with pytest.raises(Rejected) as outcome:
         _ = claude(market(tmp_path, beside=(beside("agents/Critic.md"),)), tmp_path)
     assert outcome.value.code == "UNDECIDABLE_AGENT_LIST"
+
+
+def test_a_new_manifest_gets_each_field_that_an_entry_cannot_give(tmp_path: Path) -> None:
+    """Claude joins `commands` of the entry. In the manifest the key would replace a scan."""
+    servers: Json = {"docs": {"command": "docs"}}
+    moved: JsonObject = {"mcpServers": servers, "lspServers": {}, "userConfig": {}, "channels": []}
+    forms: tuple[tuple[JsonObject, Json], ...] = (({"commands": ["./x.md"]}, None), ({}, False))
+    for stays, strict in forms:
+        source = market(tmp_path)
+        (plugin,) = source.plugins
+        entry: JsonObject = {"category": "x", "strict": False, **moved, **stays}
+        sections: JsonObject = {"claude": {"entry": entry, "manifestless": True}}
+        source = replace(source, plugins=(replace(plugin, extensions=sections),))
+        files, findings = claude(source, tmp_path)
+        written = manifest_of(files)
+        assert {key: written.get(key) for key in moved} == moved
+        assert not entry_of(files).keys() & moved.keys()
+        assert entry_of(files)["category"] == "x"
+        assert entry_of(files).get("commands") == stays.get("commands")
+        assert entry_of(files).get("strict") == strict
+        assert "commands" not in written
+        (note,) = [f for f in findings if f.subject == ".claude-plugin/plugin.json"]
+        assert note.code is Code.DERIVED
+        assert all(key in note.detail for key in moved)
+        dropped = [Code.DROPPED] if strict is None else []
+        assert findings_about(findings, "claude.entry.strict") == dropped
 
 
 def test_an_entry_adds_an_agent_to_the_list_of_the_manifest(tmp_path: Path) -> None:

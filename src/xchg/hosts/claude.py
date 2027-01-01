@@ -80,6 +80,22 @@ if TYPE_CHECKING:
 
 CATALOG = CLAUDE.layout.catalog
 MANIFEST = ".claude-plugin/plugin.json"
+JOINED = frozenset({"agents", "commands", "hooks", "outputStyles", "skills", "themes"})
+"""The fields of an entry that Claude joins to a `plugin.json`. Its `strict` is about these only."""
+NOT_JOINED = frozenset(
+    {
+        "channels",
+        "experimental",
+        "lspServers",
+        "mcpServers",
+        "monitors",
+        "network",
+        "types",
+        "userConfig",
+        "workflows",
+    }
+)
+"""The fields of an entry that describe a plugin only when it has no `plugin.json`."""
 
 
 class Claude:
@@ -282,11 +298,11 @@ def _manifest(
         manifest.update(manifest_fields(plugin))
         manifest.update(registration)
         manifest.update(without(hooks.manifest, set(manifest)))
+    elif withheld:
+        manifest.update(_new_manifest(build, plugin, registration, entry))
     else:
         entry.update(registration)
     if withheld:
-        if not manifest:  # the plugin had none
-            manifest.update(manifest_fields(plugin))
         _list_agents(build, plugin, payload, manifest, entry)
     return manifest
 
@@ -334,10 +350,27 @@ def _list_agents(
     if entry.pop(AGENTS, None) is not None:
         detail = "The list of the manifest has these agents, because an entry only adds to it"
         build.note(plugin.name, Code.REWRITTEN, "claude.entry.agents", detail)
-    if entry.get("strict") is False:
+    joined = sorted(entry.keys() & JOINED)
+    if entry.get("strict") is False and joined:
         del entry["strict"]
-        detail = "Claude loads no entry with 'strict: false' beside the list of the manifest"
+        detail = (
+            f"Claude refuses 'strict: false' in an entry that has {', '.join(joined)} beside a "
+            "plugin.json, and without the key it joins the two"
+        )
         build.note(plugin.name, Code.DROPPED, "claude.entry.strict", detail)
+
+
+def _new_manifest(
+    build: Builder, plugin: Plugin, registration: JsonObject, entry: JsonObject
+) -> JsonObject:
+    """A `plugin.json` for a plugin whose entry was its manifest, with what an entry cannot add."""
+    moved = {key: entry.pop(key) for key in sorted(entry.keys() & NOT_JOINED)}
+    names = (
+        f", with {', '.join(moved)} of the entry, which Claude reads only there" if moved else ""
+    )
+    detail = f"Written because only this file can keep Claude from an agent without a tool{names}"
+    build.note(plugin.name, Code.DERIVED, MANIFEST, detail)
+    return {**manifest_fields(plugin), **moved, **registration}
 
 
 def _note_names(build: Builder, plugin: Plugin, agents: AgentList) -> None:
