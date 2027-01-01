@@ -27,7 +27,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ env.XCHG_LIVE_HOSTS }}
-          key: live-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('conformance/live/versions.json') }}
+          key: live-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('conformance/live/versions.json', 'src/xchglive/install.py') }}
       - name: Install the pinned host binaries
         if: steps.hosts.outputs.cache-hit != 'true'
         run: bin/live --install
