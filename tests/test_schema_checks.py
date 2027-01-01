@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from support import ROOT, pkl_eval, without_empty
+from support import ROOT, pkl_check, pkl_eval, without_empty
 from test_lock_contract import verify
 
 from xchg import hookbinding, ir, skillfacts
@@ -393,15 +393,146 @@ def test_no_key_name_is_invisible_at_any_object(check: str, tmp_path: Path) -> N
         )
         if answer != f"Unknown field: {name}".rstrip()
     ] == []
-    assert {_code(DECODE[check], text) for _, _, text in rows} == {"UNKNOWN_FIELD"}
+    assert {_code(DECODE[check], text.encode()) for _, _, text in rows} == {"UNKNOWN_FIELD"}
 
 
-def _code(decode: Callable[[Json], object], text: str) -> str:
+def _code(decode: Callable[[Json], object], data: bytes) -> str:
     try:
-        _ = decode(load(text.encode(), "test", ir.MAX_IR_DEPTH))
+        _ = decode(load(data, "test", ir.MAX_IR_DEPTH))
     except Rejected as rejection:
         return rejection.code
     return "ACCEPTED"
+
+
+REPEATED = "the repeated field"
+
+
+def valid(check: str) -> Iterator[bytes]:
+    for pattern in DOCUMENTS[check]:
+        for path in sorted(CONFORMANCE.glob(pattern)):
+            yield path.read_bytes()
+
+
+def with_repeated_field(check: str) -> Iterator[tuple[str, str]]:
+    """Each kind of object in the valid documents, open ones too, with its first field twice.
+
+    The two have one value, so only the repeat is wrong. The second name is plain or escaped.
+    """
+    seen: set[str] = set()
+    for data in valid(check):
+        document = load(data, check, ir.MAX_IR_DEPTH)
+        for place, found in objects(document, set()):
+            if place in seen or not found:
+                continue
+            seen.add(place)
+            name = next(iter(found))
+            found[REPEATED] = found[name]
+            text = dumps(document).decode()
+            del found[REPEATED]
+            for spelling in (json.dumps(name), f'"\\u{ord(name[0]):04x}{name[1:]}"'):
+                yield place, text.replace(json.dumps(REPEATED), spelling)
+
+
+@pytest.mark.parametrize("check", DOCUMENTS)
+def test_no_object_has_one_field_twice(check: str, tmp_path: Path) -> None:
+    rows = list(with_repeated_field(check))
+    assert any(not place.startswith((".", "[")) for place, _ in rows), "the top object"
+    assert any(place.startswith(".") for place, _ in rows), "an object below it"
+    answers = read_by(check, [text for _, text in rows], tmp_path)
+    assert [
+        (place, answer)
+        for (place, _), answer in zip(rows, answers, strict=True)
+        if answer != "An object has one field twice"
+    ] == []
+    assert {_code(DECODE[check], text.encode()) for _, text in rows} == {"DUPLICATE_FIELD"}
+
+
+NOT_UTF_8 = {
+    "no-first-byte": b"\xff",
+    "truncated": b"\xe2\x82",
+    "overlong": b"\xc0\xaf",
+    "surrogate": b"\xed\xa0\x80",
+    "past-unicode": b"\xf5\x80\x80\x80",
+}
+
+
+@pytest.mark.parametrize("bad", NOT_UTF_8)
+@pytest.mark.parametrize("check", DOCUMENTS)
+def test_a_document_is_utf_8(check: str, bad: str, tmp_path: Path) -> None:
+    """The bytes are in a string, where a reader could put U+FFFD in their place."""
+    data = next(data for data in valid(check) if b'": "' in data)
+    path = tmp_path / "document.json"
+    _ = path.write_bytes(data.replace(b'": "', b'": "' + NOT_UTF_8[bad], 1))
+    result = pkl_check(path, check)
+    assert result.returncode != 0
+    assert "The document is not UTF-8" in result.stderr
+    assert _code(DECODE[check], path.read_bytes()) == "INVALID_JSON"
+
+
+HOOKS = (CONFORMANCE / "hooks/bindings/valid/every-event.json").read_bytes()
+
+
+@pytest.mark.parametrize("status", ["\ufffd", "\U0001f600", "\u00e9"])
+def test_a_character_that_is_not_ascii_passes(status: str, tmp_path: Path) -> None:
+    path = tmp_path / "document.json"
+    _ = path.write_bytes(HOOKS.replace(b"Loading policy", status.encode()))
+    result = pkl_check(path, "CheckHooks.pkl")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == json.loads(path.read_bytes())
+    assert _code(DECODE["CheckHooks.pkl"], path.read_bytes()) == "ACCEPTED"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [b"\xef\xbb\xbf" + HOOKS, HOOKS + b"\0", HOOKS.decode().encode("utf-16")],
+    ids=["byte-order-mark", "nul", "utf-16"],
+)
+def test_pkl_and_python_refuse_the_same_bytes_around_a_document(
+    data: bytes, tmp_path: Path
+) -> None:
+    path = tmp_path / "document.json"
+    _ = path.write_bytes(data)
+    assert pkl_check(path, "CheckHooks.pkl").returncode != 0
+    assert _code(DECODE["CheckHooks.pkl"], data) == "INVALID_JSON"
+
+
+JSON_TEXTS = (
+    r'{"a": {"a": [{"a": 1}, {"a": 1}]}, "b": "a"}',
+    r'{"a\":": "\":", "b": "x\", \"b\": ", "c\\": "\\", "": ":", ":": ""}',
+    r'{"default": null, "b" : [], "c"' + "\n\t\r :{}}",
+    r'["a", ":", {"a": "b"}]',
+    r'{"\u0022": 1, "\u003a": 2, "\\u0061": 3, "a": 4, "A": 5}',
+    r'{"\ud83d\ude00": 1, "b": "\ud83d\ude00"}',
+    '{"e\u0301": 1, "\u00e9": 2, "a\u2028": 3, "a": 4}',
+    '{"a":' * 100 + "1" + "}" * 100,
+    r'{"a": 1, "b": 2, "a": 1}',
+    r'{"a": null, "a": null}',
+    r'{"default": 1, "default": 1}',
+    r'{"a\"": 1, "a\u0022": 1}',
+    r'{"\/": 1, "/": 1}',
+    r'{"\n": 1, "\u000A": 1}',
+    r'{"": 1, "":1}',
+    '{"\U0001f600": 1, "\\uD83D\\uDE00": 1}',
+    r'[[{"b": [{"a": 1, "a"' + "\n\t\r :1}]}]]",
+    r'{"a": {"c": 1}, "a": {"b": 1, "c": 1}}',
+)
+
+
+def test_pkl_and_python_find_the_same_repeated_fields(tmp_path: Path) -> None:
+    table = tmp_path / "table.json"
+    _ = table.write_text(json.dumps(JSON_TEXTS))
+    probe = tmp_path / "probe.pkl"
+    _ = probe.write_text(PARSED.format(reader=(SCHEMA / READER).as_uri()))
+    result = pkl_eval(probe, "-f", "json", "-p", f"input={table.as_uri()}")
+    assert result.returncode == 0, result.stderr
+    found = {_code(lambda raw: raw, text.encode()) for text in JSON_TEXTS}
+    assert found == {"ACCEPTED", "DUPLICATE_FIELD"}
+    answers: list[str] = json.loads(result.stdout)["answers"]
+    for text, answer in zip(JSON_TEXTS, answers, strict=True):
+        if _code(lambda raw: raw, text.encode()) == "ACCEPTED":
+            assert json.loads(answer) == json.loads(text)
+        else:
+            assert answer == "An object has one field twice", text
 
 
 PARTS = ("", ".", "..", "a", "default", ".git", "a b", "é", "a\n", "\\", "\0")
@@ -443,6 +574,18 @@ local function render(text) =
     .renderDocument(Subject.{entry}(Document.parse(text)))
 
 answers = Document.input().toList().map((text) -> answer(text))
+"""
+
+PARSED = """
+import "pkl:test"
+import "{reader}"
+
+local function render(text) = new JsonRenderer {{ omitNullProperties = false }}.renderDocument(Document.parse(text))
+
+answers = Document.input().toList().map((text) ->
+  let (failure = test.catchOrNull(() -> render(text)))
+    if (failure == null) render(text) else failure
+)
 """
 
 OPEN_MAPS = """
