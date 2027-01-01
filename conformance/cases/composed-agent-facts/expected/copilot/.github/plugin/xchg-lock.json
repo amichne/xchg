@@ -1,0 +1,26 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "copilot",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".github/plugin/review-kit",
+      "files": {
+        "agents/bare.md": "sha256:741273aa304f5bc0ea0019767fb0514ff8f27db2ac3641092f53cd5b497c4b32",
+        "agents/differs.md": "sha256:63812edbb1c1f88c023a217e9c1cb2391ed600fbd5fe85ec51464f4dbde3b785",
+        "agents/freed.md": "sha256:19dd1478890f42e9f248a46cf329228f80338fb403f698aabdd4ae9ac721efee",
+        "agents/native.md": "sha256:7c54f98f2cc29354ec99bc53fab46997769fdaaea168983c37bdbd435d4c5a46",
+        "plugin.json": "sha256:70e793b49ed609de4b52df81d8b1ecab3074c161c713cf7172a46d26f195e6e6"
+      },
+      "executables": [],
+      "sources": {
+        "agents/bare.md": "source/bare.md",
+        "agents/differs.md": "source/differs.md",
+        "agents/freed.md": "source/freed.md",
+        "agents/native.md": "source/native.md"
+      }
+    }
+  ]
+}

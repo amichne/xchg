@@ -1,0 +1,56 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No claude field holds this copilot value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/maker.agent.md",
+    "detail": "Agent 'maker' has the key 'target' of copilot, which xchg does not write for claude"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/researcher.agent.md",
+    "detail": "Agent 'researcher' may use only read, web, docs/* of copilot: xchg knows no claude names for them, so the agent gets every tool on claude"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/researcher.agent.md",
+    "detail": "Agent 'researcher' runs on the copilot model 'claude-sonnet-5': the name is good on no other host, so claude chooses the model"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/star.agent.md",
+    "detail": "Agent 'star' may use only * of copilot: xchg knows no claude names for them, so the agent gets every tool on claude"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/maker.agent.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/reader.agent.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/researcher.agent.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools, model"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/star.agent.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  }
+]

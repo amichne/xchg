@@ -1,0 +1,38 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/differs.md",
+    "detail": "Agent 'differs' has the key 'color' of claude, which xchg does not write for copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/differs.md",
+    "detail": "Agent 'differs' runs on the claude model 'opus': the name is good on no other host, so copilot chooses the model"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/bare.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same name, description, tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/differs.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same name, description, tools, model"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/freed.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/native.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same name, description, tools, model"
+  }
+]

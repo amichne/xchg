@@ -1,0 +1,10 @@
+{
+  "origin": "copilot",
+  "targets": [
+    "claude",
+    "codex",
+    "copilot",
+    "amp",
+    "pi"
+  ]
+}

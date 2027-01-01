@@ -1,0 +1,27 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "amp",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".amp/plugins/review-kit",
+      "files": {
+        "agents/bare.md": "sha256:fcbee121e2a0e9351dbdc345eedfce577a400f33c41a29da7c256aa79b2f0a96",
+        "agents/differs.md": "sha256:14c007b973da6a0b11183f56bceacc044666608a94a612f2211ceff72557dc96",
+        "agents/freed.md": "sha256:8643931decfe9cfd772025dd33f28fbf19d3951ce5f576decd8182df856fc0a7",
+        "agents/native.md": "sha256:13be60f8dee2b108e7063ddbb09be7e164e90df1867f77282981e77f13b8f2fc",
+        "index.js": "sha256:d515c58566dc6796be77390a694af0594c6caf17d896984d0cbbbffc82e4e806",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0"
+      },
+      "executables": [],
+      "sources": {
+        "agents/bare.md": "source/bare.md",
+        "agents/differs.md": "source/differs.md",
+        "agents/freed.md": "source/freed.md",
+        "agents/native.md": "source/native.md"
+      }
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/maker.md",
+    "detail": "Agent 'maker' may use only READ, SEARCH, FILE_EDIT, SHELL: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/reader.md",
+    "detail": "Agent 'reader' may use only READ, SEARCH: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/reader.md",
+    "detail": "Agent 'reader' preloads review: xchg knows no pi field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/researcher.md",
+    "detail": "Agent 'researcher' may use only Read, WebFetch, mcp__docs__* of claude: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/researcher.md",
+    "detail": "Agent 'researcher' runs on the claude model 'haiku': xchg knows no pi field for the model, so pi chooses it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/searcher.md",
+    "detail": "Agent 'searcher' may use only Grep of claude: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-guard.md",
+    "detail": "Converted agents/guard.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-helper.md",
+    "detail": "Converted agents/helper.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-maker.md",
+    "detail": "Converted agents/maker.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-reader.md",
+    "detail": "Converted agents/reader.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-researcher.md",
+    "detail": "Converted agents/researcher.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-searcher.md",
+    "detail": "Converted agents/searcher.md to a Pi prompt that keeps only its description"
+  }
+]

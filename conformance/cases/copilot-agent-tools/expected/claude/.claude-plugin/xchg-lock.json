@@ -1,0 +1,23 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": "plugins/review-kit",
+      "files": {
+        ".claude-plugin/plugin.json": "sha256:f67081befcdb8738aa14716c3aac64c06b5ad4f607523a44e4e5fef2857f546d",
+        "agents/helper.agent.md": "sha256:70781cf642634eab5f97337f5dabfa1399edf0c164895ba876f909f0d29fb688",
+        "agents/maker.agent.md": "sha256:cb14a38aab8399791d80ca2c6fda74a91b60519820c7b596dc76790c1f03a08a",
+        "agents/reader.agent.md": "sha256:92d165481897cf5bc7515714d25a21f7388e574c38a60655e25e8b999af9ec53",
+        "agents/researcher.agent.md": "sha256:304db102d86b8dbfc9c43a719faa2bdb3f2af9a0e5ff51d3f0de7973192a774d",
+        "agents/star.agent.md": "sha256:473a4667a3e03adefc14dbb9393a1cd677a164dbf13c465b10a5cf6b30a31541",
+        "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
+        "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
+      },
+      "executables": []
+    }
+  ]
+}

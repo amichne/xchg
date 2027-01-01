@@ -1,0 +1,62 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/guard.md",
+    "detail": "Agent 'guard' has the key 'disallowedTools' of claude, which xchg does not write for copilot, so the agent gets the tools that it denies"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/maker.md",
+    "detail": "Agent 'maker' has the key 'color' of claude, which xchg does not write for copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/researcher.md",
+    "detail": "Agent 'researcher' may use only Read, WebFetch, mcp__docs__* of claude: xchg knows no copilot names for them, so the agent gets every tool on copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/researcher.md",
+    "detail": "Agent 'researcher' runs on the claude model 'haiku': the name is good on no other host, so copilot chooses the model"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/searcher.md",
+    "detail": "Agent 'searcher' may use only Grep of claude: xchg knows no copilot names for them, so the agent gets every tool on copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/guard.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same model"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/maker.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/reader.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/researcher.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools, model"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/searcher.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  }
+]

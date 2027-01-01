@@ -1,0 +1,145 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 4,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/review-kit"
+      },
+      "version": "1.0.0",
+      "description": "Review a change.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "plan",
+          "path": "skills/plan",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "guard",
+          "path": "agents/guard.md",
+          "description": "Look and change nothing.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "helper",
+          "path": "agents/helper.md",
+          "description": "Help with each step.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "maker",
+          "path": "agents/maker.md",
+          "description": "Change the files and run them.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ",
+              "SEARCH",
+              "FILE_EDIT",
+              "SHELL"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "reader",
+          "path": "agents/reader.md",
+          "description": "Read and report.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ",
+              "SEARCH"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [
+            "review"
+          ]
+        },
+        {
+          "kind": "AGENT",
+          "name": "researcher",
+          "path": "agents/researcher.md",
+          "description": "Find what others wrote.",
+          "tools": {
+            "type": "NATIVE",
+            "host": "claude",
+            "names": [
+              "Read",
+              "WebFetch",
+              "mcp__docs__*"
+            ]
+          },
+          "model": {
+            "type": "NATIVE",
+            "host": "claude",
+            "name": "haiku"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "searcher",
+          "path": "agents/searcher.md",
+          "description": "Find a word.",
+          "tools": {
+            "type": "NATIVE",
+            "host": "claude",
+            "names": [
+              "Grep"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "entry": {
+            "description": "Review a change."
+          }
+        }
+      }
+    }
+  ]
+}

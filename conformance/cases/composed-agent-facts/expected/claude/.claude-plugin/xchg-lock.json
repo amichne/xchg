@@ -1,0 +1,26 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": "plugins/review-kit",
+      "files": {
+        ".claude-plugin/plugin.json": "sha256:f67081befcdb8738aa14716c3aac64c06b5ad4f607523a44e4e5fef2857f546d",
+        "agents/bare.md": "sha256:150d38bb5d3c9efc7b35fe0cf968941f1a0ad6543119cfedbd716cdf9d91bbd6",
+        "agents/differs.md": "sha256:4186483de655de4f07fe5654d5f2fb63395d6e6d4304f68c5c40232736d519dd",
+        "agents/freed.md": "sha256:19dd1478890f42e9f248a46cf329228f80338fb403f698aabdd4ae9ac721efee",
+        "agents/native.md": "sha256:35d8ae87b289fc248d3b504b430a0ed4b2d9d636695b4b093a41ed78f5958fbf"
+      },
+      "executables": [],
+      "sources": {
+        "agents/bare.md": "source/bare.md",
+        "agents/differs.md": "source/differs.md",
+        "agents/freed.md": "source/freed.md",
+        "agents/native.md": "source/native.md"
+      }
+    }
+  ]
+}

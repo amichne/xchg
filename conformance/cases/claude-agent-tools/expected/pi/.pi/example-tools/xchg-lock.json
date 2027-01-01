@@ -1,0 +1,30 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".pi/example-tools/review-kit",
+      "files": {
+        "agents/guard.md": "sha256:116f51b2480f80836792425e4b964b0218a46a8f329db78779bcd2baa414a3af",
+        "agents/helper.md": "sha256:70781cf642634eab5f97337f5dabfa1399edf0c164895ba876f909f0d29fb688",
+        "agents/maker.md": "sha256:2b4e792dc20e4265d3f1ef6bfbff6e897d1c967e51d4233247f026baa28a5128",
+        "agents/reader.md": "sha256:a9ed26b58f84b739486e1b2da8e3deeddfc161fc3742da346ba600f58c7e1cb5",
+        "agents/researcher.md": "sha256:adcca404ca21619bd1e2e81ef5910d0c0166c41cf6b723a1a2419e4296b76262",
+        "agents/searcher.md": "sha256:48ded68cf4e3b1361d5cf8916a0db48a35b138e91ee29afcb019ff741f21b4c8",
+        "package.json": "sha256:7136874d5b0fb27a61ec8bc583be69759e01a53c47b5606fc5e1d8726ed45bcc",
+        "prompts/example-tools-guard.md": "sha256:f167c36652fa0aea0e972e83c35261ddec9119bae298691aafff757cb46047ea",
+        "prompts/example-tools-helper.md": "sha256:96c49fb04d2ed294d5ab2fe9805d0c689df11582c3b14029541d663232899c6d",
+        "prompts/example-tools-maker.md": "sha256:75dbaef9f73cc1b7c663b5bafca7b729d95ad1229213c8c8eb370e5df77b7d64",
+        "prompts/example-tools-reader.md": "sha256:736b7bfacb4655f9549323ec6b4e759144f82d17522687581f61e8bd9a4e6e22",
+        "prompts/example-tools-researcher.md": "sha256:5b23846017a37afea9b77f0735fa3ce13b5f6be117f28bd0f100fa3b0db96f83",
+        "prompts/example-tools-searcher.md": "sha256:8ade536720a6399eb1224900f8fa62db086db6521562efae7c4ffff9cb6b80c7",
+        "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
+        "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
+      },
+      "executables": []
+    }
+  ]
+}

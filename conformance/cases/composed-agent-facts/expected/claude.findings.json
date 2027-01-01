@@ -1,0 +1,38 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/native.md",
+    "detail": "Agent 'native' may use only read, web of copilot: xchg knows no claude names for them, so the agent gets every tool on claude"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/native.md",
+    "detail": "Agent 'native' runs on the copilot model 'claude-sonnet-5': the name is good on no other host, so claude chooses the model"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/bare.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same name, description, tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/differs.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same name, description, tools, model"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/freed.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/native.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same name, description"
+  }
+]

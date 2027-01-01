@@ -1,0 +1,141 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 4,
+  "origin": "copilot",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "extensions": {
+    "copilot": {
+      "marketplace": {
+        "metadata": {
+          "pluginRoot": ".github/plugin"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".github/plugin/review-kit"
+      },
+      "version": "1.0.0",
+      "description": "Review a change.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "plan",
+          "path": "skills/plan",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "helper",
+          "path": "agents/helper.agent.md",
+          "description": "Help with each step.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "maker",
+          "path": "agents/maker.agent.md",
+          "description": "Change the files and run them.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ",
+              "SEARCH",
+              "FILE_EDIT",
+              "SHELL"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "reader",
+          "path": "agents/reader.agent.md",
+          "description": "Read and report.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ",
+              "SEARCH"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [
+            "review"
+          ]
+        },
+        {
+          "kind": "AGENT",
+          "name": "researcher",
+          "path": "agents/researcher.agent.md",
+          "description": "Find what others wrote.",
+          "tools": {
+            "type": "NATIVE",
+            "host": "copilot",
+            "names": [
+              "read",
+              "web",
+              "docs/*"
+            ]
+          },
+          "model": {
+            "type": "NATIVE",
+            "host": "copilot",
+            "name": "claude-sonnet-5"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "star",
+          "path": "agents/star.agent.md",
+          "description": "Do anything.",
+          "tools": {
+            "type": "NATIVE",
+            "host": "copilot",
+            "names": [
+              "*"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        }
+      ],
+      "extensions": {
+        "copilot": {
+          "entry": {
+            "version": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

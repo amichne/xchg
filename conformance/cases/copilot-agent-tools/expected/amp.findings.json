@@ -1,0 +1,80 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No amp field holds this copilot value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Amp catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/maker.agent.md",
+    "detail": "Agent 'maker' may use only READ, SEARCH, FILE_EDIT, SHELL: xchg knows no amp field for the tools, so the agent gets every tool on amp"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/reader.agent.md",
+    "detail": "Agent 'reader' may use only READ, SEARCH: xchg knows no amp field for the tools, so the agent gets every tool on amp"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/reader.agent.md",
+    "detail": "Agent 'reader' preloads review: xchg knows no amp field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/researcher.agent.md",
+    "detail": "Agent 'researcher' may use only read, web, docs/* of copilot: xchg knows no amp field for the tools, so the agent gets every tool on amp"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/researcher.agent.md",
+    "detail": "Agent 'researcher' runs on the copilot model 'claude-sonnet-5': xchg knows no amp field for the model, so amp chooses it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/star.agent.md",
+    "detail": "Agent 'star' may use only * of copilot: xchg knows no amp field for the tools, so the agent gets every tool on amp"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/helper.agent.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/maker.agent.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/reader.agent.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/researcher.agent.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/star.agent.md",
+    "detail": "Amp bundles do not register AGENT components"
+  }
+]
