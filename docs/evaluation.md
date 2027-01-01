@@ -2320,15 +2320,21 @@ other one. The key has a limit: a host can run helper files that no digest cover
 
 **History only grows.** `append` adds rows and raises the `sequence` by one. A run covers every case of
 its host, so it brings conclusive rows that the record has already. `append` leaves out a repeat with the
-same host, version, case, basis, and kind of evidence, and names it in the result. With nothing new there
-is no next record. Two conclusive rows with one case and basis must agree:
+same host, version, case, basis, key, and evidence, and names it in the result. A row with a key is no
+repeat of an `UNIDENTIFIED` one, in either order, so the record learns the key of the version. With
+nothing new there is no next record. Two conclusive rows with one case and basis must agree:
 
 - one version, or one key, has one outcome, or the row rejects with `OUTCOME_CONFLICT`;
 - one version has one key, or the row rejects with `ARTIFACT_CONFLICT`.
 
 An `INCONCLUSIVE` row contradicts nothing. Each attempt stays, whatever its code, before or after a
 conclusive row. `current_row` says which row counts for a version or for a key: the first conclusive one,
-else the newest inconclusive one.
+else the inconclusive one that was appended last, whatever its `ranAt`.
+
+The order of the rows, and their split into calls, does not change whether `append` accepts them, or
+what the record then says. One order counts: a `SAME_ARTIFACT` row comes after a run of the version that it
+names, with the same key. Without such a run it rejects with `NO_STORED_OUTPUT`. When rows contradict each
+other in both ways above, the order tells which code comes first.
 
 `advance` takes a newer document in place of an older one. It rejects with `STALE_SEQUENCE` when the
 `sequence` is not higher, and with `HISTORY_REWRITTEN` when an old row is not there any more.
