@@ -3330,6 +3330,7 @@ closed set `Unproven`, because no live case can prove it today:
 | --- | --- |
 | `SKILL`, `AGENT`, `COMMAND`, `MCP`, `INSTRUCTION` | a component of this kind, a manifest or entry field that names one, or a file with the name or in a directory of one, whether this host looks there or not |
 | `HOOKS` | the hooks of a host without a driver, which is Pi; an Amp bundle registers none |
+| `HOOK_BINDINGS` | hooks that the IR states as bindings. No ingest gives the kind yet, and the change that makes one give it must replace this name by the hook features |
 | `HOOK_PART` | a part of a hook file that xchg does not model, such as another event, another matcher, or a prompt hook. Also an event that stands only in a file that the host does not load |
 | `HOOKS_VALUE` | hooks that stand in a manifest or a catalog entry, and a value of `hooks` in a manifest that no case has |
 | `HOOKS_FIXED_PLACE` | the hook file that Copilot loads with an Agent Plugins manifest |

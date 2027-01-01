@@ -95,6 +95,12 @@ class Unproven(StrEnum):
     INSTRUCTION = "INSTRUCTION"
     HOOKS = "HOOKS"
     """The hooks of a host without a driver. On another host, features stand for them."""
+    HOOK_BINDINGS = "HOOK_BINDINGS"
+    """Hooks that the IR states as bindings. No live case has a tree whose IR has them.
+
+    No ingest gives the kind yet. The change that makes one give it replaces this member by the features
+    of the hooks.
+    """
     HOOK_PART = "HOOK_PART"
     """A part of a hook file that xchg does not model, such as another event or a prompt hook."""
     HOOKS_VALUE = "HOOKS_VALUE"
@@ -692,7 +698,7 @@ def _of_plugin(live: LiveHost | NoDriver, plugin: Plugin, tree: Memory) -> Itera
                     yield from _of_files(live, plugin, tree.below(path))
 
 
-def _of_kind(kind: Kind) -> Unproven:
+def _of_kind(kind: Kind) -> Unproven:  # noqa: PLR0911 - one return for each kind.
     """What stands for a component that no feature covers."""
     match kind:
         case Kind.SKILL:
@@ -707,6 +713,8 @@ def _of_kind(kind: Kind) -> Unproven:
             return Unproven.INSTRUCTION
         case Kind.HOOKS:
             return Unproven.HOOKS
+        case Kind.HOOK_BINDINGS:
+            return Unproven.HOOK_BINDINGS
 
 
 def _of_files(host: LiveHost, plugin: Plugin, files: Mapping[str, File]) -> Iterator[_Part]:

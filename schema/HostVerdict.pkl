@@ -84,6 +84,7 @@ typealias Unproven =
     | "MCP"
     | "INSTRUCTION"
     | "HOOKS"
+    | "HOOK_BINDINGS"
     | "HOOK_PART"
     | "HOOKS_VALUE"
     | "HOOKS_FIXED_PLACE"

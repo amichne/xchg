@@ -128,6 +128,7 @@ def test_each_kind_besides_hooks_is_unproven_on_each_host() -> None:
         "MCP",
         "INSTRUCTION",
         "HOOKS",
+        "HOOK_BINDINGS",
         "HOOK_PART",
         "HOOKS_VALUE",
         "HOOKS_FIXED_PLACE",
