@@ -25,5 +25,11 @@
       }
     ]
   },
-  "differences": []
+  "differences": [],
+  "proves": {
+    "codex": [
+      "HOOKS_MANIFEST_FILE",
+      "HOOKS_DEFAULT_PLACE_REPLACED"
+    ]
+  }
 }
