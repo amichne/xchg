@@ -562,3 +562,51 @@ def test_a_stored_manifest_that_copilot_reads_first_rejects(tmp_path: Path) -> N
     assert HOSTS["codex"].project(source, tmp_path).files
     agent = agent_plugin(tmp_path, PREFERRED, hooks=(), origin="pi")
     assert HOSTS["copilot"].project(agent, tmp_path).files
+
+
+ENTRY_HOOKS: list[Json] = [f"./{OWN}", event("Stop"), {}, None]
+
+
+def unranked(path: str) -> str:
+    return f"kit: no page of copilot says whether the 'hooks' value of the catalog entry replaces {path}"
+
+
+@pytest.mark.parametrize("value", ENTRY_HOOKS)
+@pytest.mark.parametrize("path", [FILE, ROOT_FILE])
+def test_ingest_rejects_a_default_file_beside_the_hooks_of_a_copilot_entry(
+    path: str, value: Json, tmp_path: Path
+) -> None:
+    source = tree(tmp_path, "copilot", {}, {"hooks": value}, path, OWN)
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].ingest(source)
+    assert (outcome.value.code, outcome.value.message) == ("UNDECIDABLE_HOOKS", unranked(path))
+
+
+def test_ingest_rejects_the_file_of_an_agent_plugin_beside_the_hooks_of_its_entry(
+    tmp_path: Path,
+) -> None:
+    manifest: JsonObject = {"$schema": AGENT_PLUGINS.format("1.0.0")}
+    source = tree(tmp_path, "copilot", manifest, {"hooks": f"./{OWN}"}, NAMESPACED, OWN)
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].ingest(source)
+    assert outcome.value.message == unranked(NAMESPACED)
+
+
+@pytest.mark.parametrize("value", ENTRY_HOOKS)
+def test_the_hooks_of_a_copilot_entry_without_a_default_file_are_kept(
+    value: Json, tmp_path: Path
+) -> None:
+    source = tree(tmp_path, "copilot", {}, {"hooks": value}, OWN)
+    market = check(HOSTS["copilot"], source).market
+    assert hook_paths(market) == []
+    dropped = [f.subject for f in HOSTS["codex"].project(market, source).findings]
+    assert "copilot.entry.hooks" in dropped
+
+
+def test_an_ir_with_a_default_file_beside_the_hooks_of_a_copilot_entry_rejects(
+    tmp_path: Path,
+) -> None:
+    section: JsonObject = {**MARK, "entry": {"hooks": f"./{OWN}"}}
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].project(marked(tmp_path, "copilot", section, FILE), tmp_path)
+    assert (outcome.value.code, outcome.value.message) == ("UNDECIDABLE_HOOKS", unranked(FILE))

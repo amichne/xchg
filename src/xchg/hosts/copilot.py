@@ -150,6 +150,7 @@ class Copilot:
         _read_first(name, files, manifest)
         by_default = default_hooks(files, COPILOT, manifest, name)
         if by_default:
+            _ranked(name, entry, by_default[0])
             mark_default(extension, COPILOT, manifest)
         components += [Hooks(_stem(path), path) for path in by_default]
         manifest_extras = without(manifest, consumed)
@@ -230,7 +231,8 @@ class Copilot:
                 for path in hooks.paths:
                     registration["hooks"] = "./" + path
             case HooksNamed.DEFAULT:
-                pass
+                for path in hooks.paths:
+                    _ranked(plugin.name, entry, path)
         for key, file in files.items():
             build.put(place, key, file)
         manifest = manifest_fields(plugin)
@@ -316,6 +318,16 @@ def _read_first(plugin: str, files: Container[str], manifest: JsonObject) -> Non
             "UNSUPPORTED_MANIFEST",
             f"{plugin}: copilot reads {preferred} before a legacy {MANIFEST} at the root, so "
             f"{preferred} says what copilot loads, and xchg reads only the one at the root",
+        )
+
+
+def _ranked(plugin: str, entry: JsonObject, path: str) -> None:
+    """Reject a hook file that Copilot loads by default when the catalog entry has hooks too."""
+    if "hooks" in entry:
+        raise Rejected(
+            "UNDECIDABLE_HOOKS",
+            f"{plugin}: no page of copilot says whether the 'hooks' value of the catalog entry "
+            f"replaces {path}",
         )
 
 
