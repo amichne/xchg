@@ -2,7 +2,7 @@
 
 Each plugin is a Pi package whose `package.json` lists skills, prompts, and a
 generated `native.ts` extension. Agents become prompts that keep only their
-description. Commands are prompts already. `native.ts` takes one of two forms:
+description, or that have the agent's name when xchg cannot read it. Commands are prompts already. `native.ts` takes one of two forms:
 
 - With `extensions.pi.entrypoint.runtime`, a producer-supplied hook runtime inside
   the plugin, it calls that runtime's `register` with the plugin's instructions and
@@ -22,9 +22,10 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
-from xchg import hookformat
+from xchg import hookformat, yamltext
 from xchg.discovery import Named
 from xchg.findings import Code
+from xchg.frontmatter import DELIMITER, Framed, Unclear, Unframed, split
 from xchg.hookformat import Format
 from xchg.hosts.base import (
     PI,
@@ -69,12 +70,14 @@ from xchg.jsonvalue import (
     without,
 )
 from xchg.paths import File, holders, read_required, read_tree, relative, utf8
+from xchg.yamltext import Missing, Text, Unread
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from xchg.hookformat import Drop
     from xchg.paths import Root
+    from xchg.yamltext import Reading
 
 CATALOG = "marketplace.json"
 PACKAGE = "package.json"
@@ -428,16 +431,29 @@ class Pi:
                 build.note(plugin.name, Code.REFERENCE_ONLY, command.path, "Pi prompts are .md")
         for agent in plugin.of(Agent):
             target = f"prompts/{market.name}-{agent.name}.md"
-            description, body = _agent(
+            reading, body = _agent(
                 utf8(
                     component_file(files, agent, plugin.name).data,
                     f"{plugin.name}: {agent.path}",
-                ),
-                f"{plugin.name}: {agent.path} description",
+                )
             )
-            if description is None:
-                description = agent.name
-                build.note(plugin.name, Code.DERIVED, target, "The agent has no description")
+            converted = f"Converted {agent.path} to a Pi prompt that keeps only its description"
+            match reading:
+                case Text(description):
+                    pass
+                case Missing():
+                    description = agent.name
+                    build.note(plugin.name, Code.DERIVED, target, "The agent has no description")
+                case Unread(reason):
+                    description = agent.name
+                    converted = f"Converted {agent.path} to a Pi prompt"
+                    build.note(
+                        plugin.name,
+                        Code.DERIVED,
+                        target,
+                        f"The prompt has the agent's name as its description, because xchg cannot"
+                        f" read the one in {agent.path}: {reason}",
+                    )
             header = "---\ndescription: " + json.dumps(description, ensure_ascii=False) + "\n---\n"
             data = (header + body).encode()
             existing = files.get(target)
@@ -445,12 +461,7 @@ class Pi:
                 raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {target} already exists")
             files[target] = File(data, 0o644)
             prompts.append(target)
-            build.note(
-                plugin.name,
-                Code.REWRITTEN,
-                target,
-                f"Converted {agent.path} to a Pi prompt that keeps only its description",
-            )
+            build.note(plugin.name, Code.REWRITTEN, target, converted)
         return sorted(prompts)
 
     def _native(
@@ -495,22 +506,25 @@ def _unregistered_reason(component: Component) -> str | None:
     assert_never(component)
 
 
-def _agent(document: str, where: str) -> tuple[str | None, str]:
-    """Split an agent file into its frontmatter description and its body."""
-    if not document.startswith("---\n") or (end := document.find("\n---", 4)) < 0:
-        return None, document.strip() + "\n"
-    description: str | None = None
-    for line in document[4:end].splitlines():
-        key, _, value = line.partition(":")
-        if key.strip() == "description":
-            value = value.strip()
-            if value.startswith('"'):
-                description = str(load(value.encode(), where))
-            elif value.startswith("'") and value.endswith("'"):
-                description = value[1:-1].replace("''", "'")
-            else:
-                description = value
-    return description, document[end + 4 :].strip() + "\n"
+def _agent(document: str) -> tuple[Reading, str]:
+    """The description of an agent file, and its body.
+
+    The body is the whole file when xchg does not know where the frontmatter ends.
+    """
+    description, body = _parts(document)
+    return description, body.strip() + "\n"
+
+
+def _parts(document: str) -> tuple[Reading, str]:
+    match split(document):
+        case Unframed():
+            return Missing(), document
+        case Unclear(reason):
+            return Unread(reason), document
+        case Framed(lines, end) as frame:
+            if any(line.startswith(DELIMITER) for line in frame.inner):
+                return Unread("the frontmatter has another line that starts with '---'"), document
+            return yamltext.read(frame.inner, "description"), "".join(lines[end + 1 :])
 
 
 def _stem(path: str) -> str:

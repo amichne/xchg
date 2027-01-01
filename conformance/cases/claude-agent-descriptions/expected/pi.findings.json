@@ -1,0 +1,50 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "prompts/example-tools-keeper.md",
+    "detail": "The prompt has the agent's name as its description, because xchg cannot read the one in agents/keeper.md: frontmatter: '&purpose Keep the release notes.' starts with a tag, an anchor, or an alias"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-critic.md",
+    "detail": "Converted agents/critic.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-editor.md",
+    "detail": "Converted agents/editor.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-historian.md",
+    "detail": "Converted agents/historian.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-keeper.md",
+    "detail": "Converted agents/keeper.md to a Pi prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-navigator.md",
+    "detail": "Converted agents/navigator.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-scout.md",
+    "detail": "Converted agents/scout.md to a Pi prompt that keeps only its description"
+  }
+]

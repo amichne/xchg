@@ -187,7 +187,7 @@ eight codes:
 
 | Code | Meaning |
 | --- | --- |
-| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, or the policy of a skill that only the target registers; only the target registers a stored file; or a skill's `skill.json` was written |
+| `DERIVED` | A required target field was synthesized, such as a Claude owner, a Codex interface, the description of a Pi prompt that xchg cannot read, or the policy of a skill that only the target registers; only the target registers a stored file; or a skill's `skill.json` was written |
 | `DROPPED` | A value has no slot on the target, such as the skills that an agent preloads on Codex, or the target cannot hold a hook |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, such as Claude agents on Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
@@ -1532,6 +1532,17 @@ edited tree on purpose, delete its lock.
     ["pi-package", ...]` and a `pi` block of skills, prompts, and extensions.
   - Agents become `prompts/<marketplace>-<agent>.md` with only a `description`.
     Commands are registered as prompts unchanged.
+  - The description is the text that a YAML reader gives for the key. `yamltext.py` reads a
+    plain, single-quoted, or double-quoted value, on one line or wrapped, and a block scalar
+    (`|` or `>`). The prompt states that text in double quotes on one line.
+  - Any other description gets a `DERIVED` finding with the reason, and the prompt has the name
+    of the agent in its place. This covers a tag, an anchor, or an alias, a value that YAML can
+    read as another type, such as `true`, and a value that YAML refuses, such as
+    `Use when: files change` without quotes. A tab as indentation, a wrapped string at
+    the left edge, and a wrapped list or a wrapped string in a nested key beside the description
+    get it too. An agent without a description also gets its name, with a `DERIVED` finding.
+  - When xchg cannot tell where the frontmatter ends, the prompt has the whole agent file below
+    the name, and the same finding.
   - With `extensions.pi.entrypoint.runtime`, `native.ts` calls that module's
     `register` with Slopsentral's adapter JSON. Only `SessionStart`,
     `UserPromptSubmit`, and `Stop` command hooks at `hooks/<name>.hooks.json`
