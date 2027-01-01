@@ -846,8 +846,8 @@ Of Copilot CLI 1.0.129, xchg does not model these results:
 
 - With both legacy files, it ran only `hooks.json`, without a message.
 - With a path to an absent file, it ran the default `hooks.json`. So a projection to Copilot rejects
-  with `INVALID_EXTENSION` when the IR keeps such a path, and a path in a source rejects with
-  `MISSING_COMPONENT`.
+  with `INVALID_EXTENSION` when the IR keeps such a path beside a default file, and
+  a path in a source rejects with `MISSING_COMPONENT`.
 - Inline hooks ran as an event map. In an object with an outer `hooks` key no hook ran, and no default
   file. xchg registers neither form as a component, and another host reports the value as `DROPPED`.
 - With an Agent Plugins 1.1.0 manifest it also ran a root `hooks.json` in the portable form, which has a

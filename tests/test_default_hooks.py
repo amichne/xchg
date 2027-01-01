@@ -751,6 +751,8 @@ def test_a_kept_path_of_copilot_without_a_file_rejects(value: str, tmp_path: Pat
         f"kit: extensions.copilot.manifest.hooks names {value!r}, where the output has no file, and "
         "Copilot CLI 1.0.129 then loads the default hook file",
     )
+    alone = composed(tmp_path, origin="copilot", sections=sections)
+    assert HOSTS["copilot"].project(alone, tmp_path).files
     foreign = composed(tmp_path, ROOT_FILE, sections=sections)
     refused("copilot", foreign, tmp_path, ROOT_FILE)
 
@@ -758,7 +760,7 @@ def test_a_kept_path_of_copilot_without_a_file_rejects(value: str, tmp_path: Pat
 def test_an_agent_plugin_may_keep_a_path_without_a_file(tmp_path: Path) -> None:
     """Copilot ignores the field."""
     manifest: JsonObject = {"$schema": AGENT_PLUGINS.format("1.0.0"), "hooks": "./absent.json"}
-    source = tree(tmp_path, "copilot", manifest, {}, NAMESPACED)
+    source = tree(tmp_path, "copilot", manifest, {}, NAMESPACED, ROOT_FILE)
     assert hook_paths(check(HOSTS["copilot"], source).market) == [NAMESPACED]
 
 

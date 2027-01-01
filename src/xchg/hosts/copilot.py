@@ -83,7 +83,7 @@ from xchg.jsonvalue import (
 from xchg.paths import File, read_required, read_tree, relative
 
 if TYPE_CHECKING:
-    from collections.abc import Container
+    from collections.abc import Container, Mapping
     from pathlib import Path
 
     from xchg.hosts.base import Place
@@ -340,14 +340,15 @@ def _no_portable(plugin: str, files: Container[str], manifest: JsonObject) -> No
         )
 
 
-def _names_a_file(plugin: str, files: Container[str], manifest: JsonObject) -> None:
-    """Reject a `hooks` path of a legacy manifest at which the output has no file.
+def _names_a_file(plugin: str, files: Mapping[str, File], manifest: JsonObject) -> None:
+    """Reject a `hooks` path of a legacy manifest without a file, beside a default hook file.
 
     Copilot then loads the default file, so such a value does not replace it.
     """
     value = manifest.get("hooks")
     legacy = copilot_manifest(manifest) is CopilotManifest.LEGACY
-    if legacy and isinstance(value, str) and relative(value) not in files:
+    absent = legacy and isinstance(value, str) and relative(value) not in files
+    if absent and found(files, COPILOT.name, Kind.HOOKS, Named()):
         raise Rejected(
             "INVALID_EXTENSION",
             f"{plugin}: extensions.copilot.manifest.hooks names {value!r}, where the output has no "
