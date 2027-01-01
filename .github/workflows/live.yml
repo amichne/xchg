@@ -40,27 +40,40 @@ jobs:
           sudo install -d -o "$(id -un)" /home/xchg-live
           env -i HOME=/home/xchg-live PATH="$PATH" bin/live --help
           sudo chown -R xchg-live:xchg-live /home/xchg-live
-      # The mounts are visible in this step alone. They give the user the checkout and the hosts
-      # without the home of the runner, and make the rest read-only: the image leaves /opt and
-      # /usr/share writable for everybody, and later steps run node and uv from /opt.
+      # The mounts are visible in this step alone. The image leaves /opt and /usr/share writable for
+      # everybody, and later steps run node and uv from /opt, so every mount becomes read-only. /proc
+      # stays as it is, because a process writes about itself there. The new /run hides the sockets of
+      # the system, because a network namespace does not separate a socket that has a path. The user
+      # gets the checkout and the hosts there, without the home of the runner.
       - name: Run the conversions on the real hosts, with the loopback interface alone
         run: |
           sudo unshare --net --mount sh -euc '
             ip link set lo up
             ip -o link
             if ip route get 192.0.2.1; then echo "there is a way out"; exit 1; fi
+            mount --bind /home/xchg-live /home/xchg-live
+            findmnt -rno TARGET | while read -r target; do
+              case "$target" in
+                /proc | /home/xchg-live) ;;
+                *) mount -o remount,bind,ro "$target" || echo "not read-only: $target" ;;
+              esac
+            done
+            mount -t tmpfs -o mode=755,nosuid,nodev tmpfs /run
             mkdir -p /run/xchg-live/checkout /run/xchg-live/hosts
+            cat "/proc/$PPID/net/unix" > /run/xchg-live/sockets-outside
             mount --bind "$1" /run/xchg-live/checkout
             mount --bind "$2" /run/xchg-live/hosts
             mount -o remount,bind,ro /run/xchg-live/checkout
             mount -o remount,bind,ro /run/xchg-live/hosts
-            mount --bind /home/xchg-live /home/xchg-live
-            mount -o remount,bind,ro /
+            mount -o remount,bind,ro /run
             mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
             mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /dev/shm
             cd /run/xchg-live/checkout
             exec setpriv --reuid xchg-live --regid xchg-live --clear-groups --inh-caps=-all \
               --no-new-privs \
               env -i HOME=/home/xchg-live PATH="$3" XCHG_LIVE_HOSTS=/run/xchg-live/hosts \
-              UV_OFFLINE=1 sh -euc "/usr/bin/python3 -I src/sandboxprobe.py; exec bin/live"
+              UV_OFFLINE=1 sh -euc "
+                /usr/bin/python3 -I src/sandboxprobe.py /run/xchg-live/sockets-outside
+                exec bin/live
+              "
           ' sh "$GITHUB_WORKSPACE" "$XCHG_LIVE_HOSTS" "$PATH"

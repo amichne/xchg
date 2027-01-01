@@ -2067,14 +2067,25 @@ Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129. They also passed in
 with only the loopback interface, so they need no account and no vendor. The `live` workflow runs them
 in such a namespace, where no host can reach a vendor. The namespace alone does not hold a hostile
 binary that can gain root, so the workflow runs the hosts as a separate user: no sudo, no supplementary
-group, no capability, and no new privileges. The file system is read-only for that user, apart from its
-own home and a private `/tmp` and `/dev/shm`. Before the first host starts, `src/sandboxprobe.py` runs
-as that user in the same namespace. It reads the identity, the groups, and the interfaces of its
-process, and tries `sudo`, `docker info`, the Docker socket, a route to an outside address, `nsenter`
-into the namespace of process 1, and a write into `.github` and into the directory of `uv`. The step
-fails if one of them gets out, or if a check gives no answer. A run of `bin/live` on a developer's
-machine has the network and the user of that machine: there, only the switches of each host keep it
-from its vendor. A driver refuses a binary that reports another version.
+group, no capability, and no new privileges. Every mount is read-only for that user, with these
+exceptions: its home, a private `/tmp`, a private `/dev/shm`, and `/proc`, where only the permissions of
+the kernel apply. A private `/run` hides the sockets of the system, because a network namespace does not
+separate a socket that has a path.
+
+Before the first host starts, `src/sandboxprobe.py` runs as that user in the same namespace. It reads the
+identity, the groups, and the interfaces of its process. It tries `sudo`, `docker info`, a route to an
+outside address, and `nsenter` into the namespace of process 1, and accepts only the refusal that it
+expects. It connects to each Unix socket in the kernel's list from outside the namespace, and to each
+socket file that it finds below `/run`, `/var`, `/tmp`, and `/dev`. It tries to write into `.github`, the
+hosts, the directory of `uv`, and each mount that is not read-only. A walk goes eight directories deep and
+ends after 30 seconds. The step fails if something gets out, or if a check gives no clear answer.
+
+The probe shows what the sandbox refuses before a host starts. It does not make a hostile host's result
+true: the hosts run as the same user as `bin/live`, so such a host could change the Python or the uv cache
+in that home and forge `outcome=verified`.
+
+A run of `bin/live` on a developer's machine has the network and the user of that machine: there, only the
+switches of each host keep it from its vendor. A driver refuses a binary that reports another version.
 
 `bin/live --install` downloads the packages with `npm --ignore-scripts`, and only npm itself gets the
 proxy variables of the caller. Codex and Copilot have no install script. Claude Code needs its own, which

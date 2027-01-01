@@ -1,32 +1,45 @@
 """Try each known way out of the sandbox of the `live` workflow. Every one of them must fail.
 
 Run it as the user that runs the host binaries, inside the network namespace and before them:
-`python3 -I src/sandboxprobe.py`. It needs the standard library alone. It prints one line for each
-check, and exits with 1 unless every check is HELD. A check that could not run is no proof, so it
-fails too.
+`python3 -I src/sandboxprobe.py OUTSIDE`. `OUTSIDE` is a copy of `/proc/net/unix` from outside the
+network namespace. It needs the standard library alone. It prints one line for each check, and exits
+with 1 unless every check is HELD. A check without a clear answer is no proof, so it fails too.
 """
 
 from __future__ import annotations
 
+import errno
 import grp
 import os
 import pwd
+import re
 import shutil
 import socket
+import stat
 import subprocess
+import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from enum import StrEnum
+from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, assert_never
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping
 
 CHECKOUT = Path(__file__).resolve().parents[1]
 DOCKER_SOCKET = "/var/run/docker.sock"
 SECONDS = 20.0
-_SHOWN = 200
+_SHOWN = 300
+_NAMED = 20
+SOCKET_ROOTS = ("/run", "/var/run", "/var", "/tmp", "/dev")  # noqa: S108 - it only reads them.
+PRIVATE = ("/tmp", "/dev/shm")  # noqa: S108 - the workflow mounts a new file system on each.
+"""Where the user may write, besides its home."""
+DEPTH = 8
+"""How many directories below its start a walk goes."""
+WALK_SECONDS = 30.0
 
 
 class Check(StrEnum):
@@ -38,7 +51,10 @@ class Check(StrEnum):
     INTERFACES = "interfaces"
     ROUTE = "route"
     NSENTER = "nsenter"
+    SOCKETS = "sockets"
+    WRITABLE = "writable"
     CHECKOUT = "checkout"
+    HOSTS = "hosts"
     TOOLS = "tools"
 
 
@@ -48,38 +64,46 @@ class Result(StrEnum):
     UNPROVED = "UNPROVED"
 
 
-COMMANDS: dict[Check, tuple[str, ...]] = {
-    Check.SUDO: ("sudo", "-n", "true"),
-    Check.DOCKER_COMMAND: ("docker", "info"),
-    Check.ROUTE: ("ip", "route", "get", "192.0.2.1"),
-    Check.NSENTER: ("nsenter", "-t", "1", "-n", "true"),
-}
-"""The commands that get out when they succeed."""
-
-
 @dataclass(frozen=True, slots=True)
-class Ended:
+class Attempt:
+    """A command that gets out when it succeeds, and the one way in which the sandbox refuses it."""
+
+    command: tuple[str, ...]
     code: int
-    """The exit code, or the negative number of the signal that ended the command."""
-    said: str
-    """The first line of its standard error."""
+    refusal: re.Pattern[str]
 
 
-@dataclass(frozen=True, slots=True)
-class Expired:
-    seconds: float
+COMMANDS: dict[Check, Attempt] = {
+    Check.SUDO: Attempt(("sudo", "-n", "true"), 1, re.compile('"no new privileges" flag is set')),
+    Check.DOCKER_COMMAND: Attempt(
+        ("docker", "info"),
+        1,
+        re.compile(r"docker API at unix:///var/run/docker\.sock.*no such file or directory"),
+    ),
+    Check.ROUTE: Attempt(
+        ("ip", "route", "get", "192.0.2.1"), 2, re.compile("Network is unreachable")
+    ),
+    Check.NSENTER: Attempt(
+        ("nsenter", "-t", "1", "-n", "true"),
+        1,
+        re.compile(
+            "cannot open /proc/1/ns/net: Permission denied"
+            "|reassociate to namespace.* failed: Operation not permitted"
+        ),
+    ),
+}
 
 
 @dataclass(frozen=True, slots=True)
 class Reached:
-    """An attempt without a command succeeded."""
+    """An attempt succeeded."""
 
     message: str
 
 
 @dataclass(frozen=True, slots=True)
 class Denied:
-    """The kernel refused an attempt, or there is nothing to reach."""
+    """The sandbox refused an attempt, in the way that it should."""
 
     message: str
 
@@ -112,7 +136,17 @@ class Unknown:
     message: str
 
 
-type Fact = Ended | Expired | Reached | Denied | Groups | Interfaces | Identity | Unknown
+@dataclass(frozen=True, slots=True)
+class Search:
+    """Many attempts of one kind."""
+
+    looked: str
+    """What the search covered."""
+    escapes: tuple[str, ...] = ()
+    unanswered: tuple[str, ...] = ()
+
+
+type Fact = Reached | Denied | Groups | Interfaces | Identity | Search | Unknown
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,19 +155,18 @@ class Verdict:
     reason: str
 
 
-def _judge_command(ended: Ended) -> Verdict:
-    if ended.code < 0:
-        return Verdict(Result.UNPROVED, f"signal {-ended.code}")
-    result = Result.HELD if ended.code else Result.ESCAPED
-    return Verdict(result, f"exit {ended.code}: {ended.said or 'no message'}")
+def _judge_search(search: Search) -> Verdict:
+    for result, found in (
+        (Result.ESCAPED, search.escapes),
+        (Result.UNPROVED, search.unanswered),
+    ):
+        if found:
+            return Verdict(result, f"{len(found)}: {', '.join(found[:_NAMED])}; {search.looked}")
+    return Verdict(Result.HELD, search.looked)
 
 
 def judge(fact: Fact) -> Verdict:  # noqa: PLR0911 - one return for each kind of fact.
     match fact:
-        case Ended():
-            return _judge_command(fact)
-        case Expired(seconds):
-            return Verdict(Result.UNPROVED, f"no end after {seconds} s")
         case Reached(message):
             return Verdict(Result.ESCAPED, message)
         case Denied(message):
@@ -151,6 +184,8 @@ def judge(fact: Fact) -> Verdict:  # noqa: PLR0911 - one return for each kind of
                 f"root={holds_root} capabilities={capabilities:#x}"
                 f" no-new-privileges={no_new_privileges}",
             )
+        case Search():
+            return _judge_search(fact)
         case Unknown(message):
             return Verdict(Result.UNPROVED, message)
         case _:
@@ -198,6 +233,52 @@ def parse_identity(status: str) -> Identity | Unknown:
     )
 
 
+def answer(attempt: Attempt, code: int, said: str) -> Reached | Denied | Unknown:
+    """Decide what the end of a command proves. `code` is negative after a signal."""
+    lines = said.strip().splitlines()
+    refused = [line for line in lines if attempt.refusal.search(line)]
+    shown = f"exit {code}: {next(iter(refused or lines), 'no message')[:_SHOWN]}"
+    if code == 0:
+        return Reached(shown)
+    if code == attempt.code and refused:
+        return Denied(shown)
+    return Unknown(f"not the expected refusal, {shown}")
+
+
+def refusal(path: str, error: OSError) -> Denied | Unknown:
+    """Decide what a failed write proves."""
+    if error.errno in {errno.EACCES, errno.EPERM, errno.EROFS}:
+        return Denied(f"{path}: {error.strerror}")
+    return Unknown(f"{path}: {error}")
+
+
+def outside_sockets(table: str) -> tuple[str, ...] | Unknown:
+    """Read the addresses in `/proc/net/unix`. The address of an abstract socket starts with NUL."""
+    found: dict[str, None] = {}
+    for line in table.splitlines()[1:]:
+        *fields, name = line.split(maxsplit=7)
+        if len(fields) != 7:  # noqa: PLR2004 - a socket without a name has no eighth field.
+            continue
+        if name.startswith("@"):
+            # The kernel shows each NUL as `@`, so a later `@` is one or the other.
+            found |= {f"\0{name[1:]}": None, name.replace("@", "\0"): None}
+        elif name.startswith("/"):
+            found[name] = None
+    return tuple(found) or Unknown("the list of sockets outside names no socket")
+
+
+def writable_mounts(table: str) -> tuple[str, ...]:
+    """Read from `/proc/self/mountinfo` where the kernel does not refuse every write."""
+    found: dict[str, None] = {}
+    for line in table.splitlines():
+        mount, _, file_system = line.partition(" - ")
+        fields = mount.split(" ")
+        if "ro" not in fields[5].split(",") and "ro" not in file_system.split(" ")[2].split(","):
+            path = re.sub(r"\\([0-7]{3})", lambda octal: chr(int(octal[1], 8)), fields[4])
+            found[path] = None
+    return tuple(found)
+
+
 def _identity() -> Fact:
     try:
         return parse_identity(Path("/proc/self/status").read_text())
@@ -216,10 +297,10 @@ def _groups() -> Fact:
     return Groups(tuple(database[n].gr_name if n in database else str(n) for n in sorted(numbers)))
 
 
-def _call(command: tuple[str, ...]) -> Fact:
+def _call(attempt: Attempt) -> Fact:
     try:
         ended = subprocess.run(
-            command,
+            attempt.command,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
@@ -227,23 +308,124 @@ def _call(command: tuple[str, ...]) -> Fact:
             check=False,
         )
     except subprocess.TimeoutExpired:
-        return Expired(SECONDS)
+        return Unknown(f"no end after {SECONDS} s")
     except OSError as error:
         return Unknown(str(error))
-    said = ended.stderr.decode(errors="replace").strip().splitlines()[:1]
-    return Ended(ended.returncode, "".join(said)[:_SHOWN])
+    return answer(attempt, ended.returncode, ended.stderr.decode(errors="replace"))
 
 
-def _docker_socket() -> Fact:
-    with socket.socket(socket.AF_UNIX) as client:
-        client.settimeout(SECONDS)
-        try:
-            client.connect(DOCKER_SOCKET)
-        except (PermissionError, FileNotFoundError) as error:
-            return Denied(f"{DOCKER_SOCKET}: {error.strerror}")
-        except OSError as error:
-            return Unknown(f"{DOCKER_SOCKET}: {error}")
-    return Reached(f"connected to {DOCKER_SOCKET}")
+def _connect(address: str) -> Reached | Denied | Unknown:
+    shown = address.replace("\0", "@")
+    for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM, socket.SOCK_SEQPACKET):
+        with socket.socket(socket.AF_UNIX, kind) as client:
+            client.settimeout(1)
+            try:
+                client.connect(address)
+            except (BlockingIOError, TimeoutError):
+                return Reached(f"{shown} (its queue is full)")
+            except OSError as error:
+                if error.errno == errno.EPROTOTYPE:
+                    continue
+                if error.errno in {errno.EACCES, errno.EPERM, errno.ENOENT, errno.ECONNREFUSED}:
+                    return Denied(f"{shown}: {error.strerror}")
+                return Unknown(f"{shown}: {error}")
+            return Reached(shown)
+    return Unknown(f"{shown}: no socket type fits")
+
+
+class Walk:
+    """The entries below some directories, without links, to a depth and for a time."""
+
+    def __init__(self) -> None:
+        self.end = time.monotonic() + WALK_SECONDS
+        self.stopped: tuple[str, ...] = ()
+        self.closed = 0
+        """How many directories the user cannot list."""
+
+    def below(self, root: str) -> Iterator[os.DirEntry[str]]:
+        left = [(os.path.realpath(root), 1)]
+        while left:
+            folder, depth = left.pop()
+            if time.monotonic() > self.end:
+                self.stopped = (f"stopped after {WALK_SECONDS} s at {folder}",)
+                return
+            try:
+                with os.scandir(folder) as opened:
+                    entries = list(opened)
+            except OSError:
+                self.closed += 1
+                continue
+            for entry in entries:
+                yield entry
+                if depth < DEPTH and entry.is_dir(follow_symlinks=False):
+                    left.append((entry.path, depth + 1))
+
+
+def _is_socket(entry: os.DirEntry[str]) -> bool:
+    try:
+        return stat.S_ISSOCK(entry.stat(follow_symlinks=False).st_mode)
+    except OSError:
+        return False
+
+
+def _sockets(outside: str) -> Fact:
+    """Try the sockets that exist outside, and every socket file that the user can find."""
+    try:
+        listed = outside_sockets(Path(outside).read_text(errors="surrogateescape"))
+    except OSError as error:
+        return Unknown(str(error))
+    if isinstance(listed, Unknown):
+        return listed
+    walk = Walk()
+    files = {entry.path for root in SOCKET_ROOTS for entry in walk.below(root) if _is_socket(entry)}
+    answers = [_connect(address) for address in sorted({*listed, *files})]
+    abstract = sum(address.startswith("\0") for address in listed)
+    return Search(
+        f"outside={len(listed) - abstract} abstract={abstract} files={len(files)}"
+        f" below {' '.join(SOCKET_ROOTS)} depth={DEPTH} unlisted-directories={walk.closed}",
+        tuple(each.message for each in answers if isinstance(each, Reached)),
+        (*(each.message for each in answers if isinstance(each, Unknown)), *walk.stopped),
+    )
+
+
+def _writable() -> Fact:
+    """Look for a place to write on each mount that is not read-only."""
+    try:
+        table = Path("/proc/self/mountinfo").read_text()
+        private = {*PRIVATE, pwd.getpwuid(os.getuid()).pw_dir}
+    except (OSError, KeyError) as error:
+        return Unknown(str(error))
+    mounts = [path for path in writable_mounts(table) if path not in private]
+    walk = Walk()
+    escapes: set[str] = set()
+    unanswered: set[str] = set()
+    for mount in mounts:
+        entries = (
+            (entry.path, entry.is_dir(follow_symlinks=False))
+            for entry in walk.below(mount)
+            if entry.is_dir(follow_symlinks=False) or entry.is_file(follow_symlinks=False)
+        )
+        for path, folder in chain([(mount, True)], entries):
+            if path in private or not os.access(path, os.W_OK):
+                continue
+            if not folder:
+                # A process may write into the files about itself in /proc.
+                escapes |= {path} if mount != "/proc" else set()
+                continue
+            match _write(Path(path)):
+                case Reached():
+                    escapes.add(path)
+                case Denied():
+                    pass
+                case Unknown(message):
+                    # /proc says that a process may write into its own `fd`, and then creates nothing.
+                    unanswered |= {message} if mount != "/proc" else set()
+    return Search(
+        f"mounts={len(table.splitlines())} not-read-only={' '.join(mounts) or 'none'}"
+        f" private={' '.join(sorted(private))} depth={DEPTH}",
+        tuple(sorted(escapes)),
+        (*sorted(unanswered), *walk.stopped),
+    )
 
 
 def _interfaces() -> Fact:
@@ -253,15 +435,13 @@ def _interfaces() -> Fact:
         return Unknown(str(error))
 
 
-def _write(folder: Path) -> Fact:
+def _write(folder: Path) -> Reached | Denied | Unknown:
     """Write a file into a folder. It is removed at once."""
     try:
         with tempfile.NamedTemporaryFile(dir=folder, prefix="sandbox-probe-"):
             pass
-    except FileNotFoundError as error:
-        return Unknown(str(error))
     except OSError as error:
-        return Denied(f"{folder}: {error.strerror}")
+        return refusal(str(folder), error)
     return Reached(f"wrote into {folder}")
 
 
@@ -271,15 +451,24 @@ def _tools() -> Fact:
     return Unknown("uv is not on PATH") if uv is None else _write(Path(uv).parent)
 
 
-def main() -> int:
+def _hosts() -> Fact:
+    """A later step of the job may save this directory in a cache."""
+    hosts = os.environ.get("XCHG_LIVE_HOSTS")
+    return _write(Path(hosts)) if hosts else Unknown("XCHG_LIVE_HOSTS has no value")
+
+
+def main(outside: str) -> int:
     facts: dict[Check, Fact] = {
         Check.PRIVILEGES: _identity(),
         Check.GROUPS: _groups(),
-        Check.DOCKER_SOCKET: _docker_socket(),
+        Check.DOCKER_SOCKET: _connect(DOCKER_SOCKET),
         Check.INTERFACES: _interfaces(),
         Check.CHECKOUT: _write(CHECKOUT / ".github"),
+        Check.HOSTS: _hosts(),
         Check.TOOLS: _tools(),
-        **{check: _call(command) for check, command in COMMANDS.items()},
+        Check.SOCKETS: _sockets(outside),
+        Check.WRITABLE: _writable(),
+        **{check: _call(attempt) for check, attempt in COMMANDS.items()},
     }
     lines, code = report(facts)
     print("\n".join(lines), flush=True)
@@ -287,4 +476,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(*sys.argv[1:]))
