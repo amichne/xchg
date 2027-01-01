@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/record.sh\" witness",
+        "matcher": "bash"
+      },
+      {
+        "type": "command",
+        "bash": "@GUARD@",
+        "matcher": "bash"
+      }
+    ]
+  }
+}

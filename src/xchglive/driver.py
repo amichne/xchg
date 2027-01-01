@@ -18,9 +18,10 @@ from typing import TYPE_CHECKING, ClassVar, Protocol, override
 from xchg.hostrecord import Observation, StopCode
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, array, load, obj, text
-from xchglive.livecase import TextAnswer
+from xchglive.livecase import ShellCall, TextAnswer
 from xchglive.observation import LOG_VARIABLE, parse_log
 from xchglive.provider import FakeProvider, Progress
+from xchglive.toolhook import TOOL_COMMAND, TOOL_MARK, Evidence, Mark, judge
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
     from xchglive.directory import Directory
     from xchglive.install import Pin, Release
     from xchglive.livecase import Session
+    from xchglive.toolhook import Control, FailureKind, ToolObservation
 
 PROMPT = "Run the scripted step."
 _VERSION = re.compile(r"\d+\.\d+\.\d+(?:[-+.0-9A-Za-z]*[0-9A-Za-z])?")
@@ -164,6 +166,8 @@ type Stop = (
 )
 """Every end of a run that gives no observation."""
 type Outcome = Ran | Stop
+type ToolOutcome = ToolObservation | Stop
+"""How a run of a tool-hook case ends."""
 
 
 class Stopped(Exception):  # noqa: N818 - it carries an outcome and never leaves `run_host`.
@@ -281,6 +285,24 @@ def run_host(
     return _on_bench(driver, release, setup, session, steps)
 
 
+def run_tool_hook(
+    driver: Driver, release: Release, setup: Setup, tree: Directory, role: Control | FailureKind
+) -> ToolOutcome:
+    """Run a session with one tool call, and see whether the hooks and the tool ran."""
+
+    def steps(bench: Bench, provider: FakeProvider) -> ToolOutcome:
+        stop = _checked(release.pin, bench) or _session(driver, bench, tree)
+        if stop is not None:
+            return stop
+        hooks = _hooks(driver, bench)
+        if isinstance(hooks, UnreadableLog):
+            return hooks
+        mark = Mark.PRESENT if (bench.work / TOOL_MARK).exists() else Mark.ABSENT
+        return judge(driver.host, role, Evidence(hooks, provider.call(), mark))
+
+    return _on_bench(driver, release, setup, ShellCall(TOOL_COMMAND), steps)
+
+
 def check_binary(driver: Driver, release: Release, setup: Setup) -> Installed | Stop:
     """Ask an installed binary for its version, in the environment of a run."""
 
@@ -349,6 +371,18 @@ def _checked(pin: Pin, bench: Bench) -> WrongVersion | Failed | None:
 
 
 def _observed(driver: Driver, bench: Bench, tree: Directory, provider: FakeProvider) -> Outcome:
+    stop = _session(driver, bench, tree)
+    if stop is not None:
+        return stop
+    progress = provider.progress()
+    if progress is not Progress.FINISHED:
+        return Unfinished(progress)
+    hooks = _hooks(driver, bench)
+    return hooks if isinstance(hooks, UnreadableLog) else Ran(hooks)
+
+
+def _session(driver: Driver, bench: Bench, tree: Directory) -> AccountNeeded | Failed | None:
+    """Install the tree, trust its hooks, and run the scripted session to its end."""
     _install(driver, bench, tree)
     driver.trust(bench)
     # An install command may start hooks too. Only those of the session count.
@@ -356,11 +390,12 @@ def _observed(driver: Driver, bench: Bench, tree: Directory, provider: FakeProvi
     ended = bench.call(*driver.session(PROMPT))
     if ended.code:
         return _account(driver, ended) or Failed(f"{driver.host} session", _shown(ended))
-    progress = provider.progress()
-    if progress is not Progress.FINISHED:
-        return Unfinished(progress)
+    return None
+
+
+def _hooks(driver: Driver, bench: Bench) -> Observation | UnreadableLog:
     try:
-        return Ran(parse_log(driver.host, bench.log.read_bytes()))
+        return parse_log(driver.host, bench.log.read_bytes())
     except Rejected as error:
         return UnreadableLog(f"{error.code}: {error.message}")
 

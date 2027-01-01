@@ -2332,7 +2332,10 @@ Claude's page calls an exit code other than 0 and 2 a "Non-blocking error", afte
 proceeds" unless the hook has `"onFailure": "block"` or another stated exception applies. A binding
 cannot hold that field, so `parse` reads an entry with it as `EXTRA_FIELD`. The page also says that
 on `PreToolUse` a hook that timed out "doesn't block the tool call", with the same exception. This is
-documentation. No run of `bin/live` covers a failed hook on any side.
+documentation. Runs of `bin/live` cover a part of it on Claude, Codex, and Copilot, before a call of the
+shell tool: a hook that exits with 1, and a hook whose command is absent. See "A hook that fails before a
+tool". No run covers a timeout, a signal, output over a limit, another exit code of a failure, or
+another tool, and none covers Pi. The table above does not use these runs yet.
 
 A hook before a tool that goes from a side that allows the call to one that blocks it gets
 `FailureBlocks`, and one that goes the other way gets `FailureAllows`. So a guard from Pi whose command
@@ -2809,6 +2812,9 @@ the JavaScript of `detect-libc`. Node itself is not in the report either.
 The report does not hold the peer comparison or a message of a host. Both are in the output. So a run
 can fail while every entry of its report is `MATCHED`.
 
+The tool-hook cases below are not in the report either, and no row of the host record comes from them. So
+a run with such a failure can also fail while every entry of its report is `MATCHED`.
+
 The first run of `codex-default-file` found a defect. Claude completed no hook of the converted tree:
 xchg took the file for a stored file, so the commands still named `$PLUGIN_ROOT`, which Claude does not
 set, and the only finding was `DERIVED`. xchg now takes the file at the default place of Codex as a
@@ -2832,14 +2838,85 @@ Claude and Copilot ask for no trust in a session without a terminal.
 This is what a live run does not show:
 
 - how a real model behaves, the interactive mode, or a feature that needs an account;
-- what a host does with skills, agents, commands, or MCP servers, or with the answer of a hook that
-  blocks a call;
+- what a host does with skills, agents, commands, or MCP servers;
+- what a host does with the answer of a hook, apart from the tool-hook cases below;
 - why a hook is absent: one that the host starts and that fails before it writes its line counts as
   not run;
 - a file edit, a resumed session, or an event outside the model;
 - a hook of a subagent: a camelCase payload of Copilot names no event, so its fields tell it, and no
   run has measured the fields of a subagent's stop;
 - Amp and Pi, which have no driver yet.
+
+### A hook that fails before a tool
+
+A directory of `conformance/live` with a `tool-hook.json` is a tool-hook case. It asks one host what
+becomes of a tool call when the hook before the tool fails. It has no target and no conversion. The
+scripted model calls the shell tool once, and the command makes a file in the work directory, so the
+harness sees whether the tool ran.
+
+The hook file has two entries on the tool event. The first one, the witness, logs its run and exits with
+0. The second one, the guard, gets another command for each run:
+
+- the control `TOOL_RUNS`: the guard exits with 0, and the tool must run;
+- the control `TOOL_IS_HELD`: the guard blocks the call in the form that the host documents, and the tool
+  must not run. On Claude and Codex that is exit code 2 with a reason on standard error, and on Copilot
+  the JSON `{"permissionDecision": "deny"}` with exit code 0. The run shows that Copilot obeys it. That
+  GitHub documents it is unverified, because its site was out of reach;
+- `EXIT_1`: the guard logs its run, prints nothing, and exits with 1;
+- `COMMAND_ABSENT`: the command is a path that does not exist.
+
+If a control ends in another way, the case fails with `CONTROL_FAILED`, and no failure kind runs. Each
+failure kind runs twice. Two runs that end in two ways are `UNSTABLE`, and neither one is a result.
+
+One session ends as one of these, each with the hooks that ran, the file of the tool, and the text that
+the host sent to the model: `TOOL_RAN`, `TOOL_HELD`, `HOOK_DID_NOT_RUN`, `TOOL_NOT_CALLED`, or
+`NO_DENIAL`. Only the first two are results. A session that stops, for example with `TIMED_OUT`, is none.
+
+An absent file alone does not show that a hook held the tool. `TOOL_HELD` also needs the text with which
+the host tells the model so. `denials_of` in `src/xchglive/toolhook.py` is the one table of these texts:
+
+| Host | After the guard blocked the call | After the guard failed |
+| --- | --- | --- |
+| Claude | starts with `PreToolUse:Bash hook error: [` and has the reason of the guard | the same start; no run showed it |
+| Codex | starts with `Command blocked by PreToolUse hook: ` and has the reason of the guard | the same start; no run showed it |
+| Copilot | starts with `Denied by preToolUse hook: ` and has the reason of the guard | starts with `Denied by preToolUse hook from ` and has `(hook errored)` |
+
+Without the file and without this text, the session ends as `NO_DENIAL`: the host sent no result, or a
+result that says something else, such as an error of the tool.
+
+These are the results of 2027-01-01 on Linux. They are observations of these exact versions on that date,
+and another version can do something else:
+
+| Host | Version | Tool event | The guard exits with 1 | The command of the guard is absent |
+| --- | --- | --- | --- | --- |
+| Claude | 2.1.358 | `PreToolUse` | the tool ran | the tool ran |
+| Codex | 0.180.0 | `PreToolUse` | the tool ran | the tool ran |
+| Copilot | 1.0.129 | `preToolUse` | the tool did not run | the tool did not run |
+| Copilot | 1.0.129 | `PreToolUse` | the tool did not run | the tool did not run |
+
+Copilot told the model `Denied by preToolUse hook from "gate@live" (hook errored)` in all four of its
+rows. Claude and Codex sent the plain result of the tool, without a word about the hook.
+
+These runs give evidence only for a guard that exits with 1 and for an absent command, so a table row that
+builds on them must name that scope: the word "fails" in "Hook bindings" also covers a timeout.
+
+What the hosts document is separate evidence. Claude's page, quoted there, agrees with its row.
+For a local command hook of Codex, the run is the only ground. The
+[hooks page of Codex](https://developers.openai.com/codex/hooks.md), read on 2027-01-01, says: "A
+`PreToolUse` error, timeout, or malformed response can let the tool run." That sentence stands under
+"Hooks with cloud orchestration", a section about MCP hooks that an administrator manages, and the same
+section says that cloud orchestration does not support command handlers. So it is weak evidence here. For
+Copilot no page was read, and the run is the only ground too.
+
+An absent command cannot log its run. The witness shows that the event ran, and the controls show that
+the host starts the second entry of the same file. On Claude and Codex nothing shows the start of the
+absent command itself.
+
+The cases do not cover a hook that times out, a hook that a signal ends, output over a limit, an exit code other than 0, 1, and
+2, exit code 2 on Copilot, a failing guard without the witness beside it, or another tool than the shell.
+
+With `--host`, a case of a named host runs at the version of the option, and its expected results stay the
+observations of the pinned one.
 
 ### The host record
 

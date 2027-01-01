@@ -62,11 +62,22 @@ def _shell_arguments(provider: Provider, command: str) -> JsonObject:
 
 
 @dataclass(frozen=True, slots=True)
+class NoResult:
+    """The request has no result of an earlier tool call."""
+
+
+@dataclass(frozen=True, slots=True)
+class ToolResult:
+    """The host sends what it says about an earlier tool call, also when the tool did not run."""
+
+    said: str
+
+
+@dataclass(frozen=True, slots=True)
 class Request:
     model: str
     offers_shell: bool
-    answered: bool
-    """The host sends the result of an earlier tool call."""
+    result: NoResult | ToolResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,18 +100,30 @@ def parse_request(dialect: Provider, data: bytes) -> Request:
         case Provider.RESPONSES:
             offered = [tool.get("name") for tool in tools]
             items = [obj(item, "input[]") for item in array(raw.get("input"), "input")]
-            answered = any(item.get("type") == "function_call_output" for item in items)
+            results = [i.get("output") for i in items if i.get("type") == "function_call_output"]
         case Provider.CHAT_COMPLETIONS:
             offered = [obj(tool.get("function", {}), "function").get("name") for tool in tools]
-            answered = any(message.get("role") == "tool" for message in _messages(raw))
+            results = [m.get("content") for m in _messages(raw) if m.get("role") == "tool"]
         case Provider.MESSAGES:
             offered = [tool.get("name") for tool in tools]
-            answered = any(
-                isinstance(block, dict) and block.get("type") == "tool_result"
+            results = [
+                block.get("content")
                 for message in _messages(raw)
                 for block in _blocks(message.get("content"))
-            )
-    return Request(text(raw.get("model"), "model"), shell_of(dialect) in offered, answered)
+                if isinstance(block, dict) and block.get("type") == "tool_result"
+            ]
+    result = ToolResult(_said(results[0])) if results else NoResult()
+    return Request(text(raw.get("model"), "model"), shell_of(dialect) in offered, result)
+
+
+def _said(content: Json) -> str:
+    """The text of a result: a string, or blocks. Another shape stays as it is, for a reader."""
+    if isinstance(content, str):
+        return content
+    texts = [block.get("text") for block in _blocks(content) if isinstance(block, dict)]
+    if texts and all(isinstance(each, str) for each in texts):
+        return "".join(str(each) for each in texts)
+    return json.dumps(content)
 
 
 def _messages(raw: JsonObject) -> list[JsonObject]:
@@ -115,7 +138,7 @@ def _blocks(content: Json) -> list[Json]:
 def turn(session: Session, request: Request) -> Turn:
     """Ask for the tool until its result is there. A side request without tools gets the text."""
     match session:
-        case ShellCall(command) if request.offers_shell and not request.answered:
+        case ShellCall(command) if request.offers_shell and request.result == NoResult():
             return CallShell(command)
         case ShellCall() | TextAnswer():
             return Say(MODEL_TEXT)
@@ -264,6 +287,39 @@ class Progress(Enum):
 
 
 @dataclass(frozen=True, slots=True)
+class NotCalled:
+    """No answer of the fake model held the tool call."""
+
+    @override
+    def __str__(self) -> str:
+        return "the model did not call the tool"
+
+
+@dataclass(frozen=True, slots=True)
+class Called:
+    """The host got the tool call, and it never sent a result."""
+
+    @override
+    def __str__(self) -> str:
+        return "the host sent the model no result"
+
+
+@dataclass(frozen=True, slots=True)
+class Answered:
+    """The host sent this as the first result of the tool call."""
+
+    said: str
+
+    @override
+    def __str__(self) -> str:
+        return f"the host told the model {self.said!r}"
+
+
+type Call = NotCalled | Called | Answered
+"""What became of the scripted tool call, as the provider sees it."""
+
+
+@dataclass(frozen=True, slots=True)
 class Reply:
     status: int
     kind: str
@@ -298,6 +354,7 @@ class FakeProvider:
         self.session = session
         self._lock = Lock()
         self._progress = Progress.NOT_ASKED
+        self._call: Call = NotCalled()
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
         self._thread = Thread(target=self._server.serve_forever, kwargs={"poll_interval": 0.05})
 
@@ -308,6 +365,20 @@ class FakeProvider:
     def progress(self) -> Progress:
         with self._lock:
             return self._progress
+
+    def call(self) -> Call:
+        with self._lock:
+            return self._call
+
+    def _follow(self, request: Request, answer: Turn) -> None:
+        with self._lock:
+            match self._call, answer, request.result:
+                case NotCalled(), CallShell(), _:
+                    self._call = Called()
+                case Called(), _, ToolResult(said):
+                    self._call = Answered(said)
+                case (NotCalled(), Say(), _) | (Called(), _, NoResult()) | (Answered(), _, _):
+                    pass
 
     def reach(self, progress: Progress) -> None:
         """Nothing follows a foreign key, and no later side request undoes a finished script."""
@@ -326,11 +397,13 @@ class FakeProvider:
         except Rejected as error:
             return _error(400, error.message)
         match self.session:
-            case ShellCall() if not request.answered:
+            case ShellCall() if request.result == NoResult():
                 self.reach(Progress.STARTED)
             case ShellCall() | TextAnswer():
                 self.reach(Progress.FINISHED)
-        body = frame(self.dialect, request.model, turn(self.session, request))
+        answer = turn(self.session, request)
+        self._follow(request, answer)
+        body = frame(self.dialect, request.model, answer)
         return Reply(200, "text/event-stream", body)
 
     def __enter__(self) -> Self:

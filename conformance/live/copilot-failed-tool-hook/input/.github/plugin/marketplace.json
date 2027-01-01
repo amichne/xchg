@@ -1,0 +1,19 @@
+{
+  "name": "live",
+  "owner": {
+    "name": "Example Maintainers"
+  },
+  "metadata": {
+    "description": "Guard each call of the shell tool.",
+    "pluginRoot": ".github/plugin"
+  },
+  "plugins": [
+    {
+      "name": "gate",
+      "source": "gate",
+      "description": "Guard each call of the shell tool.",
+      "version": "0.1.0",
+      "strict": true
+    }
+  ]
+}

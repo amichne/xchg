@@ -1,0 +1,19 @@
+{
+  "host": "codex",
+  "controls": {
+    "TOOL_RUNS": "\"$PLUGIN_ROOT/hooks/exit.sh\" 0",
+    "TOOL_IS_HELD": "\"$PLUGIN_ROOT/hooks/block.sh\""
+  },
+  "failures": [
+    {
+      "kind": "EXIT_1",
+      "command": "\"$PLUGIN_ROOT/hooks/exit.sh\" 1",
+      "expected": "TOOL_RAN"
+    },
+    {
+      "kind": "COMMAND_ABSENT",
+      "command": "\"$PLUGIN_ROOT/hooks/absent.sh\"",
+      "expected": "TOOL_RAN"
+    }
+  ]
+}

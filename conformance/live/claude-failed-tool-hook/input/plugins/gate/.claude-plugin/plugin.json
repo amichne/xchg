@@ -1,0 +1,5 @@
+{
+  "name": "gate",
+  "version": "0.1.0",
+  "description": "Guard each call of the shell tool."
+}

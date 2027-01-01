@@ -18,11 +18,17 @@ from xchg.publish import publish
 from xchglive.artifact import read_artifact
 from xchglive.compare import against_expected, against_origin
 from xchglive.directory import Directory
-from xchglive.driver import Installed, Ran, Setup, check_binary, run_host
+from xchglive.driver import Installed, Ran, Setup, check_binary, run_host, run_tool_hook
 from xchglive.hosts import driver_of
 from xchglive.install import Step, download, find_download, installs, prepare, read_versions, select
 from xchglive.livecase import load_cases
 from xchglive.report import CaseRun, HostReport, Report, conclude, encode
+from xchglive.toolhook import (
+    Control,
+    load_tool_hook_cases,
+    tree_with,
+)
+from xchglive.toolverdict import AsExpected, ControlFailed, check_control, check_failure
 from xchglive.version import EveryPin, Named, parse_hosts
 
 if TYPE_CHECKING:
@@ -30,10 +36,11 @@ if TYPE_CHECKING:
 
     from xchg.findings import Finding
     from xchg.hostrecord import Artifact, LiveHost
-    from xchglive.driver import Outcome
+    from xchglive.driver import Outcome, ToolOutcome
     from xchglive.install import Release
     from xchglive.livecase import Case
     from xchglive.report import Conclusion
+    from xchglive.toolhook import FailureKind, ToolHookCase
     from xchglive.version import Asked
 
 LIVE = Path(__file__).resolve().parents[2] / "conformance/live"
@@ -99,6 +106,7 @@ class Results:
     def __init__(self) -> None:
         self.runs = 0
         self.failures = 0
+        self.tool_runs = 0
         self.sides: dict[LiveHost, list[CaseRun]] = {}
 
     def observed(self, case: Case, host: LiveHost, outcome: Outcome) -> None:
@@ -111,6 +119,11 @@ class Results:
         else:
             self.failed(f"{host} {outcome}")
             self._keep(case, host, Inconclusive(outcome.code))
+
+    def tool_call(self, role: Control | FailureKind, outcome: ToolOutcome) -> None:
+        """Print what the harness saw. The verdict follows when every run that it needs is there."""
+        self.tool_runs += 1
+        print(f"  {role}: {outcome}", flush=True)
 
     def not_converted(self, case: Case, host: LiveHost, error: Rejected) -> None:
         code = StopCode.CONVERSION_REJECTED
@@ -157,6 +170,35 @@ def _run_case(
             print(f"  {target} is not compared with {case.origin}, which did not run", flush=True)
 
 
+def _run_tool_hook_case(
+    case: ToolHookCase, release: Release, setup: Setup, results: Results
+) -> None:
+    """Run both controls, then each failure kind twice. Without both controls nothing else runs."""
+    print(f"{case.name} on {case.host} {release.pin.version}", flush=True)
+
+    def observe(role: Control | FailureKind, command: str) -> ToolOutcome:
+        with tempfile.TemporaryDirectory(dir=setup.scratch, prefix="tree-") as folder:
+            tree = Path(folder) / "market"
+            publish(tree_with(case.input.path, command), tree)
+            outcome = run_tool_hook(driver_of(case.host), release, setup, Directory(tree), role)
+        results.tool_call(role, outcome)
+        return outcome
+
+    controls = (
+        check_control(Control.TOOL_RUNS, observe(Control.TOOL_RUNS, case.tool_runs)),
+        check_control(Control.TOOL_IS_HELD, observe(Control.TOOL_IS_HELD, case.tool_is_held)),
+    )
+    broken = [control for control in controls if isinstance(control, ControlFailed)]
+    if broken:
+        results.failed(*(f"{case.host} {control}" for control in broken))
+        return
+    for failure in case.failures:
+        runs = (observe(failure.kind, failure.command), observe(failure.kind, failure.command))
+        verdict = check_failure(failure, *runs)
+        if not isinstance(verdict, AsExpected):
+            results.failed(f"{case.host} {verdict}")
+
+
 def _compare(
     case: Case,
     target: LiveHost,
@@ -199,17 +241,21 @@ def _install(step: Step, releases: Mapping[LiveHost, Release], hosts: Path) -> N
     print(f"live: outcome=installed hosts={hosts}")
 
 
-def _cases(root: Directory, asked: Asked) -> tuple[Case, ...]:
+def _cases(root: Directory, asked: Asked) -> tuple[tuple[Case, ...], tuple[ToolHookCase, ...]]:
     """Every case, or the ones with a side of a named host. Each named host needs one."""
-    cases = load_cases(root)
+    cases, tool_hooks = load_cases(root), load_tool_hook_cases(root)
     match asked:
         case EveryPin():
-            return cases
+            return cases, tool_hooks
         case Named(versions):
+            there = {host for case in cases for host in case.expected}
             for host in versions:
-                if not any(host in case.expected for case in cases):
+                if host not in there | {case.host for case in tool_hooks}:
                     raise Rejected("NO_CASES", f"{root.path} holds no case with {host}")
-            return tuple(case for case in cases if case.expected.keys() & versions.keys())
+            return (
+                tuple(case for case in cases if case.expected.keys() & versions.keys()),
+                tuple(case for case in tool_hooks if case.host in versions),
+            )
 
 
 def _with_side(
@@ -274,18 +320,21 @@ def run(argv: Sequence[str]) -> int:
             raise Rejected("REPORT_WITHOUT_RUN", "--install runs no case, so it has no report")
         _install(Step(args.install), releases, hosts)
         return 0
-    cases = _cases(Directory.parse(args.cases), asked)
-    releases = _with_side(cases, releases)
+    cases, tool_hooks = _cases(Directory.parse(args.cases), asked)
+    sides = _with_side(cases, releases)
     results = Results()
     with _setup() as setup:
-        before = {} if file is None else _artifacts(releases)
+        before = {} if file is None else _artifacts(sides)
         for case in cases:
-            _run_case(case, releases, setup, results)
+            _run_case(case, sides, setup, results)
+        for case in tool_hooks:
+            _run_tool_hook_case(case, releases[case.host], setup, results)
     if file is not None:
         # A host can write to its own files, and then nobody knows which ones ran.
-        artifacts = _unchanged(before, _artifacts(releases))
-        _ = file.write_bytes(dumps(encode(_report(releases, artifacts, results))))
+        artifacts = _unchanged(before, _artifacts(sides))
+        _ = file.write_bytes(dumps(encode(_report(sides, artifacts, results))))
     outcome = "failed" if results.failures else "verified"
+    print(f"tool hooks: cases={len(tool_hooks)} runs={results.tool_runs}")
     print(
         f"live: outcome={outcome} cases={len(cases)} runs={results.runs} failures={results.failures}"
     )
