@@ -2950,6 +2950,9 @@ match what the case expects, that comparison depends only on the case and on xch
 makes it. A named host without a side in any case rejects with `NO_CASES`. Without the option, a
 pinned host without one does not run.
 
+**Other cases.** `--cases DIR` runs the cases of another directory. One kind is enough: a directory with
+a `case.json` or one with a `tool-hook.json`. Without either kind, the run rejects with `NO_CASES`.
+
 The pinned versions share the hosts directory. Another version has its own directory below it, such as
 `codex/0.181.0`, so no install replaces another one.
 
@@ -2978,7 +2981,8 @@ the JavaScript of `detect-libc`. Node itself is not in the report either.
 The report does not hold the peer comparison or a message of a host. Both are in the output. So a run
 can fail while every entry of its report is `MATCHED`.
 
-The tool-hook cases below are not in the report either, and no row of the host record comes from them. So
+The tool-hook cases below are not in the report either. With no other case to run, `--report` rejects
+with `REPORT_WITHOUT_RUN` before a host starts. Also, no row of the host record comes from them. So
 a run with such a failure can also fail while every entry of its report is `MATCHED`.
 
 The first run of `codex-default-file` found a defect. Claude completed no hook of the converted tree:

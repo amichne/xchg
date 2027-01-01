@@ -52,6 +52,8 @@ if TYPE_CHECKING:
 
 CASES = Directory(ROOT / "conformance/live")
 VERSIONS = read_versions(ROOT / "conformance/live/versions.json")
+CODEX_CASE = "codex-own-file-beside-default"
+CLAUDE_TOOL_CASE = "claude-failed-tool-hook"
 
 
 def test_without_a_directory_it_says_how_to_name_one(
@@ -236,10 +238,7 @@ def tool_stand_ins(
 
 def one_tool_case(tmp_path: Path) -> list[str]:
     """The options for a directory with the tool-hook case of Claude and no side of Claude."""
-    options = one_case(tmp_path)
-    name = "claude-failed-tool-hook"
-    (tmp_path / "cases" / name).symlink_to(CASES.path / name)
-    return options
+    return only_cases(tmp_path, CODEX_CASE, CLAUDE_TOOL_CASE)
 
 
 def test_each_failure_runs_twice_after_both_controls(
@@ -378,13 +377,88 @@ def test_a_named_host_without_a_case_proves_nothing(
     assert "outcome=NO_CASES" in capsys.readouterr().err
 
 
-def one_case(tmp_path: Path) -> list[str]:
-    """The options for a directory whose only case has a side of Codex and of no other host."""
+def only_cases(tmp_path: Path, *names: str) -> list[str]:
+    """The options for a directory that holds these shipped cases and no other."""
     only = tmp_path / "cases"
     only.mkdir()
-    name = "codex-own-file-beside-default"
-    (only / name).symlink_to(CASES.path / name)
+    for name in names:
+        (only / name).symlink_to(CASES.path / name)
     return ["--hosts", str(tmp_path), "--cases", str(only)]
+
+
+def one_case(tmp_path: Path) -> list[str]:
+    """The options for a directory whose only case has a side of Codex and of no other host."""
+    return only_cases(tmp_path, CODEX_CASE)
+
+
+@pytest.mark.parametrize("options", [[], ["--host", "claude=2.1.1"]])
+def test_a_directory_with_only_a_tool_hook_case_runs_it(
+    options: list[str],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _ = stand_ins(monkeypatch)
+    started = tool_stand_ins(monkeypatch, LiveHost.CLAUDE)
+    assert main([*only_cases(tmp_path, CLAUDE_TOOL_CASE), *options]) == 0
+    assert len(started) == 6
+    output = capsys.readouterr().out
+    assert "tool hooks: cases=1 runs=6" in output
+    assert output.splitlines()[-1] == "live: outcome=verified cases=0 runs=0 failures=0"
+
+
+def test_a_directory_with_only_a_tool_hook_case_has_none_for_another_host(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    options = only_cases(tmp_path, CLAUDE_TOOL_CASE)
+    assert main([*options, "--host", "codex=0.181.0"]) == 2
+    error = capsys.readouterr().err
+    assert "outcome=NO_CASES" in error
+    assert "holds no case with codex" in error
+
+
+@pytest.mark.parametrize("options", [[], ["--host", "claude=2.1.1"]])
+def test_only_tool_hook_cases_have_no_report_and_no_host_starts(
+    options: list[str],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _ = stand_ins(monkeypatch)
+    started = tool_stand_ins(monkeypatch, LiveHost.CLAUDE)
+    file = tmp_path / "report.json"
+    arguments = [*only_cases(tmp_path, CLAUDE_TOOL_CASE), *options, "--report", str(file)]
+    assert main(arguments) == 2
+    assert "outcome=REPORT_WITHOUT_RUN" in capsys.readouterr().err
+    assert started == []
+    assert file.read_bytes() == b""
+
+
+def test_a_directory_without_a_tool_hook_case_runs_its_cases(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = tool_stand_ins(monkeypatch)
+    monkeypatch.setattr(shutil, "which", "/usr/bin/{}".format)
+    assert main(only_cases(tmp_path, CODEX_CASE)) == 1
+    assert started == []
+    output = capsys.readouterr().out
+    assert "tool hooks: cases=0 runs=0" in output
+    assert output.splitlines()[-1] == "live: outcome=failed cases=1 runs=1 failures=1"
+
+
+@pytest.mark.parametrize("other", [(), ("neither-kind",)])
+@pytest.mark.parametrize("options", [[], ["--host", "claude=2.1.1"]])
+def test_a_directory_without_a_case_of_either_kind_rejects(
+    other: tuple[str, ...], options: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    arguments = only_cases(tmp_path)
+    for name in other:
+        (tmp_path / "cases" / name / "input").mkdir(parents=True)
+    assert main([*arguments, *options]) == 2
+    error = capsys.readouterr().err
+    assert "outcome=NO_CASES" in error
+    assert "case.json" in error
+    assert "tool-hook.json" in error
 
 
 def test_without_an_option_a_pinned_host_needs_no_case(

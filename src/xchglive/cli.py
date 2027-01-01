@@ -242,8 +242,15 @@ def _install(step: Step, releases: Mapping[LiveHost, Release], hosts: Path) -> N
 
 
 def _cases(root: Directory, asked: Asked) -> tuple[tuple[Case, ...], tuple[ToolHookCase, ...]]:
-    """Every case, or the ones with a side of a named host. Each named host needs one."""
+    """Every case, or the ones with a side of a named host. Each named host needs one.
+
+    One kind of case is enough. A directory with neither kind rejects, or a run of nothing passes.
+    """
     cases, tool_hooks = load_cases(root), load_tool_hook_cases(root)
+    if not cases and not tool_hooks:
+        raise Rejected(
+            "NO_CASES", f"{root.path} holds no directory with a case.json or a tool-hook.json"
+        )
     match asked:
         case EveryPin():
             return cases, tool_hooks
@@ -322,6 +329,10 @@ def run(argv: Sequence[str]) -> int:
         return 0
     cases, tool_hooks = _cases(Directory.parse(args.cases), asked)
     sides = _with_side(cases, releases)
+    if file is not None and not sides:
+        raise Rejected(
+            "REPORT_WITHOUT_RUN", "Only tool-hook cases are selected, and no report holds them"
+        )
     results = Results()
     with _setup() as setup:
         before = {} if file is None else _artifacts(sides)
