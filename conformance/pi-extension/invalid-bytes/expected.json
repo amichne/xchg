@@ -1,0 +1,84 @@
+{
+  "byte-order-mark.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  },
+  "encoded-surrogate.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  },
+  "exponent-runtime.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.runtime"
+  },
+  "float-bindings-version.json": {
+    "reason": "INVALID_BINDINGS",
+    "code": "UNSUPPORTED_HOOK_BINDINGS",
+    "at": "$.hooks[0].bindings"
+  },
+  "float-runtime.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.runtime"
+  },
+  "float-timeout.json": {
+    "reason": "INVALID_BINDINGS",
+    "code": "INVALID_SHAPE",
+    "at": "$.hooks[0].bindings.bindings[0].timeout"
+  },
+  "float-version.json": {
+    "reason": "WRONG_TYPE",
+    "at": "$.schemaVersion"
+  },
+  "high-surrogate.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  },
+  "invalid-utf-8-in-name.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  },
+  "invalid-utf-8-in-text.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  },
+  "low-surrogate.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  },
+  "overlong-slash.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  },
+  "repeated-equal-field.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  },
+  "repeated-field-in-binding.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  },
+  "repeated-field-in-other-spelling.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  },
+  "repeated-field-in-server.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  },
+  "repeated-field.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  },
+  "repeated-variable.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  },
+  "reversed-surrogates.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  },
+  "surrogate-in-key.json": {
+    "reason": "INVALID_JSON",
+    "at": "$"
+  }
+}

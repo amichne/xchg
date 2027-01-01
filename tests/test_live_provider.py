@@ -13,11 +13,16 @@ from xchg.jsonvalue import JsonObject, Rejected, array, dumps, load, obj
 from xchglive.livecase import ShellCall, TextAnswer
 from xchglive.provider import (
     KEY,
+    Answered,
+    Called,
     CallShell,
     FakeProvider,
+    NoResult,
+    NotCalled,
     Progress,
     Request,
     Say,
+    ToolResult,
     frame,
     parse_request,
     path_of,
@@ -31,7 +36,7 @@ SHELL = ShellCall("true")
 REQUESTS: dict[Provider, tuple[JsonObject, JsonObject]] = {
     Provider.RESPONSES: (
         {"model": "m", "tools": [{"type": "function", "name": "exec_command"}], "input": []},
-        {"type": "function_call_output", "call_id": "call_0", "output": ""},
+        {"type": "function_call_output", "call_id": "call_0", "output": "ok"},
     ),
     Provider.CHAT_COMPLETIONS: (
         {
@@ -39,11 +44,14 @@ REQUESTS: dict[Provider, tuple[JsonObject, JsonObject]] = {
             "tools": [{"type": "function", "function": {"name": "bash"}}],
             "messages": [],
         },
-        {"role": "tool", "tool_call_id": "call_0", "content": ""},
+        {"role": "tool", "tool_call_id": "call_0", "content": "ok"},
     ),
     Provider.MESSAGES: (
         {"model": "m", "tools": [{"name": "Bash"}], "messages": []},
-        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call_0"}]},
+        {
+            "role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": "call_0", "content": "ok"}],
+        },
     ),
 }
 
@@ -67,8 +75,12 @@ def events(stream: bytes) -> list[Json]:
 
 @pytest.mark.parametrize("dialect", Provider)
 def test_a_request_states_its_shell_tool_and_whether_it_has_a_result(dialect: Provider) -> None:
-    assert parse_request(dialect, first(dialect)) == Request("m", offers_shell=True, answered=False)
-    assert parse_request(dialect, second(dialect)) == Request("m", offers_shell=True, answered=True)
+    assert parse_request(dialect, first(dialect)) == Request(
+        "m", offers_shell=True, result=NoResult()
+    )
+    assert parse_request(dialect, second(dialect)) == Request(
+        "m", offers_shell=True, result=ToolResult("ok")
+    )
 
 
 @pytest.mark.parametrize("dialect", Provider)
@@ -78,15 +90,19 @@ def test_a_request_without_a_model_rejects(dialect: Provider) -> None:
 
 
 @pytest.mark.parametrize(
-    ("offers", "answered", "expected"),
-    [(True, False, CallShell("true")), (True, True, Say("done")), (False, False, Say("done"))],
+    ("offers", "result", "expected"),
+    [
+        (True, NoResult(), CallShell("true")),
+        (True, ToolResult(""), Say("done")),
+        (False, NoResult(), Say("done")),
+    ],
 )
 def test_the_tool_call_comes_once_and_only_when_the_host_offers_the_tool(
     offers: bool,  # noqa: FBT001 - a column of the table.
-    answered: bool,  # noqa: FBT001 - a column of the table.
+    result: NoResult | ToolResult,
     expected: CallShell | Say,
 ) -> None:
-    request = Request("m", offers_shell=offers, answered=answered)
+    request = Request("m", offers_shell=offers, result=result)
     assert turn(SHELL, request) == expected
     assert turn(TextAnswer(), request) == Say("done")
 
@@ -160,6 +176,38 @@ def test_a_script_is_finished_when_the_host_sends_the_result_of_the_tool(
         assert provider.progress() is Progress.STARTED
         assert post(provider, second(dialect)) == 200
         assert provider.progress() is Progress.FINISHED
+
+
+@pytest.mark.parametrize("dialect", Provider)
+def test_the_fake_knows_whether_it_called_the_tool_and_what_came_back(dialect: Provider) -> None:
+    with FakeProvider(dialect, SHELL) as provider:
+        without_tools = {k: v for k, v in REQUESTS[dialect][0].items() if k != "tools"}
+        assert post(provider, dumps(without_tools)) == 200
+        assert provider.progress() is Progress.STARTED
+        assert provider.call() == NotCalled()
+        assert post(provider, first(dialect)) == 200
+        assert provider.call() == Called()
+        assert post(provider, second(dialect)) == 200
+        assert provider.call() == Answered("ok")
+        assert post(provider, first(dialect)) == 200
+        assert provider.call() == Answered("ok")
+
+
+@pytest.mark.parametrize(
+    ("value", "said"),
+    [
+        ([{"type": "text", "text": "a"}, {"type": "text", "text": "b"}], "ab"),
+        ([{"type": "image"}], '[{"type": "image"}]'),
+        ("", ""),
+    ],
+)
+def test_a_result_in_blocks_is_their_text_and_another_shape_stays_visible(
+    value: Json, said: str
+) -> None:
+    body, _ = REQUESTS[Provider.MESSAGES]
+    block: JsonObject = {"type": "tool_result", "content": value}
+    data = dumps({**body, "messages": [{"role": "user", "content": [block]}]})
+    assert parse_request(Provider.MESSAGES, data).result == ToolResult(said)
 
 
 def test_a_script_of_one_text_is_finished_after_one_answer() -> None:

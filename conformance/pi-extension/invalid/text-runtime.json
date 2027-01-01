@@ -1,0 +1,54 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": "1",
+  "plugin": "craft",
+  "instructions": [
+    {
+      "name": "style",
+      "path": "instructions/style.md"
+    }
+  ],
+  "hooks": [
+    {
+      "name": "scope",
+      "bindings": {
+        "type": "HOOK_BINDINGS",
+        "schemaVersion": 3,
+        "bindings": [
+          {
+            "event": "PRE_TOOL",
+            "payload": "SNAKE_CASE",
+            "tool": "FILE_EDIT",
+            "command": "python3 \"${XCHG_PLUGIN_ROOT}/hooks/guard.py\"",
+            "timeout": 10,
+            "status": "Checking scope"
+          }
+        ]
+      }
+    }
+  ],
+  "mcp": [
+    {
+      "name": "craft",
+      "source": ".mcp.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "review-index",
+          "command": "${XCHG_PLUGIN_ROOT}/bin/index-server",
+          "args": [
+            "--stdio"
+          ],
+          "env": {}
+        },
+        {
+          "type": "HTTP",
+          "name": "tracker",
+          "url": "https://tracker.example.com/mcp",
+          "headers": {}
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "craft",
+  "instructions": [
+    {
+      "name": "Prüfung 😀 �",
+      "path": "a b/ü:$X.md"
+    },
+    {
+      "name": "b",
+      "path": "..."
+    }
+  ],
+  "hooks": [],
+  "mcp": [
+    {
+      "name": "craft",
+      "source": ".mcp.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "review-index",
+          "command": "${XCHG_PLUGIN_ROOT}/bin/index-server",
+          "args": [
+            "",
+            "a\nb",
+            " "
+          ],
+          "env": {
+            "_": "",
+            "a1": "x\ny=z"
+          },
+          "cwd": {
+            "type": "INSIDE",
+            "path": "a/.b"
+          }
+        },
+        {
+          "type": "HTTP",
+          "name": "http://localhost:3000",
+          "url": "http://localhost:3000",
+          "headers": {}
+        },
+        {
+          "type": "HTTP",
+          "name": "https://127.0.0.1:65535/",
+          "url": "https://127.0.0.1:65535/",
+          "headers": {}
+        },
+        {
+          "type": "HTTP",
+          "name": "https://A_b-c.example?",
+          "url": "https://A_b-c.example?",
+          "headers": {}
+        },
+        {
+          "type": "HTTP",
+          "name": "https://1.a/%C3%BC;x=1/@:!?q=$a&b=/?",
+          "url": "https://1.a/%C3%BC;x=1/@:!?q=$a&b=/?",
+          "headers": {}
+        },
+        {
+          "type": "HTTP",
+          "name": "http://0x1g/",
+          "url": "http://0x1g/",
+          "headers": {}
+        },
+        {
+          "type": "HTTP",
+          "name": "http://255.0.10.99",
+          "url": "http://255.0.10.99",
+          "headers": {}
+        },
+        {
+          "type": "HTTP",
+          "name": "tracker",
+          "url": "https://tracker.example.com/mcp",
+          "headers": {
+            "!#$%&'*+-.^_`|~0A": "",
+            "X-Latin": " \t~ÿ"
+          }
+        }
+      ]
+    }
+  ]
+}

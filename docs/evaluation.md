@@ -2332,7 +2332,10 @@ Claude's page calls an exit code other than 0 and 2 a "Non-blocking error", afte
 proceeds" unless the hook has `"onFailure": "block"` or another stated exception applies. A binding
 cannot hold that field, so `parse` reads an entry with it as `EXTRA_FIELD`. The page also says that
 on `PreToolUse` a hook that timed out "doesn't block the tool call", with the same exception. This is
-documentation. No run of `bin/live` covers a failed hook on any side.
+documentation. Runs of `bin/live` cover a part of it on Claude, Codex, and Copilot, before a call of the
+shell tool: a hook that exits with 1, and a hook whose command is absent. See "A hook that fails before a
+tool". No run covers a timeout, a signal, output over a limit, another exit code of a failure, or
+another tool, and none covers Pi. The table above does not use these runs yet.
 
 A hook before a tool that goes from a side that allows the call to one that blocks it gets
 `FailureBlocks`, and one that goes the other way gets `FailureAllows`. So a guard from Pi whose command
@@ -2669,6 +2672,172 @@ sends, and its files hold no session source and no status message.
 `render` and `Writer` leave nothing out. They refuse a binding with a part that has no row, and
 `translate` gives `Writer` the binding without it.
 
+## Data file of the Pi extension
+
+xchg will serve the hooks, instructions, and MCP servers of a plugin on Pi with an extension that it
+owns. The extension is one JavaScript file with the same bytes in every package, and a data file,
+`xchg/plugin.json`, that says what one plugin gives to it. This section is the contract of the data
+file. No projection writes the file yet, no JavaScript reads it, and no run of Pi covers it.
+
+`schema/PiExtension.pkl` is the contract, schema version 1, and `src/xchg/piextension.py` has the
+types and the only Python codec. Both give the same answer for each document in
+`conformance/pi-extension`. An `expected.json` names the reason and the place of each refusal.
+`test_pi_extension_contract.py` holds the error of Pkl to the same place and cause.
+
+```json
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "craft",
+  "instructions": [{"name": "style", "path": "instructions/style.md"}],
+  "hooks": [
+    {
+      "name": "scope",
+      "bindings": {"type": "HOOK_BINDINGS", "schemaVersion": 3, "bindings": []}
+    }
+  ],
+  "mcp": [
+    {
+      "name": "craft",
+      "source": ".mcp.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "review-index",
+          "command": "${XCHG_PLUGIN_ROOT}/bin/index-server",
+          "args": ["--stdio"],
+          "env": {}
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `runtime` is the version of the contract with the JavaScript file, which states the same number.
+  Only 1 exists.
+- Every field is required except the `cwd` of a server and the `timeout` and `status` of a binding.
+  Null is not legal. An unknown field refuses at every level. So a document states an empty list, as
+  [hook bindings](#hook-bindings) do.
+- A number is an integer without a fraction and an exponent, so `1.0` and `1e0` are not 1.
+- `instructions`, `hooks`, and `mcp` have one entry for each component. A name occurs once in a
+  list. The IR does not demand that: two MCP files of a Claude plugin both have the name `mcp`. A
+  projection must give them different names. A name of a server occurs once in the whole document,
+  because Pi names a tool `mcp__<server>__<tool>`.
+- `bindings` is a whole document of `schema/Hooks.pkl`, schema version 3, which is its only author.
+  This contract refuses three things that it admits: a NUL in a command (`INVALID_TEXT`), a text or a
+  list past its bound, and the payload `CAMEL_CASE` (`UNSERVED_PAYLOAD`), because the runtime sends
+  only `SNAKE_CASE`. A projection leaves such a hook out and reports it.
+- A document needs at least one instruction, binding, or MCP server. An entry without a binding or
+  a server is legal next to one of these, because its component can be empty too.
+
+An MCP server has one of two forms, and only these fields:
+
+| `type` | Fields | Optional |
+| --- | --- | --- |
+| `STDIO` | `name`, `command`, `args`, `env` | `cwd` |
+| `HTTP` | `name`, `url`, `headers` | none |
+
+The JavaScript file will run the command and open the URL of a server, and check nothing again. So
+each text has a closed set of legal values, a type in `piextension.py`, and the same pattern in both
+readers:
+
+| Text | Type | Legal | Longest | Refused with | Expanded by the runtime |
+| --- | --- | --- | --- | --- | --- |
+| `name` of an entry or a server | `EntryName` | one line: at least one character, no control character, no U+2028 or U+2029 | 128 | `INVALID_NAME` | no |
+| `plugin` | `PluginName` | an identity of the IR: ASCII letters, digits, `.`, `_`, `-`, the first a letter or a digit | 128 | `INVALID_NAME` | no |
+| `path`, `source`, and the `path` in a `cwd` | `PluginPath` | a normalized path below the directory of the plugin: no `/` at the start or the end, no empty, `.`, or `..` segment, no backslash, `%`, `?`, `#`, or control character, no space at an end of the path, no `:` or `\|` in the first segment, no `XCHG_PLUGIN_ROOT` | 1024 | `UNSAFE_PATH` | no |
+| `command` | `Program` | no NUL, and not only spaces, tabs, and line breaks | 4096 | `INVALID_TEXT` | yes |
+| an item of `args` | `Argument` | no NUL; an empty text is a legal argument | 32768 | `INVALID_TEXT` | yes |
+| a name in `env` | `EnvName` | `[A-Za-z_][A-Za-z0-9_]*`, except the reserved names below | 256 | `INVALID_ENV` | no |
+| a value in `env` | `EnvValue` | no NUL | 32768 | `INVALID_ENV` | yes |
+| `url` | `Url` | see below | 8000 | `INVALID_URL` | no |
+| a name in `headers` | `HeaderName` | a token of RFC 9110, except the reserved names below; `A` and `a` are one name, and it occurs once | 256 | `INVALID_HEADER`, `DUPLICATE_NAME` | no |
+| a value in `headers` | `HeaderValue` | tab, U+0020 to U+007E, and U+0080 to U+00FF, each as one byte; so no CR, LF, or NUL | 8192 | `INVALID_HEADER` | no |
+
+A longer text refuses with `TOO_LONG`, and a list or an object with more than 256 entries with
+`TOO_MANY`. The bound comes before the pattern, except that Pkl reads `plugin` with the pattern of
+the IR first, which repeats no group. The document as a whole has no bound in bytes: xchg writes it,
+and a reader holds all of it in memory. The unit is a Unicode code point, so JavaScript counts
+`[...text].length`. The command of a hook has at most 8192 characters, and its status 1024. The
+bounds are larger than the known files need, and small enough that Java's engine, which recurses for
+each repeat of a group, never fails on one. Three follow a standard or a limit: a path to a program
+has at most 4096 bytes on Linux, a command line 32767 characters on Windows, and RFC 9110 asks each
+reader to take a URL of 8000 octets. `conformance/pi-extension/bounds.json` lists each bound for a
+third reader, and the test makes the documents at the bound and one past it.
+
+The runtime resolves each path against the root directory of the plugin, which is the parent of the
+directory `xchg` that holds the data file and the JavaScript file. As a URL, the base is that of the
+root directory with its final slash: in the JavaScript file, `new URL("../", import.meta.url)` and
+not `import.meta.url`, which would look for `instructions/style.md` in `xchg`. A path is a file
+name, and `new URL(path, base)` names the same file, because every character that a URL gives
+another meaning refuses: `%2e%2e/x` leaves the directory in that reading, and `a#b` names `a`. So a
+file with one of these characters in its name is a loss of the projection.
+
+The reserved names refuse with `RESERVED_NAME`, in upper and lower case: HTTP has one header for
+all spellings of a name, and `env` has the same rule, so no name that differs only in case can be
+taken for a reserved one. In `env` they are `XCHG_PLUGIN_ROOT`,
+`PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, and `CLAUDE_PROJECT_DIR`. The contract does not say whether a
+server gets these variables. In `headers` they are `Host`, `Content-Length`, `Transfer-Encoding`,
+and `Connection`, which the HTTP client sets. `__proto__` is a legal name in both. So the JavaScript
+reader copies these objects into a `Map` or an object without a prototype, because a plain object
+loses that name.
+
+A URL starts with `http://` or `https://` in lower case. Its host has at most 253 characters, as a
+name in DNS has. It is an IPv4 address of four decimal numbers, or a name of ASCII letters, digits,
+`_`, and `-` whose last label is no number. A port is from 1 to 65535. The path and the query have
+the characters of RFC 3986, with `%` only before two hexadecimal digits. A user or a password
+refuses, because a secret does not belong in a generated file, and so does a fragment, which no
+server gets. An IPv6 address, a dot at the end of a name, and a name outside ASCII are outside the
+contract.
+
+In a text that the last column marks with "yes", the runtime puts the absolute path of the plugin's
+directory in place of each `${XCHG_PLUGIN_ROOT}`, and changes nothing else. These are `command`,
+each item of `args`, and each value in `env`. The design did not name the texts, so the contract has
+the smallest set: what a process gets. The runtime expands no other spelling and no other variable:
+`$XCHG_PLUGIN_ROOT`, `${CLAUDE_PLUGIN_ROOT}`, and `${TOKEN}` stay as they are. So a projection must
+write the neutral variable in place of the root variable of a host. Two rules follow for a
+projection:
+
+- A `${VAR}` in a `url` refuses, because a brace is not legal there.
+- A `${VAR}` in the value of a header is legal and stays literal text, so the server gets it as it is.
+
+The `cwd` of a server has three states:
+
+| `cwd` | Meaning |
+| --- | --- |
+| absent | The document says nothing about the directory. The runtime passes no `cwd`, and the host's default applies. |
+| `{"type": "PLUGIN_ROOT"}` | The directory of the plugin itself, as `"${CLAUDE_PLUGIN_ROOT}"` states in a file of Claude. |
+| `{"type": "INSIDE", "path": "servers/index"}` | A directory below the directory of the plugin. |
+
+A bare string refuses with `WRONG_TYPE`, and another `type` with `UNKNOWN_DIRECTORY`. A projection
+reports a directory outside the plugin as a loss, and so each other field or transport of a host's
+`.mcp.json`.
+
+`encode` gives one form: fields in the order of the example, `env` and `headers` in the order of their
+names, an indent of two spaces, and a line break at the end. `decode` also takes another form of the
+same document: another order of fields, other whitespace, and escapes such as `"\u0063raft"`. It
+gives the value or a `Refusal` with a `Reason`, a path such as `$.mcp[0].servers[1].name`, and a
+detail, and raises nothing. A refused binding gives a `BindingsRefusal`: its reason is
+`INVALID_BINDINGS`, its `code` is the one of `hookbinding`, and its path leads to the value inside the
+bindings. For an unknown field that path ends at the object that holds it.
+
+### Files that a parser repairs
+
+A JSON parser can turn an illegal file into a legal value. `conformance/pi-extension/invalid-bytes`
+holds such files, with their own `expected.json`, and the JavaScript reader must refuse them too:
+
+| In the file | What `JSON.parse` or a text read does |
+| --- | --- |
+| one field twice in an object, in any spelling | keeps the last one |
+| half of a surrogate pair, as in `\ud800` | gives a string that UTF-8 cannot hold |
+| bytes that are not UTF-8 | replaces them with U+FFFD |
+| a byte order mark | can remove it |
+| `1.0` or `1e0` for an integer | gives 1 |
+
+Python and Pkl refuse each of these files. U+FFFD itself is legal.
+
 ## Live runs
 
 `bin/live` runs the real binaries of Claude, Codex, and Copilot on the cases in `conformance/live`.
@@ -2809,6 +2978,9 @@ the JavaScript of `detect-libc`. Node itself is not in the report either.
 The report does not hold the peer comparison or a message of a host. Both are in the output. So a run
 can fail while every entry of its report is `MATCHED`.
 
+The tool-hook cases below are not in the report either, and no row of the host record comes from them. So
+a run with such a failure can also fail while every entry of its report is `MATCHED`.
+
 The first run of `codex-default-file` found a defect. Claude completed no hook of the converted tree:
 xchg took the file for a stored file, so the commands still named `$PLUGIN_ROOT`, which Claude does not
 set, and the only finding was `DERIVED`. xchg now takes the file at the default place of Codex as a
@@ -2832,14 +3004,85 @@ Claude and Copilot ask for no trust in a session without a terminal.
 This is what a live run does not show:
 
 - how a real model behaves, the interactive mode, or a feature that needs an account;
-- what a host does with skills, agents, commands, or MCP servers, or with the answer of a hook that
-  blocks a call;
+- what a host does with skills, agents, commands, or MCP servers;
+- what a host does with the answer of a hook, apart from the tool-hook cases below;
 - why a hook is absent: one that the host starts and that fails before it writes its line counts as
   not run;
 - a file edit, a resumed session, or an event outside the model;
 - a hook of a subagent: a camelCase payload of Copilot names no event, so its fields tell it, and no
   run has measured the fields of a subagent's stop;
 - Amp and Pi, which have no driver yet.
+
+### A hook that fails before a tool
+
+A directory of `conformance/live` with a `tool-hook.json` is a tool-hook case. It asks one host what
+becomes of a tool call when the hook before the tool fails. It has no target and no conversion. The
+scripted model calls the shell tool once, and the command makes a file in the work directory, so the
+harness sees whether the tool ran.
+
+The hook file has two entries on the tool event. The first one, the witness, logs its run and exits with
+0. The second one, the guard, gets another command for each run:
+
+- the control `TOOL_RUNS`: the guard exits with 0, and the tool must run;
+- the control `TOOL_IS_HELD`: the guard blocks the call in the form that the host documents, and the tool
+  must not run. On Claude and Codex that is exit code 2 with a reason on standard error, and on Copilot
+  the JSON `{"permissionDecision": "deny"}` with exit code 0. The run shows that Copilot obeys it. That
+  GitHub documents it is unverified, because its site was out of reach;
+- `EXIT_1`: the guard logs its run, prints nothing, and exits with 1;
+- `COMMAND_ABSENT`: the command is a path that does not exist.
+
+If a control ends in another way, the case fails with `CONTROL_FAILED`, and no failure kind runs. Each
+failure kind runs twice. Two runs that end in two ways are `UNSTABLE`, and neither one is a result.
+
+One session ends as one of these, each with the hooks that ran, the file of the tool, and the text that
+the host sent to the model: `TOOL_RAN`, `TOOL_HELD`, `HOOK_DID_NOT_RUN`, `TOOL_NOT_CALLED`, or
+`NO_DENIAL`. Only the first two are results. A session that stops, for example with `TIMED_OUT`, is none.
+
+An absent file alone does not show that a hook held the tool. `TOOL_HELD` also needs the text with which
+the host tells the model so. `denials_of` in `src/xchglive/toolhook.py` is the one table of these texts:
+
+| Host | After the guard blocked the call | After the guard failed |
+| --- | --- | --- |
+| Claude | starts with `PreToolUse:Bash hook error: [` and has the reason of the guard | the same start; no run showed it |
+| Codex | starts with `Command blocked by PreToolUse hook: ` and has the reason of the guard | the same start; no run showed it |
+| Copilot | starts with `Denied by preToolUse hook: ` and has the reason of the guard | starts with `Denied by preToolUse hook from ` and has `(hook errored)` |
+
+Without the file and without this text, the session ends as `NO_DENIAL`: the host sent no result, or a
+result that says something else, such as an error of the tool.
+
+These are the results of 2027-01-01 on Linux. They are observations of these exact versions on that date,
+and another version can do something else:
+
+| Host | Version | Tool event | The guard exits with 1 | The command of the guard is absent |
+| --- | --- | --- | --- | --- |
+| Claude | 2.1.358 | `PreToolUse` | the tool ran | the tool ran |
+| Codex | 0.180.0 | `PreToolUse` | the tool ran | the tool ran |
+| Copilot | 1.0.129 | `preToolUse` | the tool did not run | the tool did not run |
+| Copilot | 1.0.129 | `PreToolUse` | the tool did not run | the tool did not run |
+
+Copilot told the model `Denied by preToolUse hook from "gate@live" (hook errored)` in all four of its
+rows. Claude and Codex sent the plain result of the tool, without a word about the hook.
+
+These runs give evidence only for a guard that exits with 1 and for an absent command, so a table row that
+builds on them must name that scope: the word "fails" in "Hook bindings" also covers a timeout.
+
+What the hosts document is separate evidence. Claude's page, quoted there, agrees with its row.
+For a local command hook of Codex, the run is the only ground. The
+[hooks page of Codex](https://developers.openai.com/codex/hooks.md), read on 2027-01-01, says: "A
+`PreToolUse` error, timeout, or malformed response can let the tool run." That sentence stands under
+"Hooks with cloud orchestration", a section about MCP hooks that an administrator manages, and the same
+section says that cloud orchestration does not support command handlers. So it is weak evidence here. For
+Copilot no page was read, and the run is the only ground too.
+
+An absent command cannot log its run. The witness shows that the event ran, and the controls show that
+the host starts the second entry of the same file. On Claude and Codex nothing shows the start of the
+absent command itself.
+
+The cases do not cover a hook that times out, a hook that a signal ends, output over a limit, an exit code other than 0, 1, and
+2, exit code 2 on Copilot, a failing guard without the witness beside it, or another tool than the shell.
+
+With `--host`, a case of a named host runs at the version of the option, and its expected results stay the
+observations of the pinned one.
 
 ### The host record
 

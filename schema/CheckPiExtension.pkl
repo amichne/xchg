@@ -1,0 +1,116 @@
+/// Decode a data file of the Pi extension named by `-p input=<uri>` and render it through the
+/// typed schema.
+@ModuleInfo { minPklVersion = "0.32.0" }
+module xchg.CheckPiExtension
+
+import "CheckHooks.pkl"
+import "Document.pkl"
+import "PiExtension.pkl"
+
+/// The fields of an object. No field may be unknown, and none may be null.
+function fields(raw: Mapping, keys: List<String>): Map =
+  let (map = Document.checked(raw, keys))
+  let (nulls = map.filter((_, value) -> value == null))
+    if (nulls.isEmpty)
+      map
+    else
+      throw("Field must not be null: \(nulls.keys.first)")
+
+function items(value: Any): List = Document.array(value).toList()
+
+/// The fields of an object that can have every name.
+function pairs(raw: Mapping): Map = raw.toMap()
+
+function instruction(raw: Mapping): PiExtension.InstructionRef =
+  fields(raw, List("name", "path")).toTyped(PiExtension.InstructionRef)
+
+function hook(raw: Mapping): PiExtension.NamedBindings =
+  let (map = fields(raw, List("name", "bindings")))
+    (map.remove("bindings").toTyped(PiExtension.NamedBindings)) {
+      bindings = CheckHooks.document(bounded(map["bindings"]))
+    }
+
+/// Bound what the patterns of `Hooks.pkl` read, before they do. `CheckHooks.pkl` refuses every
+/// other shape itself.
+function bounded(raw: Mapping): Mapping =
+  let (bindings = raw.getOrNull("bindings"))
+  let (found = if (bindings is Listing) bindings.toList().filterIsInstance(Mapping) else List())
+    if (found.any((item) -> isLong(item, "command", PiExtension.longestHookCommand)))
+      throw("Too long: command")
+    else if (found.any((item) -> isLong(item, "status", PiExtension.longestStatus)))
+      throw("Too long: status")
+    else
+      raw
+
+function isLong(binding: Mapping, key: String, longest: Int): Boolean =
+  let (text = binding.getOrNull(key))
+    text is String && text.length > longest
+
+function directory(raw: Mapping): PiExtension.PluginRoot | PiExtension.Inside =
+  let (type = raw.getOrNull("type"))
+    if (type == "PLUGIN_ROOT")
+      fields(raw, List("type")).toTyped(PiExtension.PluginRoot)
+    else if (type == "INSIDE")
+      fields(raw, List("type", "path")).toTyped(PiExtension.Inside)
+    else
+      throw("Unknown type of working directory: \(type)")
+
+function stdio(raw: Mapping): PiExtension.Stdio =
+  let (map = fields(raw, List("type", "name", "command", "args", "env", "cwd")))
+    (map.remove("args").remove("env").remove("cwd").toTyped(PiExtension.Stdio)) {
+      args = items(map["args"])
+      env = pairs(map["env"])
+      cwd = if (map.containsKey("cwd")) directory(map["cwd"]) else null
+    }
+
+function http(raw: Mapping): PiExtension.Http =
+  let (map = fields(raw, List("type", "name", "url", "headers")))
+    (map.remove("headers").toTyped(PiExtension.Http)) {
+      headers = pairs(map["headers"])
+    }
+
+function server(raw: Mapping): PiExtension.McpServer =
+  let (type = raw.getOrNull("type"))
+    if (type == "STDIO")
+      stdio(raw)
+    else if (type == "HTTP")
+      http(raw)
+    else
+      throw("Unknown type of MCP server: \(type)")
+
+function mcpFile(raw: Mapping): PiExtension.McpFile =
+  let (map = fields(raw, List("name", "source", "servers")))
+    (map.remove("servers").toTyped(PiExtension.McpFile)) {
+      servers = items(map["servers"]).map((item) -> server(item))
+    }
+
+local lists = List("instructions", "hooks", "mcp")
+
+function document(raw: Mapping): PiExtension.PiExtension =
+  if (whole(raw)) extension(raw) else throw("A string holds half of a surrogate pair")
+
+function extension(raw: Mapping): PiExtension.PiExtension =
+  let (map = fields(raw, List("type", "schemaVersion", "runtime", "plugin") + lists))
+    (map.filter((key, _) -> !lists.contains(key)).toTyped(PiExtension.PiExtension)) {
+      // A string literal type defaults to its literal, so read the input to require it.
+      type = map["type"]
+      instructions = items(map["instructions"]).map((item) -> instruction(item))
+      hooks = items(map["hooks"]).map((item) -> hook(item))
+      mcp = items(map["mcp"]).map((item) -> mcpFile(item))
+    }
+
+/// Whether UTF-8 can hold each string. An escape such as `\ud800` states half of a pair.
+function whole(value: Any): Boolean =
+  if (value is Mapping)
+    value.toMap().every((key, item) -> whole(key) && whole(item))
+  else if (value is Listing)
+    value.toList().every((item) -> whole(item))
+  else if (value is String)
+    !value.codePoints.any((point) -> point.isBetween(0xD800, 0xDFFF))
+  else
+    true
+
+output {
+  value = document(Document.input())
+  renderer = new JsonRenderer { omitNullProperties = true }
+}
