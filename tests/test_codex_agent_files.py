@@ -270,7 +270,7 @@ def test_a_local_agent_keeps_the_name_that_its_file_states(
 
 
 def test_a_name_that_xchg_cannot_read_is_derived(tmp_path: Path) -> None:
-    document = DOCUMENT.replace("name: critic", "name: &n critic")
+    document = DOCUMENT.replace("name: critic", "name: !n critic")
     files, findings = project(tmp_path, {"agents/critic.md": document}, CRITIC)
     assert read(files["agents/critic.toml"])["name"] == "critic"
     (detail,) = [f.detail for f in findings if f.code is Code.DERIVED]

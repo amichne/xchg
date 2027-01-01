@@ -1,0 +1,6 @@
+{
+  "name": "review-kit",
+  "version": "1.0.0",
+  "description": "Review a change.",
+  "agents": ["./agents/x.agent.md", "./agents/x.md"]
+}

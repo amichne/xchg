@@ -194,7 +194,6 @@ UNMODELED: dict[str, Json] = {
     "a file above": ["../x.md"],
     "a path above in paths": {"paths": ["../agents"]},
     "an absolute path": "/agents",
-    "the plugin itself": "./",
 }
 """Values that Copilot refuses, and values that no run covers."""
 
@@ -430,15 +429,6 @@ def test_the_name_line_does_not_name_the_agent(tmp_path: Path) -> None:
     assert ids(HOSTS["copilot"].ingest(source)) == {"file-a": "agents/file-a.md"}
 
 
-@pytest.mark.parametrize("text", ["---\nname: a\n", " ---\nname: a\n---\n"])
-def test_frontmatter_that_no_run_covers_rejects(text: str, tmp_path: Path) -> None:
-    source = copilot(tmp_path, {}, Y)
-    rewrite(source, Y, text)
-    with pytest.raises(Rejected) as outcome:
-        _ = HOSTS["copilot"].ingest(source)
-    assert outcome.value.code == "UNDECIDABLE_AGENTS"
-
-
 @pytest.mark.parametrize("second", [XM, "helpers/x.md"])
 def test_a_projection_registers_one_agent_of_an_id_and_reports_the_other(
     second: str, tmp_path: Path
@@ -458,7 +448,7 @@ def test_a_stored_file_without_frontmatter_needs_no_list(tmp_path: Path) -> None
 
 def test_a_stored_file_that_xchg_cannot_judge_gets_the_empty_list(tmp_path: Path) -> None:
     source = kit(tmp_path, (), Y)
-    write(tmp_path, f"kit/{Y}", "---\nname: a\n")
+    write(tmp_path, f"kit/{Y}", " ---\nname: a\n---\n")
     assert stated(HOSTS["copilot"].project(source, tmp_path)) == []
 
 

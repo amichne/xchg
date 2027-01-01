@@ -1,6 +1,6 @@
 ---
 name: unread
-description: &text Keep each text.
+description: !text Keep each text.
 color: red
 ---
 

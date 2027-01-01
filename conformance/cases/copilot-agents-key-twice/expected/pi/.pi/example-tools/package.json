@@ -1,0 +1,17 @@
+{
+  "name": "example-tools-pi",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./review-kit/skills/plan",
+      "./review-kit/skills/review"
+    ],
+    "prompts": [],
+    "extensions": []
+  }
+}

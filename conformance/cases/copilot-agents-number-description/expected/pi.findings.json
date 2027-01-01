@@ -1,0 +1,20 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No pi field holds this copilot value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-y.md",
+    "detail": "Converted agents/y.md to a Pi prompt that keeps only its description"
+  }
+]

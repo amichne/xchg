@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from enum import Enum, StrEnum
+from itertools import accumulate
 from typing import TYPE_CHECKING
 
-from xchg import agentfile
-from xchg.frontmatter import Framed, Unclear, Unframed
+from xchg import copilotheader
+from xchg.copilotheader import Doubtful, PassedOver, Registers
 from xchg.ir import Kind
 from xchg.jsonvalue import Rejected
 from xchg.paths import relative
@@ -30,6 +31,8 @@ CLAUDE_MCP = ".mcp.json"
 CODEX_HOOKS = "hooks/hooks.json"
 COPILOT_AGENTS = "agents"
 """The directory that Copilot scans by default, and the field of a legacy manifest that replaces it."""
+COPILOT_ROOT = "./"
+"""The value that names the root of the plugin as the directory of its agents."""
 COPILOT_AGENT_PLUGINS_AGENTS = "com.github.copilot/agents"
 """The one directory that Copilot scans with an Agent Plugins manifest."""
 COPILOT_HOOKS = "hooks.json"
@@ -188,6 +191,8 @@ def copilot_portable(files: Container[str], manifest: JsonObject) -> str | None:
 class CopilotAgents:
     """Where a manifest of Copilot lets it look for agents, in the order of the manifest.
 
+    The empty place is the root of the plugin.
+
     `copilot_registers` says what Copilot finds there. Only the files of the plugin decide whether a
     place is a file or a directory, and its name does not.
     """
@@ -206,7 +211,7 @@ class CopilotAgentsRefused(Enum):
     """An `agents` value of a legacy manifest that xchg rejects in a source."""
 
     INVALID = "a number or an object without 'paths', for which copilot registers no agent"
-    OUTSIDE = "a path outside the plugin, or another unsafe one, and copilot refuses such a value"
+    OUTSIDE = "an absolute path or one out of the plugin: 'agents path escapes plugin directory'"
     UNTESTED = "in a form that no run of Copilot CLI covers"
 
 
@@ -256,10 +261,22 @@ def _named_agents(items: list[Json]) -> CopilotAgents | CopilotAgentsRefused:
     spelled = [item for item in items if isinstance(item, str)]
     if len(spelled) != len(items):
         return CopilotAgentsRefused.UNTESTED
-    try:
-        return CopilotAgents(tuple(relative(item) for item in spelled))
-    except Rejected:
+    if any(_leaves(item) for item in spelled):
         return CopilotAgentsRefused.OUTSIDE
+    try:
+        return CopilotAgents(
+            tuple("" if item == COPILOT_ROOT else relative(item) for item in spelled)
+        )
+    except Rejected:
+        return CopilotAgentsRefused.UNTESTED
+
+
+def _leaves(path: str) -> bool:
+    """Whether a path is absolute, or goes above the plugin at any of its parts."""
+    depths = accumulate(
+        -1 if part == ".." else 0 if part in {"", "."} else 1 for part in path.split("/")
+    )
+    return path.startswith("/") or min(depths) < 0
 
 
 def copilot_agent_id(path: str) -> str:
@@ -267,17 +284,29 @@ def copilot_agent_id(path: str) -> str:
     return path.rpartition("/")[2].removesuffix(".md").removesuffix(".agent")
 
 
-class AgentDoubt(Enum):
-    """Why no run says whether Copilot registers a file."""
-
-    FRONTMATTER = "its frontmatter is unclear"
-    SAME_ID = "another file gives an agent of the same name, and not in the same place"
+@dataclass(frozen=True, slots=True)
+class SameId:
+    """Another file gives an agent of the same name, and no run compared files in such places."""
 
 
 @dataclass(frozen=True, slots=True)
 class AgentsUndecided:
+    """The file for which xchg cannot say whether Copilot registers it."""
+
     path: str
-    doubt: AgentDoubt
+    doubt: Doubtful | SameId
+
+
+@dataclass(frozen=True, slots=True)
+class _Claim:
+    """The file that has an id. The runs compared files of one directory: both listed or scanned."""
+
+    path: str
+    listed: bool
+
+    def compared(self, other: _Claim) -> bool:
+        beside = self.path.rpartition("/")[0] == other.path.rpartition("/")[0]
+        return self.path == other.path or (beside and self.listed == other.listed)
 
 
 def copilot_registers(
@@ -285,47 +314,45 @@ def copilot_registers(
 ) -> tuple[str, ...] | AgentsUndecided:
     """The agent files that Copilot registers from a plugin with these files.
 
-    An absent place gives none, and neither does a file without `.md` or without frontmatter. Of the
-    files for one id, the first in a list registers, and in a directory `x.agent.md` before `x.md`.
+    An absent place gives none. In a list, the first file of an id that Copilot can read registers.
+    In a directory, `x.agent.md` has the id before `x.md`, also when Copilot cannot read it.
     """
-    first: dict[str, tuple[str, tuple[str, bool]]] = {}
+    claims: dict[str, _Claim] = {}
+    registered: dict[str, None] = {}
     for place in agents.places:
         listed = place in files
-        for path in (place,) if listed else _directly_in(place, files):
-            match _has_frontmatter(path, files[path]):
-                case AgentsUndecided() as undecided:
-                    return undecided
-                case False:
+        for path in (place,) if listed else _scanned_first(place, files):
+            verdict = copilotheader.judge(path, files[path].data)
+            if listed and isinstance(verdict, PassedOver):
+                continue
+            claim = _Claim(path, listed)
+            winner = claims.setdefault(copilot_agent_id(path), claim)
+            if not winner.compared(claim):
+                return AgentsUndecided(path, SameId())
+            if winner.path != path:
+                continue
+            match verdict:
+                case Registers():
+                    registered[path] = None
+                case PassedOver():
                     continue
-                case True:
-                    # The runs compared files of one directory: both listed, or both scanned.
-                    order = (path.rpartition("/")[0], listed)
-            winner, its_order = first.setdefault(copilot_agent_id(path), (path, order))
-            if winner != path and its_order != order:
-                return AgentsUndecided(path, AgentDoubt.SAME_ID)
-    return tuple(path for path, _ in first.values())
+                case Doubtful() as doubt:
+                    return AgentsUndecided(path, doubt)
+    return tuple(registered)
+
+
+def _scanned_first(directory: str, files: Iterable[str]) -> tuple[str, ...]:
+    """The one file for each id that a scan reads."""
+    first: dict[str, str] = {}
+    for path in _directly_in(directory, files):
+        if path.endswith(".md"):
+            _ = first.setdefault(copilot_agent_id(path), path)
+    return tuple(first.values())
 
 
 def _directly_in(directory: str, files: Iterable[str]) -> list[str]:
     """The files that a scan reads. `x.agent.md` stands before `x.md`."""
     return sorted(key for key in files if key.rpartition("/")[0] == directory)
-
-
-def _has_frontmatter(path: str, file: File) -> bool | AgentsUndecided:
-    """Whether this is an agent file for Copilot."""
-    if not path.endswith(".md"):
-        return False
-    try:
-        framed = agentfile.frame(file.data.decode("utf-8"))
-    except UnicodeDecodeError:
-        return AgentsUndecided(path, AgentDoubt.FRONTMATTER)
-    match framed:
-        case Framed():
-            return True
-        case Unframed():
-            return False
-        case Unclear():
-            return AgentsUndecided(path, AgentDoubt.FRONTMATTER)
 
 
 class CodexUnmodeled(Enum):

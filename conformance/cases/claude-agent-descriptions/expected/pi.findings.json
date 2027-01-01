@@ -7,12 +7,6 @@
   },
   {
     "plugin": "review-kit",
-    "code": "DERIVED",
-    "subject": "prompts/example-tools-keeper.md",
-    "detail": "The prompt has the agent's name as its description, because xchg cannot read the one in agents/keeper.md: frontmatter: '&purpose Keep the release notes.' starts with a tag or an anchor"
-  },
-  {
-    "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": "prompts/example-tools-critic.md",
     "detail": "Converted agents/critic.md to a Pi prompt that keeps only its description"
@@ -39,7 +33,7 @@
     "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": "prompts/example-tools-keeper.md",
-    "detail": "Converted agents/keeper.md to a Pi prompt"
+    "detail": "Converted agents/keeper.md to a Pi prompt that keeps only its description"
   },
   {
     "plugin": "review-kit",

@@ -1,0 +1,961 @@
+"""Whether Copilot registers an agent file with a header, and what a projection does without it."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+import pytest
+from test_copilot_agents import (
+    XM,
+    X,
+    Y,
+    Z,
+    agent_paths,
+    copilot,
+    ids,
+    kit,
+    refusal,
+    rewrite,
+    stated,
+)
+
+from xchg import ir
+from xchg.hosts import HOSTS
+from xchg.jsonvalue import Rejected
+from xchg.normal import check
+from xchg.paths import Memory
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from xchg.jsonvalue import Json
+
+
+def header(*lines: str) -> str:
+    return "\n".join(["---", *lines, "---", "Body.", ""])
+
+
+DESCRIBED = "description: Works."
+PASSED_OVER = {
+    "m2 a colon in plain text": header("description: Use when: x"),
+    "a colon at the end": header("description: Use when:"),
+    "a colon and lines below": header("description: Use when: x", "  more"),
+    "a colon in another key": header(DESCRIBED, "argument-hint: a: b"),
+    "a colon in a list": header(DESCRIBED, "x:", "  - a: b: c"),
+    "m3 two descriptions": header("description: One.", "description: Two."),
+    "two of another key": header(DESCRIBED, "x: 1", '"x": 2'),
+    "m4 only a name": header("name: n"),
+    "m6 nothing": "---\n---\n",
+    "only a comment": header("# description: Works."),
+    "no description text": header("description:"),
+    "a block list": header("description:", "  - a"),
+    "a block map": header("description:", "  Use when: x"),
+    "a name that is a block map": header(DESCRIBED, "name:", "  a: b"),
+    "a colon after an anchor": header("description: &a Use when: x"),
+    "an alias of nothing in another key": header(DESCRIBED, "x: *a"),
+    "a star in a list": header(DESCRIBED, "x: [a, **/*.md]"),
+    "a star in a map": header(DESCRIBED, "x:", "  y: *.md"),
+    "a star in a block list": header(DESCRIBED, "x:", "  - **/*.md"),
+    "a star beside an anchor": header(DESCRIBED, "x: &a b", "y: **/*.md"),
+    "an alias of nothing in brackets": header(DESCRIBED, "x: {a: *b}"),
+    "a reserved character in brackets": header(DESCRIBED, "x: [@a]"),
+    "a tab after a dash on the line of a key": header(DESCRIBED, "x: -\ta"),
+    "a reserved character in another key": header(DESCRIBED, "x: @x"),
+    "a number on the next line": header("description:", "  3"),
+    "no description, and a name that no run covers": header("name: 00.5"),
+    "a number, and a name that no run covers": header("name: 00.5", "description: 3"),
+    "m7 no end": "---\nname: y\ndescription: Works.\n",
+}
+"""Runs m2 to m7, and headers to which the same rule of YAML or of Copilot applies."""
+
+REGISTERED = {
+    "m5 only a description": header("description: Works."),
+    "a colon in quotes": header('description: "Use when: x"'),
+    "a colon in a comment": header("description: Works. # Use when: x"),
+    "a colon in a word": header("description: Use a:b or https://x.y"),
+    "a colon in a block": header("description: |", "  Use when: x"),
+    "a folded block": header("description: >-", "  Use when: x", "", "  And y."),
+    "quotes over two lines": header("description: 'Use when: x,", "  and y.'"),
+    "plain text over two lines": header("description: Use it", "  when x."),
+    "text below the key": header("description:", "  Works."),
+    "lists": header(
+        DESCRIBED, "tools: [read, 'search']", "x: []", "y:", "  - a", "  - b", "z:", "- c"
+    ),
+    "a wrapped list": header(DESCRIBED, "x: [", "  a,", "  b,", "  ]"),
+    "a map of lists": header(
+        DESCRIBED,
+        "handoffs:",
+        "  - label: Go",
+        "    agent: x",
+        "  # Two",
+        "  - label: Stay",
+        "x:",
+        "  y: 1",
+    ),
+    "a key twice in two maps": header(
+        DESCRIBED, "x:", "  description: a", "y:", "  description: b"
+    ),
+    "no value for another key": header(DESCRIBED, "x:", "y: ~", "z: 3"),
+    "options in brackets": header(DESCRIBED, "x: [-v, --a=b, -1, ~, $x, <a|b>, =, (c), a b]"),
+    "a map in a map in braces": header(DESCRIBED, "x: {a: {b: [c, {d: -e}]}, f: []}"),
+    "wrapped lists in a list": header(
+        DESCRIBED, "x: [", "  [--a],", "  # b", "  [b, c],", "  ] # d"
+    ),
+    "a tab before a comment": header("description: Works.\t# a", "x: [a]\t# b"),
+    "a tab beside a key": header("description\t:\tWorks."),
+    "an empty text with a tag": header("description: !!str ''"),
+    "a map in braces": header(DESCRIBED, "x: {a: b, 'c d': \"e\"}", "y: {}"),
+    "an anchor in another key": header(DESCRIBED, "x: &a [b]"),
+    "a tag before quotes": header("description: !!str 'Works.'"),
+    "an indent": header("  name: n", "  description: Works."),
+    "two kinds of line end": "---\r\ndescription: Works.\r\n---\r\n",
+}
+
+UNDECIDED = {
+    "an alias": header("name: &a x", "description: *a"),
+    "an alias of a later line": header("description: *a", "name: &a x"),
+    "an anchor without a value": header("description: &a"),
+    "an anchor twice": header("name: &a x", "description: &a Works."),
+    "an anchor and a tag": header("description: &a !!str Works."),
+    "another tag": header("description: !!int 3"),
+    "a tag and a list": header("description: !!str [a]"),
+    "a closing bracket": header("description: ]x"),
+    "an alias in brackets": header(DESCRIBED, "x: &a b", "y: [*a]"),
+    "an alias in a map": header(DESCRIBED, "x: &a b", "y:", "  z: *a"),
+    "a pair in a list": header(DESCRIBED, "x: [a: b]"),
+    "a key alone in braces": header(DESCRIBED, "x: {a}"),
+    "a dash alone in brackets": header(DESCRIBED, "x: [-]"),
+    "an open list in a list": header(DESCRIBED, "x: [a, [b, c]"),
+    "a list with another end": header(DESCRIBED, "x: [a}"),
+    "an anchor in brackets": header(DESCRIBED, "x: [&a b]"),
+    "two byte order marks": "\ufeff\ufeff" + header(DESCRIBED),
+    "a byte order mark in a line": header("description: a\ufeffb"),
+    "a tab after a dash": header(DESCRIBED, "x:", "  -\ta"),
+    "a tab after a dash and a space": header(DESCRIBED, "x:", "  - \ta"),
+    "a tab on a line alone": header(DESCRIBED, "\t", "name: y"),
+    "deep brackets": header(DESCRIBED, "x: " + "[" * 99 + "]" * 99),
+    "a key twice in braces": header(DESCRIBED, "x: {a: 1, a: 2}"),
+    "a name that no run covers": header(DESCRIBED, "name: 00.5"),
+    "a later line with a colon": header("description: Use", "  when: x"),
+    "a merge": header(DESCRIBED, "<<: {a: b}"),
+    "a string that stays open": header('description: "Works.', "name: n"),
+    "text below a string": header('description: "Works." x'),
+    "an escape that YAML has not": header(r'description: "a \d"'),
+    "such an escape in a list": header(DESCRIBED, r'x: ["a \d"]'),
+    "a list that stays open": header(DESCRIBED, "x: [a"),
+    "no key": header("Works."),
+    "a list and no key": header("- description: Works."),
+    "a key twice in a map": header(DESCRIBED, "x:", "  a: 1", "  a: 2"),
+    "a line that is no key": header(DESCRIBED, "<example>"),
+    "a key above the first one": header("  name: n", DESCRIBED),
+    "a key above the first one in a map": header(DESCRIBED, "x:", "    a: 1", "  b: 2"),
+    "an unusual key in a map": header(DESCRIBED, "x:", "  <e>: 1"),
+    "text below a list": header(DESCRIBED, "x: [a] # b", "    c"),
+    "a tab before a key": header(DESCRIBED, "x:", "\ty: 1"),
+    "a control character": header("description: a\x07b"),
+    "a line separator": header("description: a\u2028b"),
+    "a document end": header(DESCRIBED, "..."),
+    "a space before it": " " + header(DESCRIBED),
+    "another delimiter": header(DESCRIBED, "--- x"),
+    "an end with a space after it": "---\ndescription: Works.\n--- \n",
+    "an end with text": "---\ndescription: Works.\n--- x\n",
+    "an end with a space before it": "---\ndescription: Works.\n  ---\n",
+}
+
+
+MEASURED: dict[str, tuple[bool, tuple[str, ...]]] = {
+    "a": (True, ("description: Infrastructure reviewer.",)),
+    "b": (True, ("description: Valid with CRLF.",)),
+    "c": (
+        False,
+        (
+            "name: 3",
+            "description: Name is a number.",
+        ),
+    ),
+    "d": (
+        False,
+        (
+            "name:",
+            "description: Name is empty.",
+        ),
+    ),
+    "e": (True, ("description: Information desk.",)),
+    "f": (True, ("description: 3D modeling helper.",)),
+    "g": (True, ("description: Nano tuning.",)),
+    "h": (True, ("description: .5 is a number",)),
+    "i": (False, ("description: 12",)),
+    "j": (False, ("description: .inf",)),
+    "k": (True, ("description: -7 degrees outside.",)),
+    "y, run 1": (True, ("description: Control.",)),
+    "m01": (
+        True,
+        (
+            'name: "3"',
+            "description: Quoted number name.",
+        ),
+    ),
+    "m02": (
+        True,
+        (
+            "name: other",
+            "description: Name differs from the file.",
+        ),
+    ),
+    "m03": (False, ("description: 1e3",)),
+    "m04": (False, ("description: 0x1F",)),
+    "m05": (False, ("description: true",)),
+    "m06": (False, ("description: null",)),
+    "m07": (False, ("description: ~",)),
+    "m08": (True, ('description: "12"',)),
+    "m09": (True, ("description: 12 items",)),
+    "m10": (True, ("description: +3 things",)),
+    "m11": (True, ("description: .inf and more",)),
+    "m12": (True, ("description: Infinity",)),
+    "m13": (True, ("description: NaN",)),
+    "m14": (False, ("description: .nan",)),
+    "m15": (False, ("description: -.inf",)),
+    "m16": (True, ("description: 1_000",)),
+    "m17": (False, ("description: 0o17",)),
+    "m18": (False, ("description: 1.5",)),
+    "m19": (True, ("description: yes",)),
+    "m20": (True, ("description: 2027-01-01",)),
+    "m21": (
+        False,
+        (
+            "name: true",
+            "description: Name is a boolean.",
+        ),
+    ),
+    "m22": (
+        True,
+        (
+            "name: m22",
+            "description: Name equals the file.",
+        ),
+    ),
+    "m23": (
+        True,
+        (
+            "name: ''",
+            "description: Name is an empty quoted text.",
+        ),
+    ),
+    "y, run 2": (True, ("description: Control.",)),
+    "n01": (False, ("description: True",)),
+    "n02": (False, ("description: TRUE",)),
+    "n03": (False, ("description: False",)),
+    "n04": (False, ("description: FALSE",)),
+    "n05": (False, ("description: false",)),
+    "n06": (False, ("description: Null",)),
+    "n07": (False, ("description: NULL",)),
+    "n08": (False, ("description: +12",)),
+    "n09": (False, ("description: -12",)),
+    "n10": (False, ("description: 1.",)),
+    "n11": (False, ("description: .5",)),
+    "n12": (False, ("description: -1.5e+3",)),
+    "n13": (False, ("description: 1E3",)),
+    "n14": (False, ("description: .Inf",)),
+    "n15": (False, ("description: .INF",)),
+    "n16": (False, ("description: +.inf",)),
+    "n17": (False, ("description: -.INF",)),
+    "n18": (False, ("description: .NaN",)),
+    "n19": (False, ("description: .NAN",)),
+    "n20": (True, ("description: 0X1F",)),
+    "n21": (False, ("description: 0b11",)),
+    "n22": (True, ("description: 012",)),
+    "n23": (True, ("description: 1e",)),
+    "n24": (True, ("description: 1:30",)),
+    "n25": (True, ("description: on",)),
+    "n26": (True, ("description: No",)),
+    "n27": (True, ("description: TrUe",)),
+    "n28": (True, ("description: nUll",)),
+    "n29": (True, ("description: 0x",)),
+    "n30": (True, ("description: 0o8",)),
+    "n31": (False, ("description: 12 # note",)),
+    "n32": (False, ("description: 12 ",)),
+    "p01": (
+        False,
+        (
+            "name: null",
+            "description: Name case 1.",
+        ),
+    ),
+    "p02": (
+        False,
+        (
+            "name: ~",
+            "description: Name case 2.",
+        ),
+    ),
+    "p03": (
+        False,
+        (
+            "name: 1.5",
+            "description: Name case 3.",
+        ),
+    ),
+    "p04": (
+        True,
+        (
+            "name: yes",
+            "description: Name case 4.",
+        ),
+    ),
+    "p05": (
+        True,
+        (
+            "name: 2027-01-01",
+            "description: Name case 5.",
+        ),
+    ),
+    "p06": (
+        False,
+        (
+            "name: TRUE",
+            "description: Name case 6.",
+        ),
+    ),
+    "p07": (
+        False,
+        (
+            "name: 0x1F",
+            "description: Name case 7.",
+        ),
+    ),
+    "p08": (
+        False,
+        (
+            "name: .inf",
+            "description: Name case 8.",
+        ),
+    ),
+    "y, run 3": (True, ("description: Control.",)),
+    "u01": (False, ("description: +.5",)),
+    "u02": (False, ("description: 1.e3",)),
+    "u03": (False, ("description: .5e3",)),
+    "u04": (False, ("description: 0",)),
+    "u05": (True, ("description: 00",)),
+    "u06": (True, ("description: 007",)),
+    "u07": (False, ("description: 0.5",)),
+    "u08": (False, ("description: 1e-3",)),
+    "u09": (True, ("description: 1e400",)),
+    "u10": (False, ("description: 1234567890123456789",)),
+    "u11": (True, ("description: -012",)),
+    "u12": (False, ("description: -0x1F",)),
+    "u13": (True, ("description: +.nan",)),
+    "u14": (True, ("description: -inf",)),
+    "u15": (True, ("description: +1_000",)),
+    "u16": (False, ("description: 0x1f",)),
+    "u17": (True, ("description: 0X",)),
+    "u18": (True, ("description: 0b",)),
+    "u19": (True, ("description: 0o",)),
+    "u20": (True, ("description: 0b2",)),
+    "u21": (True, ("description: 0B11",)),
+    "u22": (True, ("description: 0O17",)),
+    "u23": (True, ("description: 0x1_0",)),
+    "u24": (True, ("description: .iNf",)),
+    "u25": (True, ("description: 1.5e",)),
+    "u26": (True, ("description: 1E",)),
+    "u27": (True, ("description: 1_0.5",)),
+    "u28": (True, ("description: 1.2.3",)),
+    "u29": (True, ("description: 1:2:3",)),
+    "u30": (True, ("description: 2027-1-1",)),
+    "u31": (True, ("description: --",)),
+    "u32": (True, ("description: True\u00a0",)),
+    "u35": (False, ("description: [a, b]",)),
+    "u36": (False, ("description: {a: b}",)),
+    "u37": (True, ("description: &a Some text.",)),
+    "u38": (True, ("description: !!str 12",)),
+    "u39": (True, ("description: !!str Tagged text.",)),
+    "u40": (True, ('description: "Quoted text."',)),
+    "u41": (True, ("description: 'Single quoted.'",)),
+    "u42": (False, ("description: Text with: a colon.",)),
+    "u43": (True, ("description: Text # with a comment",)),
+    "u44": (False, ("description: -",)),
+    "u45": (False, ("description: - dash then text",)),
+    "u46": (False, ("description: ? question",)),
+    "u47": (False, ("description: @at sign",)),
+    "u48": (False, ("description: `backtick",)),
+    "u49": (False, ("description: %percent",)),
+    "u50": (False, ("description: *star",)),
+    "u53": (True, ("description: inf",)),
+    "u54": (True, ("description: nan",)),
+    "u55": (False, ("description: NULL ",)),
+    "u56": (False, ("description: 0.0",)),
+    "u57": (False, ("description: -0",)),
+    "u58": (True, ("description: 1__0",)),
+    "u59": (True, ("description: 0d12",)),
+    "u60": (True, ("description: ١٢",)),
+    "b01": (
+        True,
+        (
+            "description: |",
+            "  Block text.",
+        ),
+    ),
+    "b02": (
+        True,
+        (
+            "description: >",
+            "  Folded text.",
+        ),
+    ),
+    "b03": (
+        True,
+        (
+            "description: Plain text",
+            "  that continues.",
+        ),
+    ),
+    "b04": (
+        True,
+        (
+            "description:",
+            "  Text on the next line.",
+        ),
+    ),
+    "q01": (
+        False,
+        (
+            "name: 0",
+            "description: Name case 1.",
+        ),
+    ),
+    "q02": (
+        True,
+        (
+            "name: 0b",
+            "description: Name case 2.",
+        ),
+    ),
+    "q03": (
+        False,
+        (
+            "name: 0.5",
+            "description: Name case 3.",
+        ),
+    ),
+    "q04": (
+        True,
+        (
+            "name: -inf",
+            "description: Name case 4.",
+        ),
+    ),
+    "q05": (
+        True,
+        (
+            'name: ""',
+            "description: Name case 5.",
+        ),
+    ),
+    "q06": (
+        False,
+        (
+            "name: [a]",
+            "description: Name case 6.",
+        ),
+    ),
+    "q07": (
+        False,
+        (
+            "name: {a: b}",
+            "description: Name case 7.",
+        ),
+    ),
+    "q08": (
+        True,
+        (
+            "name: 12 items",
+            "description: Name case 8.",
+        ),
+    ),
+    "q09": (
+        False,
+        (
+            "name: +12",
+            "description: Name case 9.",
+        ),
+    ),
+    "q10": (
+        False,
+        (
+            "name: 1e3",
+            "description: Name case 10.",
+        ),
+    ),
+    "q11": (
+        False,
+        (
+            "name: False",
+            "description: Name case 11.",
+        ),
+    ),
+    "q12": (
+        False,
+        (
+            "name: Null",
+            "description: Name case 12.",
+        ),
+    ),
+    "q13": (
+        False,
+        (
+            "name: .nan",
+            "description: Name case 13.",
+        ),
+    ),
+    "q14": (
+        False,
+        (
+            "name: 0b11",
+            "description: Name case 14.",
+        ),
+    ),
+    "q15": (
+        False,
+        (
+            "name: 0o17",
+            "description: Name case 15.",
+        ),
+    ),
+    "q16": (
+        False,
+        (
+            "name: 1.",
+            "description: Name case 16.",
+        ),
+    ),
+    "q17": (
+        True,
+        (
+            "name: &a text",
+            "description: Name case 17.",
+        ),
+    ),
+    "q18": (
+        True,
+        (
+            'name: "true"',
+            "description: Name case 18.",
+        ),
+    ),
+    "q19": (
+        True,
+        (
+            "name: ٣",
+            "description: Name case 19.",
+        ),
+    ),
+    "y, run 4": (True, ("description: Control.",)),
+    "k01": (
+        True,
+        (
+            "description: Works.",
+            "argument-hint: [--fix]",
+        ),
+    ),
+    "k02": (
+        True,
+        (
+            "description: Works.",
+            "args: [--stdio]",
+        ),
+    ),
+    "k03": (
+        True,
+        (
+            "description: Works.",
+            "mcp:",
+            "  server:",
+            "    args: [--stdio, -v]",
+        ),
+    ),
+    "k04": (
+        True,
+        (
+            "description: Works.",
+            "argument-hint: --fix",
+        ),
+    ),
+    "k05": (
+        True,
+        (
+            "description: Works.",
+            "tools: [read, search]",
+        ),
+    ),
+    "k06": (
+        True,
+        (
+            "description: Works.",
+            "tools:",
+            "  - read",
+            "  - search",
+        ),
+    ),
+    "k07": (True, ("description: Works.\t",)),
+    "k08": (True, ("description: Works\twith a tab.",)),
+    "k09": (
+        True,
+        (
+            "description: Works.",
+            "other:\tvalue",
+        ),
+    ),
+    "k10": (
+        True,
+        (
+            "description: Works.",
+            "hint: {a: -b}",
+        ),
+    ),
+    "k11": (
+        True,
+        (
+            "description: Works.",
+            "hint: [a, [b, c]]",
+        ),
+    ),
+    "k12": (
+        True,
+        (
+            "description: Works.",
+            "hint: [ ]",
+        ),
+    ),
+    "k13": (
+        True,
+        (
+            "description: Works.",
+            'hint: "[--fix]"',
+        ),
+    ),
+    "k14": (
+        False,
+        (
+            "description: Works.",
+            "glob: **/*.md",
+        ),
+    ),
+    "k15": (
+        True,
+        (
+            "description: Works.",
+            'glob: "**/*.md"',
+        ),
+    ),
+    "k16": (
+        True,
+        (
+            "description: Works.",
+            "hint: [<file>, --all]",
+        ),
+    ),
+    "k17": (
+        True,
+        (
+            "description: Works.",
+            "model: gpt-5.2",
+            "target: vscode",
+        ),
+    ),
+    "k18": (
+        True,
+        (
+            "description: Works.",
+            "# a comment line",
+            "name: k18",
+        ),
+    ),
+    "k19": (
+        True,
+        (
+            "description: Works.",
+            "",
+            "name: k19",
+        ),
+    ),
+    "k20": (True, ('description: Use when a "quoted" word and it\'s fine.',)),
+    "y, run 5": (True, ("description: Control.",)),
+    "u33": (True, ('description: ""',)),
+    "u34": (True, ("description: ''",)),
+    "u51": (True, ("description: |",)),
+    "u52": (True, ("description: >",)),
+}
+"""Runs of Copilot CLI 1.0.129 on 2027-01-01: whether it registered a file with these lines."""
+
+
+@pytest.mark.parametrize(("registers", "lines"), MEASURED.values(), ids=MEASURED)
+def test_each_measured_header_has_the_measured_verdict(
+    lines: tuple[str, ...], *, registers: bool, tmp_path: Path
+) -> None:
+    source = copilot(tmp_path, {}, X, Y)
+    rewrite(source, Y, header(*lines))
+    assert agent_paths(HOSTS["copilot"].ingest(source)) == ({X, Y} if registers else {X})
+
+
+def test_a_byte_order_mark_before_the_header_changes_nothing(tmp_path: Path) -> None:
+    """Run bom: Copilot registered the file."""
+    source = copilot(tmp_path, {}, X, Y)
+    data = b"\xef\xbb\xbf---\ndescription: Works.\n---\n"
+    _ = (tmp_path / ".github/plugin/kit" / Y).write_bytes(data)
+    assert agent_paths(check(HOSTS["copilot"], source).market) == {X, Y}
+
+
+@pytest.mark.parametrize("line", ['""', "''", "|", ">"])
+def test_the_name_stands_for_an_empty_description_with_a_finding(line: str, tmp_path: Path) -> None:
+    """Runs u33, u34, u51, u52: Copilot registered the agent with an empty description."""
+    source = copilot(tmp_path, {}, Y)
+    rewrite(source, Y, header(f"description: {line}"))
+    market = check(HOSTS["copilot"], source).market
+    ((found,),) = (plugin.of(ir.Agent) for plugin in market.plugins)
+    assert found.description == "y"
+    assert HOSTS["copilot"].project(market, source).findings == ()
+    for target in ("claude", "codex", "pi"):
+        findings = HOSTS[target].project(market, source).findings
+        details = [f.detail for f in findings if f.code.value == "DERIVED"]
+        assert any("The agent has no description" in detail for detail in details), target
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        ("&a Some text.", "Some text."),
+        ("!!str 12", "12"),
+        ("!!str Tagged text.", "Tagged text."),
+        ("Works.\t", "Works."),
+        ("Works\twith a tab.", "Works\twith a tab."),
+    ],
+)
+def test_the_ir_has_the_text_that_copilot_reads(value: str, text: str, tmp_path: Path) -> None:
+    """Runs u37 to u39, k07, and k08."""
+    source = copilot(tmp_path, {}, Y)
+    rewrite(source, Y, header(f"description: {value}"))
+    ((found,),) = (p.of(ir.Agent) for p in HOSTS["copilot"].ingest(source).plugins)
+    assert found.description == text
+
+
+def test_line_ends_of_two_characters_change_nothing(tmp_path: Path) -> None:
+    """Run b: Copilot registered the file."""
+    source = copilot(tmp_path, {}, X, Y)
+    data = header("description: Valid with CRLF.").replace("\n", "\r\n").encode()
+    _ = (tmp_path / ".github/plugin/kit" / Y).write_bytes(data)
+    assert agent_paths(HOSTS["copilot"].ingest(source)) == {X, Y}
+
+
+@pytest.mark.parametrize("text", PASSED_OVER.values(), ids=PASSED_OVER)
+def test_a_file_that_copilot_passes_over_is_stored(text: str, tmp_path: Path) -> None:
+    source = copilot(tmp_path, {}, X, Y)
+    rewrite(source, Y, text)
+    market = check(HOSTS["copilot"], source).market
+    assert agent_paths(market) == {X}
+    projection = HOSTS["copilot"].project(market, source)
+    assert projection.findings == ()
+    assert stated(projection) == "absent"
+
+
+@pytest.mark.parametrize("text", REGISTERED.values(), ids=REGISTERED)
+def test_a_file_that_copilot_reads_is_an_agent(text: str, tmp_path: Path) -> None:
+    source = copilot(tmp_path, {}, X, Y)
+    rewrite(source, Y, text)
+    assert agent_paths(HOSTS["copilot"].ingest(source)) == {X, Y}
+
+
+@pytest.mark.parametrize("text", UNDECIDED.values(), ids=UNDECIDED)
+def test_a_header_that_xchg_cannot_decide_rejects(text: str, tmp_path: Path) -> None:
+    source = copilot(tmp_path, {}, X, Y)
+    rewrite(source, Y, text)
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].ingest(source)
+    assert outcome.value.code == "UNDECIDABLE_AGENTS"
+    assert Y in outcome.value.message
+
+
+BAD = ["No header.\n", *PASSED_OVER.values()]
+
+
+@pytest.mark.parametrize("bad", BAD)
+def test_a_scan_gives_the_id_to_the_first_file_before_it_reads_it(bad: str, tmp_path: Path) -> None:
+    """Run m1."""
+    source = copilot(tmp_path, {}, X, XM, Y)
+    rewrite(source, X, bad)
+    market = check(HOSTS["copilot"], source).market
+    assert ids(market) == {"y": Y}
+    projection = HOSTS["copilot"].project(market, source)
+    assert (stated(projection), projection.findings) == ("absent", ())
+
+
+@pytest.mark.parametrize("bad", BAD)
+def test_a_list_gives_the_id_to_the_first_file_that_registers(bad: str, tmp_path: Path) -> None:
+    """Run m8."""
+    source = copilot(tmp_path, {"agents": [f"./{X}", f"./{XM}"]}, X, XM, Y)
+    rewrite(source, X, bad)
+    assert ids(HOSTS["copilot"].ingest(source)) == {"x": XM}
+
+
+@pytest.mark.parametrize("value", [None, [f"./{X}", f"./{XM}"]])
+def test_a_file_that_gets_no_id_needs_no_decision(value: Json, tmp_path: Path) -> None:
+    source = copilot(tmp_path, {"agents": value}, X, XM)
+    rewrite(source, XM, UNDECIDED["an alias"])
+    assert ids(HOSTS["copilot"].ingest(source)) == {"x": X}
+
+
+def test_a_first_file_that_xchg_cannot_decide_rejects_in_a_list(tmp_path: Path) -> None:
+    source = copilot(tmp_path, {"agents": [f"./{X}", f"./{XM}"]}, X, XM)
+    rewrite(source, X, UNDECIDED["an alias"])
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].ingest(source)
+    assert outcome.value.code == "UNDECIDABLE_AGENTS"
+
+
+@pytest.mark.parametrize("place", ["./agents/x.md", "./custom/x.md"])
+def test_a_bad_first_file_of_a_scan_beside_a_listed_one_rejects(place: str, tmp_path: Path) -> None:
+    """No run has a listed file of an id that a scan gave to a file without a good header."""
+    source = copilot(tmp_path, {"agents": ["./agents", place]}, X, XM, "custom/x.md")
+    rewrite(source, X, PASSED_OVER["m4 only a name"])
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].ingest(source)
+    assert outcome.value.code == "UNDECIDABLE_AGENTS"
+
+
+def one(root: Path, text: str, description: str, origin: str = "claude") -> ir.Marketplace:
+    """A plugin with the agents X and Y, where X has this file and this description in the IR."""
+    source = kit(root, (X, Y), origin=origin)
+    _ = (root / "kit" / X).write_text(text)
+    (plugin,) = source.plugins
+    components = tuple(
+        replace(part, name="x", description=description)
+        if isinstance(part, ir.Agent) and part.path == X
+        else part
+        for part in plugin.components
+    )
+    return replace(source, plugins=(replace(plugin, components=components),))
+
+
+NAMES = {
+    "name: 3": "3",
+    "name: true": "true",
+    "name: .inf": ".inf",
+    "name: 0": "0",
+    "name: -0x1f": "-0x1f",
+}
+NO_NAMES = {"name:": "x", "name: null": "x", "name: ~": "x"}
+
+
+@pytest.mark.parametrize(("line", "name"), (NAMES | NO_NAMES).items())
+def test_a_name_that_is_no_text_is_written_as_text(line: str, name: str, tmp_path: Path) -> None:
+    """Runs c, d, m21, p01 to p08: Copilot registers no agent with the line of the origin."""
+    source = one(tmp_path, header(line, "description: Works."), "Works.")
+    projection = HOSTS["copilot"].project(source, tmp_path)
+    assert stated(projection) == [f"./{X}", f"./{Y}"]
+    (finding,) = [f for f in projection.findings if f.subject == X]
+    assert finding.code.value == "REWRITTEN"
+    assert "did not state the same name" in finding.detail
+    (path,) = [path for path in projection.files if path.endswith(X)]
+    (written,) = re.findall("^name: (.*)$", projection.files[path].data.decode(), re.MULTILINE)
+    assert written == (name if line in NO_NAMES else json.dumps(name))
+    assert agent_paths(HOSTS["copilot"].ingest(Memory(projection.files))) == {X, Y}
+
+
+@pytest.mark.parametrize("name", ["0b", "-inf", "1.5e", "007", "yes", "1_000", "'3'"])
+def test_a_name_that_copilot_reads_as_text_stays(name: str, tmp_path: Path) -> None:
+    """Runs q02, q04, p04, and texts like them."""
+    text = header(f"name: {name}", "description: Works.")
+    projection = HOSTS["copilot"].project(one(tmp_path, text, "Works."), tmp_path)
+    assert stated(projection) == [f"./{X}", f"./{Y}"]
+    assert [f for f in projection.findings if f.subject == X] == []
+    (path,) = [path for path in projection.files if path.endswith(X)]
+    assert projection.files[path].data.decode() == text
+
+
+def test_an_agent_of_copilot_with_such_a_name_is_not_listed(tmp_path: Path) -> None:
+    source = one(tmp_path, header("name: 3", "description: Works."), "Works.", "copilot")
+    projection = HOSTS["copilot"].project(source, tmp_path)
+    assert stated(projection) == [f"./{Y}"]
+    (finding,) = [f for f in projection.findings if f.subject == X]
+    assert finding.code.value == "REFERENCE_ONLY"
+    assert "'name'" in finding.detail
+
+
+@pytest.mark.parametrize(
+    ("line", "text"), [("Use when: x", "Use when: x"), ("3", "3"), ("[a]", "[a]")]
+)
+def test_a_projection_writes_a_header_that_copilot_reads(
+    line: str, text: str, tmp_path: Path
+) -> None:
+    source = one(tmp_path, header("name: x", f"description: {line}"), text)
+    projection = HOSTS["copilot"].project(source, tmp_path)
+    assert stated(projection) == [f"./{X}", f"./{Y}"]
+    (finding,) = [f for f in projection.findings if f.subject == X]
+    assert finding.code.value == "REWRITTEN"
+    (path,) = [path for path in projection.files if path.endswith(X)]
+    assert f"description: {json.dumps(text)}\n" in projection.files[path].data.decode()
+    assert agent_paths(HOSTS["copilot"].ingest(Memory(projection.files))) == {X, Y}
+
+
+@pytest.mark.parametrize("origin", ["claude", "codex", "copilot"])
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ("name: x", "description: Works.", "x: 1", "x: 2"),
+        ("name: x", "description: One.", "description: Works."),
+        ("name: x", "description: Works.", "<<: {a: b}"),
+    ],
+)
+def test_a_file_that_xchg_cannot_replace_is_reported_and_not_listed(
+    lines: tuple[str, ...], origin: str, tmp_path: Path
+) -> None:
+    source = one(tmp_path, header(*lines), "Works.", origin)
+    projection = HOSTS["copilot"].project(source, tmp_path)
+    assert stated(projection) == [f"./{Y}"]
+    subjects = [f.subject for f in projection.findings if f.code.value == "REFERENCE_ONLY"]
+    assert subjects == [X]
+    assert agent_paths(HOSTS["copilot"].ingest(Memory(projection.files))) == {Y}
+
+
+ROOT: dict[str, Json] = {"a string": "./", "a list": ["./"], "with another": ["./", f"./{Y}"]}
+
+
+@pytest.mark.parametrize("value", ROOT.values(), ids=ROOT)
+def test_the_plugin_root_can_be_the_directory_of_the_agents(value: Json, tmp_path: Path) -> None:
+    """Run m9."""
+    source = copilot(tmp_path, {"agents": value}, "root.md", "bare.md", X, Y, Z)
+    market = check(HOSTS["copilot"], source).market
+    assert agent_paths(market) == {"root.md"} | ({Y} if value == ROOT["with another"] else set())
+    projection = HOSTS["copilot"].project(market, source)
+    assert (stated(projection), projection.findings) == (value, ())
+    findings = HOSTS["claude"].project(market, source).findings
+    assert "copilot.manifest.agents" not in [f.subject for f in findings]
+
+
+@pytest.mark.parametrize(
+    "value", ["/agents", "../agents", "./agents/../../x", "/", "..", ["/x.md"]]
+)
+def test_a_path_that_leaves_the_plugin_rejects_as_copilot_says(value: Json, tmp_path: Path) -> None:
+    """Run m9b."""
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].ingest(copilot(tmp_path, {"agents": value}, Y))
+    assert outcome.value.code == "UNSUPPORTED_AGENTS"
+    assert "agents path escapes plugin directory" in outcome.value.message
+
+
+@pytest.mark.parametrize("value", ["", ".", "a\\b", "./a//b", "./custom/../agents"])
+def test_another_path_that_xchg_does_not_read_is_untested(value: Json, tmp_path: Path) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].ingest(copilot(tmp_path, {"agents": value}, Y))
+    assert outcome.value.code == "UNSUPPORTED_AGENTS"
+    assert "no run of Copilot CLI covers" in outcome.value.message
+
+
+def test_an_agent_that_no_header_makes_valid_keeps_its_name_free(tmp_path: Path) -> None:
+    """Without an agent that registers, a manifest with a fixed place rejects."""
+    path = "com.github.copilot/agents/c.md"
+    schema = "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json"
+    source = kit(tmp_path, (path,), origin="copilot", manifest={"$schema": schema})
+    _ = (tmp_path / "kit" / path).write_text(header("name: c", DESCRIBED, "x: 1", "x: 2"))
+    assert refusal(source, tmp_path).code == "UNSUPPORTED_MANIFEST"

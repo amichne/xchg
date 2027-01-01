@@ -609,7 +609,8 @@ skills:
 - A file without a description gets the name of the agent as one on another host, because both hosts
   require the key. The finding is `DERIVED`. When the file has a description that xchg cannot read, a
   header that must change for another reason gets the name too, and the finding gives the cause.
-  Otherwise the file keeps its text, which the host may read.
+  A header that Copilot may not register, such as one with `description: !x Look.`, always changes for Copilot. Otherwise
+  the file keeps its text, which the host may read.
 - A file whose header must change rejects with `UNDECIDABLE_AGENT_HEADER` when xchg cannot tell its
   keys: a key that stands twice, a merge, an explicit key, a flow mapping, a second document, an unusual line break, or an
   anchor in a removed value that a kept key can use. When such a file already has the facts, it is
@@ -696,50 +697,165 @@ Each row has the basis "Run with Copilot CLI 1.0.129 and a scripted model provid
 session event `session.custom_agents_updated` listed the agents. The plugins had `x.agent.md` and `y.md` in
 `agents/`, `z.agent.md` and `w.md` in `custom/`, and in some runs one more `.md` file in a subfolder.
 
-| Manifest | `agents` in the manifest | Registered |
-| --- | --- | --- |
-| Legacy | No value, or `null` | Each `.md` file directly in `agents/` |
-| Legacy | `[]` | None |
-| Legacy | `"./agents/x.agent.md"`, or a list of files, also in two directories | Exactly these files, plain `.md` files too |
-| Legacy | `"./custom"` | Each `.md` file directly in `custom/`, and none in `agents/` |
-| Legacy | `["./custom", "./agents/y.md"]` | The files directly in `custom/`, and `y.md` |
-| Legacy | `["./custom", "./agents"]` | The files directly in both directories |
-| Legacy | `["./agents/y.md", "./agents/y.md"]`, or `["./custom", "./custom/w.md"]` | Each file once |
-| Legacy | `"./pack.md"`, which is a directory with `p.md` | `p.md`. The name of the directory has no effect |
-| Legacy | `{"paths": ["./custom"]}`, or `{"paths": ["./agents/y.md"]}` | The files directly in `agents/`, and those that the paths name, each once |
-| Legacy | One of these paths without `./` | The same |
-| Legacy | An absent directory or an absent file | None, also not the files in `agents/` |
-| Legacy | `["./agents/n.txt"]` | None, also not the files in `agents/`: "is not a markdown file" |
-| Legacy | `["../other/o.md"]` | None, also not the files in `agents/`: "agents path escapes plugin directory" |
-| Legacy | `3`, or `{"x": "./agents/x.agent.md"}` | None, also not the files in `agents/`: "Invalid agents object form: expected { paths: string[] }" |
-| Legacy | No value, with `n.txt`, `u.MD`, and a `.md` file without frontmatter in `agents/` | None of these three, but the other files there |
-| Legacy | No value, with `x.md` and `x.agent.md` in `agents/` | One agent `x`, from `x.agent.md` |
-| Legacy | `["./agents/x.md", "./agents/x.agent.md"]` | One agent `x`, from the first file |
-| Legacy | No value, with `com.github.copilot/agents/c.agent.md` | Only the files in `agents/` |
-| Legacy, or no manifest and `strict: false` | No value, and `agents` in the catalog entry | Each `.md` file directly in `agents/`. Copilot ignores the entry |
-| Agent Plugins 1.0.0 and 1.1.0 | No value | Each `.md` file directly in `com.github.copilot/agents/`, and none in `agents/` |
-| Agent Plugins 1.0.0 | A list of a file | None of it: `unknown field "agents" (ignored)` |
+The last column has the labels of the runs, as in the log of the lab, which is not in the repository.
 
-No file in a subfolder of any of these directories registered. The name of an agent is that of its file
+| Manifest | `agents` in the manifest | Registered | Run |
+| --- | --- | --- | --- |
+| Legacy | No value, or `null` | Each `.md` file directly in `agents/` | f1, h1b |
+| Legacy | `[]` | None | h1 |
+| Legacy | `"./agents/x.agent.md"`, or a list of files, also in two directories | Exactly these files, plain `.md` files too | f2, f4, f5, h4 |
+| Legacy | `"./custom"` | Each `.md` file directly in `custom/`, and none in `agents/` | f3 |
+| Legacy | `["./custom", "./agents/y.md"]` | The files directly in `custom/`, and `y.md` | h9 |
+| Legacy | `["./custom", "./agents"]` | The files directly in both directories | j1 |
+| Legacy | `["./agents/y.md", "./agents/y.md"]`, or `["./custom", "./custom/w.md"]` | Each file once | j2, j3 |
+| Legacy | `"./pack.md"`, which is a directory with `p.md` | `p.md`. The name of the directory has no effect | j8 |
+| Legacy | `{"paths": ["./custom"]}`, or `{"paths": ["./agents/y.md"]}` | The files directly in `agents/`, and those that the paths name, each once | k1, k2 |
+| Legacy | One of these paths without `./` | The same | h5, h5b, h5c |
+| Legacy | An absent directory or an absent file | None, also not the files in `agents/` | h8, h8b |
+| Legacy | `["./agents/n.txt"]` | None, also not the files in `agents/`: "is not a markdown file" | j5 |
+| Legacy | `["../other/o.md"]` | None, also not the files in `agents/`: "agents path escapes plugin directory" | j9c |
+| Legacy | `3`, or `{"x": "./agents/x.agent.md"}` | None, also not the files in `agents/`: "Invalid agents object form: expected { paths: string[] }" | j9b, j9 |
+| Legacy | No value, with `n.txt`, `u.MD`, and a `.md` file without frontmatter in `agents/` | None of these three, but the other files there | j5b, j7 |
+| Legacy | No value, with `x.md` and `x.agent.md` in `agents/` | One agent `x`, from `x.agent.md` | j6 |
+| Legacy | `["./agents/x.md", "./agents/x.agent.md"]` | One agent `x`, from the first file | k3 |
+| Legacy | No value, with an `x.agent.md` without frontmatter and a valid `x.md` in `agents/` | No agent `x`, but the other files there | m1 |
+| Legacy | `["./agents/x.agent.md", "./agents/x.md"]` with the same two files | One agent `x`, from `x.md` | m8 |
+| Legacy | `"./"`, with `root.md` in the root of the plugin | `root.md`, and none in `agents/` | m9 |
+| Legacy | `"/agents"` | None, also not the files in `agents/`: "agents path escapes plugin directory" | m9b |
+| Legacy | No value, with `com.github.copilot/agents/c.agent.md` | Only the files in `agents/` | j4 |
+| Legacy, or no manifest and `strict: false` | No value, and `agents` in the catalog entry | Each `.md` file directly in `agents/`. Copilot ignores the entry | h6, h6b |
+| Agent Plugins 1.0.0 and 1.1.0 | No value | Each `.md` file directly in `com.github.copilot/agents/`, and none in `agents/` | h7, h7c, i1, i2 |
+| Agent Plugins 1.0.0 | A list of a file | None of it: `unknown field "agents" (ignored)` | h7b |
+
+No file in a subfolder of any of these directories registered (runs h2, h3, i1, and i2). The name of an agent is that of its file
 without `.md` or `.agent.md`. A `name` line gives only the name for display: `file-a.md` with
-`name: named-b` registered as `file-a`.
+`name: named-b` registered as `file-a` (run k4).
 
-The `tools` line of an agent file limited the tools. With `tools: [read, search]` the model was
+Each of these headers stood in a file of `agents/`, beside a valid file that registered:
+
+| Header | Registered | Warning | Run |
+| --- | --- | --- | --- |
+| Only `description` | The agent | None | m5 |
+| Only `name`, or no line between the two `---` | None | "description: Required" | m4, m6 |
+| `description: Use when: x` | None | "mapping values are not allowed in this context" | m2 |
+| Two `description` lines | None | "duplicate entry with key" | m3 |
+| No closing `---` | None | "missing or malformed YAML frontmatter" | m7 |
+| `description: Valid with CRLF.`, in a file with CRLF line ends | The agent | None | b |
+| A UTF-8 byte order mark before the first `---` | The agent | None | bom |
+
+Copilot takes a plain value for a text or for another kind. It registered an agent with a text as its
+`description`, and none with another kind. These runs are also with Copilot CLI 1.0.129 from 2027-01-01:
+
+| Plain `description` | Registered |
+| --- | --- |
+| `true`, `True`, `TRUE`, `false`, `False`, `FALSE` | None |
+| `null`, `Null`, `NULL`, `~` | None |
+| `12`, `+12`, `-12`, `1.5`, `1.`, `.5`, `-1.5e+3`, `1e3`, `1E3`, `0x1F`, `0o17`, `0b11` | None |
+| `0`, `-0`, `0.5`, `0.0`, `+.5`, `1.e3`, `.5e3`, `1e-3`, `0x1f`, `-0x1F`, `1234567890123456789` | None |
+| `.inf`, `.Inf`, `.INF`, `+.inf`, `-.inf`, `-.INF`, `.nan`, `.NaN`, `.NAN` | None |
+| `12 # note`, and `12` with a space after it | None |
+| `"12"` in quotes | The agent |
+| `yes`, `on`, `No`, `TrUe`, `nUll`, `Infinity`, `NaN` | The agent |
+| `012`, `0X1F`, `0x`, `0o8`, `1e`, `1_000`, `2027-01-01`, `1:30` | The agent |
+| `00`, `007`, `-012`, `1e400`, `+.nan`, `.iNf`, `inf`, `-inf`, `nan`, `+1_000`, `1__0`, `1_0.5`, `0x1_0`, `0d12` | The agent |
+| `0X`, `0b`, `0o`, `0b2`, `0B11`, `0O17`, `1.5e`, `1E`, `1.2.3`, `1:2:3`, `2027-1-1`, `--`, `١٢` | The agent |
+| `True` with a no-break space after it | The agent, with the description `True` |
+| `12 items`, `+3 things`, `-7 degrees outside.`, `.5 is a number`, `.inf and more`, `3D modeling helper.` | The agent |
+| `Infrastructure reviewer.`, `Information desk.`, `Nano tuning.` | The agent |
+| `&a Some text.`, `!!str Tagged text.`, `!!str 12` | The agent, with the text after the anchor or the tag |
+| `""`, `''`, or only <code>&#124;</code> or `>` | The agent, with an empty description |
+| `[a, b]`, `{a: b}` | None |
+| `-`, `- dash then text`, `? question`, `@at sign`, a backtick and text, `%percent`, `*star` | None |
+
+A `name` must be a text too when the header has one. With `0`, `3`, `+12`, `0.5`, `1.`, `1.5`, `1e3`, `true`,
+`TRUE`, `False`, `null`, `Null`, `~`, `0x1F`, `0o17`, `0b11`, `.inf`, `.nan`, `[a]`, `{a: b}`, or nothing after `name:`, Copilot
+registered no agent. With `"3"`, `"true"`, `""`, `''`, `yes`, `2027-01-01`, `0b`, `-inf`, `12 items`, `٣`, `&a text`, or another
+name than that of the file, it registered one under the name of the file.
+
+A key other than `description` and `name` decides only whether the header is YAML that Copilot reads. These
+runs, also with Copilot CLI 1.0.129 from 2027-01-01, had a good `description` beside the line:
+
+| Line | Registered | Run |
+| --- | --- | --- |
+| `argument-hint: [--fix]`, `args: [--stdio]`, `hint: [<file>, --all]`, `hint: [ ]` | The agent | k01, k02, k16, k12 |
+| `args: [--stdio, -v]` in a map in a map | The agent | k03 |
+| `hint: [a, [b, c]]`, `hint: {a: -b}` | The agent | k11, k10 |
+| `argument-hint: --fix`, `hint: "[--fix]"`, `model: gpt-5.2`, `target: vscode` | The agent | k04, k13, k17 |
+| `tools: [read, search]`, and the same list on lines of its own | The agent | k05, k06 |
+| A comment, or an empty line | The agent | k18, k19 |
+| `other:` with a tab before its value | The agent | k09 |
+| `glob: **/*.md` | None | k14 |
+| `glob: "**/*.md"` | The agent | k15 |
+
+A `description` with a tab after it or in it registered too (runs k07 and k08). The log of the runs does not show
+which text Copilot has for the tab in it. xchg keeps the tab, as `yamltext.py` reads it.
+
+The `tools` line of an agent file limited the tools (runs f6 and f7). With `tools: [read, search]` the model was
 offered `view`, `grep`, and `glob` in a delegated task. In a session that ran as the agent it was also
 offered `skill` and `sql`, and `bash` was refused.
 
 `copilot_agents` in `src/xchg/discovery.py` is the one parser of a manifest. It gives `CopilotAgents`, the
 places that the manifest names, in their order. `copilot_registers` there compares them with the files of a
 plugin, and only it says which files register. An ingest, `check`, and each projection ask both.
+`copilotheader.py` is the one judge of a header: Copilot registers the file, passes over it, or xchg cannot
+say.
+
+- **Registers**: each value has a form that xchg knows, `description` is a text, also an empty one, and so is a
+  `name`. The forms are plain, quoted, and block text, lists and maps in brackets or on lines of their own, each in
+  another one too, and one anchor or `!!str` before the value of a top-level key. `copilotflow.py` reads the
+  brackets. A word there can start with each character that is no mark of YAML, and with `-`.
+- **Passed over**: no frontmatter, no closing line, no `description`, a `description` or `name` that is null,
+  a boolean, a number, a list, or a map, and a top-level key that stands twice. Also a key with a plain
+  value that has `: ` or ends with `:`, or with a value that is `-` or `?` alone or before a space. So is a value that
+  starts with `@`, a backtick, or `%`, with a `*` that no name of an alias follows, such as `**/*.md`, or with an alias
+  in a header without `&`.
+- **Cannot say**: everything else. A doubt in one place counts for the whole header. These forms have one:
+  - a file that is not UTF-8, a first or last `---` with a space or text beside it, another line that starts with
+    `---` or `...`, and two byte order marks;
+  - a tab before the content of a line, and a control character, a line break of YAML 1.1, or a byte order
+    mark in the header;
+  - a top-level line that is no plain `key: value`, such as a merge, an explicit key, or `<example>`, and a line that is
+    less deep than the first one of its block;
+  - an alias beside an `&`, an anchor that stands twice, has no value, or is not at a top-level key, two
+    marks before one value, `!!str` before a bracket, and another tag;
+  - a string or a bracket that does not end, text after one, an escape that YAML does not have, and a plain text with `: `
+    on a later line;
+  - in brackets, a pair in a list, a key without a colon, a `-` alone, a `#`, a `?` or `:` before a mark, and more
+    than 32 levels;
+  - an inner map that states a key twice;
+  - a plain `description` or `name` that is `UNMEASURED`.
+
+Copilot registers an agent with an empty `description`. `Agent.description` in the IR is never empty, so it has the
+name of the agent. Ingest has no findings. A projection to Claude, Codex, or Pi writes the name and reports it as
+`DERIVED`. Amp registers no agent, which a `REFERENCE_ONLY` finding says.
+
+`resolve` in `copilotscalar.py` gives the kind of a plain value from these runs:
+
+- A decimal integer is a number without a zero before another digit. `0` alone is a number.
+- A float is a number when it is finite. So `1e400` is a text, and `1e309` too.
+- `0x`, `0o`, and `0b` in lower case with digits of their base start a number, with a sign too: `+0x1F`, `-0b11`, and
+  `-0o17` count as `-0x1F` does.
+- `.inf` has a sign or none, and `.nan` has none. Only the three spellings of the runs count.
+- Null and a boolean are only the words of the runs, and every other value is a text.
+
+It gives `UNMEASURED` for these forms, which no run covers:
+
+- an integer of 2^63 or more in size, in any base;
+- a float with a zero before another digit, such as `00.5` or `01e3`;
+- a number after two signs, such as `+-12`;
+- a sign after the prefix of a base, such as `0x-1F`.
+
+In a scan, `x.agent.md` has its name before Copilot reads it. So when Copilot passes over it, `x.md` does not
+register either. In a list, the first file of a name that Copilot can read registers.
 
 **Ingest.** It takes the files that Copilot registers. The name of the component is that of the file, so the
 `name` line stays only in the file. Every other file is a stored one.
 
 - A value that Copilot refuses rejects with `UNSUPPORTED_AGENTS`: a number, an object without `paths`, and a
-  path that leaves the plugin. Copilot registers nothing for it, so the source is broken.
+  path that is absolute or leaves the plugin. Copilot registers nothing for it, so the source is broken.
 - An absent path that ends with `.md` rejects with `MISSING_COMPONENT`, like an absent hook file, although
   Copilot only registers nothing. Another absent path can be a directory and is accepted.
-- A file that exists and that Copilot passes over, because it is no `.md` file or has no frontmatter, is
+- A file that exists and that Copilot passes over, because of its name or its header, is
   accepted and gives no agent. Like every stored file, Claude can register it because of its place in
   `agents/`, and the projection reports that as `DERIVED`.
 - The IR keeps the value of the author in `extensions.copilot.manifest`, unless a projection would write
@@ -750,10 +866,14 @@ plugin, and only it says which files register. An ingest, `check`, and each proj
   manifest, which Copilot ignores.
 
 **Projection to a legacy manifest.** Copilot registers each agent of the IR whose file ends with `.md` and has
-frontmatter, in any directory, and no other file. Another agent is `REFERENCE_ONLY`. So is each agent after
+a header that Copilot reads, in any directory, and no other file. Another agent is `REFERENCE_ONLY`. So is each agent after
 the first one, in the order of the paths, whose files give one name on Copilot.
 
 - With agents, the manifest lists their files. A file that is only stored stays a file.
+- xchg writes a new header for an agent of another host when Copilot would not surely read the one that is
+  there, such as `description: Use when: x` or `name: 3`. A name that Copilot reads as text, such as `0b`, stays. A `REWRITTEN` finding says so. When xchg cannot take the
+  header apart, such as one with a key twice, the file stays as it is. The manifest then does not list it,
+  and the agent is `REFERENCE_ONLY` with the reason.
 - Without agents, the manifest gets `"agents": []` when a stored file would register by default, as in
   `codex-stored-components`. Otherwise it gets no value.
 - A value that the IR keeps for the manifest is written when it registers exactly the agents. Any other
@@ -775,10 +895,17 @@ that finds a field of this format which turns such a file off could remove the s
   with `UNSUPPORTED_AGENTS`.
 - One agent name from files in two directories, or from a file that a list names and another one that a
   scan finds. An ingest rejects it with `UNDECIDABLE_AGENTS`. A projection lists only one of the files.
-- Frontmatter that does not end or does not start on a plain first line, and a file that is not UTF-8. An
-  ingest rejects it with `UNDECIDABLE_AGENTS`, or with the code of a fact that xchg cannot read there.
-- Frontmatter with a delimiter at each end that is no valid YAML, or that lacks a key. xchg takes the file as
-  an agent.
+- A header of which xchg cannot say what Copilot does, by the list above, frontmatter that does not start on
+  a plain first line, and a file that is not UTF-8. An ingest rejects each one with `UNDECIDABLE_AGENTS`, or
+  with the code of a fact that xchg cannot read there. A file that gets no name needs no decision.
+- A key other than `description` that stands twice, a `:` at the end of a plain value, and `: ` in the value
+  of another key. xchg applies the measured rule.
+- A value of a key other than `description` and `name` that is good YAML and that Copilot could refuse, such as `model: 3`. xchg takes the
+  file as an agent.
+- A path in another spelling, such as `"."`, an empty text, or one with `..` that stays in the plugin. An
+  ingest rejects it with `UNSUPPORTED_AGENTS`.
+- A scan beside another place in one list, when the first file of a name in that scan has a bad header.
+  xchg applies the rule of a single scan.
 - A file `.MD` that a list names. xchg registers none.
 - A symbolic link. xchg rejects each one in a plugin.
 - For an Agent Plugins manifest, two files of one name and a file without frontmatter. xchg applies the rule of
@@ -2417,8 +2544,9 @@ edited tree on purpose, delete its lock.
     one whose description is null or empty: no value, `~`, `null`, `""`, or a block scalar without
     text.
   - These descriptions also get the name of the agent, and a `DERIVED` finding with the reason:
-    - A value that starts with a tag (`!`) or an anchor (`&a`), and an alias (`*a`) when a line
-      above has its anchor. Readers differ on a tag, and the line is not the text.
+    - A value that starts with a tag (`!`) other than `!!str`, or with two marks, such as an anchor (`&a`) and a
+      tag. The text after one anchor, or after `!!str`, is read. Also an alias (`*a`) when a line
+      above has its anchor. Readers differ on another tag, and the line is not the text.
     - A list, a mapping, or a tag or an anchor below the key, and a list in brackets that wraps.
     - A value on more lines that YAML refuses: text with a colon and a space, text below a comment
       or below the end of a string, a string that does not end, and an unknown escape. The first

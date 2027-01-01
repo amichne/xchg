@@ -1,7 +1,0 @@
-{
-  "origin": "copilot",
-  "targets": [
-    "claude"
-  ],
-  "projectRejects": "UNDECIDABLE_AGENT_HEADER"
-}
