@@ -400,10 +400,22 @@ def test_reprojecting_a_locked_projection_is_byte_identical(
         k: v for k, v in first.files.items() if k != lock
     }
     assert _without_sources(again.files[lock].data) == _without_sources(first.files[lock].data)
-    unregistered = {f.subject for f in first.findings if f.code is Code.REFERENCE_ONLY}
-    assert {f.subject for f in again.findings if f.code is Code.REFERENCE_ONLY} <= unregistered
+    assert unregistered(again.findings) <= unregistered(first.findings)
     others = tuple(f for f in again.findings if f.code is not Code.REFERENCE_ONLY)
     assert others == unapplied(target, ingested)
+
+
+def unregistered(findings: tuple[Finding, ...]) -> set[tuple[str, str]]:
+    """What a projection reports as not registered, as plugin and subject."""
+    return {(f.plugin, f.subject) for f in findings if f.code is Code.REFERENCE_ONLY}
+
+
+def test_two_plugins_with_one_path_are_two_unregistered_components() -> None:
+    """Without the plugin, a finding for one would allow a new one for the other."""
+    path = "agents/critic.md"
+    first, second = (Finding(name, Code.REFERENCE_ONLY, path, "") for name in ("kit", "more"))
+    other = Finding("more", Code.DERIVED, path, "")
+    assert unregistered((first, second, other)) == {("kit", path), ("more", path)}
 
 
 def _without_sources(data: bytes) -> object:

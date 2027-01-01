@@ -534,11 +534,45 @@ skills:
 - An entry cannot stop the scan. So the list of an entry goes to `plugin.json` when an agent has no
   tool, with a `REWRITTEN` finding.
 - A plugin without `plugin.json` gets one for the list, with a `DERIVED` finding. Before, its entry was
-  its manifest. Beside a `plugin.json`, Claude joins only `agents`, `commands`, `hooks`,
-  `outputStyles`, `skills`, and `themes` of an entry. So the other fields of a manifest, such as
-  `mcpServers` and `userConfig`, move to the new file, and the finding names them. The joined ones
-  stay, because `commands` in `plugin.json` would replace the scan of `commands/`, and in the entry it
-  adds to it. This was measured with `claude plugin details` of Claude Code 2.1.358.
+  its manifest. Nine fields move from the entry to the new file when the entry has them: `channels`,
+  `experimental`, `lspServers`, `mcpServers`, `monitors`, `network`, `types`, `userConfig`, and
+  `workflows`. The list in `agents` goes there too. Each other field stays in the entry, such as
+  `category` and `dependencies`, except `strict` in the case below. The finding names each of the nine
+  that moves, with its reason. The table has those and the fields that join. The vendor text is the page on marketplaces, in "How an entry
+  combines with plugin.json". Measured means that `claude plugin details` of Claude Code 2.1.358 listed
+  it after an installation. That command does not show whether a server or a hook then starts.
+
+  | Field of the entry | Place | Beside a `plugin.json`, measured | Vendor text |
+  | --- | --- | --- | --- |
+  | `agents` | the new list | Its files are registered too | Joins |
+  | `hooks` | entry | Its events are listed | Joins, and replaces the matchers of `plugin.json` for the same event |
+  | `skills` | entry | Its skills are listed beside those of `skills/` | Joins |
+  | `commands` | entry | The commands of `commands/` stay listed, and are not listed when the key is in `plugin.json`. A command file that the key itself names was not listed in either place, nor without a `plugin.json` | Joins |
+  | `outputStyles`, `themes` | entry | Not measured | Joins |
+  | `mcpServers` | moves | An inline server is listed when the plugin has no `.mcp.json`, and is not listed beside one. A path to another file lists nothing | Does not apply |
+  | `lspServers` | moves | An inline server is listed when the plugin has no `.lsp.json`, and is not listed beside one. A path to another file lists nothing, and it lists nothing without a `plugin.json` either | Does not apply |
+  | `userConfig`, `channels` | moves | Not measured | Does not apply |
+  | `experimental`, `monitors`, `network`, `types`, `workflows` | moves | Not measured | Not among the fields that join |
+
+  So Claude does list some servers of an entry beside a `plugin.json`, against the vendor text. In the
+  entry and in the new file, a list of paths and inline servers gives what its items give. In the
+  new file the inline servers of both fields were listed beside those of the default files, as they
+  were without a `plugin.json`, and so was an MCP file that the field names. Claude does not install a plugin whose entry has another
+  value there, such as `null`, a number, or a list in a list.
+- The new `plugin.json` can uncover hooks that the entry hides. `claude plugin details` of Claude Code
+  2.1.358 listed these events for a plugin with `SessionStart` in `hooks/hooks.json`:
+
+  | `hooks` of the entry | Without `plugin.json` | With one |
+  | --- | --- | --- |
+  | an object with `Stop` | `Stop` | `SessionStart`, `Stop` |
+  | none, or `{}` | `SessionStart` | `SessionStart` |
+  | a path or a list, which Claude reports as an error | `SessionStart` | `SessionStart` |
+
+  No form of `plugin.json` keeps the first row as it was. Its `hooks` key adds to the default file: both
+  events were listed for `{}`, `[]`, an object, and the path of another file. So a plugin in the first
+  row that needs the new file rejects with `HIDDEN_HOOKS`, also when the IR has the hook file as a
+  component. Only an IR document gets there. An ingested agent of Claude has no tool only when its own
+  file says so, and then no list is needed.
 - `strict: false` stays in an entry. Only when the entry still has one of the joined fields does Claude
   refuse the plugin, so then the key goes, with a `DROPPED` finding, and Claude joins the two.
 - Claude names a scanned agent with its subfolders, as in `kit:review:critic`, and a listed one without
@@ -1623,7 +1657,7 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 27 | 19 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
+| Claude | 28 | 20 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 3, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
 | Codex | 36 | 26 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
 | Copilot | 12 | 10 | `POWERSHELL` 2 |
 
@@ -1683,6 +1717,7 @@ The files that reject are not in these totals.
 | `composed-basic/input/source/hooks/scope.hooks.json` | 1 | 1 | none |
 | `copilot-basic/expected/copilot/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
 | `copilot-basic/input/.github/plugin/pair/hooks.json` | 2 | 1 | `POWERSHELL` 1 |
+| `ir-hidden-hooks/input/source/hooks.json` | 1 | 1 | none |
 | `ir-shared-hook-file/expected/claude/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file/input/.agents/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file-bare-path/expected/claude/plugins/review-kit/kit.json` | 0 | 0 | none |

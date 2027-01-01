@@ -1,0 +1,58 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 4,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "components": [
+        {
+          "kind": "AGENT",
+          "name": "critic",
+          "path": "agents/critic.md",
+          "source": "source/critic.md",
+          "description": "Find what a change misses.",
+          "tools": {
+            "type": "NONE"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        }
+      ],
+      "files": [
+        {
+          "path": "hooks/hooks.json",
+          "source": "source/hooks.json"
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "manifestless": true,
+          "entry": {
+            "hooks": {
+              "Stop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "true"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

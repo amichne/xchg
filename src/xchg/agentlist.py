@@ -32,6 +32,14 @@ class Fate(Enum):
     """The target has no form for its tools, so it must not register the file, wherever it is."""
 
 
+class Change(Enum):
+    """What a new list does to the one that the author wrote. The value says it in a finding."""
+
+    WITHOUT = "without an agent that has no tool"
+    ADDED = "with the agents of the entry"
+    RESPELLED = "with each path as xchg spells it"
+
+
 def fate(*, sayable: bool, found: bool) -> Fate:
     """`sayable`: the target has a form for its tools. `found`: the target finds the file."""
     match sayable, found:
@@ -86,6 +94,22 @@ class AgentList:
     def spelled(self) -> list[Json]:
         """The value of the field."""
         return [f"./{path}" for path in self.paths]
+
+    def changes(self, stated: Iterable[str]) -> tuple[Change, ...]:
+        """How this list differs from the one of the manifest. Each cause has its own test.
+
+        Only an entry can register an agent that the list of the manifest lacks.
+        """
+        before = {text: plugin_path(text) for text in stated}
+        own = self.registered | self.foreign
+        found = {
+            Change.WITHOUT: any(path in self.withheld for path in before.values()),
+            Change.ADDED: not own <= set(before.values()),
+            Change.RESPELLED: any(
+                path in own and text != f"./{path}" for text, path in before.items()
+            ),
+        }
+        return tuple(change for change in Change if found[change])
 
 
 def agent_list(agents: Mapping[str, Fate], authored: Iterable[str]) -> AgentList:

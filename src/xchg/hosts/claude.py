@@ -8,6 +8,7 @@ extension: a Claude-to-Claude projection keeps them, others report them dropped.
 
 from __future__ import annotations
 
+from enum import Enum
 from typing import TYPE_CHECKING
 
 from xchg import agentlist, agenttools
@@ -74,28 +75,92 @@ from xchg.jsonvalue import (
 from xchg.paths import read_optional, read_required, read_tree, relative
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
-    from xchg.paths import Root
+    from xchg.paths import File, Root
 
 CATALOG = CLAUDE.layout.catalog
 MANIFEST = ".claude-plugin/plugin.json"
 JOINED = frozenset({"agents", "commands", "hooks", "outputStyles", "skills", "themes"})
 """The fields of an entry that Claude joins to a `plugin.json`. Its `strict` is about these only."""
-NOT_JOINED = frozenset(
-    {
-        "channels",
-        "experimental",
-        "lspServers",
-        "mcpServers",
-        "monitors",
-        "network",
-        "types",
-        "userConfig",
-        "workflows",
-    }
-)
-"""The fields of an entry that describe a plugin only when it has no `plugin.json`."""
+
+
+class DefaultServers(Enum):
+    """The default file of a field that names servers. `Servers` says what was measured with it.
+
+    The vendor says that such a field of an entry does not apply beside a `plugin.json`.
+    """
+
+    MCP = CLAUDE_MCP
+    LSP = ".lsp.json"
+
+
+class Servers(Enum):
+    """A form in which a value names servers. Claude lists those of an entry by the form."""
+
+    INLINE = "INLINE"
+    FILE = "FILE"
+    REFUSED = "REFUSED"
+    """Claude Code 2.1.358 refuses the whole entry."""
+
+
+def servers(value: Json) -> tuple[Servers, ...]:
+    """The forms in a `mcpServers` or `lspServers` value, or none if it names no server."""
+    forms = {_server(item) for item in value} if isinstance(value, list) else {_server(value)}
+    if value in ({}, []):
+        return ()
+    return (
+        (Servers.REFUSED,) if Servers.REFUSED in forms else tuple(f for f in Servers if f in forms)
+    )
+
+
+def _server(item: Json) -> Servers:
+    match item:
+        case dict():
+            return Servers.INLINE
+        case str():
+            return Servers.FILE
+        case list() | None | bool() | int() | float():
+            return Servers.REFUSED
+
+
+class Unapplied(Enum):
+    """What the vendor says about a field of an entry beside a `plugin.json`. It was not measured."""
+
+    DOCUMENTED = "says that it does not apply in an entry beside a plugin.json"
+    UNNAMED = "does not name it among the fields of an entry that join a plugin.json"
+
+
+NOT_JOINED: Mapping[str, DefaultServers | Unapplied] = {
+    "channels": Unapplied.DOCUMENTED,
+    "experimental": Unapplied.UNNAMED,
+    "lspServers": DefaultServers.LSP,
+    "mcpServers": DefaultServers.MCP,
+    "monitors": Unapplied.UNNAMED,
+    "network": Unapplied.UNNAMED,
+    "types": Unapplied.UNNAMED,
+    "userConfig": Unapplied.DOCUMENTED,
+    "workflows": Unapplied.UNNAMED,
+}
+"""The fields of an entry that a new `plugin.json` gets, each with the evidence that it must."""
+
+
+class DefaultHooks(Enum):
+    """What Claude does with `hooks/hooks.json` of a plugin whose catalog entry is its manifest."""
+
+    ABSENT = "ABSENT"
+    LOADED = "LOADED"
+    HIDDEN = "HIDDEN"
+    """The hooks of the entry replace the file. Beside a `plugin.json` they do not."""
+
+
+def default_hooks(files: Mapping[str, File], entry: JsonObject) -> DefaultHooks:
+    """Measured with Claude Code 2.1.358: only an object that names an event hides the file."""
+    if CLAUDE_HOOKS not in files:
+        return DefaultHooks.ABSENT
+    hooks = entry.get("hooks")
+    return DefaultHooks.HIDDEN if isinstance(hooks, dict) and hooks else DefaultHooks.LOADED
 
 
 class Claude:
@@ -291,7 +356,7 @@ def _manifest(
 ) -> JsonObject:
     """The fields of `plugin.json`, or none for a plugin whose entry, changed here, is its manifest."""
     manifestless = CLAUDE.name in plugin.extensions and _manifestless(plugin)
-    withheld = Fate.WITHHELD in payload.agents.values()
+    withheld = sorted(path for path, fate in payload.agents.items() if fate is Fate.WITHHELD)
     registration = _registration(plugin, hooks.paths)
     manifest: JsonObject = {}
     if not manifestless:
@@ -299,7 +364,16 @@ def _manifest(
         manifest.update(registration)
         manifest.update(without(hooks.manifest, set(manifest)))
     elif withheld:
-        manifest.update(_new_manifest(build, plugin, registration, entry))
+        match default_hooks(payload.files, entry):
+            case DefaultHooks.ABSENT | DefaultHooks.LOADED:
+                manifest.update(_new_manifest(build, plugin, registration, entry))
+            case DefaultHooks.HIDDEN:
+                raise Rejected(
+                    "HIDDEN_HOOKS",
+                    f"{plugin.name}: agent {withheld[0]!r} has no tool, so Claude needs a "
+                    "plugin.json, and with one 'claude plugin details' of Claude Code 2.1.358 also "
+                    f"lists the hooks of {CLAUDE_HOOKS}, which the hooks of the entry hide",
+                )
     else:
         entry.update(registration)
     if withheld:
@@ -343,8 +417,8 @@ def _list_agents(
         detail = "Lists the agents for Claude, which would also register an agent without a tool"
         build.note(plugin.name, Code.DERIVED, "claude.manifest.agents", detail)
         manifest[AGENTS] = value
-    elif set(stated) != set(value):
-        detail = "Lists the agents for Claude again, without an agent that has no tool"
+    elif changes := agents.changes(stated):
+        detail = f"Lists the agents for Claude again, {', and '.join(change.value for change in changes)}"
         build.note(plugin.name, Code.REWRITTEN, "claude.manifest.agents", detail)
         manifest[AGENTS] = value
     if entry.pop(AGENTS, None) is not None:
@@ -364,13 +438,38 @@ def _new_manifest(
     build: Builder, plugin: Plugin, registration: JsonObject, entry: JsonObject
 ) -> JsonObject:
     """A `plugin.json` for a plugin whose entry was its manifest, with what an entry cannot add."""
-    moved = {key: entry.pop(key) for key in sorted(entry.keys() & NOT_JOINED)}
-    names = (
-        f", with {', '.join(moved)} of the entry, which Claude reads only there" if moved else ""
-    )
-    detail = f"Written because only this file can keep Claude from an agent without a tool{names}"
+    moved = {key: entry.pop(key) for key in sorted(entry.keys() & NOT_JOINED.keys())}
+    detail = "Written because only this file can keep Claude from an agent without a tool"
+    if moved:
+        reasons = "; ".join(_why_moved(key, value, NOT_JOINED[key]) for key, value in moved.items())
+        detail += f". It gets these fields of the entry: {reasons}"
     build.note(plugin.name, Code.DERIVED, MANIFEST, detail)
     return {**manifest_fields(plugin), **moved, **registration}
+
+
+def _why_moved(key: str, value: Json, evidence: DefaultServers | Unapplied) -> str:
+    match evidence:
+        case DefaultServers():
+            forms = servers(value)
+            if not forms:
+                return f"{key!r}, which names no server"
+            return f"{key!r}, because {', and '.join(_listed(form, evidence) for form in forms)}"
+        case Unapplied(value=says):
+            return f"{key!r}, because the documentation of Claude {says}"
+
+
+def _listed(form: Servers, default: DefaultServers) -> str:
+    """What was measured for servers of this form in an entry."""
+    details = "beside a plugin.json 'claude plugin details' of Claude Code 2.1.358 lists"
+    match form:
+        case Servers.INLINE:
+            return (
+                f"{details} an inline server of the entry only if the plugin has no {default.value}"
+            )
+        case Servers.FILE:
+            return f"{details} no server of a file that the entry names"
+        case Servers.REFUSED:
+            return "Claude Code 2.1.358 installs no plugin whose entry has this value"
 
 
 def _note_names(build: Builder, plugin: Plugin, agents: AgentList) -> None:
