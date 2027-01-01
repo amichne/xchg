@@ -38,6 +38,7 @@ Python.
 | Change the IR shape | `src/xchg/ir.py` with `SCHEMA_VERSION`, and `schema/Ir.pkl` with `schemaVersion` |
 | Change the record of what ran on a host | `src/xchg/hostrecord.py` and `hostrecordjson.py` with `SCHEMA_VERSION`, `schema/HostRecord.pkl` with `schemaVersion`, and `conformance/host-record/` |
 | Run the conversions on the real host binaries | `bin/live`, see "Live runs" in `docs/evaluation.md` |
+| Record which host versions a live case validated | `bin/drift choose`, `run`, and `publish`, see "New versions of a host" in `docs/evaluation.md` |
 
 ## Before handoff
 

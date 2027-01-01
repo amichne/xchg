@@ -7,7 +7,7 @@ import os
 import shutil
 import sys
 import tempfile
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -32,7 +32,7 @@ from xchglive.toolverdict import AsExpected, ControlFailed, check_control, check
 from xchglive.version import EveryPin, Named, parse_hosts
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
 
     from xchg.findings import Finding
     from xchg.hostrecord import Artifact, LiveHost
@@ -42,6 +42,8 @@ if TYPE_CHECKING:
     from xchglive.report import Conclusion
     from xchglive.toolhook import FailureKind, ToolHookCase
     from xchglive.version import Asked
+
+    type Keep = Callable[[bytes], int]
 
 LIVE = Path(__file__).resolve().parents[2] / "conformance/live"
 HOSTS_VARIABLE = "XCHG_LIVE_HOSTS"
@@ -74,7 +76,15 @@ def _parser() -> argparse.ArgumentParser:
         "`prepare` does the rest without a network (default: all, which is both)",
     )
     _ = parser.add_argument(
-        "--report", metavar="FILE", help="Write what ran and what each host did as JSON"
+        "--report",
+        metavar="FILE",
+        help="Write what ran and what each host did as JSON. With `-` the report is alone on "
+        "standard output, and everything else goes to standard error",
+    )
+    _ = parser.add_argument(
+        "--skip-tool-hooks",
+        action="store_true",
+        help="Leave out the cases of a failed hook, which no report holds",
     )
     return parser
 
@@ -241,12 +251,15 @@ def _install(step: Step, releases: Mapping[LiveHost, Release], hosts: Path) -> N
     print(f"live: outcome=installed hosts={hosts}")
 
 
-def _cases(root: Directory, asked: Asked) -> tuple[tuple[Case, ...], tuple[ToolHookCase, ...]]:
+def _cases(
+    root: Directory, asked: Asked, *, skip: bool
+) -> tuple[tuple[Case, ...], tuple[ToolHookCase, ...]]:
     """Every case, or the ones with a side of a named host. Each named host needs one.
 
     One kind of case is enough. A directory with neither kind rejects, or a run of nothing passes.
+    With `skip` there is no tool-hook case.
     """
-    cases, tool_hooks = load_cases(root), load_tool_hook_cases(root)
+    cases, tool_hooks = load_cases(root), () if skip else load_tool_hook_cases(root)
     if not cases and not tool_hooks:
         raise Rejected(
             "NO_CASES", f"{root.path} holds no directory with a case.json or a tool-hook.json"
@@ -318,32 +331,44 @@ def _report(
 
 def run(argv: Sequence[str]) -> int:
     args = _parser().parse_args(argv)
-    file = None if args.report is None else _claim(args.report)
+    match args.report:
+        case None:
+            return _run(args, None)
+        case "-":
+            output = sys.stdout
+            with redirect_stdout(sys.stderr):
+                return _run(args, lambda data: output.write(data.decode("ascii")))
+        case name:
+            return _run(args, _claim(name).write_bytes)
+
+
+def _run(args: argparse.Namespace, keep: Keep | None) -> int:
+    """`keep` takes the bytes of the report, when every case ran."""
     hosts = _hosts(args.hosts)
     asked = parse_hosts(args.host)
     releases = select(read_versions(LIVE / "versions.json"), asked, hosts)
     if args.install is not None:
-        if file is not None:
+        if keep is not None:
             raise Rejected("REPORT_WITHOUT_RUN", "--install runs no case, so it has no report")
         _install(Step(args.install), releases, hosts)
         return 0
-    cases, tool_hooks = _cases(Directory.parse(args.cases), asked)
+    cases, tool_hooks = _cases(Directory.parse(args.cases), asked, skip=args.skip_tool_hooks)
     sides = _with_side(cases, releases)
-    if file is not None and not sides:
+    if keep is not None and not sides:
         raise Rejected(
             "REPORT_WITHOUT_RUN", "Only tool-hook cases are selected, and no report holds them"
         )
     results = Results()
     with _setup() as setup:
-        before = {} if file is None else _artifacts(sides)
+        before = {} if keep is None else _artifacts(sides)
         for case in cases:
             _run_case(case, sides, setup, results)
         for case in tool_hooks:
             _run_tool_hook_case(case, releases[case.host], setup, results)
-    if file is not None:
+    if keep is not None:
         # A host can write to its own files, and then nobody knows which ones ran.
         artifacts = _unchanged(before, _artifacts(sides))
-        _ = file.write_bytes(dumps(encode(_report(sides, artifacts, results))))
+        _ = keep(dumps(encode(_report(sides, artifacts, results))))
     outcome = "failed" if results.failures else "verified"
     print(f"tool hooks: cases={len(tool_hooks)} runs={results.tool_runs}")
     print(

@@ -7,8 +7,6 @@ install gave and each answer that the bench of `judge_all` got, in the order of 
 
 from __future__ import annotations
 
-import os
-import stat
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -28,7 +26,7 @@ from xchg.hostrecord import (
 )
 from xchg.hostrecordjson import artifact_json, decode_artifact, decode_output, encode_output
 from xchg.jsonvalue import Rejected, array, dumps, exact, load, member, obj, text
-from xchglive import report
+from xchglive import foreign, report
 from xchglive.continuity import Candidate, Job, judge_all
 from xchglive.releases import Published
 
@@ -38,7 +36,7 @@ if TYPE_CHECKING:
 
     from xchg.hostrecord import Artifact, Record
     from xchg.jsonvalue import Json, JsonObject
-    from xchglive.continuity import Judged
+    from xchglive.continuity import Bench, Judged
     from xchglive.recording import Side
 
     type StoredFile = Callable[[Subject], bytes | None]
@@ -206,25 +204,22 @@ def _shown(at: datetime) -> str:
 
 def _check_size(size: int) -> None:
     if size > MOST_BYTES:
-        raise Rejected(Refusal.TRANSCRIPT_TOO_LARGE, f"A transcript has at most {MOST_BYTES} bytes")
+        raise _too_large()
+
+
+def _too_large() -> Rejected:
+    return Rejected(Refusal.TRANSCRIPT_TOO_LARGE, f"A transcript has at most {MOST_BYTES} bytes")
 
 
 def read_file(path: Path) -> bytes:
-    """Read a file that hostile code could have put there. Only the last part may be no link."""
-    if path.is_symlink():
-        raise _not_a_file(path)
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-    if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-        os.close(descriptor)
-        raise _not_a_file(path)
-    with os.fdopen(descriptor, "rb") as file:
-        data = file.read(MOST_BYTES + 1)
-    _check_size(len(data))
-    return data
-
-
-def _not_a_file(path: Path) -> Rejected:
-    return Rejected(Refusal.TRANSCRIPT_NOT_A_FILE, f"{path} is not a regular file")
+    """Read a transcript that hostile code could have put there."""
+    match foreign.read_file(path, MOST_BYTES):
+        case foreign.Contents(data):
+            return data
+        case foreign.NotAFile():
+            raise Rejected(Refusal.TRANSCRIPT_NOT_A_FILE, f"{path} is not a regular file")
+        case foreign.TooLarge():
+            raise _too_large()
 
 
 def decode(data: bytes) -> Transcript:
@@ -258,7 +253,7 @@ def _job(value: Json, where: str) -> Job:
 def _tried(value: Json, host: LiveHost, where: str) -> Tried:
     raw = exact(obj(value, where), {"version", "publishedAt", "artifact", "answers"}, where)
     version = Version(text(raw.get("version"), f"{where}.version"))
-    at = _instant(text(raw.get("publishedAt"), f"{where}.publishedAt"))
+    at = read_time(text(raw.get("publishedAt"), f"{where}.publishedAt"))
     artifact = f"{where}.artifact"
     return Tried(
         Candidate(
@@ -272,8 +267,8 @@ def _tried(value: Json, host: LiveHost, where: str) -> Tried:
     )
 
 
-def _instant(value: str) -> datetime:
-    """Take the one spelling that `encode` writes."""
+def read_time(value: str) -> datetime:
+    """Take the one spelling of a publication that `encode` writes, and `bin/drift choose` too."""
     try:
         at = datetime.fromisoformat(value)
         if value.endswith("Z") and _shown(at) == value:
@@ -304,6 +299,34 @@ def _answer(raw: JsonObject, host: LiveHost, where: str) -> Answer:
                     Basis(text(raw.get("basis"), f"{where}.basis")),
                 )
             )
+
+
+class Recorder:
+    """Writes down what another bench answers, in the order of the questions."""
+
+    def __init__(self, bench: Bench) -> None:
+        self._bench = bench
+        self._tried: list[tuple[Candidate, list[Answer]]] = []
+
+    def install(self, release: Published) -> Artifact:
+        artifact = self._bench.install(release)
+        self._tried.append((Candidate(release, artifact), []))
+        return artifact
+
+    def run(self, host: LiveHost, version: Version) -> report.HostReport:
+        found = self._bench.run(host, version)
+        self._tried[-1][1].append(HostRan(found))
+        return found
+
+    def read(self, subject: Subject) -> tuple[StoredOutput, ...]:
+        found = self._bench.read(subject)
+        answers = [OutputRead(each) for each in found] or [OutputAbsent(subject)]
+        self._tried[-1][1].extend(answers)
+        return found
+
+    def transcript(self, job: Job, host: LiveHost) -> Transcript:
+        """Ask for it only between two candidates, because one without all its answers is no proof."""
+        return Transcript(host, job, tuple(Tried(c, tuple(answers)) for c, answers in self._tried))
 
 
 class _Replay:

@@ -3025,7 +3025,8 @@ write into `.github`, the hosts, the directory of `uv`, and each mount that is n
 into the hosts must fail in `run` and succeed in `prepare`. A walk goes eight directories deep and ends
 after 30 seconds. The check `mount-flags` reads `nosuid` and `nodev` of those five mounts from the
 kernel. The last line of a probe that holds is `probe: outcome=HELD checks=17`. The step fails if
-something gets out, or if a check gives no clear answer.
+something gets out, or if a check gives no clear answer. The script and the probe write to standard error,
+so standard output has only what the command says.
 
 The probe shows what the sandbox refuses before a host starts. It does not make a hostile host's result
 true: the hosts of one command run as the same user as `bin/live`, so such a host could change that
@@ -3096,12 +3097,17 @@ it again from the installed files, so a later change of a file that is not hashe
 can run such files: on Codex `codex-code-mode-host`, `rg`, `bwrap`, and the voice libraries, and on Copilot
 the JavaScript of `detect-libc`. Node itself is not in the report either.
 
+With `--report -` the report is alone on standard output, and every other line goes to standard error. A
+run that stops leaves standard output empty. The sandbox has no directory that the caller can read after the
+command, so this is how a report gets out of it.
+
 The report does not hold the peer comparison or a message of a host. Both are in the output. So a run
 can fail while every entry of its report is `MATCHED`.
 
 The tool-hook cases below are not in the report either. With no other case to run, `--report` rejects
 with `REPORT_WITHOUT_RUN` before a host starts. Also, no row of the host record comes from them. So
-a run with such a failure can also fail while every entry of its report is `MATCHED`.
+a run with such a failure can also fail while every entry of its report is `MATCHED`. `--skip-tool-hooks`
+leaves these cases out.
 
 The first run of `codex-default-file` found a defect. Claude completed no hook of the converted tree:
 xchg took the file for a stored file, so the commands still named `$PLUGIN_ROOT`, which Claude does not
@@ -3292,7 +3298,8 @@ other in both ways above, the order tells which code comes first.
 ### New versions of a host
 
 Two modules decide how a new release gets its rows. Both are pure: they take values and give values.
-`bin/drift choose` calls the first one, `bin/drift publish` the second one, and no job calls either yet.
+`bin/drift choose` calls the first one, `bin/drift run` and `bin/drift publish` the second one, and no job
+calls any of them yet.
 
 **Which versions are tried.** `read_listing` in `src/xchglive/releases.py` parses the document of
 `https://registry.npmjs.org/<package>`. `candidates` selects from it at most five for a
@@ -3397,6 +3404,53 @@ the job, a version could copy an outcome that an earlier one of the same job con
 does not refuse that. The job gives it a `Bench`, which installs a version, runs a host, and reads a
 published output. It has a limit: when it refuses one version, as with `WRONG_REPORT` for files that changed
 after the install, the job loses the rows of the versions before it, and the refused one gets no try.
+
+**Running them.** `bin/drift run` judges the chosen versions of one host on the real host, and writes the
+transcript that the next section describes:
+
+```sh
+bin/drift run --choice choice.json --host codex --record host-record --hosts hosts --python python \
+  --user xchg-live --transcript codex.json --log codex.log --commit "$GITHUB_SHA" --run "$RUN_URL"
+```
+
+- `--choice FILE` is the output of `choose`. The command takes from it the `now`, and the `version` and
+  `publishedAt` of each `chosen` entry of the host. A host that it leaves out gets an empty transcript.
+- `--record DIR` is the checkout of the record branch, as for `publish`.
+- `--hosts DIR` gets one directory for each version, as `codex/0.181.0`. One that is there already stops the
+  command with `HOSTS_NOT_EMPTY`.
+- `--python DIR` and `--user USER` are the arguments `PYTHON` and `USER` of `src/sandbox.sh`.
+- `--transcript FILE` is written again after each version, as a whole. So a job that is killed leaves the
+  versions before the last one.
+- `--log FILE` must be new. It gets everything that the commands below say. That is foreign text, so it is not in the output.
+- `--minutes N` is a limit for the start of another version, and 60 without the option. A version that started is finished.
+
+The bench in `src/xchglive/bench.py` starts only `bin/live`. The download runs outside of the sandbox,
+because it needs the registry. `--install prepare` and each run of the cases have a sandbox of their own, as
+in the `live` workflow, and `sudo` starts it. Each one is killed after 600 seconds. The run has
+`--skip-tool-hooks`, because no row comes from those cases. In the sandbox of one version no other version is
+in reach.
+
+What can go wrong, and what follows:
+
+| What | The version | The command |
+| --- | --- | --- |
+| a sandbox with `bin/live --help` fails before the first version | nothing is tried | `SANDBOX_UNUSABLE`, exit code 2 |
+| `npm` does not get a version, or a control | has no try, and no later version starts | `STOPPED` with `DOWNLOAD_FAILED`, exit code 1 |
+| `--install prepare` fails | runs all the same, and the run says why it gives no result | goes on |
+| `bin/live` exits with 1 and its report is valid | is judged, because a difference is a result | goes on |
+| a run gives no valid report | each case counts as `INCONCLUSIVE`, with `TIMED_OUT` after 600 seconds and else with `FAILED`. That is a try | goes on, and ends as `REPORT_LOST`, exit code 1 |
+
+A report is valid when it is about this host, version, protocol, and files, has each case once, and has at
+most 1 MiB. Anything else counts as no report. If such a version had no try, it would come first again every
+day, and the versions after it would never run.
+
+Standard output has one JSON document: the `outcome` (`COMPLETE`, `REPORT_LOST`, or `STOPPED`), the versions in
+`judged` and in `postponed`, each run without a report in `lost` with its code, and for `STOPPED` the version and
+the code in `stopped`.
+
+The command ran on 2027-01-01 on Linux with real binaries: Codex 0.179.0 and 0.180.0, Claude Code 2.1.358, and
+Copilot CLI 1.0.129. `bin/drift publish` confirmed every case of them from the three transcripts. No version has
+differed yet, so a control and a repeat have run only with stand-ins for `sudo` and `npm`.
 
 **From a run to the record.** The job that runs the hosts runs hostile code, so it must not write a row. It
 hands over a transcript, and `bin/drift publish` judges that again through the same `judge_all`, in a job

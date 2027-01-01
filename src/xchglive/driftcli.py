@@ -1,7 +1,8 @@
 """`bin/drift`: the commands of the job that keeps the record of validated host versions.
 
-`choose` prints the versions that the job is to try. `publish` judges the transcripts of the runs and
-writes the files of the record. Neither starts a host.
+`choose` prints the versions that the job is to try. `run` judges them on real hosts, in sandboxes, and
+writes down in a transcript what the hosts did. `publish` judges that again and writes the files of the
+record. Only `run` starts a host.
 """
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ from __future__ import annotations
 import argparse
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -17,24 +19,26 @@ from typing import TYPE_CHECKING
 
 from xchg.hostrecord import ActionsRun, Commit, Instant, LiveHost, Version, advance, output_path
 from xchg.hostrecordjson import decode_record, encode_output, encode_record
-from xchg.jsonvalue import Rejected, array, dumps, load, obj
+from xchg.jsonvalue import Rejected, array, dumps, load, member, obj, text
 from xchglive import registry, transcript
-from xchglive.continuity import Job
+from xchglive.bench import HostBench, Places
+from xchglive.continuity import Job, judge_all
 from xchglive.directory import Directory
 from xchglive.install import read_versions
 from xchglive.livecase import load_cases
 from xchglive.recording import read_sides
-from xchglive.releases import Selection, candidates, named, read_listing
+from xchglive.releases import Published, Selection, candidates, named, read_listing
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
     from xchg.hostrecord import Record, Row, Subject
     from xchg.jsonvalue import Json, JsonObject
+    from xchglive.bench import Lost
     from xchglive.continuity import Judged
     from xchglive.install import Pin
     from xchglive.recording import Side
-    from xchglive.releases import Excluded, Listing, Published
+    from xchglive.releases import Excluded, Listing
     from xchglive.transcript import Transcript
 
     type Fetch = Callable[[str], registry.Fetched | registry.Failure]
@@ -49,6 +53,7 @@ RECORD = PurePosixPath("v1/record.json")
 
 class _Command(StrEnum):
     CHOOSE = "choose"
+    RUN = "run"
     PUBLISH = "publish"
 
 
@@ -194,10 +199,36 @@ def _parser() -> argparse.ArgumentParser:
         help="Read the registry document of a host from a file, and ask the registry nothing about "
         "it. Repeat it for another host",
     )
+    _run_options(
+        commands.add_parser(_Command.RUN, help="Run the chosen versions of one host in sandboxes")
+    )
     _publish_options(
         commands.add_parser(_Command.PUBLISH, help="Turn transcripts of runs into record files")
     )
     return parser
+
+
+def _run_options(run: argparse.ArgumentParser) -> None:
+    for name, metavar, said in (
+        ("--choice", "FILE", "What `choose` printed"),
+        ("--host", "HOST", "Run the chosen versions of this host"),
+        ("--record", "DIR", f"The checkout of the record branch, with {RECORD}"),
+        ("--hosts", "DIR", "Install each version into a directory of its own below this one"),
+        ("--python", "DIR", "The directory of the Pythons that uv installed, or an empty one"),
+        ("--user", "USER", "The user that runs the hosts. It must not be root"),
+        ("--transcript", "FILE", "Write what the hosts did here, again after each version"),
+        ("--log", "FILE", "Write what each command says here, and nowhere else"),
+        ("--commit", "SHA", "The commit of xchg that this command is"),
+        ("--run", "URL", "The Actions run that this command is part of"),
+    ):
+        _ = run.add_argument(name, required=True, metavar=metavar, help=said)
+    _ = run.add_argument(
+        "--minutes",
+        type=int,
+        default=60,
+        metavar="N",
+        help="Start no other version after this time. One that started is finished (default: 60)",
+    )
 
 
 def _publish_options(publish: argparse.ArgumentParser) -> None:
@@ -523,6 +554,139 @@ def _publish(args: argparse.Namespace) -> Publication | Refused:
     return publication
 
 
+class _Ran(StrEnum):
+    COMPLETE = "COMPLETE"
+    REPORT_LOST = "REPORT_LOST"
+    """Each version was judged, and a run gave no report. Its cases count as inconclusive."""
+    STOPPED = "STOPPED"
+    """One version stopped the job and has no try."""
+
+
+@dataclass(frozen=True, slots=True)
+class Stopped:
+    version: Version
+    reason: Rejected
+
+
+@dataclass(frozen=True, slots=True)
+class Leg:
+    """What the job of one host did. The transcript has each judged version."""
+
+    host: LiveHost
+    judged: tuple[Version, ...]
+    postponed: tuple[Version, ...]
+    lost: tuple[Lost, ...]
+    stopped: Stopped | None
+
+    @property
+    def outcome(self) -> _Ran:
+        if self.stopped is not None:
+            return _Ran.STOPPED
+        return _Ran.REPORT_LOST if self.lost else _Ran.COMPLETE
+
+
+def _releases(data: bytes, host: LiveHost) -> tuple[Instant, tuple[Published, ...]]:
+    """Take the time and the chosen versions of one host from what `encode` wrote, and nothing else.
+
+    A host that the choice leaves out has no version.
+    """
+    raw = obj(load(data, "choice"), "choice")
+    version = raw.get("schemaVersion")
+    if type(version) is not int or version != SCHEMA_VERSION:
+        raise Rejected("SCHEMA_VERSION", f"choice.schemaVersion must be {SCHEMA_VERSION}")
+    entries = [obj(each, "choice.hosts[]") for each in array(raw.get("hosts"), "choice.hosts")]
+    chosen = [
+        obj(each, "choice.hosts[].chosen[]")
+        for entry in entries
+        if member(LiveHost, entry.get("host"), "choice.hosts[].host") is host
+        for each in array(entry.get("chosen"), "choice.hosts[].chosen")
+    ]
+    return Instant(text(raw.get("now"), "choice.now")), tuple(
+        Published(
+            host,
+            Version(text(each.get("version"), "choice.hosts[].chosen[].version")),
+            transcript.read_time(text(each.get("publishedAt"), "choice.hosts[].chosen[].at")),
+        )
+        for each in chosen
+    )
+
+
+def _save(path: Path, data: bytes) -> None:
+    """Replace the file as a whole, so a job that is killed leaves the last complete one."""
+    part = path.with_name(f"{path.name}.part")
+    try:
+        _ = part.write_bytes(data)
+        _ = part.replace(path)
+    except OSError as error:
+        raise Rejected("TRANSCRIPT_UNWRITABLE", f"{path}: {error.strerror}") from error
+
+
+def _new_log(path: Path) -> Path:
+    try:
+        path.touch(exist_ok=False)
+    except OSError as error:
+        raise Rejected("LOG_UNWRITABLE", f"{path}: {error.strerror}") from error
+    return path
+
+
+def _run(args: argparse.Namespace) -> Leg:
+    host, checkout, file = _host(args.host), Path(args.record).resolve(), Path(args.transcript)
+    now, releases = _releases(_read(Path(args.choice), "CHOICE"), host)
+    record, sides = _record(checkout / RECORD), _sides()
+    job = Job(Commit(args.commit), now, ActionsRun(args.run))
+    places = Places(Path(args.hosts).resolve(), Path(args.python).resolve(), args.user, checkout)
+    began = time.monotonic()
+    _save(file, transcript.encode(transcript.Transcript(host, job, ())))
+    started: list[Version] = []
+    judged: list[Version] = []
+    with _new_log(Path(args.log)).open("ab") as log:
+        bench = HostBench(places, read_versions(LIVE / "versions.json"), sides, log)
+        recorder = transcript.Recorder(bench)
+
+        def offered() -> Iterator[Published]:
+            """`judge_all` asks for the next version when it is done with the one before."""
+            for release in releases:
+                if time.monotonic() - began >= args.minutes * 60:
+                    return
+                started.append(release.version)
+                yield release
+                _save(file, transcript.encode(recorder.transcript(job, host)))
+                judged.append(release.version)
+
+        stopped = None
+        if releases:
+            bench.check_sandbox()
+        try:
+            _ = judge_all(record, offered(), sides, job, recorder)
+        except Rejected as error:
+            stopped = Stopped(started[-1], error)
+    postponed = tuple(each.version for each in releases[len(started) :])
+    return Leg(host, tuple(judged), postponed, tuple(bench.lost), stopped)
+
+
+def _leg_json(leg: Leg) -> JsonObject:
+    shown: JsonObject = {
+        "schemaVersion": SCHEMA_VERSION,
+        "outcome": leg.outcome.value,
+        "host": leg.host.value,
+        "judged": [each.text for each in leg.judged],
+        "postponed": [each.text for each in leg.postponed],
+        "lost": [{"version": each.version.text, "code": each.code} for each in leg.lost],
+    }
+    if leg.stopped is not None:
+        shown["stopped"] = {"version": leg.stopped.version.text, "code": leg.stopped.reason.code}
+    return shown
+
+
+def _report_leg(leg: Leg) -> int:
+    _print(_leg_json(leg))
+    said = f"{leg.host}, {len(leg.judged)} judged, {len(leg.postponed)} postponed"
+    _say(leg.outcome, said)
+    if leg.stopped is not None:
+        _say(leg.stopped.reason.code, f"{leg.stopped.version}: {leg.stopped.reason.message}")
+    return 0 if leg.outcome is _Ran.COMPLETE else 1
+
+
 def _say(code: str, message: str) -> None:
     print(f"drift: outcome={code} {message}", file=sys.stderr)
 
@@ -552,6 +716,8 @@ def main(
             case _Command.CHOOSE:
                 _print(encode(_chosen(args, fetch, clock)))
                 return 0
+            case _Command.RUN:
+                return _report_leg(_run(args))
             case _Command.PUBLISH:
                 return _report(_publish(args))
     except Rejected as rejection:

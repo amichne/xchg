@@ -136,6 +136,15 @@ def test_the_hosts_and_each_new_tmpfs_have_both_flags() -> None:
     assert [line for line in mounts if "nosuid,nodev" not in line] == []
 
 
+def test_only_the_command_writes_to_standard_output() -> None:
+    """A caller reads the report of the command there."""
+    lines = [line.strip() for line in SCRIPT.read_text().splitlines()]
+    probes = [line for line in lines if "sandboxprobe.py" in line and not line.startswith("#")]
+    links = [line for line in lines if line.startswith("ip -o link")]
+    assert (len(probes), len(links)) == (1, 1)
+    assert [line for line in (*probes, *links) if not line.endswith(">&2")] == []
+
+
 def test_the_shell_reads_the_script() -> None:
     _ = subprocess.run(["sh", "-n", str(SCRIPT)], check=True)
 

@@ -592,3 +592,46 @@ def test_another_downloaded_version_is_not_prepared(
     assert main([*arguments, "download"]) == 0
     assert main([*arguments, "prepare"]) == 2
     assert "outcome=NOT_DOWNLOADED" in capsys.readouterr().err
+
+
+def test_the_report_on_standard_output_is_alone_there(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A sandbox has no directory that the caller can read later, so its output is the one way out."""
+    _ = stand_ins(monkeypatch, LiveHost.CODEX, changed=Ran(Observation(())))
+    options = ["--hosts", str(tmp_path), "--host", "codex=0.181.0", "--report", "-"]
+    assert main(options) == 1
+    printed = capsys.readouterr()
+    (entry,) = decode(load(printed.out.encode(), "output")).hosts
+    assert isinstance(entry.runs[0].conclusion, Differed)
+    assert "FAIL" in printed.err
+    assert printed.err.splitlines()[-1].startswith("live: outcome=failed ")
+
+
+def test_a_run_that_stops_leaves_standard_output_empty(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["--hosts", str(tmp_path), "--host", "codex=latest", "--report", "-"]) == 2
+    printed = capsys.readouterr()
+    assert printed.out == ""
+    assert "outcome=VERSION_NOT_EXACT" in printed.err
+
+
+def test_the_tool_hook_cases_can_stay_out(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No report holds them, and a job that wants only its report would wait for six sessions."""
+    _ = stand_ins(monkeypatch, LiveHost.CODEX)
+    started = tool_stand_ins(monkeypatch, LiveHost.CODEX)
+    assert main(["--hosts", str(tmp_path), "--host", "codex=0.181.0", "--skip-tool-hooks"]) == 0
+    assert started == []
+    assert "tool hooks: cases=0 runs=0" in capsys.readouterr().out
+
+
+def test_a_run_without_its_only_kind_of_case_rejects(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    options = only_cases(tmp_path, CLAUDE_TOOL_CASE)
+    for hosts in ([], ["--host", "claude=2.1.1"]):
+        assert main([*options, *hosts, "--skip-tool-hooks"]) == 2
+        assert "outcome=NO_CASES" in capsys.readouterr().err

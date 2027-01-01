@@ -16,6 +16,7 @@ from xchg.hostrecord import (
     Unidentified,
 )
 from xchg.jsonvalue import Rejected, load, obj, text
+from xchglive.foreign import Contents, NotAFile, TooLarge, read_file
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -28,6 +29,8 @@ if TYPE_CHECKING:
 
 _LOCK = ".package-lock.json"
 """npm writes it into `node_modules`. It lists what is installed there, and only that."""
+_MOST_LOCK_BYTES = 16 * 1024 * 1024
+"""The install script of a host can write the file too, and the reader can be outside of its sandbox."""
 
 
 class _Unknown(Exception):  # noqa: N818 - it carries a gap and never leaves `read_artifact`.
@@ -55,7 +58,7 @@ def read_artifact(driver: Driver, release: Release) -> Artifact:
 def _packages(release: Release) -> Iterator[Package]:
     """The host's package and everything installed that it needs, and no other host's package."""
     try:
-        document = load((release.modules / _LOCK).read_bytes(), _LOCK)
+        document = load(_lock(release.modules / _LOCK), _LOCK)
         entries = obj(obj(document, _LOCK).get("packages"), _LOCK)
         for place in sorted(_needed(entries, f"node_modules/{release.pin.package}")):
             value = obj(entries[place], place).get("integrity")
@@ -65,6 +68,14 @@ def _packages(release: Release) -> Iterator[Package]:
             yield Package(place.removeprefix("node_modules/"), integrity)
     except (OSError, Rejected) as error:
         raise _Unknown(Gap.LOCK_UNREADABLE) from error
+
+
+def _lock(path: Path) -> bytes:
+    match read_file(path, _MOST_LOCK_BYTES):
+        case Contents(data):
+            return data
+        case NotAFile() | TooLarge():
+            raise _Unknown(Gap.LOCK_UNREADABLE)
 
 
 def _needed(entries: JsonObject, first: str) -> set[str]:
@@ -102,11 +113,14 @@ def _places(place: str, name: str) -> set[str]:
 
 
 def _executables(driver: Driver, release: Release) -> Iterator[Executable]:
-    modules = release.modules.resolve()
-    groups = ([release.binary(driver.host)], *(list(modules.glob(p)) for p in driver.natives))
-    for group in groups:
-        files = sorted({path.resolve() for path in group if path.is_file()})
-        if not files or not all(file.is_relative_to(modules) for file in files):
-            raise _Unknown(Gap.EXECUTABLE_MISSING)
-        for file in files:
-            yield Executable(file.relative_to(modules).as_posix(), digest_of(file))
+    try:
+        modules = release.modules.resolve()
+        groups = ([release.binary(driver.host)], *(list(modules.glob(p)) for p in driver.natives))
+        for group in groups:
+            files = sorted({path.resolve() for path in group if path.is_file()})
+            if not files or not all(file.is_relative_to(modules) for file in files):
+                raise _Unknown(Gap.EXECUTABLE_MISSING)
+            for file in files:
+                yield Executable(file.relative_to(modules).as_posix(), digest_of(file))
+    except OSError as error:
+        raise _Unknown(Gap.EXECUTABLE_MISSING) from error
