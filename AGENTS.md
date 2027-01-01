@@ -9,12 +9,12 @@ Python.
 - `schema/Ir.pkl` and `conformance/` are the contract. A change to IR shape or
   host behavior updates them in the same change as the code.
 - Report losses as findings. A projection never drops a value silently.
-- A projection does not make a target host run a hook, command or agent that
-  the origin host did not load. Where a target loads a file by its location,
-  the projection rejects (`STORED_HOOKS` for a stored hook file) or names the
-  file in a finding (`DERIVED` for a stored agent or command on Claude). Do not
-  add a case of the second kind. When xchg cannot say what a host does with a
-  value, reject with a named code.
+- A projection must not make a target host run a hook, command or agent that
+  the origin host did not load. Reject instead, as `STORED_HOOKS` does. Two
+  exceptions exist, each with a `DERIVED` finding: a stored agent or command
+  that Claude loads by location, and events of a Claude hook file that the
+  catalog entry replaces. Do not add another. When xchg cannot say what a host
+  does with a value, reject new cases with a named code.
 - One module answers each question about a host. `src/xchg/discovery.py` says
   where a host finds components and which manifest values replace a default
   place; `agentlist.py` and `claudehooks.py` read Claude's `agents` and `hooks`
