@@ -1,7 +1,7 @@
 """Whether Copilot registers an agent from a file with this header.
 
 Copilot CLI 1.0.129 needs frontmatter that ends, that its YAML parser takes, and that has a
-`description`. `judge` follows each key and each value, in the forms of block YAML that it knows,
+`description`. That and a `name` must be texts, which `copilotscalar` decides. `judge` follows each key and each value, in the forms of block YAML that it knows,
 and lists on one line or more. It gives `Registers` only when it knows each form, and `PassedOver`
 only for a reason that a run of Copilot showed. Any other header is `Doubtful`, also one that is
 surely no YAML. `docs/evaluation.md` lists the runs.
@@ -13,19 +13,19 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 
-from xchg import agentfile, blockyaml, frontmatter, headervalue, yamltext
+from xchg import agentfile, blockyaml, copilotscalar, frontmatter, yamltext
+from xchg.copilotscalar import Scalar
 from xchg.frontmatter import Edge, Framed, Unclear, Unframed
 from xchg.yamltext import Missing, Text, Unread
 
 _DESCRIPTION = "description"
+_NAME = "name"
 _BLANK = re.compile(r" *(?:#.*)?")
 _REFUSED = re.compile(
     "[^\\x20-\\x7e\\xa0-\\u2027\\u202a-\\ud7ff\\ue000-\\ufefe\\uff00-\\ufffd\\U00010000-\\U0010ffff]"
 )
 """A character that YAML refuses, or that readers take for a space, a line end, or nothing."""
 _ITEM = re.compile(r"-(?: +(?P<content>.*))?")
-_SIGNED = re.compile(r"[-+.]*(?:[0-9].*|(?i:inf|nan))")
-"""The start of a plain value that can be a number, where `headervalue.NO_STRING` leaves it out."""
 _STRING = r"\"(?:[^\"\\]|\\.)*\"|'(?:[^']|'')*'"
 _WORD = r"(?:[\w./$(+<]|-(?=[\w.]))(?:[\w ./$()+<>=@~*&!%|;'\"^\\-]|[:?](?=[\w/]))*"
 _FLOW_LIST = re.compile(
@@ -43,6 +43,8 @@ class Reason(Enum):
     NO_YAML = "a plain value in its frontmatter has ': ' or a ':' at its end, which YAML refuses"
     KEY_TWICE = "its frontmatter states a key twice"
     NO_DESCRIPTION = "its frontmatter has no 'description'"
+    DESCRIPTION_NO_TEXT = "its 'description' is null, a boolean, or a number"
+    NAME_NO_TEXT = "its 'name' is null, a boolean, or a number"
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,24 +59,34 @@ class PassedOver:
     reason: Reason
 
 
+class Subject(Enum):
+    """What of a header is in doubt."""
+
+    HEADER = "HEADER"
+    NAME = "NAME"
+
+
 @dataclass(frozen=True, slots=True)
 class Doubtful:
-    """xchg cannot say what the YAML parser of Copilot does with the header."""
+    """xchg cannot say what Copilot does with the header."""
 
     reason: str
+    subject: Subject = Subject.HEADER
 
 
 type Verdict = Registers | PassedOver | Doubtful
 
 
-class _Value(Enum):
-    """What a value is, when Copilot reads it."""
+class _NoScalar(Enum):
+    """A value of which xchg knows that Copilot can read it, and that is no plain or full text."""
 
-    STRING = "STRING"
-    OTHER = "OTHER"
-    """A list, a map, an empty text, or plain text that can be null, a number, or a boolean."""
+    EMPTY = "EMPTY"
+    """A quoted or block text without a character."""
+    COLLECTION = "COLLECTION"
+    """A list or a map."""
 
 
+type _Value = Scalar | _NoScalar
 type _Read = _Value | PassedOver | Doubtful
 
 
@@ -120,25 +132,44 @@ def _header(lines: list[str]) -> Verdict:
     if isinstance(parts, Doubtful):
         return parts
     values = [(part.key, _value(part)) for part in parts]
-    twice = PassedOver(Reason.KEY_TWICE) if len(dict(values)) < len(parts) else None
-    return (
-        _first_refused([value for _, value in values])
-        or twice
-        or _described(dict(values).get(_DESCRIPTION))
-    )
+    refused = _first_refused([value for _, value in values])
+    if refused is not None:
+        return refused
+    if len(dict(values)) < len(parts):
+        return PassedOver(Reason.KEY_TWICE)
+    read = {key: value for key, value in values if isinstance(value, Scalar | _NoScalar)}
+    return _facts(read.get(_DESCRIPTION), read.get(_NAME))
 
 
-def _described(value: _Read | None) -> Verdict:
-    """The verdict for a header in which every key has a value that Copilot reads."""
+def _facts(description: _Value | None, name: _Value | None) -> Verdict:
+    """The verdict for a header that Copilot reads. What one key refuses, no other one mends."""
+    verdicts = [_described(description), _named(name)]
+    refused = next((verdict for verdict in verdicts if isinstance(verdict, PassedOver)), None)
+    doubt = next((verdict for verdict in verdicts if isinstance(verdict, Doubtful)), None)
+    return refused or doubt or Registers()
+
+
+def _described(value: _Value | None) -> Verdict:
     match value:
         case None:
             return PassedOver(Reason.NO_DESCRIPTION)
-        case _Value.STRING:
+        case Scalar.TEXT:
             return Registers()
-        case _Value.OTHER:
-            return Doubtful("its 'description' is empty or can be something else than a text")
-        case PassedOver() | Doubtful() as verdict:
-            return verdict
+        case Scalar.NULL | Scalar.BOOLEAN | Scalar.NUMBER:
+            return PassedOver(Reason.DESCRIPTION_NO_TEXT)
+        case Scalar.UNMEASURED | _NoScalar.EMPTY | _NoScalar.COLLECTION:
+            return Doubtful("no run covers a 'description' of this form")
+
+
+def _named(value: _Value | None) -> Verdict:
+    """The verdict for the `name`. Copilot does not need one, and takes an empty text in quotes."""
+    match value:
+        case None | Scalar.TEXT | _NoScalar.EMPTY:
+            return Registers()
+        case Scalar.NULL | Scalar.BOOLEAN | Scalar.NUMBER:
+            return PassedOver(Reason.NAME_NO_TEXT)
+        case Scalar.UNMEASURED | _NoScalar.COLLECTION:
+            return Doubtful("no run covers a 'name' of this form", Subject.NAME)
 
 
 def _first_refused(values: list[_Read]) -> PassedOver | Doubtful | None:
@@ -192,7 +223,7 @@ def _items(lines: list[str]) -> _Read:
             items[-1].append(line)
         elif not _BLANK.fullmatch(line):
             return Doubtful(f"{line!r} stands in a list and is no item")
-    return _first_refused([_node(item) for item in items]) or _Value.OTHER
+    return _first_refused([_node(item) for item in items]) or _NoScalar.COLLECTION
 
 
 def _value(part: _Part) -> _Read:
@@ -211,7 +242,7 @@ def _node(lines: list[str]) -> _Read:
         return block
     start = next((at for at, line in enumerate(block) if not _BLANK.fullmatch(line)), None)
     if start is None:
-        return _Value.OTHER
+        return Scalar.NULL
     if _ITEM.fullmatch(block[start]):
         return _items(block)
     if blockyaml.key_of(block[start]) is None:
@@ -226,22 +257,23 @@ def _map(block: list[str]) -> _Read:
         return parts
     if len({part.key for part in parts}) < len(parts):
         return Doubtful("a map inside its frontmatter states a key twice")
-    return _first_refused([_value(part) for part in parts]) or _Value.OTHER
+    return _first_refused([_value(part) for part in parts]) or _NoScalar.COLLECTION
 
 
 def _scalar(value: str, below: list[str]) -> _Read:
     """A text that starts on this line, or a list in brackets."""
     if value.startswith("["):
         return _flow(value, below)
+    plain = not value.startswith(("'", '"', "|", ">"))
     match yamltext.whole(value, below):
         case Unread(reason):
             return Doubtful(reason)
-        case Missing() | Text(""):
-            return _Value.OTHER
+        case Missing():
+            return Scalar.NULL
+        case Text("") if not plain:
+            return _NoScalar.EMPTY
         case Text(text):
-            typed = headervalue.NO_STRING.fullmatch(text) or _SIGNED.match(text)
-            plain = not value.startswith(("'", '"', "|", ">"))
-            return _Value.OTHER if plain and typed else _Value.STRING
+            return copilotscalar.resolve(text) if plain else Scalar.TEXT
 
 
 def _flow(value: str, below: list[str]) -> _Read:
@@ -254,5 +286,5 @@ def _flow(value: str, below: list[str]) -> _Read:
     match = _FLOW_LIST.fullmatch(whole)
     ends = match is not None and [value, *lines][-1].endswith(match["comment"] or "")
     if ends and readable and deeper:
-        return _Value.OTHER
+        return _NoScalar.COLLECTION
     return Doubtful(f"{value!r} starts a list that is not on one line of plain words and strings")

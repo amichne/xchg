@@ -23,6 +23,7 @@ from xchg import (
     yamltext,
 )
 from xchg.agenttools import Unspelled
+from xchg.copilotheader import Doubtful, PassedOver, Reason, Registers, Subject
 from xchg.discovery import HostName
 from xchg.frontmatter import DELIMITER, Framed, Unclear, Unframed
 from xchg.ir import EveryTool, InheritedModel, NativeModel
@@ -140,10 +141,12 @@ def write(
             kept, dropped = others, ()
         case Keys.OF_ANOTHER_HOST:
             kept, dropped = [], tuple(dict.fromkeys(key.name for key in others))
+            unread = _unread(data, table)
             unstated = {
+                Fact.NAME: unread is Fact.NAME,
                 Fact.MODEL: _has_idle_model(parts.keys, wanted.model),
                 Fact.DESCRIPTION: agentfile.described(data) == Missing()
-                or not _registers(data, table),
+                or unread is Fact.DESCRIPTION,
             }
             differs = tuple(fact for fact in Fact if fact in differs or unstated.get(fact, False))
     if not differs and not dropped:
@@ -168,11 +171,20 @@ def write(
     return Written(written, differs, dropped)
 
 
-def _registers(data: bytes, table: ToolTable) -> bool:
-    """Whether the host takes a file with this header at all. Only Copilot has a known rule."""
+def _unread(data: bytes, table: ToolTable) -> Fact | None:
+    """The fact for which the host may not take a file with this header. Only Copilot has a rule.
+
+    For a reason that is about no one fact, it is the description, which the host needs.
+    """
     if table.host != HostName.COPILOT:
-        return True
-    return copilotheader.judge("agent.md", data) == copilotheader.Registers()
+        return None
+    match copilotheader.judge("agent.md", data):
+        case Registers():
+            return None
+        case PassedOver(reason=Reason.NAME_NO_TEXT) | Doubtful(subject=Subject.NAME):
+            return Fact.NAME
+        case PassedOver() | Doubtful():
+            return Fact.DESCRIPTION
 
 
 def other_keys(data: bytes) -> tuple[str, ...] | Untold:

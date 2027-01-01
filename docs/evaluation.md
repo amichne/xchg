@@ -738,6 +738,27 @@ Each of these headers stood in a file of `agents/`, beside a valid file that reg
 | `description: Use when: x` | None | "mapping values are not allowed in this context" |
 | Two `description` lines | None | "duplicate entry with key" |
 | No closing `---` | None | "missing or malformed YAML frontmatter" |
+| `description: Valid with CRLF.`, in a file with CRLF line ends | The agent | None |
+
+Copilot takes a plain value for a text or for another kind. It registered an agent with a text as its
+`description`, and none with another kind. These runs are also from 2027-01-01:
+
+| Plain `description` | Registered |
+| --- | --- |
+| `true`, `True`, `TRUE`, `false`, `False`, `FALSE` | None |
+| `null`, `Null`, `NULL`, `~` | None |
+| `12`, `+12`, `-12`, `1.5`, `1.`, `.5`, `-1.5e+3`, `1e3`, `1E3`, `0x1F`, `0o17`, `0b11` | None |
+| `.inf`, `.Inf`, `.INF`, `+.inf`, `-.inf`, `-.INF`, `.nan`, `.NaN`, `.NAN` | None |
+| `12 # note`, and `12` with a space after it | None |
+| `"12"` in quotes | The agent |
+| `yes`, `on`, `No`, `TrUe`, `nUll`, `Infinity`, `NaN` | The agent |
+| `012`, `0X1F`, `0x`, `0o8`, `1e`, `1_000`, `2027-01-01`, `1:30` | The agent |
+| `12 items`, `+3 things`, `-7 degrees outside.`, `.5 is a number`, `.inf and more`, `3D modeling helper.` | The agent |
+| `Infrastructure reviewer.`, `Information desk.`, `Nano tuning.` | The agent |
+
+A `name` must be a text too when the header has one. With `3`, `1.5`, `true`, `TRUE`, `null`, `~`, `0x1F`,
+`.inf`, or nothing after `name:`, Copilot registered no agent. With `"3"`, `''`, `yes`, `2027-01-01`, or another
+name than that of the file, it registered one under the name of the file.
 
 The `tools` line of an agent file limited the tools. With `tools: [read, search]` the model was
 offered `view`, `grep`, and `glob` in a delegated task. In a session that ran as the agent it was also
@@ -749,16 +770,30 @@ plugin, and only it says which files register. An ingest, `check`, and each proj
 `copilotheader.py` is the one judge of a header: Copilot registers the file, passes over it, or xchg cannot
 say.
 
-- **Registers**: each value has a form that xchg knows, and `description` is a text. The forms are
+- **Registers**: each value has a form that xchg knows, `description` is a text, and so is a `name`. The forms are
   plain, quoted, and block text, a list in brackets of plain words and strings, and lists and maps on
   lines of their own.
-- **Passed over**: no frontmatter, no closing line, no `description`, a top-level key that stands twice,
-  or a key with a plain value that has `: ` or ends with `:`.
+- **Passed over**: no frontmatter, no closing line, no `description`, a `description` or `name` that is null,
+  a boolean, or a number, a top-level key that stands twice, or a key with a plain value that has `: ` or ends with `:`.
 - **Cannot say**: everything else, and a doubt in one place counts for the whole header. It can be
   good YAML, such as an anchor, an alias, a tag, a merge, a map in braces, a list in a list, an explicit
   key, or a tab. It can be surely bad YAML, such as a string or a bracket that stays open. It can also be a
-  `description` that is empty or reads as `null`, a number, a boolean, a list, or a map, a key that
-  stands twice in an inner map, or a `---` line with a space or text beside it.
+  `description` or `name` that is a list, a map, or `UNMEASURED`, a `description` of an empty text in
+  quotes, a key that stands twice in an inner map, or a `---` line with a space or text beside it.
+
+`resolve` in `copilotscalar.py` gives the kind of a plain value from these runs. A form of a run stands for the
+same form with other digits. A value is `UNMEASURED` only when it looks like a number, a boolean, or null, and
+has none of the forms above:
+
+- `0`, `00`, `007`, and each number with `0` before the point, such as `0.5`;
+- a sign before `012`, `0x1F`, `0o17`, `0b11`, `.nan`, `inf`, `nan`, or `1_000`;
+- `0x1f` in lower case, `0X` without digits or with such ones, `0O17`, `0B11`, `0b`, `0o`, `0b2`, and `_` after such a prefix;
+- an exponent with `-` or with three digits or more, `1.5e`, `1E`, and a number of more than about 18 digits;
+- `.iNf` and another mix of cases after the point;
+- another value of only digits and the characters `-+.:_eE`, such as `1.2.3`, `1:2:3`, `1_0.5`, or `--`;
+- one of the other kinds, or an `UNMEASURED` form, with white space beside it that is no plain space.
+
+Each other value is a text, such as one with another letter or with a space between two words.
 
 In a scan, `x.agent.md` has its name before Copilot reads it. So when Copilot passes over it, `x.md` does not
 register either. In a list, the first file of a name that Copilot can read registers.
@@ -786,7 +821,7 @@ the first one, in the order of the paths, whose files give one name on Copilot.
 
 - With agents, the manifest lists their files. A file that is only stored stays a file.
 - xchg writes a new header for an agent of another host when Copilot would not surely read the one that is
-  there, such as `description: Use when: x`. A `REWRITTEN` finding says so. When xchg cannot take the
+  there, such as `description: Use when: x` or `name: 3`. A `REWRITTEN` finding says so. When xchg cannot take the
   header apart, such as one with a key twice, the file stays as it is. The manifest then does not list it,
   and the agent is `REFERENCE_ONLY` with the reason.
 - Without agents, the manifest gets `"agents": []` when a stored file would register by default, as in
@@ -815,7 +850,7 @@ that finds a field of this format which turns such a file off could remove the s
   with the code of a fact that xchg cannot read there. A file that gets no name needs no decision.
 - A key other than `description` that stands twice, a `:` at the end of a plain value, and `: ` in the value
   of another key. xchg applies the measured rule.
-- A value of another key that is good YAML and that Copilot could refuse, such as `name: 3`. xchg takes the
+- A value of a key other than `description` and `name` that is good YAML and that Copilot could refuse, such as `model: 3`. xchg takes the
   file as an agent.
 - A path in another spelling, such as `"."`, an empty text, or one with `..` that stays in the plugin. An
   ingest rejects it with `UNSUPPORTED_AGENTS`.
