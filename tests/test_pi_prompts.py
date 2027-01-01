@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 PROMPT = "prompts/tools-scout.md"
 BODY = "Do the work.\n"
+END = "\n$ARGUMENTS\n"
 CONVERTED = (Code.REWRITTEN, "Converted agents/scout.md to a Pi prompt")
 WHOLE = (CONVERTED[0], CONVERTED[1] + " that keeps only its description")
 
@@ -45,7 +46,7 @@ def projected(root: Path, document: str) -> tuple[str, list[tuple[Code, str]]]:
 
 
 def prompt(description: str, body: str = BODY) -> str:
-    return f"---\ndescription: {json.dumps(description, ensure_ascii=False)}\n---\n{body}"
+    return f"---\ndescription: {json.dumps(description, ensure_ascii=False)}\n---\n{body}{END}"
 
 
 READ = {
@@ -160,8 +161,8 @@ def test_a_finding_names_a_description_that_the_prompt_does_not_have(
     value: str, tmp_path: Path
 ) -> None:
     written, findings = projected(tmp_path, f"---\ndescription: {value}\n---\n{BODY}")
-    assert written.startswith(prompt("scout", ""))
-    assert written.endswith(BODY)
+    assert written.startswith('---\ndescription: "scout"\n---\n')
+    assert written.endswith(BODY + END)
     assert sorted(findings)[1] == CONVERTED
     (code, detail), _ = sorted(findings)
     assert code is Code.DERIVED
@@ -382,7 +383,7 @@ def test_a_special_character_is_an_escape_and_reads_back(
     value: str, text: str, written: str, tmp_path: Path
 ) -> None:
     made, findings = projected(tmp_path, f"---\ndescription: {value}\n---\n{BODY}")
-    assert made == f'---\ndescription: "{written}"\n---\n{BODY}'
+    assert made == f'---\ndescription: "{written}"\n---\n{BODY}{END}'
     assert findings == [WHOLE]
     assert yamltext.read(made.split("\n")[1:2], "description") == yamltext.Text(text)
 

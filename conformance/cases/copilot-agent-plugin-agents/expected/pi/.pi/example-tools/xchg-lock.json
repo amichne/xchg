@@ -14,8 +14,8 @@
         "com.github.copilot/agents/d.md": "sha256:0d0208e41d32f35028994e671ccac2473366242f2702bee910e13aec7669363d",
         "com.github.copilot/agents/sub/e.md": "sha256:264239a6ac2c8c88db428d971258c2f1bf5fa7185fabc0e2f4e33f759836c9ed",
         "package.json": "sha256:aa62e4c247e364c2f1870d8c502da664b4f9899c6997aea40a6246d22f73bfec",
-        "prompts/example-tools-c.md": "sha256:ec4225cd12f01370d92190a3cbbd0c5a13233c2614c7e3b7a6b3c97ea0e8d999",
-        "prompts/example-tools-d.md": "sha256:d634deff83ae8a5ea9742460026f352227b2323174a1bd9aadd02fc97dbccdea"
+        "prompts/example-tools-c.md": "sha256:861d80a7cd3a0162240b8c622c4ec32ab8aa3f44f336cba966271d58bbafdd4a",
+        "prompts/example-tools-d.md": "sha256:92530097c3dddf994563d4e59bdbecbb09a2ae7676bc70845e41a0f1c1b2bc73"
       },
       "executables": []
     }

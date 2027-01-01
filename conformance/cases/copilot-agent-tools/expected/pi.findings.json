@@ -15,31 +15,43 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/maker.agent.md",
-    "detail": "Agent 'maker' may use only READ, SEARCH, FILE_EDIT, SHELL: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+    "detail": "Agent 'maker' may use only READ, SEARCH, FILE_EDIT, SHELL: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/reader.agent.md",
-    "detail": "Agent 'reader' may use only READ, SEARCH: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+    "detail": "Agent 'reader' may use only READ, SEARCH: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/reader.agent.md",
-    "detail": "Agent 'reader' preloads review: xchg knows no pi field for this list"
+    "detail": "Agent 'reader' preloads review: a Pi prompt has no field for this list"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/researcher.agent.md",
-    "detail": "Agent 'researcher' may use only read, web, docs/* of copilot: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+    "detail": "Agent 'researcher' may use only read, web, docs/* of copilot: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
-    "subject": "agents/researcher.agent.md",
-    "detail": "Agent 'researcher' runs on the copilot model 'claude-sonnet-5': xchg knows no pi field for the model, so pi chooses it"
+    "subject": "subagents/researcher.md",
+    "detail": "Agent 'researcher' may use 'docs/*': xchg knows no Pi tool for it, so the profile does not have it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "subagents/researcher.md",
+    "detail": "Agent 'researcher' may use 'web': xchg knows no Pi tool for it, so the profile does not have it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "subagents/researcher.md",
+    "detail": "Agent 'researcher' runs on the copilot model 'claude-sonnet-5': a model name of another host can fail the launch of the agent, so xchg writes no 'model' line"
   },
   {
     "plugin": "review-kit",
@@ -70,5 +82,29 @@
     "code": "REWRITTEN",
     "subject": "prompts/example-tools-star.md",
     "detail": "Converted agents/star.agent.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/maker.md",
+    "detail": "Converted agents/maker.agent.md to a profile for the pi-subagents package, in which the agent has only read, grep, find, ls, edit, write, bash; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/reader.md",
+    "detail": "Converted agents/reader.agent.md to a profile for the pi-subagents package, in which the agent has only read, grep, find, ls; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/researcher.md",
+    "detail": "Converted agents/researcher.agent.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "UNSUPPORTED",
+    "subject": "subagents/reader.md",
+    "detail": "Agent 'reader' preloads review: in pi-subagents the agent starts with the name, description, and location of each skill, and it must read the text itself"
   }
 ]

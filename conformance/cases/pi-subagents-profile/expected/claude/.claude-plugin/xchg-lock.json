@@ -1,0 +1,35 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": "plugins/review-kit",
+      "files": {
+        "agents/critic.md": "sha256:0c7c2e4064355fa886399bd46c0ca00ea0c73004c5e7e585fcb4525df9648333",
+        "agents/open.md": "sha256:55e4b376eca473ed887d2c437ca9ab797fc21d4f94c2f0d8df48c24f4b7fe0bb",
+        "skills/review/SKILL.md": "sha256:acf71d5eff0f155517fd8feeff5e29ebd085ff54346e49c5e26c2447d7200a70"
+      },
+      "executables": []
+    },
+    {
+      "name": "fix-kit",
+      "path": "plugins/fix-kit",
+      "files": {
+        "agents/fetcher.md": "sha256:26c67445dcd029c89d4fbb3898093ad0bdee2a75b54dff7e63ed0eca0aa598f1",
+        "agents/fixer.md": "sha256:aaa0cda799bf56aa80c2ac9c5b5f3d0f5fb9d99abad5734800b1cc91005626cb"
+      },
+      "executables": []
+    },
+    {
+      "name": "talk-kit",
+      "path": "plugins/talk-kit",
+      "files": {
+        "agents/speaker.md": "sha256:6c0de54139840352bb03cec5cb9ac66d2a826899c629418dce0343b8ee6753de"
+      },
+      "executables": []
+    }
+  ]
+}

@@ -9,7 +9,7 @@
     "plugin": "craft",
     "code": "DROPPED",
     "subject": "agents/critic.md",
-    "detail": "Agent 'critic' runs on the claude model 'opus': xchg knows no pi field for the model, so pi chooses it"
+    "detail": "Agent 'critic' runs on the claude model 'opus': a Pi prompt has no field for the model, so the prompt runs on the model of the session"
   },
   {
     "plugin": "craft",

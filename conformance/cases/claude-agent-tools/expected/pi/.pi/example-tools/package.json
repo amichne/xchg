@@ -20,5 +20,10 @@
       "./review-kit/prompts/example-tools-searcher.md"
     ],
     "extensions": []
+  },
+  "pi-subagents": {
+    "agents": [
+      "./review-kit/subagents"
+    ]
   }
 }

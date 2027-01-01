@@ -12,8 +12,9 @@
         "agents/string.md": "sha256:7c3c3071e371a91d0905803e9a1073491460f0fe6331aaadf82edd69b8fa5caa",
         "agents/tab.md": "sha256:e4e6024ffbd728209344c46dc8791a917bd0706ef0b3dd80ff9d996a61e68794",
         "agents/y.md": "sha256:bf7d1b6bde5ac482bfbb3126e3610abf880facf430770934aa4ce0b3093b62e0",
-        "package.json": "sha256:01ae57e9887afc4d9db4ecd091deaa4129f6497449adbda86518babd47186204",
-        "prompts/example-tools-y.md": "sha256:20c82ea493bbf003db6636b4cdf00a12168f260378f7378f878739411e864b44"
+        "package.json": "sha256:3fb8af7e8cdfd7cf6742534c21df92af5d14b447d7dbc926b45fad4bb2410aee",
+        "prompts/example-tools-y.md": "sha256:6ab41e9e1f45c5d1b8847d9bf7850cfdd4c50a73926412e7152f0ce54d8311bb",
+        "subagents/y.md": "sha256:4eaf0f5419e600060a2886647d4fccacb8e6d54e5882c79177fd689177a0341b"
       },
       "executables": []
     }

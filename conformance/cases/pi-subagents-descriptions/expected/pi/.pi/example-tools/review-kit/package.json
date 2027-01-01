@@ -1,0 +1,31 @@
+{
+  "name": "example-tools-pi-review-kit",
+  "version": "1.0.0",
+  "description": "Review a change.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi-subagents": {
+    "agents": [
+      "./subagents"
+    ]
+  },
+  "pi": {
+    "skills": [],
+    "prompts": [
+      "./prompts/example-tools-backslash.md",
+      "./prompts/example-tools-colon.md",
+      "./prompts/example-tools-leading-quote.md",
+      "./prompts/example-tools-letter.md",
+      "./prompts/example-tools-lines.md",
+      "./prompts/example-tools-no-form.md",
+      "./prompts/example-tools-number-sign.md",
+      "./prompts/example-tools-quotes.md",
+      "./prompts/example-tools-spaces.md",
+      "./prompts/example-tools-tab.md",
+      "./prompts/example-tools-wrapped-quotes.md"
+    ],
+    "extensions": []
+  }
+}

@@ -13,8 +13,8 @@
         "custom/sub/b.md": "sha256:c64b489d5a96486f4fe93cbe5de7c1121930ad2be0ebf1d8f2eb5585fcc95a21",
         "custom/z.md": "sha256:3cc68c3f66aaf210fb55e4582be1c4a4b1904dc588cce5b09bb5461c8886171c",
         "package.json": "sha256:bf32c7a361f6b04696d5015738d4292b6d8dc6e04b4720c215e08c41e32a86d6",
-        "prompts/example-tools-y.md": "sha256:20c82ea493bbf003db6636b4cdf00a12168f260378f7378f878739411e864b44",
-        "prompts/example-tools-z.md": "sha256:309e255a97e064747d693bcb820af5d78b13515e21d56cef143c6cc9dee203a5"
+        "prompts/example-tools-y.md": "sha256:6ab41e9e1f45c5d1b8847d9bf7850cfdd4c50a73926412e7152f0ce54d8311bb",
+        "prompts/example-tools-z.md": "sha256:9d315635589a5c4dcafdfd00fdf14e91f5919329696df8fbfd1f78f41ab37584"
       },
       "executables": []
     }

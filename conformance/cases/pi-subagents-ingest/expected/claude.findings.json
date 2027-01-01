@@ -1,0 +1,86 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Claude requires an owner; used the name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "pi.package.pi-subagents",
+    "detail": "No claude field holds this pi value"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "DERIVED",
+    "subject": "AGENT agents/fetcher.md",
+    "detail": "The target registers this file because of its location, but the source has no AGENT component at this path"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "DERIVED",
+    "subject": "AGENT agents/fixer.md",
+    "detail": "The target registers this file because of its location, but the source has no AGENT component at this path"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "DROPPED",
+    "subject": "pi.package.pi-subagents",
+    "detail": "No claude field holds this pi value"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "prompts/example-tools-fetcher.md",
+    "detail": "Claude does not discover a COMMAND at this path"
+  },
+  {
+    "plugin": "fix-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "prompts/example-tools-fixer.md",
+    "detail": "Claude does not discover a COMMAND at this path"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "AGENT agents/critic.md",
+    "detail": "The target registers this file because of its location, but the source has no AGENT component at this path; it preloads review"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "AGENT agents/open.md",
+    "detail": "The target registers this file because of its location, but the source has no AGENT component at this path"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "pi.package.pi-subagents",
+    "detail": "No claude field holds this pi value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "prompts/example-tools-critic.md",
+    "detail": "Claude does not discover a COMMAND at this path"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "prompts/example-tools-open.md",
+    "detail": "Claude does not discover a COMMAND at this path"
+  },
+  {
+    "plugin": "talk-kit",
+    "code": "DERIVED",
+    "subject": "AGENT agents/speaker.md",
+    "detail": "The target registers this file because of its location, but the source has no AGENT component at this path"
+  },
+  {
+    "plugin": "talk-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "prompts/example-tools-speaker.md",
+    "detail": "Claude does not discover a COMMAND at this path"
+  }
+]

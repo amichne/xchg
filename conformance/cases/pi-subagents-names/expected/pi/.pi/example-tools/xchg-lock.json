@@ -1,0 +1,45 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".pi/example-tools/review-kit",
+      "files": {
+        "agents/claude-code.md": "sha256:59bbd47958c8d235284dcf2f74d32aa612e5db14ddd39ca250bff127c95ce16b",
+        "agents/codex-exec-writer.md": "sha256:8d38b96b58bd6c52f2b24bcdbf81de3679bf531b6df196e10b4665b4ddfa4246",
+        "agents/codex-exec.md": "sha256:8bf61ba37680b8103689976713a9895b66d49b48ef0f2c034a3c9e9624a886a7",
+        "agents/cursor-agent.md": "sha256:94b0176339b94de2f392d12f26a41a93f80d04bb606262da51be3ab813f1451d",
+        "agents/release-notes.md": "sha256:2143bf6bdd19727cb674fcffb37501b3168ee5f07c69501c8e06529f4a3f3ee7",
+        "agents/release.chain.md": "sha256:e31d5c56ebb4dd005c7d52b61b8d55dec890ba96a39fcd7129dc38552cde35d5",
+        "agents/scout.md": "sha256:716081c5f9d88ff1bbd233a508240118b2c8071844a2c04fa1ac8252fc81bb0b",
+        "agents/v1.2_x.md": "sha256:0bcc9c2cfa7dd0e8ad1b00b1e9f1677dad8f137aa7a620fc16bc18e65eea45df",
+        "package.json": "sha256:0259d3ec2770b503cd3be03484a0405ccc45285c86969d93948d4885a86deacf",
+        "prompts/example-tools-claude-code.md": "sha256:44377f009201abf428f61b23dca0e60b8c003a5fb41b3854652c4f39ad993b5f",
+        "prompts/example-tools-codex-exec-writer.md": "sha256:b501c8f482fdc608f52c2cc7365d1bca4a0f59f99aa0ac583755b0a62051a0ad",
+        "prompts/example-tools-codex-exec.md": "sha256:44483d4328e20879821a91b400d34fa940b9de33ef87ce7269b742a71831e155",
+        "prompts/example-tools-cursor-agent.md": "sha256:21e56f708388def1797f3daa9a89ceb0899662b7256016e6d0ca522bbea111bf",
+        "prompts/example-tools-release notes.md": "sha256:de67d852711f643ea1b10f14ba75d5d7baaa36ec71bbb6d06a51e2223d39dd19",
+        "prompts/example-tools-release.chain.md": "sha256:bb84eb0c5542cea360c74955f1d1332c51338dbc89574535043a4649ae3dc5ca",
+        "prompts/example-tools-scout.md": "sha256:e49780521dad9b12897ea1f142641ac85275136f4bb7f8bab7c53178c8f45eb3",
+        "prompts/example-tools-v1.2_x.md": "sha256:b07e9ac4474705dafcfa8b7fbd918435c4a8cb0a15de300daafbee0ba69d678a",
+        "subagents/codex-exec-writer.md": "sha256:538f71ca299354f8ecc58c0ba305a1207aee85805c0deffae39a322782eee0dd",
+        "subagents/scout.md": "sha256:2c3d80ccd7fa439b30ee933e0d02f380ee78d7a530657a7d762c071f6beba55d",
+        "subagents/v1.2_x.md": "sha256:6a28211cc94b205539a7c54748ba5ba249cf9effbb9b8e23266ba068a3f8e4ee"
+      },
+      "executables": [],
+      "sources": {
+        "agents/claude-code.md": "source/claude-code.md",
+        "agents/codex-exec-writer.md": "source/codex-exec-writer.md",
+        "agents/codex-exec.md": "source/codex-exec.md",
+        "agents/cursor-agent.md": "source/cursor-agent.md",
+        "agents/release-notes.md": "source/release-notes.md",
+        "agents/release.chain.md": "source/release.chain.md",
+        "agents/scout.md": "source/scout.md",
+        "agents/v1.2_x.md": "source/v1.2_x.md"
+      }
+    }
+  ]
+}

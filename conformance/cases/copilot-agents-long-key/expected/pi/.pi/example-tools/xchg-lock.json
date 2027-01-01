@@ -11,7 +11,7 @@
         "agents/fits.md": "sha256:14bb5fd129a76e7a4fe92400f0059127b2167563bd4028b03a36b3ed680cf2bf",
         "agents/long.md": "sha256:b018284ce9e016f327a2ace0ecb7b7611844b0b34fa07307b8fd78b249954812",
         "package.json": "sha256:373ea5aee46ee91453656b147f7038b7148de38d9032ae5db77fea7c6d1accfa",
-        "prompts/example-tools-fits.md": "sha256:ec4225cd12f01370d92190a3cbbd0c5a13233c2614c7e3b7a6b3c97ea0e8d999"
+        "prompts/example-tools-fits.md": "sha256:861d80a7cd3a0162240b8c622c4ec32ab8aa3f44f336cba966271d58bbafdd4a"
       },
       "executables": []
     }

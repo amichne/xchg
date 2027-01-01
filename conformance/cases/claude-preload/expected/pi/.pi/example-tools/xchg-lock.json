@@ -12,9 +12,9 @@
         "agents/navigator.md": "sha256:b92e5cfa5800a1ff215a324c99927cb62d650e84fef83f8e2cb7b4ad3b8c0693",
         "agents/scout.md": "sha256:f7afa9c572ec2e5ac4bd7e5798d10b9c1dc4f4e078a5acb2057ce00262aa958e",
         "package.json": "sha256:9219f9f3022748f7af486e3a20b21a4ce6b99d7183cea5da92f7a968c5b19199",
-        "prompts/example-tools-critic.md": "sha256:87de91a7f58141d6f41b3004d8e83568078b6a0befdb97172e441181813884ba",
-        "prompts/example-tools-navigator.md": "sha256:0185fb6b22d1c4998af93cc0a850d3c8d7fc4c9224f66a10436b9c71ad442f59",
-        "prompts/example-tools-scout.md": "sha256:d87aa2f5a0a0f6854d6e9d6b6788e18902bbdc0bcf74f6876cae8af897d0649a",
+        "prompts/example-tools-critic.md": "sha256:4b6310cb72ab970761d0363a3c9156c25fe1b724ec19ae6853499f3b522b2ef8",
+        "prompts/example-tools-navigator.md": "sha256:d2f6a86a7c87af61e9489fc028a7f7aedf47b2d8441f81f31fcf2b1b414bb91c",
+        "prompts/example-tools-scout.md": "sha256:156a5a4b5d6bd46986ea8ce5c3b89a3a987f8e33fae375971ad7b448cfaa1f6c",
         "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
         "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
       },

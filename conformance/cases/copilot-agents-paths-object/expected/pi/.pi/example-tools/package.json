@@ -14,5 +14,10 @@
       "./review-kit/prompts/example-tools-z.md"
     ],
     "extensions": []
+  },
+  "pi-subagents": {
+    "agents": [
+      "./review-kit/subagents"
+    ]
   }
 }

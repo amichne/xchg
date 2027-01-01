@@ -13,12 +13,14 @@
         "agents/open.md": "sha256:6f9e7f98d6980b0afa66d7b22078c4221732f3a9cefaad1caae3eddffbf78087",
         "agents/silent.md": "sha256:101ba967497baa2ea9bfa54798f8667d164b44224024ced691c373b730c1727f",
         "agents/toolless.md": "sha256:35ab68d8c7fdddba3853bfd93595df62ffec1c5b5282e2cdf7acc9f16dae9e64",
-        "package.json": "sha256:62e79fedacdf982d8aa16bee29a47a2e7a8f74a5e22a53f007f14bb8c400c670",
-        "prompts/example-tools-closed.md": "sha256:454308acc3af546b11741304c575ee56e35fe074b9e0fd4c8e4c243b375a1f75",
-        "prompts/example-tools-limited.md": "sha256:d819837cf97b393a6cea18e7e32f37ab34fd9c52b60999d6caf5def85bfcd26d",
-        "prompts/example-tools-open.md": "sha256:ea7d515fd0a97bb52b73916c8b2b8902bcfcd91db1a581aeaa62c4ac99a89e73",
-        "prompts/example-tools-silent.md": "sha256:f482d1bd485f0d09160b017a78c9cc6cfce84f0d43fe91b1dd8d0e1e868a913e",
-        "prompts/example-tools-toolless.md": "sha256:fd6d550bf6ee164a346e85873689781b45c4b6a103abe1156cdcdb71adb28267"
+        "package.json": "sha256:75514569889a83be7e0d7011656f8281af8893dc6fdd73a884b97c4e31a7340b",
+        "prompts/example-tools-closed.md": "sha256:352372ee0d55a699d8a9c566a568faaf9e8586d28fabcc198cf1a68890d666ab",
+        "prompts/example-tools-limited.md": "sha256:90f544d69995c26146a1a8fd27aae978e9b41ceca6363ab736e5db75b09ec9cd",
+        "prompts/example-tools-open.md": "sha256:603502a84eb1b98490009183992a1e369f298f377b462932eaf1501e6d3f1f1c",
+        "prompts/example-tools-silent.md": "sha256:7181b4e979272763f02f9f1a9dd612e191702dfb8dfa0db54a0bf02130acbc91",
+        "prompts/example-tools-toolless.md": "sha256:549977bce38c98ad5f0d9272c5ed8dedf43176e1250eb8a8640781057aa70212",
+        "subagents/limited.md": "sha256:955a5b1364f492d5cc9f19c1fb8fba333bc908533d936194f2f8d79856f84750",
+        "subagents/toolless.md": "sha256:c326816ba29d49cd0ab8f80c9b7e48c60f995840861a889e3df0c3ea4b206bc4"
       },
       "executables": [],
       "sources": {

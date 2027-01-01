@@ -1,0 +1,152 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/claude-code.md",
+    "detail": "Agent 'claude-code' gets no profile for pi-subagents, so on Pi it is only a prompt: pi-subagents reserves its name for an adapter"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/claude-code.md",
+    "detail": "Agent 'claude-code' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/codex-exec-writer.md",
+    "detail": "Agent 'codex-exec-writer' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/codex-exec.md",
+    "detail": "Agent 'codex-exec' gets no profile for pi-subagents, so on Pi it is only a prompt: pi-subagents reserves its name for an adapter"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/codex-exec.md",
+    "detail": "Agent 'codex-exec' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/cursor-agent.md",
+    "detail": "Agent 'cursor-agent' gets no profile for pi-subagents, so on Pi it is only a prompt: pi-subagents reserves its name for an adapter"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/cursor-agent.md",
+    "detail": "Agent 'cursor-agent' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/release-notes.md",
+    "detail": "Agent 'release notes' gets no profile for pi-subagents, so on Pi it is only a prompt: its name must have 1 to 128 of the characters A-Z, a-z, 0-9, '_', '.', and '-'"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/release-notes.md",
+    "detail": "Agent 'release notes' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/release.chain.md",
+    "detail": "Agent 'release.chain' gets no profile for pi-subagents, so on Pi it is only a prompt: pi-subagents does not read a file that ends in '.chain.md' as an agent"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/release.chain.md",
+    "detail": "Agent 'release.chain' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/scout.md",
+    "detail": "Agent 'scout' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/v1.2_x.md",
+    "detail": "Agent 'v1.2_x' may use only READ: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-claude-code.md",
+    "detail": "Converted agents/claude-code.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-codex-exec-writer.md",
+    "detail": "Converted agents/codex-exec-writer.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-codex-exec.md",
+    "detail": "Converted agents/codex-exec.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-cursor-agent.md",
+    "detail": "Converted agents/cursor-agent.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-release notes.md",
+    "detail": "Converted agents/release-notes.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-release.chain.md",
+    "detail": "Converted agents/release.chain.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-scout.md",
+    "detail": "Converted agents/scout.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-v1.2_x.md",
+    "detail": "Converted agents/v1.2_x.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/codex-exec-writer.md",
+    "detail": "Converted agents/codex-exec-writer.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/scout.md",
+    "detail": "Converted agents/scout.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/v1.2_x.md",
+    "detail": "Converted agents/v1.2_x.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  }
+]

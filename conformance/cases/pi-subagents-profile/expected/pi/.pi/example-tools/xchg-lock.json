@@ -1,0 +1,46 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".pi/example-tools/review-kit",
+      "files": {
+        "agents/critic.md": "sha256:0c7c2e4064355fa886399bd46c0ca00ea0c73004c5e7e585fcb4525df9648333",
+        "agents/open.md": "sha256:55e4b376eca473ed887d2c437ca9ab797fc21d4f94c2f0d8df48c24f4b7fe0bb",
+        "package.json": "sha256:e6a0080b4fe1f6e9f4d40c1b36a86e3ba3f04d73a400a9ec185120864f6edc64",
+        "prompts/example-tools-critic.md": "sha256:7424df91b6173e9f03ed4fb17f6a7bb00f9453486a9f7cd6d27b039d6d10e73c",
+        "prompts/example-tools-open.md": "sha256:c5679b37d0503f5e9d9eddfac22f819d8641cf503ea39a3a29dcc34afce45a7d",
+        "skills/review/SKILL.md": "sha256:acf71d5eff0f155517fd8feeff5e29ebd085ff54346e49c5e26c2447d7200a70",
+        "subagents/critic.md": "sha256:d27da3801bfa3a79230a88a4f8936c44a8f327b05ea79a472cca63bf7c88bc95"
+      },
+      "executables": []
+    },
+    {
+      "name": "fix-kit",
+      "path": ".pi/example-tools/fix-kit",
+      "files": {
+        "agents/fetcher.md": "sha256:26c67445dcd029c89d4fbb3898093ad0bdee2a75b54dff7e63ed0eca0aa598f1",
+        "agents/fixer.md": "sha256:aaa0cda799bf56aa80c2ac9c5b5f3d0f5fb9d99abad5734800b1cc91005626cb",
+        "package.json": "sha256:1ec6313cebe9ab736bc08296046ea18be2a2a974867903233c5d1d8fb8d5e425",
+        "prompts/example-tools-fetcher.md": "sha256:aecff6514fae8b2d56d54e97d1765d0be52c01802a00009b69cddbda6e9a0543",
+        "prompts/example-tools-fixer.md": "sha256:682275aa89129120d4158bfcf08ffcfa4fdbb24c2e730b893a278f7476338707",
+        "subagents/fetcher.md": "sha256:5af8140971dab73ef5cf9d802c35417a94c3ffa9dba4628bf385ff3a08c495f7",
+        "subagents/fixer.md": "sha256:8dbaf8bd17eab17a409efe26f32d5b45662a9a408147e0c32a3e9918741fb7ba"
+      },
+      "executables": []
+    },
+    {
+      "name": "talk-kit",
+      "path": ".pi/example-tools/talk-kit",
+      "files": {
+        "agents/speaker.md": "sha256:6c0de54139840352bb03cec5cb9ac66d2a826899c629418dce0343b8ee6753de",
+        "package.json": "sha256:73d9bbd40023a8a5afb3e61e7cd9b27b269c20cbe5bc8e4eeb6090bab2fcc1db",
+        "prompts/example-tools-speaker.md": "sha256:241904df007659adc6ba8289f23f5d5e8653b7d2e6dc07afc9ebb59bf4f0ec7f"
+      },
+      "executables": []
+    }
+  ]
+}

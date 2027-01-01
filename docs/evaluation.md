@@ -214,7 +214,7 @@ eight codes:
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
 | `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, its `skill.json`, or the header of an agent file; or a hook that the target file holds can do something else there |
 | `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex, or `Grep` without `Glob` for an agent on Copilot; the nearest one was written |
-| `DUPLICATE_NAME` | Two plugins register a skill under the same name; only `check` reports it |
+| `DUPLICATE_NAME` | Two plugins register a skill under the same name, which only `check` reports; or an aggregate package of Pi has the agent or the skill of another plugin under the same name |
 | `UNREAD` | xchg does not model a value of a registered hook file; only `check` reports it |
 
 **One type per component kind.** Every component has a name, a path, and, in a
@@ -603,7 +603,9 @@ skills:
 - On Codex, Amp, and Pi no file in a plugin registers an agent. `tools` other than `EVERY` and `model`
   other than `INHERIT` are `DROPPED` there, one finding for each, and the finding for the tools says
   that the agent gets every tool. The same is true for a `disallowedTools` key of an agent
-  of Claude with `EVERY` tool. Amp gets a copy of the file, and Pi a copy and a prompt.
+  of Claude with `EVERY` tool. Amp gets a copy of the file, and Pi a copy, a prompt, and for a tool
+  limit [a profile for `pi-subagents`](#agent-profiles-of-pi). The findings for Pi are about the
+  prompt, and the profile has its own.
   [Agent files of Codex](#agent-files-of-codex) has what Codex gets.
 - Pi takes the description of a prompt from the IR. It reads the agent file only for its body and to
   say in a `DERIVED` finding why the description is the name of the agent.
@@ -649,6 +651,141 @@ it. The pages of Codex were read on 2027-01-01:
 That Codex 0.180.0 registers an agent file with the table was measured, as the next section says. The
 effect of the key was not: no run had an app connector, so that the agent then gets no tool of a
 connector is a claim of the documentation only.
+
+### Agent profiles of Pi
+
+Pi has no agent of its own. xchg writes each agent as a prompt, which runs in the session of the
+user with every tool. For an agent with a tool limit, which is each `tools` value other than
+`EVERY`, it also writes `subagents/<agent>.md` for `pi-subagents`, a package of a third party:
+
+```markdown
+---
+name: critic
+description: "Find what a change misses."
+tools: read, grep, find, ls
+acceptanceRole: read-only
+systemPromptMode: append
+allowNestedSubagents: false
+skills: review
+---
+```
+
+The instructions follow. The `package.json` of the plugin has
+`"pi-subagents": {"agents": ["./subagents"]}`, and the aggregate one names the directory of each
+plugin with a profile.
+
+| Capability | Tools of Pi | Role |
+| --- | --- | --- |
+| `READ` | `read` | `read-only` |
+| `SEARCH` | `grep`, `find`, `ls` | `read-only` |
+| `FILE_EDIT` | `edit`, `write` | `writer` |
+| `SHELL` | `bash` | `writer` |
+
+An agent is a `writer` when one of its capabilities is. `NONE` gives an empty `tools` value and
+`read-only`. Names of Claude and Copilot go through the table of equivalents, as for Copilot. One
+without a tool of Pi, such as `WebFetch`, is `DROPPED`. One that is a part of a capability, such as
+`Grep` without `Glob`, gets the whole one, and that is `UNSUPPORTED`.
+
+Run with Pi 1.12.0, `pi-subagents` 0.91.0, and a scripted model provider, 2027-01-01:
+
+| Input | What happened |
+| --- | --- |
+| A prompt without a placeholder | What the user typed was lost, without a message |
+| `$ARGUMENTS` in a prompt | Replaced by what the user typed |
+| `$1` and `$@` in the text of a prompt | Replaced too, so `awk $1` became `awk check` |
+| `tools: read, grep, find, ls` | The child got these and `contact_supervisor`, and no other tool |
+| `tools: [read, grep]` | The launch failed |
+| A description in double quotes | The outer quotes went, and `\"` stayed `\"` |
+| `description: "Fix: one "defect"."` | `Fix: one "defect".` |
+| A description of two lines after <code>&#124;-</code> | Both lines, and the line break at the end |
+| `${0:-$}1` in the text of a prompt | `$1`, also when the user typed two words |
+| `$1` in the text of a profile | It stayed `$1` |
+| `${1:x}` in the text of a prompt | It stayed `${1:x}` |
+| A `name` with a line break, a `description` line, and `---` | The header ended there, and the child had every tool |
+| A `name` with U+2028 | The package listed no such agent |
+| `a.chain.md` | The package listed no such agent |
+| The name `codex-exec`, `claude-code`, or `cursor-agent` | The package refused the file |
+| The name `scout`, which a built-in agent has | The profile took its place |
+| An empty `tools` value | The child had no tool at all |
+| `skills: lab-skill` | The prompt of the child had the name, description, and location of the skill |
+| `skills: [lab-skill]`, or a name that Pi does not find | The child had no skill, and only a `skillsWarning` event says so |
+| `systemPromptMode: append` | The instructions followed the system prompt of Pi |
+| `acceptanceRole: writer` | The child was told to give a report in JSON. With `read-only` it was not |
+| A `model` that Pi does not know | The launch failed |
+| A package without the key `pi-subagents` | It registered no agent |
+| The aggregate package | It registered each agent with a profile, and not the others |
+| A file without a header, a `name`, or a `description` | The package skipped it, without a message |
+
+These rules come from the sources of the two versions. Where the table has no row, they are
+unverified:
+
+- Pi replaces `$ARGUMENTS`, `$@`, `$1`, and the forms `${1:-x}` and `${@:2}` anywhere in a prompt,
+  once. The default in `${1:-x}` goes to the next `}` of the prompt, and without one Pi replaces nothing. `${N:-x}` gives `x` when there is no argument `N`, and there is never one with the number 0.
+  So `${0:-$}` gives a dollar sign, and xchg writes it for the sign of each such text in the
+  instructions. The finding is `REWRITTEN` and names the texts. `$HOME` stays as it is. The profile
+  needs no escape: the package replaces nothing in the instructions.
+- The command `/prompt-workflow` of the package has another rule. It reads the prompts of the package
+  itself, of the user, and of the project, and not those of another package. So it does not see what
+  xchg writes, unless someone copies the file to a `prompts` directory. There it replaces `$1` after
+  `${0:-$}`, so `${0:-$}1` becomes the first argument. The escapes of `$ARGUMENTS`, `$@`, and the
+  forms in braces still give the text.
+- The package removes the outer quotes of a description and decodes nothing. So xchg writes a
+  description on one line between double quotes as it stands, also with a quote or a backslash,
+  which is then no YAML. It writes one with line breaks as a block after `|-`. The reader takes the
+  depth of the first line from each line, and it drops a line with a carriage return, U+2028, or
+  U+2029. A description with one of these, or with more lines of which the first is empty or starts
+  with space, has no form.
+- The package takes any text of the `name` line, and it does not compare it with the name of the file.
+  Its only rule for the characters of a name is the one for a capability ceiling: 1 to 128 of `A-Z`,
+  `a-z`, `0-9`, `_`, `.`, `:`, and `-`.
+- Without the key `tools`, the child has the default tools.
+- The package finds a skill by the name of its directory, and not by the `name` in `SKILL.md`. It looks
+  in every installed package, in the project, and in the directory of the user. A project skill wins
+  over one of a package, and the first skill of a package wins over a later one.
+- For a child with skills and a limit without `read`, the package adds `read`.
+- It hides a skill with `disable-model-invocation: true` from every child.
+- Of two agents with one name, the package keeps the first in the order of the listed directories. An
+  agent of a package takes the place of a built-in one of the same name: `advisor`, `delegate`,
+  `evidence-auditor`, `oracle`, `researcher`, `reviewer`, `scout`, `worker`, `claude-code-writer`,
+  `codex-exec-writer`, or `cursor-agent-writer`. This holds in each session that has the package, and
+  xchg reports nothing, because the agent of the source loses nothing.
+- For the name `delegate` only, the package gives the child the context files of the project when the
+  profile does not say otherwise. xchg does not write that key, so an agent with this name gets them.
+
+The package loads each Markdown file below the directory as an agent. So another file there, or
+another `pi-subagents` value in `extensions.pi.package`, rejects with `OUTPUT_CONFLICT` when xchg
+writes a profile. Two plugins can have an agent with one name, and each works alone. In the aggregate
+package only the first is registered, so the other one gets a `DUPLICATE_NAME` finding on its
+profile. An agent whose skill is the one of another plugin there gets the same code.
+
+`skills` names the directories of the skills that the agent preloads, with commas between them. The
+child gets less than a preload, because it must read the text of a skill itself, and an
+`UNSUPPORTED` finding says so. The line leaves a skill out, with a `DROPPED` finding, when
+
+- the limit has no `READ`, because the package would add a tool that the author left out;
+- only the user may start the skill, because the package hides it;
+- the name of its directory has a comma, a line break, space around it, or a quote at its start, or
+  the reader takes it for a list item or a block;
+- another skill of the plugin has the same directory name, and comes first.
+
+An agent with a tool limit gets no profile, and a `DROPPED` finding with the reason, when
+
+- its name is outside the rule above, or has a colon, which some systems refuse in the name of a file.
+  The header is no YAML and has no escape, so a line break in a name could end the header and remove
+  the limit;
+- its name ends in `.chain`, because the package reads `.chain.md` as another kind of file;
+- its name is `claude-code`, `codex-exec`, or `cursor-agent`, which the package reserves;
+- no form of the header gives its description back.
+
+It then has only the prompt, which runs with every tool. The prompt states its description as a JSON
+string, in which each line break is an escape. An agent name with a `/` or a `\` rejects with
+`UNSAFE_PATH`, because it would choose the directory of the prompt.
+
+The model is `DROPPED` on the profile, because a name of another host makes the launch fail.
+
+Ingest gives a `COMMAND` for the prompt and no `AGENT` for the profile. The profile stays a file of
+the plugin, and the key of `package.json` goes to `extensions.pi.package`, so Pi gets both back. On
+another host the key is `DROPPED`, and the profile is a file that nothing registers.
 
 ### Agent files of Codex
 
@@ -1230,6 +1367,7 @@ without a slot gets one `DROPPED` finding for each agent that preloads a skill, 
 the names. Codex gets [a file of its own form](#agent-files-of-codex), and the agent file is copied as
 it is to the others. Codex and Amp do not register the agent. Pi registers a
 prompt that xchg converts from it, and the prompt does not hold the list.
+[The profile](#agent-profiles-of-pi) of an agent with a tool limit names the skills.
 
 A host finds a preloaded skill by its name. When the target registers no such skill of the plugin,
 because it does not look in that directory or the directory has another name, the name leaves the
@@ -2877,8 +3015,9 @@ edited tree on purpose, delete its lock.
     resources. Each skill name appears once.
   - Each plugin is a `<marketplace>-pi-<plugin>` package with `keywords:
     ["pi-package", ...]` and a `pi` block of skills, prompts, and extensions.
-  - Agents become `prompts/<marketplace>-<agent>.md` with only a `description`.
-    Commands are registered as prompts unchanged.
+  - Agents become `prompts/<marketplace>-<agent>.md` with only a `description`, and the last line
+    `$ARGUMENTS`. Commands are registered as prompts unchanged.
+    [Agent profiles of Pi](#agent-profiles-of-pi) has the runs for both, and the escape.
   - The description is the text that a YAML reader gives for the key. `yamltext.py` reads a
     plain, single-quoted, or double-quoted value, on one line or wrapped, and a block scalar
     (`|` or `>`). The value can start on the line of the key or below it. A comment is no

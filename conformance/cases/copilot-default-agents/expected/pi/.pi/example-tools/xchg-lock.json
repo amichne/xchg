@@ -10,9 +10,10 @@
       "files": {
         "agents/x.agent.md": "sha256:4eda6a7f242800daedeccd38ddb9ad11c91dc53ed1afeced7af25451462e31bf",
         "agents/y.md": "sha256:f49d4e8fa3daeeb7938ae49fbe4a17d3916021f84d20c007dbbacdc85e3d53f6",
-        "package.json": "sha256:433d82060c1c0b6ca29a61524a24a591b7d6ed4555f6266ef44936260935372d",
-        "prompts/example-tools-x.md": "sha256:4c52252a24bd09071e8598a2442672094d7d2a4a46dbcb5f81137678e45fb474",
-        "prompts/example-tools-y.md": "sha256:20c82ea493bbf003db6636b4cdf00a12168f260378f7378f878739411e864b44"
+        "package.json": "sha256:b8948b5098405d5ba73fe50a01a9bf5eca0776075b4ca3410146c2d4fbdc8db4",
+        "prompts/example-tools-x.md": "sha256:eeb34337c63d99ffc76a40cf653500932c36b0f4587c283bd857c9b600c77919",
+        "prompts/example-tools-y.md": "sha256:6ab41e9e1f45c5d1b8847d9bf7850cfdd4c50a73926412e7152f0ce54d8311bb",
+        "subagents/x.md": "sha256:d70e9a9d433b0b033fc05519ce8f0a04e13c5bbfc70eb6356cfe02a2347f0e27"
       },
       "executables": []
     }

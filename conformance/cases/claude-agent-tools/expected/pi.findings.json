@@ -15,37 +15,49 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/maker.md",
-    "detail": "Agent 'maker' may use only READ, SEARCH, FILE_EDIT, SHELL: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+    "detail": "Agent 'maker' may use only READ, SEARCH, FILE_EDIT, SHELL: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/reader.md",
-    "detail": "Agent 'reader' may use only READ, SEARCH: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+    "detail": "Agent 'reader' may use only READ, SEARCH: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/reader.md",
-    "detail": "Agent 'reader' preloads review: xchg knows no pi field for this list"
+    "detail": "Agent 'reader' preloads review: a Pi prompt has no field for this list"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/researcher.md",
-    "detail": "Agent 'researcher' may use only Read, WebFetch, mcp__docs__* of claude: xchg knows no pi field for the tools, so the agent gets every tool on pi"
-  },
-  {
-    "plugin": "review-kit",
-    "code": "DROPPED",
-    "subject": "agents/researcher.md",
-    "detail": "Agent 'researcher' runs on the claude model 'haiku': xchg knows no pi field for the model, so pi chooses it"
+    "detail": "Agent 'researcher' may use only Read, WebFetch, mcp__docs__* of claude: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/searcher.md",
-    "detail": "Agent 'searcher' may use only Grep of claude: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+    "detail": "Agent 'searcher' may use only Grep of claude: a Pi prompt has no field for the tools, so the prompt runs with every tool of the session"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "subagents/researcher.md",
+    "detail": "Agent 'researcher' may use 'WebFetch': xchg knows no Pi tool for it, so the profile does not have it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "subagents/researcher.md",
+    "detail": "Agent 'researcher' may use 'mcp__docs__*': xchg knows no Pi tool for it, so the profile does not have it"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "subagents/researcher.md",
+    "detail": "Agent 'researcher' runs on the claude model 'haiku': a model name of another host can fail the launch of the agent, so xchg writes no 'model' line"
   },
   {
     "plugin": "review-kit",
@@ -82,5 +94,41 @@
     "code": "REWRITTEN",
     "subject": "prompts/example-tools-searcher.md",
     "detail": "Converted agents/searcher.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/maker.md",
+    "detail": "Converted agents/maker.md to a profile for the pi-subagents package, in which the agent has only read, grep, find, ls, edit, write, bash; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/reader.md",
+    "detail": "Converted agents/reader.md to a profile for the pi-subagents package, in which the agent has only read, grep, find, ls; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/researcher.md",
+    "detail": "Converted agents/researcher.md to a profile for the pi-subagents package, in which the agent has only read; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "subagents/searcher.md",
+    "detail": "Converted agents/searcher.md to a profile for the pi-subagents package, in which the agent has only grep, find, ls; Pi without that package has only the prompt"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "UNSUPPORTED",
+    "subject": "subagents/reader.md",
+    "detail": "Agent 'reader' preloads review: in pi-subagents the agent starts with the name, description, and location of each skill, and it must read the text itself"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "UNSUPPORTED",
+    "subject": "subagents/searcher.md",
+    "detail": "Agent 'searcher' may use Grep: the profile has grep, find, ls for it, and so also the work of Glob"
   }
 ]

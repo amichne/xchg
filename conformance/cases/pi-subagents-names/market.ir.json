@@ -1,0 +1,165 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 5,
+  "origin": "claude",
+  "name": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "description": "Review a change.",
+      "components": [
+        {
+          "kind": "AGENT",
+          "name": "claude-code",
+          "path": "agents/claude-code.md",
+          "source": "source/claude-code.md",
+          "description": "Answer as claude-code.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "codex-exec",
+          "path": "agents/codex-exec.md",
+          "source": "source/codex-exec.md",
+          "description": "Answer as codex-exec.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "codex-exec-writer",
+          "path": "agents/codex-exec-writer.md",
+          "source": "source/codex-exec-writer.md",
+          "description": "Answer as codex-exec-writer.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "cursor-agent",
+          "path": "agents/cursor-agent.md",
+          "source": "source/cursor-agent.md",
+          "description": "Answer as cursor-agent.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "release notes",
+          "path": "agents/release-notes.md",
+          "source": "source/release-notes.md",
+          "description": "Answer as release notes.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "release.chain",
+          "path": "agents/release.chain.md",
+          "source": "source/release.chain.md",
+          "description": "Answer as release.chain.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "scout",
+          "path": "agents/scout.md",
+          "source": "source/scout.md",
+          "description": "Answer as scout.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "AGENT",
+          "name": "v1.2_x",
+          "path": "agents/v1.2_x.md",
+          "source": "source/v1.2_x.md",
+          "description": "Answer as v1.2_x.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        }
+      ]
+    }
+  ],
+  "owner": {
+    "name": "Example Tools"
+  }
+}

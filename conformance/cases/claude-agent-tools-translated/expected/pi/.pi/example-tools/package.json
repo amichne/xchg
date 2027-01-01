@@ -24,5 +24,10 @@
       "./review-kit/prompts/example-tools-unread.md"
     ],
     "extensions": []
+  },
+  "pi-subagents": {
+    "agents": [
+      "./review-kit/subagents"
+    ]
   }
 }

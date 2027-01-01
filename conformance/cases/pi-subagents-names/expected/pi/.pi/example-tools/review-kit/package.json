@@ -1,0 +1,28 @@
+{
+  "name": "example-tools-pi-review-kit",
+  "version": "1.0.0",
+  "description": "Review a change.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi-subagents": {
+    "agents": [
+      "./subagents"
+    ]
+  },
+  "pi": {
+    "skills": [],
+    "prompts": [
+      "./prompts/example-tools-claude-code.md",
+      "./prompts/example-tools-codex-exec-writer.md",
+      "./prompts/example-tools-codex-exec.md",
+      "./prompts/example-tools-cursor-agent.md",
+      "./prompts/example-tools-release notes.md",
+      "./prompts/example-tools-release.chain.md",
+      "./prompts/example-tools-scout.md",
+      "./prompts/example-tools-v1.2_x.md"
+    ],
+    "extensions": []
+  }
+}

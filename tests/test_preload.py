@@ -235,7 +235,10 @@ def test_a_preload_survives_a_host_pair_or_a_finding_names_it(case: Path, target
     lost = {
         (f.plugin, f.subject): f.detail
         for f in projection.findings
-        if f.code is Code.DROPPED and " preloads " in f.detail
+        if f.code is Code.DROPPED
+        and " preloads " in f.detail
+        # Pi has a second file for an agent, and `test_pi_subagents.py` has its findings.
+        and not (target == "pi" and f.subject.startswith("subagents/"))
     }
     for (plugin, path), skills in agents(source).items():
         detail = lost.pop((plugin, path), "")

@@ -1,0 +1,61 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".pi/example-tools/review-kit",
+      "files": {
+        "agents/backslash.md": "sha256:1736b04987ca6585fe2ca4758098204323f5fdc389eaed34f24efafc59abddae",
+        "agents/colon.md": "sha256:53b93b098716730bee2ac090da193101d8331d44305681bb91f87ec997a38e22",
+        "agents/leading-quote.md": "sha256:140733c70d1aec78be09348714f8de9000717ba9723ce8caa2aecf7df8455631",
+        "agents/letter.md": "sha256:b07c813c86e329b608553b86b4d9b196fae3651c0a5a512b843b5651c4f9d837",
+        "agents/lines.md": "sha256:7cf55059503023f537856f9a8ea0dd3e83abd5b63da8e37dd7b0485d1d0514fe",
+        "agents/no-form.md": "sha256:022a0cde2af26d74fff55b9229c2580081dcd36e862460a8d53dede0516cf737",
+        "agents/number-sign.md": "sha256:bad01c179b1ab38d27bd52d6e61ffe6abbc99fdbf07d9a626a6fe2ad943d65aa",
+        "agents/quotes.md": "sha256:909e8ef5c2b2e4fd28deb15ffcb227868dd48eb59892eba5a9f69912caf323b0",
+        "agents/spaces.md": "sha256:5d5f9b67b286e9a68ea434670f6bb5da25c1fa0482ca7b18d29786dc59eb31ef",
+        "agents/tab.md": "sha256:a3392db99213c125fb4b99e5a04f0fbba29c8984e67429e78b422c548feb3121",
+        "agents/wrapped-quotes.md": "sha256:c5f1abc42cfeb9c34fb1df7002244578cf2af68a931d092f77cbafc7d84d58b8",
+        "package.json": "sha256:1940255d82a018bdfb677101c57deaa429aa25cbf584ee171ecde593fd4cb6d5",
+        "prompts/example-tools-backslash.md": "sha256:9c746286190ba43905f807de81e21850443ec2c95083d5e247ff271398ac1fae",
+        "prompts/example-tools-colon.md": "sha256:f57e751a3758a147b921cc73c27d11a609193ff844b54511a4163884921171d7",
+        "prompts/example-tools-leading-quote.md": "sha256:a5e613c435d610c46ab333ef601274dd52270fc99ef8fa5582275e146ecd8e24",
+        "prompts/example-tools-letter.md": "sha256:6e51ba7758904870f276b18a8ac0661c975d2b451f218c32c1ccbac00d89d15a",
+        "prompts/example-tools-lines.md": "sha256:969820916efa95e766f3f7e0815e6f9c6de7647c2711efc4a1302d0f2dae3789",
+        "prompts/example-tools-no-form.md": "sha256:a8883caf5acb662cf7c1fccc45ab138d20ce6b0787221f1af9a54f2805be64a0",
+        "prompts/example-tools-number-sign.md": "sha256:26077f7c7457e38a38610911b3eae4faecefb8d159e0312649fd347c740087ea",
+        "prompts/example-tools-quotes.md": "sha256:af426efd96cc2fcc697c952a8910a0d7711a1ce122d9998457ed9dbba452a07f",
+        "prompts/example-tools-spaces.md": "sha256:b8a1ab7882b7b09d49922296daff35af995798f3fb9149bb84d42ebd44f4fc4e",
+        "prompts/example-tools-tab.md": "sha256:61f41dc2849e74fdb5fb1ef02a0be1ab485778be55f1947067af4653ee14680e",
+        "prompts/example-tools-wrapped-quotes.md": "sha256:d0b27e2d3002dc78626e7c84c31c7da2a636c9f0e1b28335828e3a481b95064f",
+        "subagents/backslash.md": "sha256:faed1a838087b2341ec8235521b8399788a2d069f761dc766f0cb35ac224247a",
+        "subagents/colon.md": "sha256:322ef0217c956ddc3d76d743516e490d67db14b9e1e8127e824fff928a1ae28d",
+        "subagents/leading-quote.md": "sha256:8c4f5b5f98ed3b6fe65c78f03144aedf29052bf9aab0e41e5b17d9ba44607228",
+        "subagents/letter.md": "sha256:03ab3de8746e710d8cbef6d0e9bacc81f20cd09fb81d7fe9d56bc91d3c64cd64",
+        "subagents/lines.md": "sha256:40f3ab1f329f0118a3fa5f40bb44cee3955c92cde81836369edeb8d0f38c3578",
+        "subagents/number-sign.md": "sha256:afd31be45734b4723b2d353db86b216682d5e8fa42feafbc564e3e879b26d3ae",
+        "subagents/quotes.md": "sha256:e334c6898fa15cae70f2921d1d635682a70aa0e35a8aae2c8ec94857c1133279",
+        "subagents/spaces.md": "sha256:ebe3a6c02c1853a3ce49e0c6afa8ce22c85d17810807241ce6f10fa66d935f30",
+        "subagents/tab.md": "sha256:26faf6bf60b8b399f3e04212a65698f2b7d5e9f98e12025af36e0dbb86c44c80",
+        "subagents/wrapped-quotes.md": "sha256:384f8726caa8cb4719d458045ae839d3ff2b8e2b3a48591db3bf174e5c1bd731"
+      },
+      "executables": [],
+      "sources": {
+        "agents/backslash.md": "source/backslash.md",
+        "agents/colon.md": "source/colon.md",
+        "agents/leading-quote.md": "source/leading-quote.md",
+        "agents/letter.md": "source/letter.md",
+        "agents/lines.md": "source/lines.md",
+        "agents/no-form.md": "source/no-form.md",
+        "agents/number-sign.md": "source/number-sign.md",
+        "agents/quotes.md": "source/quotes.md",
+        "agents/spaces.md": "source/spaces.md",
+        "agents/tab.md": "source/tab.md",
+        "agents/wrapped-quotes.md": "source/wrapped-quotes.md"
+      }
+    }
+  ]
+}

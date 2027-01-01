@@ -1,0 +1,17 @@
+{
+  "name": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": "review-kit"
+    },
+    {
+      "name": "fix-kit",
+      "path": "fix-kit"
+    },
+    {
+      "name": "talk-kit",
+      "path": "talk-kit"
+    }
+  ]
+}

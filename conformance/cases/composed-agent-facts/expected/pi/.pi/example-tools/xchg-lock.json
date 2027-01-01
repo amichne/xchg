@@ -12,11 +12,14 @@
         "agents/differs.md": "sha256:14c007b973da6a0b11183f56bceacc044666608a94a612f2211ceff72557dc96",
         "agents/freed.md": "sha256:8643931decfe9cfd772025dd33f28fbf19d3951ce5f576decd8182df856fc0a7",
         "agents/native.md": "sha256:13be60f8dee2b108e7063ddbb09be7e164e90df1867f77282981e77f13b8f2fc",
-        "package.json": "sha256:3a57ab72b2b1e7f3b4e8b75119021b8dd819bac0bba206be184c72790d491656",
-        "prompts/example-tools-bare.md": "sha256:4e1c1bf53c50af3b7a55d32a32645bc88526046260d59759c14b2a97c955a40f",
-        "prompts/example-tools-differs.md": "sha256:974c173a5c6266c9079162ddd6e09a2e3af736c5d784c7d3c19f2c9db7d795c1",
-        "prompts/example-tools-freed.md": "sha256:737169a157a415c2c8594e4a3ab68bccfbb1094ce18d02f58d0ade096c25565e",
-        "prompts/example-tools-native.md": "sha256:77e9000fea4bb9bccc79e2d9400fb5307451691bc5ecabaaaa653e4be683a304"
+        "package.json": "sha256:b7ab1db7c18ae93e7d933d4a358fccbbb430759b09fa0baad8675f04d038c2c2",
+        "prompts/example-tools-bare.md": "sha256:eb68299ffa98a00dc059370f7cb977cafd8b9ab89e19129d765f089220f2e324",
+        "prompts/example-tools-differs.md": "sha256:af62e3c78149f63ec89a554e9dbc795054260e61f97d783cfb97544d3cf61b7b",
+        "prompts/example-tools-freed.md": "sha256:ed8e4875533d1e9176d2eda864c1d27f975d220b1ad1a135a463b1b5f967ce89",
+        "prompts/example-tools-native.md": "sha256:2ab9c4eaebf0ddbcbfdedea37f2c4a76df04b5b11ce2f9b518cc2b38ab503be3",
+        "subagents/bare.md": "sha256:1a0b241c7773a0c6787c1673f6858bd359d06b7f136c32ac17e39cb4b063f28d",
+        "subagents/differs.md": "sha256:d2becd5024e0a3baa5be81f08f700e84223de0c854642df40baf6de060bcbd6f",
+        "subagents/native.md": "sha256:47634f3389a52134ab6a0f304baa37b068c00b1f8c99513006df3a19c31899d8"
       },
       "executables": [],
       "sources": {

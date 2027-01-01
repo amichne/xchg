@@ -1,0 +1,23 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "example-tools"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": "./plugins/review-kit",
+      "description": "Review a change."
+    },
+    {
+      "name": "fix-kit",
+      "source": "./plugins/fix-kit",
+      "description": "Fix a defect."
+    },
+    {
+      "name": "talk-kit",
+      "source": "./plugins/talk-kit",
+      "description": "Talk about a change."
+    }
+  ]
+}

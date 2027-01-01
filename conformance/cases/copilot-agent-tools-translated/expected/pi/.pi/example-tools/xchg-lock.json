@@ -13,14 +13,19 @@
         "agents/planner.agent.md": "sha256:c8c592caf7060b0ae202e05eae3507ec1a42c99e0ab6cf541943f55b928d4a20",
         "agents/reader.agent.md": "sha256:4ab5fb99d85beeec1dbd77461637f21a897067854ff6f08363520cddd13084f6",
         "agents/thinker.agent.md": "sha256:9f45727382c75fbf297edb9ae4c1d167910058c279936895c3a53adfc51ccd86",
-        "package.json": "sha256:65c4be81582c445f2cd70e3562007e76b2403e8b649c7d90700f70335cd54590",
-        "prompts/example-tools-caller.md": "sha256:5c68d9c80eee0823f10ae2b967efd46d87f215bfbd92ba584b2e14b5f3642dae",
-        "prompts/example-tools-finder.md": "sha256:4c8438907a9268afe4e49d36c826244587bf110a8c0bf76644841fd5b3e1ffe8",
-        "prompts/example-tools-planner.md": "sha256:ba8ce6096a2f7414aa0fd63ec244da29ec6cd0e88b05d799afa417840f49d0a9",
-        "prompts/example-tools-reader.md": "sha256:423ee0461526a48d82d6fab1cd6961edbfdbcd6d3245aba993401a365e861f46",
-        "prompts/example-tools-thinker.md": "sha256:b3e97c5e67130f4ee690d4b4a7d4b254bca05765e71a876902f4013b4f566547",
+        "package.json": "sha256:b265a25bbfb23258e7b7e55aeca42f6171ef9a3fd43a6c2ab4033fecbfae9dac",
+        "prompts/example-tools-caller.md": "sha256:d0359a8b1a88af5f94857c721669d3dedd9bf85ba10007f8e00d096f04889625",
+        "prompts/example-tools-finder.md": "sha256:1235a7a85b74b6fd10fea512a617a1d13c75c3981cf34d259c57540203612d3b",
+        "prompts/example-tools-planner.md": "sha256:5a206ff170bcb3fdb472030a11fc817e796bd9b22f4943a437e4adfb782ff78e",
+        "prompts/example-tools-reader.md": "sha256:aae3647cc29bfb6cb34ad70212842aacea39542b0df0c5888b69a107c85a730b",
+        "prompts/example-tools-thinker.md": "sha256:a592d7c5b39501a36a30e0fe25531e21ecd9c887b008e837628b9f9ef90645ac",
         "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
-        "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
+        "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949",
+        "subagents/caller.md": "sha256:523403d14f557364af309d0875532c9648f66ac5dbdc43defb7b37e3c9a350da",
+        "subagents/finder.md": "sha256:7cf60be0da5bf32d7f97c0606bfbe2dcfa770ab8ee2379dff55545540cc72efd",
+        "subagents/planner.md": "sha256:02410af0baeca1ff5da846665f3a38230d591539cad5f5c7cd62c33429462e94",
+        "subagents/reader.md": "sha256:5ddd2d46e2e0f085a563ff650a56affbfcb91593fe7401512363afeca5ab7e34",
+        "subagents/thinker.md": "sha256:fc454410874e57f3e7742838124e41a80ddb1a06a3209621ac1b87c2470cf1e7"
       },
       "executables": []
     }

@@ -254,6 +254,12 @@ PI = Convention(
 CONVENTIONS: dict[str, Convention] = {c.name: c for c in (CLAUDE, CODEX, COPILOT, AMP, PI)}
 
 
+PROMPT_MODEL = (
+    "a Pi prompt has no field for the model, so the prompt runs on the model of the session"
+)
+"""Why the model of an agent is lost in the Pi prompt that xchg makes from it."""
+
+
 @dataclass(frozen=True, slots=True)
 class HookRoute:
     """Two different hosts that both register hook files. `hook_route` makes it."""
@@ -932,26 +938,7 @@ class Builder:
         own = origin == self.target
         match self.target.agent_file:
             case NoAgentFile() as place:
-                target = self.target.name
-                for agent in plugin.of(Agent):
-                    if _never_registers(place, agent, result, plugin.name):
-                        skills = tools = model = f"{target} registers no such agent"
-                        self._lose_apps(plugin, agent, model)
-                    else:
-                        skills = f"xchg knows no {target} field for this list"
-                        tools = (
-                            f"xchg knows no {target} field for the tools, so the agent gets every "
-                            f"tool on {target}"
-                        )
-                        model = (
-                            f"xchg knows no {target} field for the model, so {target} chooses it"
-                        )
-                        if not _states_apps(place):
-                            self._lose_apps(plugin, agent, self._no_apps_field())
-                    self._lose_preload(plugin, agent, agent.skills, skills)
-                    self._lose_tools(plugin, agent, tools)
-                    self._lose_model(plugin, agent, model)
-                    self._lose_denials(plugin, origin, agent, result)
+                self._lose_agents(plugin, origin, place, result)
             case ToolTable() as table:
                 paths = found(result, self.target.name, Kind.SKILL, named)
                 held = {
@@ -1141,6 +1128,48 @@ class Builder:
             f"Agent {agent.name!r} has every tool except those in {agenttools.DENIED!r} of claude, "
             f"which the IR cannot hold, so {self.target.name} denies none of them"
         )
+
+    def _lose_agents(
+        self, plugin: Plugin, origin: Convention, place: NoAgentFile, result: Mapping[str, File]
+    ) -> None:
+        """Report what a target loses that registers no agent from a file of a plugin."""
+        target = self.target.name
+        for agent in plugin.of(Agent):
+            if self.target is PI:
+                self._lose_in_prompt(plugin, agent)
+                self._lose_denials(plugin, origin, agent, result)
+                continue
+            if _never_registers(place, agent, result, plugin.name):
+                skills = tools = model = f"{target} registers no such agent"
+                self._lose_apps(plugin, agent, model)
+            else:
+                skills = f"xchg knows no {target} field for this list"
+                tools = (
+                    f"xchg knows no {target} field for the tools, so the agent gets every "
+                    f"tool on {target}"
+                )
+                model = f"xchg knows no {target} field for the model, so {target} chooses it"
+                if not _states_apps(place):
+                    self._lose_apps(plugin, agent, self._no_apps_field())
+            self._lose_preload(plugin, agent, agent.skills, skills)
+            self._lose_tools(plugin, agent, tools)
+            self._lose_model(plugin, agent, model)
+            self._lose_denials(plugin, origin, agent, result)
+
+    def _lose_in_prompt(self, plugin: Plugin, agent: Agent) -> None:
+        """Report what a Pi prompt does not state. `hosts/pi.py` reports on the profile.
+
+        An agent with a tool limit has its model reported there, so that it is not said twice.
+        """
+        self._lose_apps(plugin, agent, self._no_apps_field())
+        self._lose_preload(plugin, agent, agent.skills, "a Pi prompt has no field for this list")
+        tools = (
+            "a Pi prompt has no field for the tools, so the prompt runs with every tool of the "
+            "session"
+        )
+        self._lose_tools(plugin, agent, tools)
+        if agent.tools == EveryTool():
+            self._lose_model(plugin, agent, PROMPT_MODEL)
 
     def _lose_tools(self, plugin: Plugin, agent: Agent, reason: str) -> None:
         match agent.tools:

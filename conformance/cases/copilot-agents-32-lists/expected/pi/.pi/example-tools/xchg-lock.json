@@ -10,7 +10,7 @@
       "files": {
         "agents/x.md": "sha256:99320361b02ad74a0a92a40433259f66f3d236c37d7f94000cc1662d06e659a6",
         "package.json": "sha256:7025c897adcc8d1dddda444e852ac059b015698195e38852597b02d1b17bfaae",
-        "prompts/example-tools-x.md": "sha256:ec4225cd12f01370d92190a3cbbd0c5a13233c2614c7e3b7a6b3c97ea0e8d999"
+        "prompts/example-tools-x.md": "sha256:861d80a7cd3a0162240b8c622c4ec32ab8aa3f44f336cba966271d58bbafdd4a"
       },
       "executables": []
     }

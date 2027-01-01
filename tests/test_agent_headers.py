@@ -497,7 +497,7 @@ def test_a_denied_tool_does_not_reach_another_host(listed: str, value: str, tmp_
     assert [f for f in same.findings if f.subject == "agents/critic.md"] == []
     for target in ("codex", "amp", "pi"):
         details = [f.detail for f in HOSTS[target].project(market, tmp_path).findings]
-        assert any("gets every tool" in detail for detail in details)
+        assert any("every tool" in detail for detail in details)
         assert not any("disallowedTools" in detail for detail in details)
 
 

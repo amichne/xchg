@@ -9,13 +9,13 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/critic.md",
-    "detail": "Agent 'critic' preloads review, plan: xchg knows no pi field for this list"
+    "detail": "Agent 'critic' preloads review, plan: a Pi prompt has no field for this list"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/navigator.md",
-    "detail": "Agent 'navigator' preloads plan: xchg knows no pi field for this list"
+    "detail": "Agent 'navigator' preloads plan: a Pi prompt has no field for this list"
   },
   {
     "plugin": "review-kit",
