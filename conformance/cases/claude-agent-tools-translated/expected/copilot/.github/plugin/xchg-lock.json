@@ -8,9 +8,12 @@
       "name": "review-kit",
       "path": ".github/plugin/review-kit",
       "files": {
+        "agents/barred.md": "sha256:757ed23ced1ea0434570dd836b56245dc02b6e1de6a21b7806c8319f64cac2b9",
         "agents/caller.md": "sha256:54c2945342590057bac0469f605ffb3436b578c7fd0c43700e7c397b3a57b620",
         "agents/finder.md": "sha256:a6da2e5fb3d28645ab1a5fb6309900f90cb1b8571177a3789f38335949f55845",
+        "agents/free.md": "sha256:b86250eac152399fc05092502211b4c0e8b0cea1cc832ba7cdc57838d5075496",
         "agents/keeper.md": "sha256:d3b5564e628b538aaedbde57ca1ae291b5e9b14ad93e1ae36b835c7dad0fe75a",
+        "agents/limited.md": "sha256:ab25777ffa50f94fe2f08eefecbe19dbcab9a69a88160ee4531398d7180d71ee",
         "agents/planner.md": "sha256:2a88fe6f57cfb5d7a828171e70a36a55650dbba15162cd0416217a75bdf7697c",
         "agents/reader.md": "sha256:509efa04635239408983a94b5964a94dda0ff191ab646564387a9c1956227419",
         "agents/unnamed.md": "sha256:56125f8372a6bddabd5c696bce69b227d23dd7175067bd1ec138171fd2a2ceba",

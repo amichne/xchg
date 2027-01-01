@@ -9,7 +9,7 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/guard.md",
-    "detail": "Agent 'guard' has the key 'disallowedTools' of claude: xchg knows no pi field for it, so pi denies none of its tools"
+    "detail": "Agent 'guard' has every tool except those in 'disallowedTools' of claude, which the IR cannot hold, so pi denies none of them"
   },
   {
     "plugin": "review-kit",

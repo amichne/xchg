@@ -32,6 +32,19 @@
         },
         {
           "kind": "AGENT",
+          "name": "barred",
+          "path": "agents/barred.md",
+          "description": "Use no tool.",
+          "tools": {
+            "type": "NONE"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
           "name": "caller",
           "path": "agents/caller.md",
           "description": "Use a skill.",
@@ -66,6 +79,19 @@
         },
         {
           "kind": "AGENT",
+          "name": "free",
+          "path": "agents/free.md",
+          "description": "Use all but the shell.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
           "name": "keeper",
           "path": "agents/keeper.md",
           "description": "Read and keep to one server.",
@@ -76,6 +102,22 @@
               "Read",
               "Skill",
               "mcp__docs__*"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "limited",
+          "path": "agents/limited.md",
+          "description": "Read and run nothing.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
             ]
           },
           "model": {

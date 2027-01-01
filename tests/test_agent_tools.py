@@ -143,6 +143,55 @@ def test_an_empty_list_without_a_documented_meaning_rejects() -> None:
     assert outcome.value.message.startswith(WHERE + ": ")
 
 
+DENIALS: dict[str, tuple[str, str, Tools]] = {
+    "one of two": ("Read, Bash", "Bash", OnlyTools((READ,))),
+    "a tool that is not listed": ("Read", "Bash", OnlyTools((READ,))),
+    "a part of a search": ("Read, Grep, Glob", "[Glob]", claude("Read", "Grep")),
+    "a name of the host": ("Read, WebFetch", "WebFetch", OnlyTools((READ,))),
+    "a block list": ("Read, Bash", "\n  - Bash", OnlyTools((READ,))),
+    "a specifier": ("Read, Bash", "Bash(git push *)", OnlyTools((READ,))),
+    "a listed specifier": ("Read, Bash(git log *)", "Bash", OnlyTools((READ,))),
+    "the old name of a tool": ("Read, Agent(a, b)", "Task", OnlyTools((READ,))),
+    "a server": ("Read, mcp__x__a, mcp__x, mcp__xy", "mcp__x", claude("Read", "mcp__xy")),
+    "a server with a star": ("mcp__x__*, mcp__y__*", "mcp__x__*", claude("mcp__y__*")),
+    "every server": ("Read, mcp__x__a", "mcp__*", OnlyTools((READ,))),
+    "one tool of a listed server": ("mcp__x__*", "mcp__x__a", claude("mcp__x__*")),
+    "another case": ("Read, Bash", "bash", OnlyTools((READ, SHELL))),
+    "no name": ("Read, Bash", "[]", OnlyTools((READ, SHELL))),
+    "each tool": ("Read, Bash", "Bash, Read", NoTool()),
+}
+
+
+@pytest.mark.parametrize(("listed", "denied", "value"), DENIALS.values(), ids=DENIALS)
+def test_a_denied_tool_is_not_in_the_list(listed: str, denied: str, value: Tools) -> None:
+    for text in (
+        f"tools: {listed}\ndisallowedTools: {denied}\n",
+        f"disallowedTools: {denied}\ntools: {listed}\n",
+    ):
+        assert agenttools.read(framed(text), CLAUDE, WHERE) == value
+
+
+@pytest.mark.parametrize("denied", ["", "null", "{a: b}", "Read,", "[Bash,\n  Read]"])
+def test_an_unclear_denial_beside_a_list_rejects(denied: str) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = agenttools.read(
+            framed(f"tools: Read, Bash\ndisallowedTools: {denied}\n"), CLAUDE, WHERE
+        )
+    assert outcome.value.code == "UNDECIDABLE_TOOLS"
+
+
+@pytest.mark.parametrize("denied", ["Bash", "", "{a: b}"])
+def test_a_denial_without_a_list_leaves_every_tool(denied: str) -> None:
+    """The IR has no value for it, and a projection reports the key."""
+    data = framed(f"disallowedTools: {denied}\n")
+    assert agenttools.read(data, CLAUDE, WHERE) == EveryTool()
+
+
+def test_copilot_has_no_key_that_denies() -> None:
+    data = framed("tools: [read, execute]\ndisallowedTools: execute\n")
+    assert agenttools.read(data, COPILOT, WHERE) == OnlyTools((READ, SHELL))
+
+
 TRANSLATIONS: dict[str, tuple[NativeTools, agenttools.ToolTable, Translated]] = {
     "a half of a search": (claude("Grep"), COPILOT, Translated(OnlyTools((SEARCH,)), ())),
     "the web": (

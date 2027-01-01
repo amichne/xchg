@@ -20,6 +20,12 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
+    "subject": "agents/free.md",
+    "detail": "Agent 'free' has every tool except those in 'disallowedTools' of claude, which the IR cannot hold, so copilot denies none of them"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
     "subject": "agents/keeper.md",
     "detail": "Agent 'keeper' may use 'Skill' of claude: xchg knows no copilot name for it, so the agent does not get it on copilot"
   },
@@ -38,14 +44,14 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
-    "subject": "agents/reader.md",
-    "detail": "Agent 'reader' has the key 'disallowedTools' of claude, which xchg does not write for copilot, so copilot denies none of its tools"
+    "subject": "agents/unread.md",
+    "detail": "Agent 'unread' has the key 'color' of claude, which xchg does not write for copilot"
   },
   {
     "plugin": "review-kit",
-    "code": "DROPPED",
-    "subject": "agents/unread.md",
-    "detail": "Agent 'unread' has the key 'color' of claude, which xchg does not write for copilot"
+    "code": "REWRITTEN",
+    "subject": "agents/barred.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
   },
   {
     "plugin": "review-kit",
@@ -62,7 +68,19 @@
   {
     "plugin": "review-kit",
     "code": "REWRITTEN",
+    "subject": "agents/free.md",
+    "detail": "Wrote the header of the agent from the IR, without the other keys of the file"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
     "subject": "agents/keeper.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/limited.md",
     "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
   },
   {

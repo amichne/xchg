@@ -32,6 +32,12 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
+    "subject": "agents/barred.md",
+    "detail": "Agent 'barred' may use no tool: xchg knows no codex field for the tools, so the agent gets every tool on codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
     "subject": "agents/caller.md",
     "detail": "Agent 'caller' may use only Skill of claude: xchg knows no codex field for the tools, so the agent gets every tool on codex"
   },
@@ -44,8 +50,20 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
+    "subject": "agents/free.md",
+    "detail": "Agent 'free' has every tool except those in 'disallowedTools' of claude, which the IR cannot hold, so codex denies none of them"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
     "subject": "agents/keeper.md",
     "detail": "Agent 'keeper' may use only Read, Skill, mcp__docs__* of claude: xchg knows no codex field for the tools, so the agent gets every tool on codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/limited.md",
+    "detail": "Agent 'limited' may use only READ: xchg knows no codex field for the tools, so the agent gets every tool on codex"
   },
   {
     "plugin": "review-kit",
@@ -57,13 +75,13 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/reader.md",
-    "detail": "Agent 'reader' has the key 'disallowedTools' of claude: xchg knows no codex field for it, so codex denies none of its tools"
+    "detail": "Agent 'reader' may use only Read, WebFetch of claude: xchg knows no codex field for the tools, so the agent gets every tool on codex"
   },
   {
     "plugin": "review-kit",
-    "code": "DROPPED",
-    "subject": "agents/reader.md",
-    "detail": "Agent 'reader' may use only Read, WebFetch of claude: xchg knows no codex field for the tools, so the agent gets every tool on codex"
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/barred.md",
+    "detail": "Codex plugins do not register AGENT components"
   },
   {
     "plugin": "review-kit",
@@ -80,7 +98,19 @@
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
+    "subject": "agents/free.md",
+    "detail": "Codex plugins do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
     "subject": "agents/keeper.md",
+    "detail": "Codex plugins do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/limited.md",
     "detail": "Codex plugins do not register AGENT components"
   },
   {

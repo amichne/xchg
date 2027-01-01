@@ -8,6 +8,12 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
+    "subject": "agents/barred.md",
+    "detail": "Agent 'barred' may use no tool: xchg knows no amp field for the tools, so the agent gets every tool on amp"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
     "subject": "agents/caller.md",
     "detail": "Agent 'caller' may use only Skill of claude: xchg knows no amp field for the tools, so the agent gets every tool on amp"
   },
@@ -20,8 +26,20 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
+    "subject": "agents/free.md",
+    "detail": "Agent 'free' has every tool except those in 'disallowedTools' of claude, which the IR cannot hold, so amp denies none of them"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
     "subject": "agents/keeper.md",
     "detail": "Agent 'keeper' may use only Read, Skill, mcp__docs__* of claude: xchg knows no amp field for the tools, so the agent gets every tool on amp"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/limited.md",
+    "detail": "Agent 'limited' may use only READ: xchg knows no amp field for the tools, so the agent gets every tool on amp"
   },
   {
     "plugin": "review-kit",
@@ -33,13 +51,13 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/reader.md",
-    "detail": "Agent 'reader' has the key 'disallowedTools' of claude: xchg knows no amp field for it, so amp denies none of its tools"
+    "detail": "Agent 'reader' may use only Read, WebFetch of claude: xchg knows no amp field for the tools, so the agent gets every tool on amp"
   },
   {
     "plugin": "review-kit",
-    "code": "DROPPED",
-    "subject": "agents/reader.md",
-    "detail": "Agent 'reader' may use only Read, WebFetch of claude: xchg knows no amp field for the tools, so the agent gets every tool on amp"
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/barred.md",
+    "detail": "Amp bundles do not register AGENT components"
   },
   {
     "plugin": "review-kit",
@@ -56,7 +74,19 @@
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
+    "subject": "agents/free.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
     "subject": "agents/keeper.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/limited.md",
     "detail": "Amp bundles do not register AGENT components"
   },
   {

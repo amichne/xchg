@@ -155,8 +155,8 @@ def test_a_lost_key_that_denies_tools_is_dropped(target: str, line: str, tmp_pat
     assert [finding for finding in findings if finding[0] is Code.DROPPED] == [
         (
             Code.DROPPED,
-            f"Agent 'critic' has the key 'disallowedTools' of claude: xchg knows no {target} field "
-            f"for it, so {target} denies none of its tools",
+            "Agent 'critic' has every tool except those in 'disallowedTools' of claude, which the "
+            f"IR cannot hold, so {target} denies none of them",
         )
     ]
 
@@ -166,4 +166,6 @@ def test_a_key_that_may_deny_tools_is_dropped(target: str, tmp_path: Path) -> No
     document = "---\ndescription: 'Look\n  here.'\ndisallowedTools: Bash\n---\nFind it.\n"
     _, findings = losses(tmp_path, target, EveryTool(), InheritedModel(), document=document)
     ((_, detail),) = [finding for finding in findings if finding[0] is Code.DROPPED]
-    assert detail.startswith("Agent 'critic' can have the key 'disallowedTools' of claude: ")
+    assert detail.startswith(
+        "Agent 'critic' can have the key 'disallowedTools' of claude, which xchg cannot read, "
+    )

@@ -338,9 +338,9 @@ def test_a_key_that_denies_tools_is_lost_with_a_warning(tmp_path: Path) -> None:
     assert text == '---\nname: critic\ndescription: "Look."\n---\n'
     lost = [detail for code, detail in findings if code is Code.DROPPED]
     assert lost == [
+        "Agent 'critic' has every tool except those in 'disallowedTools' of claude, which the IR "
+        "cannot hold, so copilot denies none of them",
         "Agent 'critic' has the key 'color' of claude, which xchg does not write for copilot",
-        "Agent 'critic' has the key 'disallowedTools' of claude, which xchg does not write for "
-        "copilot, so copilot denies none of its tools",
     ]
     same, findings = projected(tmp_path, "claude", document, critic(EveryTool()))
     assert (same, findings) == (document, [])
@@ -435,3 +435,38 @@ def test_a_description_that_only_the_target_reads_stays(tmp_path: Path) -> None:
     document = "---\nname: critic\ndescription: &d Look.\n---\nFind it.\n"
     same, _ = projected(tmp_path, "copilot", document, critic(EveryTool(), text="critic"))
     assert same == document
+
+
+def claude_tree(root: Path, document: str) -> Marketplace:
+    path = root / "plugins/kit/agents/critic.md"
+    path.parent.mkdir(parents=True)
+    _ = path.write_text(document)
+    catalog = root / ".claude-plugin/marketplace.json"
+    catalog.parent.mkdir()
+    _ = catalog.write_text(
+        '{"name": "tools", "owner": {"name": "a"}, '
+        '"plugins": [{"name": "kit", "source": "./plugins/kit"}]}'
+    )
+    return HOSTS["claude"].ingest(root)
+
+
+@pytest.mark.parametrize(
+    ("listed", "value"), [("Read, Bash", "[read]"), ("Bash", "[]")], ids=["one left", "none left"]
+)
+def test_a_denied_tool_does_not_reach_another_host(listed: str, value: str, tmp_path: Path) -> None:
+    """The list of the IR is already without it, so the lost key is no loss."""
+    document = (
+        f"---\nname: critic\ndescription: Look.\ntools: {listed}\ndisallowedTools: Bash\n---\nX.\n"
+    )
+    market = claude_tree(tmp_path, document)
+    projection = HOSTS["copilot"].project(market, tmp_path)
+    (data,) = [f.data for path, f in projection.files.items() if path.endswith("critic.md")]
+    assert f"tools: {value}\n" in data.decode()
+    assert not [f for f in projection.findings if "disallowedTools" in f.detail]
+    same = HOSTS["claude"].project(market, tmp_path)
+    assert same.files["plugins/kit/agents/critic.md"].data.decode() == document
+    assert [f for f in same.findings if f.subject == "agents/critic.md"] == []
+    for target in ("codex", "amp", "pi"):
+        details = [f.detail for f in HOSTS[target].project(market, tmp_path).findings]
+        assert any("gets every tool" in detail for detail in details)
+        assert not any("disallowedTools" in detail for detail in details)

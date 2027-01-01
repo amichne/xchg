@@ -735,6 +735,7 @@ class Builder:
         The result has each agent without a tool that the target has no form for.
         """
         withheld: dict[str, Fate] = {}
+        own = origin == self.target
         match self.target.agent_file:
             case NoAgentFile():
                 reason = f"xchg knows no {self.target.name} field for this list"
@@ -753,7 +754,8 @@ class Builder:
                 started = found(result, self.target.name, Kind.AGENT, named)
                 for agent in plugin.of(Agent):
                     tools = self._tools(plugin, agent, table)
-                    if tools == NoTool() and table.empty is EmptyList.UNDOCUMENTED:
+                    unsayable = tools == NoTool() and table.empty is EmptyList.UNDOCUMENTED
+                    if unsayable and not (own and _says_no_tool(result, agent, table)):
                         withheld[agent.path] = self._withhold(plugin, agent, result)
                         continue
                     if agent.path in started:
@@ -904,14 +906,7 @@ class Builder:
         )
         detail = f"Wrote the header of the agent from the IR, {reason}"
         self.note(plugin.name, Code.REWRITTEN, agent.path, detail)
-        for key in dropped:
-            detail = (
-                f"Agent {agent.name!r} has the key {key!r} of {origin.name}, which xchg does not "
-                f"write for {self.target.name}"
-            )
-            if key == agenttools.DENIED:
-                detail += f", so {self.target.name} denies none of its tools"
-            self.note(plugin.name, Code.DROPPED, agent.path, detail)
+        self._lose_keys(plugin, origin, agent, dropped)
         if agent.description == agent.name:
             match agentfile.described(file.data):
                 case Text():
@@ -924,6 +919,28 @@ class Builder:
                         f"read the one in {agent.path}: {reason}"
                     )
             self.note(plugin.name, Code.DERIVED, agent.path, detail)
+
+    def _lose_keys(
+        self, plugin: Plugin, origin: Convention, agent: Agent, dropped: tuple[str, ...]
+    ) -> None:
+        """Report each header key of the origin that states no fact of the IR."""
+        for key in dropped:
+            if key != agenttools.DENIED:
+                detail = (
+                    f"Agent {agent.name!r} has the key {key!r} of {origin.name}, which xchg does "
+                    f"not write for {self.target.name}"
+                )
+            elif agent.tools == EveryTool():
+                detail = self._denials(agent)
+            else:
+                continue  # the list in the IR is already without these tools
+            self.note(plugin.name, Code.DROPPED, agent.path, detail)
+
+    def _denials(self, agent: Agent) -> str:
+        return (
+            f"Agent {agent.name!r} has every tool except those in {agenttools.DENIED!r} of claude, "
+            f"which the IR cannot hold, so {self.target.name} denies none of them"
+        )
 
     def _lose_tools(self, plugin: Plugin, agent: Agent) -> None:
         match agent.tools:
@@ -955,22 +972,23 @@ class Builder:
         self.note(plugin.name, Code.DROPPED, agent.path, detail)
 
     def _lose_denials(self, plugin: Plugin, agent: Agent, result: dict[str, File]) -> None:
-        """Report the key that denies tools. The IR has no field for it, so only the file tells."""
+        """Report a key that denies tools to an agent with every other one. Only the file tells.
+
+        The IR has a list without the denied tools, and `_lose_tools` reports that.
+        """
         file = result.get(agent.path)
-        if file is None:  # a directory states nothing
+        if file is None or agent.tools != EveryTool():  # a directory states nothing
             return
-        target, key = self.target.name, agenttools.DENIED
-        match headerkey.find(file.data, key):
+        match headerkey.find(file.data, agenttools.DENIED):
             case Found():
-                has, reason = "has", f"xchg knows no {target} field for it"
+                detail = self._denials(agent)
             case Undecidable(reason):
-                has = "can have"
+                detail = (
+                    f"Agent {agent.name!r} can have the key {agenttools.DENIED!r} of claude, which "
+                    f"xchg cannot read, so {self.target.name} denies none of its tools: {reason}"
+                )
             case Absent() | Unframed() | Opaque():
                 return
-        detail = (
-            f"Agent {agent.name!r} {has} the key {key!r} of claude: {reason}, so {target} denies "
-            "none of its tools"
-        )
         self.note(plugin.name, Code.DROPPED, agent.path, detail)
 
     def _lose_preload(
@@ -1574,6 +1592,15 @@ def _names_one(spelling: str, paths: set[str]) -> bool:
     """Whether a manifest value is one of these paths in the plugin, in any spelling."""
     named = _named_path(spelling)
     return named is not None and str(named) in paths
+
+
+def _says_no_tool(files: Mapping[str, File], agent: Agent, table: ToolTable) -> bool:
+    """Whether the host itself reads in the file that the agent has no tool."""
+    file = files.get(agent.path)
+    try:
+        return file is not None and agenttools.read(file.data, table, agent.path) == NoTool()
+    except Rejected:
+        return False
 
 
 def component_file(files: Mapping[str, File], component: Component, plugin: str) -> File:

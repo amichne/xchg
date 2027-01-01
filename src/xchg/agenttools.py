@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from xchg import headervalue
 from xchg.frontmatter import Unframed
@@ -20,9 +21,19 @@ from xchg.headerkey import Absent, Found, Opaque, Undecidable, find
 from xchg.ir import Capability, EveryTool, NativeTools, NoTool, OnlyTools, Tools
 from xchg.jsonvalue import Rejected
 
+if TYPE_CHECKING:
+    from xchg.blockyaml import Entry
+
 KEY = "tools"
 DENIED = "disallowedTools"
-"""The key of Claude for tools that the agent must not use. The IR has no field for it."""
+"""The key of Claude for tools that the agent must not use. The IR has no field for it.
+
+A list is read without them. So the key says something of its own only where no list stands.
+"""
+RENAMED = {"Task": "Agent"}
+"""Each former name of a tool of Claude that its agent files can still have."""
+_SERVER = "mcp__"
+"""The start of an entry for an MCP server of Claude, or for one of its tools."""
 
 type Tool = tuple[str, ...]
 """The names that one tool of a host has. The first one is the name that xchg writes."""
@@ -78,6 +89,8 @@ class ToolTable:
     """Whether the host ignores the case of a name. The table has each name in lower case then."""
     form: Form
     empty: EmptyList
+    denied: str | None
+    """The key for tools that the agent must not use. None for a host without one."""
     every: str | None
     """The name that, alone in a list, means every tool as no key does. None without such a name."""
 
@@ -122,6 +135,7 @@ CLAUDE = ToolTable(
     any_case=False,
     form=Form.COMMA_STRING,
     empty=EmptyList.UNDOCUMENTED,
+    denied=DENIED,
     every=None,
 )
 COPILOT = ToolTable(
@@ -134,6 +148,7 @@ COPILOT = ToolTable(
     any_case=True,
     form=Form.FLOW_LIST,
     empty=EmptyList.NO_TOOL,
+    denied=None,
     every="*",
 )
 
@@ -216,27 +231,65 @@ def translated(tools: NativeTools, target: ToolTable) -> Translated:
 
 
 def read(data: bytes, table: ToolTable, where: str) -> Tools:
-    """The tools that the agent file allows. A file that cannot hold the key allows every one."""
+    """The tools that the agent file allows. A file that cannot hold the key allows every one.
+
+    A list is without each tool that the file denies. `EVERY` without a tool has no value in the
+    IR, so a denial without a list is not read here.
+    """
     match find(data, KEY):
         case Absent() | Unframed() | Opaque():
             return EveryTool()
         case Undecidable(reason):
             raise _undecidable(where, reason)
         case Found(entry=entry):
-            listed = headervalue.texts(entry)
-            text = headervalue.text(entry)
-            if listed == ():
+            names = _listed(entry, KEY, where)
+            if not names:
                 return _empty(table, where)
-            if listed is not None:
-                names = listed if all(_names(item) == (item,) for item in listed) else None
-            else:
-                names = None if text is None else _names(text)
-            if names is None:
-                raise _undecidable(
-                    where,
-                    f"{KEY!r} must be names with commas between them on one line, or a list of names",
-                )
-            return table.meaning(names)
+            denied = () if table.denied is None else _denied(data, table.denied, where)
+            left = tuple(name for name in names if not any(_denies(one, name) for one in denied))
+            return table.meaning(left) if left else NoTool()
+
+
+def _denied(data: bytes, key: str, where: str) -> tuple[str, ...]:
+    match find(data, key):
+        case Absent() | Unframed() | Opaque():
+            return ()
+        case Undecidable(reason):
+            raise _undecidable(where, reason)
+        case Found(entry=entry):
+            return _listed(entry, key, where)
+
+
+def _denies(denied: str, name: str) -> bool:
+    """Whether Claude removes a listed name. An entry for a part of a tool removes the whole one."""
+    tool, listed = _tool(denied), _tool(name)
+    if not tool.startswith(_SERVER):
+        return tool == listed
+    server = tool.removesuffix("*").removesuffix("__")
+    if tool != server:
+        return listed == server or listed.startswith(server + "__")
+    return listed == tool or ("__" not in tool[len(_SERVER) :] and listed.startswith(tool + "__"))
+
+
+def _tool(name: str) -> str:
+    """The tool of an entry, without the part in parentheses and by its present name."""
+    tool = name.partition("(")[0].strip()
+    return RENAMED.get(tool, tool)
+
+
+def _listed(entry: Entry, key: str, where: str) -> tuple[str, ...]:
+    """The names in the value of a key. An empty list has none."""
+    listed = headervalue.texts(entry)
+    if listed is not None:
+        names = listed if all(_names(item) == (item,) for item in listed) else None
+    else:
+        text = headervalue.text(entry)
+        names = None if text is None else _names(text)
+    if names is None:
+        raise _undecidable(
+            where, f"{key!r} must be names with commas between them on one line, or a list of names"
+        )
+    return names
 
 
 def _empty(table: ToolTable, where: str) -> NoTool:

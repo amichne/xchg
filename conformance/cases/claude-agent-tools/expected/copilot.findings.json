@@ -3,7 +3,7 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/guard.md",
-    "detail": "Agent 'guard' has the key 'disallowedTools' of claude, which xchg does not write for copilot, so copilot denies none of its tools"
+    "detail": "Agent 'guard' has every tool except those in 'disallowedTools' of claude, which the IR cannot hold, so copilot denies none of them"
   },
   {
     "plugin": "review-kit",

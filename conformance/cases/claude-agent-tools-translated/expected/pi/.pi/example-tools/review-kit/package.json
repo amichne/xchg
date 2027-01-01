@@ -12,9 +12,12 @@
       "./skills/review"
     ],
     "prompts": [
+      "./prompts/example-tools-barred.md",
       "./prompts/example-tools-caller.md",
       "./prompts/example-tools-finder.md",
+      "./prompts/example-tools-free.md",
       "./prompts/example-tools-keeper.md",
+      "./prompts/example-tools-limited.md",
       "./prompts/example-tools-planner.md",
       "./prompts/example-tools-reader.md",
       "./prompts/example-tools-unnamed.md",
