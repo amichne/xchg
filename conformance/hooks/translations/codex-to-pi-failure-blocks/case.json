@@ -1,0 +1,56 @@
+{
+  "source": "codex",
+  "target": "pi",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "FAILURE_BLOCKS"
+        }
+      ]
+    },
+    {
+      "position": 1,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "FAILURE_BLOCKS"
+        },
+        {
+          "type": "VARIABLE_NOT_DOCUMENTED",
+          "variable": "PLUGIN_DATA"
+        }
+      ]
+    },
+    {
+      "position": 2,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "NOT_STATED",
+          "written": "EXACT"
+        },
+        {
+          "type": "STATUS_NOT_ALWAYS_SHOWN",
+          "status": "Checking"
+        },
+        {
+          "type": "FAILURE_BLOCKS"
+        }
+      ]
+    },
+    {
+      "position": 3,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "MATCHER",
+        "where": "PreToolUse[3].matcher"
+      }
+    }
+  ]
+}

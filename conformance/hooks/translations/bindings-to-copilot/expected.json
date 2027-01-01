@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "bash": "true"
+      }
+    ],
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "${PLUGIN_ROOT}/guard.sh",
+        "timeoutSec": 5,
+        "matcher": "Bash"
+      },
+      {
+        "type": "command",
+        "bash": "ls $CLAUDE_PROJECT_DIR",
+        "matcher": "Edit|Write"
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "true",
+        "matcher": "bash"
+      }
+    ]
+  }
+}

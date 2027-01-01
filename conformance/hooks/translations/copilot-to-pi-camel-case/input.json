@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "hooks": {
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "true"
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "bash": "true"
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "true",
+        "matcher": "bash"
+      }
+    ],
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "sh ${COPILOT_PLUGIN_ROOT}/guard.sh",
+        "timeoutSec": 5,
+        "matcher": "Bash"
+      }
+    ]
+  }
+}

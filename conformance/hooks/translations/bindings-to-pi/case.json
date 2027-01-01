@@ -1,0 +1,62 @@
+{
+  "source": "codex",
+  "target": "pi",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "NOT_STATED",
+          "written": "EXACT"
+        },
+        {
+          "type": "STATUS_NOT_ALWAYS_SHOWN",
+          "status": "Checking"
+        },
+        {
+          "type": "FAILURE_BLOCKS"
+        }
+      ]
+    },
+    {
+      "position": 1,
+      "outcome": "SAME"
+    },
+    {
+      "position": 2,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "MISSING_ROWS",
+        "rows": [
+          {
+            "type": "PAYLOAD",
+            "payload": "CAMEL_CASE"
+          }
+        ]
+      }
+    },
+    {
+      "position": 3,
+      "outcome": "SAME"
+    },
+    {
+      "position": 4,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "STATUS_NOT_ALWAYS_SHOWN",
+          "status": "Tidying"
+        },
+        {
+          "type": "VARIABLE_WIDER_SCOPE",
+          "variable": "CLAUDE_PROJECT_DIR",
+          "read": "NO_ROW",
+          "written": "EVERY_HOOK"
+        }
+      ]
+    }
+  ]
+}

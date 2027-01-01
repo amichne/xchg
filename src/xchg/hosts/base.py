@@ -764,7 +764,7 @@ class Builder:
                 for component in plugin.of(Hooks):
                     data = component_file(files, component, plugin.name).data
                     _ = utf8(data, f"{plugin.name}: {component.path}")
-                    sources[component.path] = SourceFile(component.path, data)
+                    sources[component.path] = SourceFile(route.source, component.path, data)
                 return AuthoredHooks(route, tuple(sources.values()))
 
     def _found_by_target(
@@ -1419,7 +1419,7 @@ class Builder:
 
         A field that belongs to no hook is lost only when nothing else names its file.
         """
-        translated = translate_files(route.source, route.target, sources)
+        translated = translate_files(route.target, sources)
         for file in translated.files:
             for entry in file.entries if self._shared(plugin, file.path) else file.accounted:
                 self.findings += findings(plugin.name, entry)

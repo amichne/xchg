@@ -1,0 +1,35 @@
+{
+  "source": "pi",
+  "target": "codex",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "VARIABLE_NOT_DOCUMENTED",
+          "variable": "CLAUDE_PROJECT_DIR"
+        }
+      ]
+    },
+    {
+      "position": 1,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "EXACT",
+          "written": "NOT_STATED"
+        },
+        {
+          "type": "FAILURE_ALLOWS"
+        }
+      ]
+    },
+    {
+      "position": 2,
+      "outcome": "SAME"
+    }
+  ]
+}

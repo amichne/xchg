@@ -1,0 +1,25 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 3,
+  "bindings": [
+    {
+      "event": "PRE_TOOL",
+      "payload": "SNAKE_CASE",
+      "tool": "SHELL",
+      "command": "python3 ${XCHG_PLUGIN_ROOT}/hooks/guard.py"
+    },
+    {
+      "event": "PRE_TOOL",
+      "payload": "SNAKE_CASE",
+      "tool": "FILE_EDIT",
+      "command": "ls $PLUGIN_DATA"
+    },
+    {
+      "event": "PRE_TOOL",
+      "payload": "SNAKE_CASE",
+      "tool": "FILE_EDIT",
+      "command": "true",
+      "status": "Checking"
+    }
+  ]
+}

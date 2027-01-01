@@ -1,0 +1,18 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 3,
+  "bindings": [
+    {
+      "event": "PRE_TOOL",
+      "payload": "SNAKE_CASE",
+      "tool": "FILE_EDIT",
+      "command": "true"
+    },
+    {
+      "event": "PRE_TOOL",
+      "payload": "SNAKE_CASE",
+      "tool": "FILE_EDIT",
+      "command": "ls $CLAUDE_ENV_FILE"
+    }
+  ]
+}

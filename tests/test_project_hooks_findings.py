@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from itertools import permutations, product
 from typing import TYPE_CHECKING
 
@@ -28,11 +29,17 @@ from xchg.jsonvalue import Rejected, array, dumps, load, member, obj
 from xchg.nativehooks import Field, HookHost, MissingRows, ToolWithPayload, Unmodeled, parse
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from xchg.jsonvalue import Json, JsonObject
 
-CASES = sorted((ROOT / "conformance/hooks/translations").iterdir())
+CASES = sorted(
+    path.parent
+    for path in (ROOT / "conformance/hooks/translations").glob("*/input.json")
+    if not path.parent.name.partition("-to-")[2].startswith("pi-")
+)
+"""The cases from a hook file to a hook file."""
 CLAUDE, CODEX, COPILOT = HookHost
 
 
@@ -46,13 +53,20 @@ def flat(command: str, **fields: Json) -> Json:
 
 
 def file(path: str, hooks: JsonObject, **fields: Json) -> SourceFile:
-    return SourceFile(path, dumps({**fields, "hooks": hooks}))
+    """A file of Claude, until `translated` gives it another host."""
+    return SourceFile(CLAUDE, path, dumps({**fields, "hooks": hooks}))
+
+
+def translated(
+    source: HookHost, target: HookHost, files: Sequence[SourceFile]
+) -> FilesTranslated | NoFileKept:
+    return translate_files(target, [replace(file, host=source) for file in files])
 
 
 def reported(source: HookHost, target: HookHost, *files: SourceFile) -> list[tuple[str, str, str]]:
     return [
         (finding.code.value, finding.subject, finding.detail)
-        for each in translate_files(source, target, files).files
+        for each in translated(source, target, files).files
         for entry in each.accounted
         for finding in findings("kit", entry)
     ]
@@ -211,7 +225,7 @@ def test_one_file_gives_the_same_as_translate_and_a_finding_for_each_loss(case: 
     source, target = (member(HookHost, stated[side], side) for side in ("source", "target"))
     data = (case / "input.json").read_bytes()
     translation = translate(source, target, data)
-    result = translate_files(source, target, [SourceFile("h.json", data)])
+    result = translated(source, target, [SourceFile(CLAUDE, "h.json", data)])
     match result:
         case FilesTranslated(data=written):
             match translation:
@@ -238,7 +252,7 @@ def test_one_file_gives_the_same_as_translate_and_a_finding_for_each_loss(case: 
 def test_several_files_become_one_in_their_order_and_each_finding_names_its_file() -> None:
     first = file("a.json", {"SessionStart": [grouped("a", "startup")]})
     second = file("b.json", {"SessionStart": [grouped("b", "clear")], "Stop": [grouped("c")]})
-    result = translate_files(CLAUDE, COPILOT, [first, second])
+    result = translated(CLAUDE, COPILOT, [first, second])
     assert isinstance(result, FilesTranslated)
     assert load(result.data, "written") == {
         "version": 1,
@@ -253,7 +267,7 @@ def test_several_files_become_one_in_their_order_and_each_finding_names_its_file
 def test_a_second_file_that_names_an_earlier_event_loses_no_hook() -> None:
     first = file("a.json", {"SessionStart": [grouped("a")], "Stop": [grouped("b")]})
     second = file("b.json", {"SessionStart": [grouped("c")]})
-    result = translate_files(CLAUDE, CODEX, [first, second])
+    result = translated(CLAUDE, CODEX, [first, second])
     assert reported(CLAUDE, CODEX, first, second) == []
     assert isinstance(result, FilesTranslated)
     written = obj(obj(load(result.data, "written"), "written")["hooks"], "hooks")
@@ -288,9 +302,7 @@ def numbered(number: int, order: tuple[str, ...]) -> SourceFile:
 def kept(target: HookHost, *files: SourceFile) -> int:
     """How many entries the one file for these files holds."""
     outcomes = [
-        entry.outcome
-        for each in translate_files(CLAUDE, target, files).files
-        for entry in each.entries
+        entry.outcome for each in translated(CLAUDE, target, files).files for entry in each.entries
     ]
     return len([outcome for outcome in outcomes if not isinstance(outcome, Dropped)])
 
@@ -318,7 +330,7 @@ def test_a_file_names_each_root_variable_that_the_target_spells_otherwise(
     entry = flat(command) if source is COPILOT else grouped(command)
     version: JsonObject = {"version": 1} if source is COPILOT else {}
     read = file("h.json", {"Stop": [entry]}, **version)
-    result = translate_files(source, target, [read])
+    result = translated(source, target, [read])
     assert isinstance(result, FilesTranslated)
     assert ("${" + ROOTS[target] + "}").encode() in result.data
     (outcomes,) = result.files
@@ -330,14 +342,14 @@ def test_a_spelling_that_the_target_also_writes_is_no_change_of_the_root() -> No
     command = "$CLAUDE_PLUGIN_ROOT/a.sh"
     kept, dropped = grouped(command), grouped("$PLUGIN_ROOT/a.sh", "other")
     read = file("h.json", {"SessionStart": [kept, dropped]})
-    result = translate_files(CODEX, CLAUDE, [read])
+    result = translated(CODEX, CLAUDE, [read])
     assert isinstance(result, FilesTranslated)
     assert [outcomes.roots for outcomes in result.files] == [()]
 
 
 def test_a_rejection_names_the_file() -> None:
     good = file("a.json", {"Stop": [grouped("a")]})
-    bad = SourceFile("b.json", b'{"hooks": {"Stop": {}}}')
+    bad = SourceFile(CLAUDE, "b.json", b'{"hooks": {"Stop": {}}}')
     with pytest.raises(Rejected, match=r"^b\.json: ") as outcome:
-        _ = translate_files(CLAUDE, CODEX, [good, bad])
+        _ = translated(CLAUDE, CODEX, [good, bad])
     assert outcome.value.code == "INVALID_SHAPE"

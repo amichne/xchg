@@ -2058,12 +2058,18 @@ position. One entry that the target cannot hold does not stop the others:
 | `NotProven` | The hook can start for other tools; it has the coverage that was read and the one that was written |
 | `SourcesWidened` | The hook runs on every session source, so it runs more often; it has the sources that were read |
 | `StatusNotWritten` | The target shows no status message for the hook; it has the text that was left out |
+| `StatusNotAlwaysShown` | The target holds the status message, and shows none in its print and JSON modes; it has the text |
+| `FailureBlocks` | A hook that fails before a tool blocks the call on the target and not on the source |
+| `FailureAllows` | A hook that fails before a tool blocks the call on the source and not on the target |
 | `NotDocumented` | The command names a host variable, and no page says that the target sets it |
 | `NarrowerScope` | The command names a host variable that the target may not set for a hook for which the source sets it; it has the scope on the source and the one on the target |
 | `WiderScope` | The command names a host variable that the target sets for more hooks than the source; it has the scope on the source, or `NO_ROW` where no page of the source names the variable, and the one on the target |
 
 One `Changed` can have several differences, in the order of this table: `NotProven` or
-`SourcesWidened`, then `StatusNotWritten`, then one of the last three for each variable, by name.
+`SourcesWidened`, then `StatusNotWritten` or `StatusNotAlwaysShown`, then `FailureBlocks` or
+`FailureAllows`, then one of the last three for each variable, by name. Only
+[hooks without a hook file](#hooks-without-a-hook-file) have `StatusNotAlwaysShown`, `FailureBlocks`,
+or `FailureAllows`.
 [Parts that a translation can leave out](#parts-that-a-translation-can-leave-out) states when a hook
 is kept without a part.
 
@@ -2249,7 +2255,9 @@ differences name. Tests check this with generated
 files for each of the nine pairs of hosts. Each directory in `conformance/hooks/translations` is a
 case for every implementation: `case.json` has the two hosts, the result, and the outcome of each
 entry as codes, `input.json` is the source file, and `expected.json` is the target file byte for
-byte. No Pkl schema describes `case.json`. The translator has these limits:
+byte. In place of `input.json`, a case can have `bindings.json`, a `HOOK_BINDINGS` document for
+which `source` names the origin. For the target `pi`, `expected.json` is such a document with the
+kept bindings. No Pkl schema describes `case.json`. The translator has these limits:
 
 - The bytes are not the bytes of the source file, even on the same host. `render` writes its own
   layout and the written spelling of each name.
@@ -2269,6 +2277,64 @@ byte. No Pkl schema describes `case.json`. The translator has these limits:
   the first one reach neither `parse` nor an outcome.
 - An outcome has the place of an entry in the file only when `parse` could not model it. The others
   have the position and the binding. `translate_files` adds the place of every entry.
+
+#### Hooks without a hook file
+
+Two functions in `src/xchg/hooktranslate.py` take several sources of hooks. `translate_files` writes
+the file of a host, and `serve` gives bindings for an `Extension`, a target that xchg is to serve
+without a hook file. Its only member is `PI`. Both decide each entry in the same way. A source is a
+`SourceFile`, which a projection uses today, or `SourceBindings`, which states the bindings and their
+origin. No projection calls `serve` or gives `SourceBindings` yet: a projection to Pi still writes
+`native.ts`, and its hooks are outside this function.
+
+A binding has no matcher that was read. Its coverage is the one of the matcher that its origin writes
+for the tool, so it has the outcome of the file that the origin would have for it. When the origin has
+no matcher for the tool, or is Pi, the coverage is `EXACT`.
+
+For the target `PI` these rules apply. They are the contract for an extension that does not exist, so
+no run on Pi covers them:
+
+| Part of a hook | On Pi |
+| --- | --- |
+| each event and set of session sources | is kept |
+| a status message | is kept with `StatusNotAlwaysShown`, unless the source is Pi |
+| a tool | is kept with the coverage `EXACT`, because the target compares the neutral tool. So a matcher of the source with another coverage gives `NotProven` (`TOOLS_NOT_PROVEN`), such as `NOT_STATED` to `EXACT` from Codex |
+| the payload `SNAKE_CASE` | is kept |
+| the payload `CAMEL_CASE` | drops the hook with the missing rows, as on Claude and Codex |
+| `PRE_TOOL` from Claude or Codex | is kept with `FailureBlocks` |
+| `CLAUDE_PROJECT_DIR` in a command | has the scope `EVERY_HOOK`, so a command from Codex or Copilot gets `WiderScope` (`VARIABLE_WIDER_SCOPE`), and one from Claude has no difference |
+| another variable of the table `environment` | is `NotDocumented` |
+
+Pi's documentation of extensions is the source for the status message: `ctx.hasUI` is `false` in
+print mode and JSON mode, and `setStatus` needs it.
+
+`failed_hook` states one fact for each side: what becomes of the tool call when the hook before it
+fails. A hook fails when its command does not start, runs out of time, or ends with a status that
+does not decide about the call. The contract for the Pi extension also counts a command that a signal
+ends and one that writes more than 1 MiB of output.
+
+| Side | The call | Source |
+| --- | --- | --- |
+| Claude | `ALLOWS` | its [hook reference](https://code.claude.com/docs/en/hooks), read on 2027-01-01 |
+| Codex | `ALLOWS` | none; this is assumed and unproven |
+| Copilot | `NOT_STATED` | none that is quoted here |
+| Pi | `BLOCKS` | the contract for the extension |
+
+Claude's page calls an exit code other than 0 and 2 a "Non-blocking error", after which the "action
+proceeds" unless the hook has `"onFailure": "block"` or another stated exception applies. A binding
+cannot hold that field, so `parse` reads an entry with it as `EXTRA_FIELD`. The page also says that
+on `PreToolUse` a hook that timed out "doesn't block the tool call", with the same exception. This is
+documentation. No run of `bin/live` covers a failed hook on any side.
+
+A binding that goes from a side that allows the call to one that blocks it gets `FailureBlocks`, and
+one that goes the other way gets `FailureAllows`. A guard from Pi whose command cannot start lets
+every call pass on Claude and Codex. No difference is reported to or from a side whose fact is
+`NOT_STATED`. So a hook between Copilot and Claude, Codex, or Pi has none in either direction,
+although a failed hook may do something else on Copilot.
+
+`normal_form` in `src/xchg/nativehooks.py` tells whether a hook file can become bindings without a
+loss. It gives the bindings only when every entry is `Exact` and `render` writes the same bytes, and
+else a `NotNormal`: `UNREADABLE`, `NO_ENTRY`, `NOT_EXACT`, or `OTHER_BYTES`. No ingest calls it yet.
 
 These candidates are not confirmed, so they have no row:
 
