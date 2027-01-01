@@ -60,6 +60,18 @@ existing directory.
     "detail": "A claude remote source has no Codex equivalent"}]}
 ```
 
+With `--host-version`, both also say what the record of live runs proves for the projected tree on one
+version of the target host. A known regression rejects with `HOST_REGRESSED` and writes nothing:
+
+```sh
+bin/xchg convert --from claude --to codex --source ./market --out /tmp/codex \
+  --host-version codex=0.180.0
+```
+
+The verdict is in the field `hosts`. `--require-validated` also rejects a tree that the record does not
+verify, with `HOST_UNVERIFIED`. The shipped record has no rows yet, so each version is `UNVERIFIED`.
+[Ask for a host version](docs/evaluation.md#ask-for-a-host-version) has the outcomes and the limits.
+
 `check` proves that a tree is in normal form and writes nothing. It ingests the tree,
 projects it to the same host in memory, ingests that projection, and requires an
 identical IR. A difference rejects with `NOT_NORMAL` and names the first changed value.
@@ -354,3 +366,11 @@ The tests need Pkl 0.32 or later on `PATH`, or `PKL_BIN` set to its path. CI pin
 0.33.0. One test needs Go; without it on `PATH` that test is skipped, except in CI. To
 regenerate the goldens after an intended change, run
 `XCHG_UPDATE_GOLDENS=1 uv run pytest -k golden`, then review the diff.
+
+`bin/check` takes a compatible Python that `uv` finds. CI runs it on an exact upstream CPython for
+each supported minor version; the matrix in [`ci.yml`](.github/workflows/ci.yml) states them. To run
+it as CI does, name one of them, with a `uv` that is recent enough to offer it:
+
+```sh
+UV_PYTHON_PREFERENCE=only-managed UV_PYTHON=<version> bin/check
+```

@@ -2970,25 +2970,67 @@ pass where the case expects nothing.
 
 The cases passed on 2027-01-01 on Linux, with these versions from `conformance/live/versions.json`:
 Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129. They also passed in a network namespace
-with only the loopback interface, so they need no account and no vendor. The `live` workflow runs them
-in such a namespace, where no host can reach a vendor. The namespace alone does not hold a hostile
-binary that can gain root, so the workflow runs the hosts as a separate user: no sudo, no supplementary
-group, no capability, and no new privileges. Every mount is read-only for that user, with these
-exceptions: its home, a private `/tmp`, a private `/dev/shm`, and `/proc`, where only the permissions of
-the kernel apply. A private `/run` hides the sockets of the system, because a network namespace does not
-separate a socket that has a path.
+with only the loopback interface, so they need no account and no vendor.
 
-Before the first host starts, `src/sandboxprobe.py` runs as that user in the same namespace. It reads the
-identity, the groups, and the interfaces of its process. It tries `sudo`, `docker info`, a route to an
-outside address, and `nsenter` into the namespace of process 1, and accepts only the refusal that it
-expects. It connects to each Unix socket in the kernel's list from outside the namespace, and to each
-socket file that it finds below `/run`, `/var`, `/tmp`, and `/dev`. It tries to write into `.github`, the
-hosts, the directory of `uv`, and each mount that is not read-only. A walk goes eight directories deep and
-ends after 30 seconds. The step fails if something gets out, or if a check gives no clear answer.
+The `live` workflow starts every command that runs code of a host through `src/sandbox.sh`, each in a
+sandbox of its own. The sandbox has only the loopback interface, so no host can reach a vendor. That
+alone does not hold a hostile binary that can gain root, so the command runs as a separate user: no
+sudo, no supplementary group, no capability, also not in the bounding set, and no new privileges. A
+private `/run` hides the sockets of the system, because a network namespace does not separate a socket
+that has a path. Every mount is read-only for that user, except its home, a private `/tmp`, a private
+`/dev/shm`, `/proc`, where only the permissions of the kernel apply, and what the mode adds. The script
+stops with `NOT_READ_ONLY` when a mount does not become read-only. Only the old `/proc` and
+`/proc/sys/fs/binfmt_misc` stay as they are, and the script removes both. The hosts, the home, `/run`,
+`/tmp`, and `/dev/shm` have `nosuid` and `nodev`.
+
+| Mode | Command in the workflow | The hosts directory |
+| --- | --- | --- |
+| `prepare` | `bin/live --install prepare`: the install script of Claude Code, and `--version` of each host | the command can write there |
+| `run` | `bin/live`: the cases | read-only |
+
+- The home is a new, empty file system for each command, and it is gone afterwards. No host can change
+  the Python or the uv cache of a later command. uv makes its cache in that home, and finds the Pythons
+  that it downloaded in a read-only directory that `UV_PYTHON_INSTALL_DIR` names.
+- The command has a PID namespace. It sees no process outside and can signal none. Process 1 in there
+  belongs to root and waits for the command. When it ends, the kernel ends each process that the command
+  left, also a detached one.
+- The command has an IPC namespace. Its System V shared memory, semaphores, and message queues, and its
+  POSIX message queues, are gone with it. The sandbox has no `/dev/mqueue`, because that mount would
+  still show the queues outside. POSIX shared memory and semaphores are files in the private `/dev/shm`.
+- The command has keyrings of its own. `src/sandboxkeys.py` starts it in a user namespace, because the
+  kernel keeps the user keyrings of each user namespace apart, and in a new session keyring, because the
+  one of `sudo` is shared with the steps outside. Only root and the user of the command exist in that
+  namespace. Another user for each mode would not be enough: the keyring of a user stays after its last
+  process, and a key that allows it can be read by every user that knows its serial number. The kernel
+  removes the keys with the namespace, about 0.1 seconds after the command in a local run. That is
+  before the probe of a next command is done.
+
+`bin/live --install download` runs outside, because it needs the registry. It starts no binary of a
+host, and npm runs no script of a package, because `command` in `src/xchglive/install.py` always passes
+`--ignore-scripts`. A restored cache holds the result of both install steps and skips them.
+
+Before the command starts, `src/sandboxprobe.py` runs as that user in the same sandbox, in both modes.
+It reads the identity, the groups, and the interfaces of its process. It tries `sudo`, `docker info`,
+and a route to an outside address, and accepts only the refusal that it expects. For `nsenter` it gets a
+handle on the network namespace outside, and the kernel must refuse to enter it; the script removes the
+handle before the command starts. Process 1 would be no target for that: it is in the sandbox itself.
+The check `processes` lists `/proc`, and accepts only the line from process 1 down to the probe and what
+the probe started. The check `ipc` compares the name of the probe's own IPC namespace with the one that
+the script recorded outside, and accepts only another name. It also accepts no mount that shows message
+queues. The check `keyrings` does the same for the user namespace. It also accepts only a session
+keyring that is empty and does not lead to the key that the script put into the one outside, and no
+other key in `/proc/keys`. The probe connects to each Unix socket in the kernel's list from outside the
+namespace, and to each socket file that it finds below `/run`, `/var`, `/tmp`, and `/dev`. It tries to
+write into `.github`, the hosts, the directory of `uv`, and each mount that is not read-only. The write
+into the hosts must fail in `run` and succeed in `prepare`. A walk goes eight directories deep and ends
+after 30 seconds. The check `mount-flags` reads `nosuid` and `nodev` of those five mounts from the
+kernel. The last line of a probe that holds is `probe: outcome=HELD checks=17`. The step fails if
+something gets out, or if a check gives no clear answer.
 
 The probe shows what the sandbox refuses before a host starts. It does not make a hostile host's result
-true: the hosts run as the same user as `bin/live`, so such a host could change the Python or the uv cache
-in that home and forge `outcome=verified`.
+true: the hosts of one command run as the same user as `bin/live`, so such a host could change that
+process or the files in that home and forge `outcome=verified`. In `prepare` every host can also be
+changed by the install script of Claude Code, and the changed files stay for the run.
 
 A run of `bin/live` on a developer's machine has the network and the user of that machine: there, only the
 switches of each host keep it from its vendor.
@@ -3169,10 +3211,11 @@ observations of the pinned one.
 The record says which exact version of a host ran which live case, and what came out. `HostRecord.pkl` is
 the contract of its two documents, `src/xchg/hostrecord.py` has the types, and
 `src/xchg/hostrecordjson.py` the codec. The report uses the same types for versions, artifacts, features,
-and hook runs. They are in `xchg` because the CLI is to read the record, and `xchg` imports nothing of
+and hook runs. They are in `xchg` because the CLI reads the record, and `xchg` imports nothing of
 `xchglive`, which starts hosts. `src/xchglive/recording.py` makes the rows from a report. No job writes
-the record yet. `bin/drift choose` reads it, see "The versions to try". `conformance/live/record.json` is the empty record that every
-later one starts from.
+the record yet. `bin/drift choose` reads it, see "The versions to try", and so does
+[`--host-version`](#ask-for-a-host-version). `conformance/live/record.json` is the empty record that
+every later one starts from.
 
 The record has a `schemaVersion`, a `sequence`, and `rows`. A row has:
 
@@ -3420,8 +3463,8 @@ Its reason is one of these:
 ### The verdict for a host version
 
 `src/xchg/hostverdict.py` says what the record means for one projected tree and one exact version of its
-host. It is a pure function, and no command calls it yet. The caller passes the record and the table of
-the bases as documents: xchg runs from its checkout, and nothing bundles a data file for the runtime.
+host. It is a pure function. The caller passes the record and the table of the bases as documents, and
+`src/xchg/hostcheck.py` is the one that reads the two files for the CLI.
 
 **What a tree uses.** `used_features` reads the projected tree through the ingest of its host and
 `discovery.py`. It gives the place, spelling, and event features of the hooks, in the terms of `proves`.
@@ -3716,6 +3759,66 @@ each plugin that uses that feature is `REGRESSED`. On Copilot, a lost event puts
 case proves in doubt, so each plugin with an event name of that spelling is `REGRESSED`. A plugin at the
 default place of Claude or Codex is `UNVERIFIED` with `REGRESSED_ELSEWHERE`, because each case for that
 place has a `Stop` hook. `tests/test_live_bases.py` holds these results.
+
+### Ask for a host version
+
+`project` and `convert` take `--host-version HOST=X.Y.Z`. `HOST` is the host of `--to`, and the version is
+one exact version: no range, no tag, and no `installed`. xchg computes the projection, judges its files
+against the record, and only then writes `--out`. The outcome gets a field `hosts` with one verdict, and
+the findings stay as they are. `--require-validated` also rejects what the record does not verify.
+
+| Verdict | `--host-version` | With `--require-validated` |
+| --- | --- | --- |
+| `VALIDATED` | exit 0, the tree is written | exit 0, the tree is written |
+| `UNVERIFIED` | exit 0, the tree is written | exit 1, `HOST_UNVERIFIED`, nothing is written |
+| `REGRESSED` | exit 1, `HOST_REGRESSED`, nothing is written | exit 1, `HOST_REGRESSED`, nothing is written |
+
+Both rejections have `hosts` too, with each case and feature that regressed, or each reason and unproven
+part. This is the field of a run on 2027-01-01, for the tree of `claude-default-file` without its skill:
+
+```sh
+bin/xchg convert --from claude --to codex --source ./market --out /tmp/codex --host-version codex=0.180.0
+```
+
+```json
+{
+  "hosts": [
+    {
+      "host": "codex",
+      "version": "0.180.0",
+      "type": "UNVERIFIED",
+      "reasons": [
+        "NOT_RUN"
+      ],
+      "unproven": [],
+      "doubts": []
+    }
+  ]
+}
+```
+
+A regression that the record holds only for an older basis of the case, as after a change of what xchg
+writes for it, does not reject: a tree that only this case accounts for is `UNVERIFIED` with `STALE_BASIS`
+and is written, and `--require-validated` rejects it.
+
+Each version gives `NOT_RUN` today, because the shipped record has no rows until the scheduled job publishes
+one. Amp and Pi give `NO_DRIVER`.
+
+**Which record.** xchg reads its record from its own checkout: `conformance/live/record.json`, and
+`bases.json` beside it. It uses no network and no cache, so the answer is as old as the checkout. Each row
+has the time of its run in `ranAt`, and the newest `ranAt` tells how old the record is. An empty record has no
+time. Without `--host-version`, xchg opens neither file.
+
+**What it proves.** Only hooks. A skill, an agent, a command, or any other part is unproven, so a tree with
+one is never `VALIDATED`. "The verdict for a host version" has the whole list.
+
+| Code | Meaning |
+| --- | --- |
+| `INVALID_HOST_VERSION` | The value is not `HOST=X.Y.Z` with a known host and one exact version |
+| `HOST_VERSION_MISMATCH` | The host is not the one of `--to` |
+| `REPEATED_HOST_VERSION` | The option is there more than once |
+| `MISSING_HOST_VERSION` | `--require-validated` is there without `--host-version` |
+| `HOST_RECORD_UNAVAILABLE` | A file of the record is missing or invalid. The message names the file and the reason |
 
 ## Pkl as the IR contract
 

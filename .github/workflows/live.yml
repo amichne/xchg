@@ -27,53 +27,27 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ env.XCHG_LIVE_HOSTS }}
-          key: live-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('conformance/live/versions.json', 'src/xchglive/install.py') }}
-      - name: Install the pinned host binaries
+          key: live-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('conformance/live/versions.json', 'src/xchglive/install.py', 'src/sandbox.sh', 'src/sandboxkeys.py') }}
+      # npm gets the packages and runs no script of them, so no code of a host runs here.
+      - name: Download the pinned host packages
         if: steps.hosts.outputs.cache-hit != 'true'
-        run: bin/live --install
-      # The user that runs the hosts has no entry in sudoers and no group besides its own. uv puts
-      # its cache and a Python into the home of that user, which needs nothing from the runner's home.
+        run: bin/live --install download
+      # The user that runs the hosts has no entry in sudoers, no group besides its own, and no home.
+      # When the PATH has no Python that fits, uv puts one into the named directory.
       - name: Let uv find Python while there is a network
         run: |
-          sudo useradd --system --user-group --no-create-home --home-dir /home/xchg-live \
+          sudo useradd --system --user-group --no-create-home --home-dir /nonexistent \
             --shell /usr/sbin/nologin xchg-live
-          sudo install -d -o "$(id -un)" /home/xchg-live
-          env -i HOME=/home/xchg-live PATH="$PATH" bin/live --help
-          sudo chown -R xchg-live:xchg-live /home/xchg-live
-      # The mounts are visible in this step alone. The image leaves /opt and /usr/share writable for
-      # everybody, and later steps run node and uv from /opt, so every mount becomes read-only. /proc
-      # stays as it is, because a process writes about itself there. The new /run hides the sockets of
-      # the system, because a network namespace does not separate a socket that has a path. The user
-      # gets the checkout and the hosts there, without the home of the runner.
+          mkdir "$RUNNER_TEMP/xchg-python" "$RUNNER_TEMP/xchg-python-home"
+          env -i HOME="$RUNNER_TEMP/xchg-python-home" PATH="$PATH" \
+            UV_PYTHON_INSTALL_DIR="$RUNNER_TEMP/xchg-python" bin/live --help
+      # Everything that starts code of a host is below, and runs in the sandbox of src/sandbox.sh.
+      - name: Prepare the host binaries, with the loopback interface alone
+        if: steps.hosts.outputs.cache-hit != 'true'
+        run: |
+          sudo sh src/sandbox.sh "$GITHUB_WORKSPACE" "$XCHG_LIVE_HOSTS" "$RUNNER_TEMP/xchg-python" \
+            "$PATH" xchg-live prepare bin/live --install prepare
       - name: Run the conversions on the real hosts, with the loopback interface alone
         run: |
-          sudo unshare --net --mount sh -euc '
-            ip link set lo up
-            ip -o link
-            if ip route get 192.0.2.1; then echo "there is a way out"; exit 1; fi
-            mount --bind /home/xchg-live /home/xchg-live
-            findmnt -rno TARGET | while read -r target; do
-              case "$target" in
-                /proc | /home/xchg-live) ;;
-                *) mount -o remount,bind,ro "$target" || echo "not read-only: $target" ;;
-              esac
-            done
-            mount -t tmpfs -o mode=755,nosuid,nodev tmpfs /run
-            mkdir -p /run/xchg-live/checkout /run/xchg-live/hosts
-            cat "/proc/$PPID/net/unix" > /run/xchg-live/sockets-outside
-            mount --bind "$1" /run/xchg-live/checkout
-            mount --bind "$2" /run/xchg-live/hosts
-            mount -o remount,bind,ro /run/xchg-live/checkout
-            mount -o remount,bind,ro /run/xchg-live/hosts
-            mount -o remount,bind,ro /run
-            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
-            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /dev/shm
-            cd /run/xchg-live/checkout
-            exec setpriv --reuid xchg-live --regid xchg-live --clear-groups --inh-caps=-all \
-              --no-new-privs \
-              env -i HOME=/home/xchg-live PATH="$3" XCHG_LIVE_HOSTS=/run/xchg-live/hosts \
-              UV_OFFLINE=1 sh -euc "
-                /usr/bin/python3 -I src/sandboxprobe.py /run/xchg-live/sockets-outside
-                exec bin/live
-              "
-          ' sh "$GITHUB_WORKSPACE" "$XCHG_LIVE_HOSTS" "$PATH"
+          sudo sh src/sandbox.sh "$GITHUB_WORKSPACE" "$XCHG_LIVE_HOSTS" "$RUNNER_TEMP/xchg-python" \
+            "$PATH" xchg-live run bin/live
