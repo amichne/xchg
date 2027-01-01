@@ -242,13 +242,40 @@ def test_the_same_host_gets_its_manifest_back(
     assert json.loads(written) == json.loads((source / name).read_bytes())
 
 
+MARK = {"hooks": "DEFAULT"}
+
+
+def marked(root: Path, target: str, extension: JsonObject, *hooks: str) -> Marketplace:
+    return composed(root, hooks=hooks, origin=target, sections={target: extension})
+
+
 @pytest.mark.parametrize("target", ["codex", "copilot"])
-def test_a_mark_does_not_hide_a_file_that_is_no_default(target: str, tmp_path: Path) -> None:
-    source = composed(tmp_path, FILE, hooks=(OWN,), origin=target)
-    (plugin,) = source.plugins
-    marked = replace(plugin, extensions={target: {"defaultHooks": True}})
-    files = HOSTS[target].project(replace(source, plugins=(marked,)), tmp_path).files
-    assert "hooks" in json.loads(files["/".join(TREES[target][1:])].data)
+def test_a_mark_that_agrees_keeps_the_manifest_without_hooks(target: str, tmp_path: Path) -> None:
+    source = marked(tmp_path, target, {**MARK}, FILE)
+    files = HOSTS[target].project(source, tmp_path).files
+    assert "hooks" not in json.loads(files["/".join(TREES[target][1:])].data)
+
+
+@pytest.mark.parametrize("target", ["codex", "copilot"])
+@pytest.mark.parametrize(
+    ("extension", "hooks"),
+    [
+        ({**MARK, "manifest": {"hooks": "./other.json"}}, (FILE,)),
+        ({**MARK, "manifest": {"hooks": []}}, (FILE,)),
+        ({**MARK}, (OWN,)),
+        ({**MARK}, ()),
+        ({"hooks": True}, (FILE,)),
+        ({"hooks": "STATED"}, (FILE,)),
+    ],
+    ids=["a path", "an empty list", "another component", "no component", "no word", "another word"],
+)
+def test_a_mark_that_contradicts_the_document_rejects(
+    extension: JsonObject, hooks: tuple[str, ...], target: str, tmp_path: Path
+) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS[target].project(marked(tmp_path, target, extension, *hooks), tmp_path)
+    assert outcome.value.code == "INVALID_EXTENSION"
+    assert outcome.value.message.startswith(f"kit: extensions.{target}.hooks ")
 
 
 @pytest.mark.parametrize("host", ["codex", "copilot"])

@@ -37,7 +37,7 @@
             },
             "category": "Productivity"
           },
-          "defaultHooks": true,
+          "hooks": "DEFAULT",
           "manifest": {
             "interface": {
               "displayName": "Release Kit",

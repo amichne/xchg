@@ -20,9 +20,9 @@ from xchg.discovery import (
 from xchg.findings import Code
 from xchg.hosts.base import (
     COPILOT,
-    DEFAULT_HOOKS,
     Builder,
     Convention,
+    HooksNamed,
     InPlace,
     OneDocument,
     Payload,
@@ -32,8 +32,8 @@ from xchg.hosts.base import (
     agent_at,
     common,
     default_hooks,
+    hooks_named,
     kept_keys,
-    left_to_default,
     locked,
     manifest_fields,
     modeled,
@@ -140,7 +140,7 @@ class Copilot:
         components = _components(name, files, manifest, consumed)
         by_default = default_hooks(files, COPILOT, manifest, name)
         if by_default:
-            extension[DEFAULT_HOOKS] = True
+            extension["hooks"] = HooksNamed.DEFAULT.value
         components += [Hooks(_stem(path), path) for path in by_default]
         manifest_extras = without(manifest, consumed)
         if manifest_extras:
@@ -214,9 +214,12 @@ class Copilot:
         stored = tuple(files)
         registration = self._registration(build, plugin, skills)
         hooks = self._hooks(build, market, plugin, payload, entry)
-        if not left_to_default(plugin, COPILOT, hooks.paths):
-            for path in hooks.paths:
-                registration["hooks"] = "./" + path
+        match hooks_named(plugin, COPILOT):
+            case HooksNamed.STATED:
+                for path in hooks.paths:
+                    registration["hooks"] = "./" + path
+            case HooksNamed.DEFAULT:
+                pass
         for key, file in files.items():
             build.put(place, key, file)
         manifest = manifest_fields(plugin)

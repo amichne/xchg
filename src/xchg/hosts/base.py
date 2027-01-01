@@ -1659,15 +1659,42 @@ def default_hooks(
     return paths
 
 
-DEFAULT_HOOKS = "defaultHooks"
-"""The mark in the extension of a host that its manifest left the hook file to the default."""
+class HooksNamed(Enum):
+    """How the manifest of a plugin comes to its hook files."""
+
+    STATED = "STATED"
+    """The manifest names them."""
+    DEFAULT = "DEFAULT"
+    """It names none, and the host loads the one file at its default place."""
 
 
-def left_to_default(plugin: Plugin, host: Convention, paths: Sequence[str]) -> bool:
-    """Whether the same host gets its manifest back without a `hooks` value, as the author had it."""
+def hooks_named(plugin: Plugin, host: Convention) -> HooksNamed:
+    """How the IR says that the manifest of this host comes to the hook components.
+
+    A mark that the rest of the IR contradicts rejects, so a manifest without `hooks` never leaves a
+    component unregistered.
+    """
+    manifest = section(plugin.extensions, host.name, "manifest") or {}
+    named = with_manifest(Named(), host.name, manifest)
     sections = plugin.extensions.get(host.name)
-    marked = isinstance(sections, dict) and sections.get(DEFAULT_HOOKS) is True
-    return marked and found(paths, host.name, Kind.HOOKS, Named()) == list(paths)
+    if not isinstance(sections, dict) or "hooks" not in sections:
+        return HooksNamed.STATED
+    where = f"{plugin.name}: extensions.{host.name}.hooks"
+    if sections["hooks"] != HooksNamed.DEFAULT.value:
+        raise Rejected("INVALID_EXTENSION", f"{where} must be {HooksNamed.DEFAULT.value!r}")
+    if named.hooks is not HooksKey.ABSENT:
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{where} says that the manifest has no 'hooks', but the IR keeps one for it",
+        )
+    paths = {component.path for component in plugin.of(Hooks)}
+    if len(paths) != 1 or not found(paths, host.name, Kind.HOOKS, named):
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{where} says that {host.name} loads the hook component by default, but the plugin "
+            "has not exactly one, at such a place",
+        )
+    return HooksNamed.DEFAULT
 
 
 def _events(files: Mapping[str, File], path: str) -> tuple[str, ...]:

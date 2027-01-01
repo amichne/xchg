@@ -821,8 +821,10 @@ that has both kinds.
 
 - An ingest takes the file at such a place as a component. When the manifest has a value that no page
   explains, and there is a file at such a place, it rejects with `UNDECIDABLE_HOOKS`.
-- The extension of the host then has `defaultHooks`, so a projection to the same host writes no `hooks`
-  value that the author did not write.
+- The extension of the host then has `"hooks": "DEFAULT"`, so a projection to the same host writes no
+  `hooks` value that the author did not write. An IR document in which the mark has another value, or
+  stands beside a `hooks` value of the manifest or without exactly one hook component at such a place,
+  rejects with `INVALID_EXTENSION` in a projection to that host.
 - A projection rejects with `STORED_HOOKS` when it would leave a file at such a place that the target
   loads and that xchg did not register there. That is any stored file, whatever its origin. With a hook
   component for the target, Codex and Copilot get a `hooks` value, which replaces the default, so the

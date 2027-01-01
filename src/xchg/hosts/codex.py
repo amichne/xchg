@@ -13,16 +13,16 @@ from xchg.discovery import Named, with_manifest
 from xchg.findings import Code
 from xchg.hosts.base import (
     CODEX,
-    DEFAULT_HOOKS,
     Builder,
     Convention,
+    HooksNamed,
     InPlace,
     Projection,
     SkillsScan,
     common,
     default_hooks,
+    hooks_named,
     kept_keys,
-    left_to_default,
     locked,
     manifest_fields,
     modeled,
@@ -120,7 +120,7 @@ class Codex:
             components += skills
         by_default = default_hooks(files, CODEX, manifest, name)
         if by_default:
-            extension[DEFAULT_HOOKS] = True
+            extension["hooks"] = HooksNamed.DEFAULT.value
         components += [Hooks(_stem(path), path) for path in by_default]
         hooks = manifest.get("hooks")
         if hooks is not None:
@@ -224,7 +224,7 @@ class Codex:
                     skill.path,
                     "Codex registers one skills directory per plugin",
                 )
-        if hooks and not left_to_default(plugin, CODEX, hooks):
+        if hooks_named(plugin, CODEX) is HooksNamed.STATED and hooks:
             result["hooks"] = ["./" + path for path in hooks]
         mcp = plugin.of(Mcp)
         if len(mcp) > 1:
