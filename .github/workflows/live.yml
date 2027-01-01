@@ -1,0 +1,44 @@
+name: Live hosts
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  XCHG_LIVE_HOSTS: ${{ github.workspace }}/.live-hosts
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.24.0
+      - name: Restore the host binaries
+        id: hosts
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.XCHG_LIVE_HOSTS }}
+          key: live-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('conformance/live/versions.json', 'src/xchglive/install.py') }}
+      - name: Install the pinned host binaries
+        if: steps.hosts.outputs.cache-hit != 'true'
+        run: bin/live --install
+      - name: Let uv find Python while there is a network
+        run: env -i HOME="$HOME" PATH="$PATH" bin/live --help
+      - name: Run the conversions on the real hosts, with the loopback interface alone
+        run: |
+          sudo unshare --net sh -euc '
+            ip link set lo up
+            ip -o link
+            if ip route get 192.0.2.1; then echo "there is a way out"; exit 1; fi
+            exec runuser -u "$1" -- env -i HOME="$2" PATH="$3" XCHG_LIVE_HOSTS="$4" \
+              UV_OFFLINE=1 bin/live
+          ' sh "$(id -un)" "$HOME" "$PATH" "$XCHG_LIVE_HOSTS"

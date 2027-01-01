@@ -1,0 +1,68 @@
+{
+  "origin": "copilot",
+  "targets": [
+    "claude",
+    "codex"
+  ],
+  "session": {
+    "type": "SHELL",
+    "command": "true"
+  },
+  "expected": {
+    "copilot": [
+      {
+        "event": "SESSION_START",
+        "marker": "pair-start"
+      },
+      {
+        "event": "PROMPT_SUBMIT",
+        "marker": "pair-prompt"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "pair-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "pair-stop"
+      }
+    ],
+    "claude": [
+      {
+        "event": "SESSION_START",
+        "marker": "pair-start"
+      },
+      {
+        "event": "PROMPT_SUBMIT",
+        "marker": "pair-prompt"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "pair-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "pair-stop"
+      }
+    ],
+    "codex": [
+      {
+        "event": "SESSION_START",
+        "marker": "pair-start"
+      },
+      {
+        "event": "PROMPT_SUBMIT",
+        "marker": "pair-prompt"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "pair-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "pair-stop"
+      }
+    ]
+  },
+  "differences": []
+}

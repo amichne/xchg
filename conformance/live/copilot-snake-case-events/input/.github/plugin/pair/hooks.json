@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/record.sh\" pair-start"
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/record.sh\" pair-prompt"
+      }
+    ],
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/record.sh\" pair-tool",
+        "matcher": "Bash"
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/record.sh\" pair-stop"
+      }
+    ]
+  }
+}

@@ -57,8 +57,9 @@ manifest came back JSON-equal to the original. It does not run in CI. After the
 provenance slice, the same tree (now 545 files) also passed `verify`, and
 reprojecting the locked output was byte-identical.
 
-None of this shows that a host loads the output. `claude plugin validate` and native
-Codex discovery remain separate evidence.
+None of this shows that a host loads the output. `bin/live` shows it for the hooks of Claude,
+Codex, and Copilot: see [Live runs](#live-runs). `claude plugin validate` and the discovery of
+skills, agents, and MCP servers remain separate evidence.
 
 ## Coupling inventory
 
@@ -2002,6 +2003,83 @@ sends, and its files hold no session source and no status message.
 
 `render` and `Writer` leave nothing out. They refuse a binding with a part that has no row, and
 `translate` gives `Writer` the binding without it.
+
+## Live runs
+
+`bin/live` runs the real binaries of Claude, Codex, and Copilot on the cases in `conformance/live`.
+It is apart from `bin/check`, because the binaries take about 1 GB. `bin/check` runs the unit tests
+of its pure parts, and holds the differences that each case names to the findings of xchg.
+
+For each case, the origin host installs the input tree and each target host installs the tree that
+xchg wrote. Every host then runs the same scripted session. Each hook command appends one line to
+a log: a marker that the hook file passes, and the JSON that the host sent to the command. The event
+comes from that JSON, so a hook that moved to another event is visible. Two comparisons follow:
+
+1. **Expected against observed.** The hooks that ran are the ones that `case.json` lists for the
+   host. A hook that runs twice counts twice.
+2. **Peer against peer.** The target ran the same hooks as the origin. The case can name a
+   difference, together with the finding that announces it, as plugin, code, and subject. A
+   difference without a name fails. So do a name that the hosts do not show, and a finding that xchg
+   does not report.
+
+| Case | Origin | Targets | What it proves |
+| --- | --- | --- | --- |
+| `claude-default-file` | Claude | Codex, Copilot | `hooks/hooks.json` beside a `plugin.json` runs on all three |
+| `codex-default-file` | Codex | Claude, Copilot | `hooks/hooks.json` runs on Codex when the manifest names no hook file, and on both targets |
+| `codex-own-file` | Codex | Claude, Copilot | the one file that the manifest names runs, and another stored file does not |
+| `codex-own-file-beside-default` | Codex | none, so no peer comparison | a file that the manifest names replaces `hooks/hooks.json` on Codex |
+| `copilot-basic` | Copilot | Claude, Codex | both hooks of the conformance case of this name are dropped, each with its finding, and an added `Stop` hook runs on all three |
+| `copilot-camel-case-event` | Copilot | Claude, Codex | `SessionStart` runs everywhere, and a `DROPPED` finding announces that `preToolUse` does not |
+| `copilot-snake-case-events` | Copilot | Claude, Codex | all four modeled events run on all three |
+
+Every host of a case must run at least one hook. Without that rule, a plugin that did not load would
+pass where the case expects nothing.
+
+The cases passed on 2027-01-01 on Linux, with these versions from `conformance/live/versions.json`:
+Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129. They also passed in a network namespace
+with only the loopback interface, so they need no account and no vendor. The `live` workflow runs them
+in such a namespace, where no host can reach a vendor. A run of `bin/live` on a developer's machine has
+the network of that machine: there, only the switches of each host keep it from its vendor. A driver
+refuses a binary that reports another version.
+
+`bin/live --install` downloads the packages with `npm --ignore-scripts`, and only npm itself gets the
+proxy variables of the caller. Codex and Copilot have no install script. Claude Code needs its own, which
+puts the binary for the platform in place. npm runs that one script in a second step, and gives it
+`PATH`, a new empty `HOME`, and npm's own variables, without a proxy or a token. The script still runs
+as the user, so it can read each file that the user can read. Then each binary must report its pinned
+version.
+
+The first run of `codex-default-file` found a defect. Claude completed no hook of the converted tree:
+xchg took the file for a stored file, so the commands still named `$PLUGIN_ROOT`, which Claude does not
+set, and the only finding was `DERIVED`. xchg now takes the file at the default place of Codex as a
+component and translates it, and the case has Claude as a target.
+
+**The model is fake.** `src/xchglive/provider.py` answers on `127.0.0.1` in the protocol of each host:
+Anthropic Messages, OpenAI Responses, or chat completions. It gives one text, or one call of the
+host's shell tool and then a text. A run counts only if the host went through the whole script.
+
+**No credential reaches a host.** The environment of a run is built from nothing: a `PATH`, a new
+`HOME`, a made-up key, and the switches against updates and telemetry. Claude can find a login
+outside its configuration directory, so the provider checks the key of each request first, whatever
+its method and path. A request with another key, or with none, fails the run. This covers what a host
+sends to the provider. Only the namespace of the workflow covers what it sends elsewhere.
+
+**Trust on Codex.** Codex runs no hook of a new plugin until the user trusts it, and `codex exec`
+does not say so. The driver asks `codex app-server` for the hooks (`hooks/list`) and stores each hash
+that it gets (`config/batchWrite` on `hooks.state`). It does not use the flag that bypasses trust.
+Claude and Copilot ask for no trust in a session without a terminal.
+
+This is what a live run does not show:
+
+- how a real model behaves, the interactive mode, or a feature that needs an account;
+- what a host does with skills, agents, commands, or MCP servers, or with the answer of a hook that
+  blocks a call;
+- why a hook is absent: one that the host starts and that fails before it writes its line counts as
+  not run;
+- a file edit, a resumed session, or an event outside the model;
+- a hook of a subagent: a camelCase payload of Copilot names no event, so its fields tell it, and no
+  run has measured the fields of a subagent's stop;
+- Amp and Pi, which have no driver yet.
 
 ## Pkl as the IR contract
 

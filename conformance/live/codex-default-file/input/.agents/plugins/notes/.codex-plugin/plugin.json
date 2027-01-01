@@ -1,0 +1,6 @@
+{
+  "name": "notes",
+  "version": "0.1.0",
+  "description": "Record each hook that the host runs.",
+  "skills": "./skills/"
+}
