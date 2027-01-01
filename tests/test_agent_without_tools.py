@@ -136,10 +136,14 @@ def test_the_file_stays_and_an_empty_list_replaces_the_scan(
 LISTS: dict[str, tuple[Json, Json]] = {
     "the one path": ([f"./{CRITIC}"], []),
     "a string": (f"./{CRITIC}", []),
-    "another spelling": (["././agents//critic.md"], []),
     "beside another": ([f"./{CRITIC}", "./more/aide.md"], ["./more/aide.md"]),
-    "only another": (["././more/aide.md"], ["././more/aide.md"]),
+    "another spelling of another": (["././more/aide.md"], ["./more/aide.md"]),
+    "a name that is close": (
+        ["./agents/critic2.md", "./agents/critics/critic.md"],
+        ["./agents/critic2.md", "./agents/critics/critic.md"],
+    ),
     "only another, as a string": ("./more/aide.md", "./more/aide.md"),
+    "another order": (["./z.md", "./a.md"], ["./z.md", "./a.md"]),
     "none": ([], []),
 }
 
@@ -223,6 +227,48 @@ def test_the_list_of_an_entry_goes_to_the_manifest(tmp_path: Path) -> None:
     assert manifest_of(files)["agents"] == ["./agents/b.md", "./more/aide.md"]
     assert findings_about(findings, "claude.entry.agents") == [Code.REWRITTEN]
     assert findings_about(findings, "claude.entry.strict") == [Code.DROPPED]
+
+
+SPELLED = {
+    "a case of the directory": (CRITIC, "./Agents/critic.md"),
+    "a case of the file": (CRITIC, "./agents/CRITIC.md"),
+    "a dot": (CRITIC, "./agents/./critic.md"),
+    "an empty part": (CRITIC, "./agents//critic.md"),
+    "another composition": ("agents/cr\u00edtico.md", "./agents/cri\u0301tico.md"),
+}
+
+
+@pytest.mark.parametrize(("path", "text"), SPELLED.values(), ids=SPELLED)
+def test_another_spelling_of_an_agent_without_a_tool_rejects(
+    path: str, text: str, tmp_path: Path
+) -> None:
+    """On a disk that ignores case it is the same file, so a list with it would register it."""
+    forms: tuple[Json, ...] = (text, [text], ["./more/aide.md", text])
+    for value in forms:
+        fields: JsonObject = {"agents": value}
+        for manifest, entry in ((fields, None), (None, fields)):
+            with pytest.raises(Rejected) as outcome:
+                _ = claude(market(tmp_path, path, manifest=manifest, entry=entry), tmp_path)
+            assert outcome.value.code == "UNDECIDABLE_AGENT_LIST"
+    files, _ = claude(market(tmp_path, path, EveryTool(), manifest={"agents": [text]}), tmp_path)
+    assert manifest_of(files)["agents"] == [text]
+
+
+def test_an_agent_with_tools_gets_its_own_path_in_the_list(tmp_path: Path) -> None:
+    source = market(tmp_path, beside=OTHERS[1:2], manifest={"agents": ["./agents/./b.md"]})
+    files, _ = claude(source, tmp_path)
+    assert manifest_of(files)["agents"] == ["./agents/b.md"]
+    source = market(tmp_path, beside=OTHERS[1:2], manifest={"agents": ["./agents/B.md"]})
+    with pytest.raises(Rejected) as outcome:
+        _ = claude(source, tmp_path)
+    assert outcome.value.code == "UNDECIDABLE_AGENT_LIST"
+
+
+def test_no_list_has_two_files_that_a_disk_can_take_for_one(tmp_path: Path) -> None:
+    """The list has the agent with tools, and there it would name the agent without a tool."""
+    with pytest.raises(Rejected) as outcome:
+        _ = claude(market(tmp_path, beside=(beside("agents/Critic.md"),)), tmp_path)
+    assert outcome.value.code == "UNDECIDABLE_AGENT_LIST"
 
 
 def test_an_entry_adds_an_agent_to_the_list_of_the_manifest(tmp_path: Path) -> None:

@@ -530,6 +530,11 @@ skills:
 - An `agents` value is a path or a list of paths, each from `./` to `.md`. Claude refuses any other
   form, such as a directory. When an agent of the plugin has no tool, such a value rejects with
   `UNDECIDABLE_AGENT_LIST`. Otherwise it stays as it is, and counts as no list.
+- The list is made from the agents with tools. A path of the author is compared with each agent as
+  parsed segments, in Unicode NFC and without letter case, because a disk can ignore both. One that is
+  an agent must be spelled like it. So beside `agents/critic.md` without a tool, `./Agents/critic.md`
+  and `./agents/./critic.md` reject with `UNDECIDABLE_AGENT_LIST`. So does a plugin in which the path
+  of an agent with tools differs from it only in letter case.
 - The model of another host has no slot. It is `DROPPED` with its name.
 - Codex, Amp, and Pi have no agent file that xchg knows. `tools` other than `EVERY` and `model`
   other than `INHERIT` are `DROPPED` there, one finding for each, and the finding for the tools says
