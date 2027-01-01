@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from enum import Enum
 from typing import TYPE_CHECKING
 
 from xchg import blockyaml, headervalue, yamltext
@@ -14,6 +16,23 @@ from xchg.yamltext import Missing, Text, Unread
 if TYPE_CHECKING:
     from xchg.frontmatter import Frame
     from xchg.yamltext import Reading
+
+
+@dataclass(frozen=True, slots=True)
+class Instructions:
+    """What an agent is told. It has more than white space."""
+
+    text: str
+
+    def __post_init__(self) -> None:
+        if not self.text.strip():
+            raise Rejected("INVALID_SHAPE", "the instructions of an agent are only white space")
+
+
+class NoInstructions(Enum):
+    """The file has only white space below its header."""
+
+    NO_INSTRUCTIONS = "NO_INSTRUCTIONS"
 
 
 def description(data: bytes, name: str) -> str:
@@ -57,6 +76,12 @@ def body(document: str) -> str:
             return document
         case Framed(lines, end):
             return "".join(lines[end + 1 :])
+
+
+def instructions(document: str) -> Instructions | NoInstructions:
+    """The body for a host that gets it in a file of another form, without the space around it."""
+    text = body(document).strip()
+    return Instructions(text + "\n") if text else NoInstructions.NO_INSTRUCTIONS
 
 
 def frame(document: str) -> Frame:

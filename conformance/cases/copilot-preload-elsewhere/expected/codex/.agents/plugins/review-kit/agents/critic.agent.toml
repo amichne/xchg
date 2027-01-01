@@ -1,0 +1,3 @@
+name = "critic"
+description = "Find what a change misses."
+developer_instructions = "Do the work of the critic.\n"

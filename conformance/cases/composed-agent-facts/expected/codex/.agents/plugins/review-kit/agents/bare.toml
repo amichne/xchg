@@ -1,0 +1,3 @@
+name = "bare"
+description = "Work without a header: read only."
+developer_instructions = "Read the change.\n\nReport each gap.\n"

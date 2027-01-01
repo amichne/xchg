@@ -9,12 +9,12 @@
       "path": ".agents/plugins/review-kit",
       "files": {
         ".codex-plugin/plugin.json": "sha256:2673a1695fb929440905785d4df2f055a32572915ef2dd0335a575df590217c7",
-        "agents/guard.md": "sha256:116f51b2480f80836792425e4b964b0218a46a8f329db78779bcd2baa414a3af",
-        "agents/helper.md": "sha256:70781cf642634eab5f97337f5dabfa1399edf0c164895ba876f909f0d29fb688",
-        "agents/maker.md": "sha256:2b4e792dc20e4265d3f1ef6bfbff6e897d1c967e51d4233247f026baa28a5128",
-        "agents/reader.md": "sha256:a9ed26b58f84b739486e1b2da8e3deeddfc161fc3742da346ba600f58c7e1cb5",
-        "agents/researcher.md": "sha256:adcca404ca21619bd1e2e81ef5910d0c0166c41cf6b723a1a2419e4296b76262",
-        "agents/searcher.md": "sha256:48ded68cf4e3b1361d5cf8916a0db48a35b138e91ee29afcb019ff741f21b4c8",
+        "agents/guard.toml": "sha256:179f069530227d4e75d1c48ea372782d429c3e34cb634c1974c8649ddf3d51dc",
+        "agents/helper.toml": "sha256:5fc28688fc404286729dba28932b405795cc54e6338b6fdf879cbc8125ebe61e",
+        "agents/maker.toml": "sha256:038cb2013d8a3b265e4018a85afc44b83e79aa4d5e10bbac44bfb4ab7409eab5",
+        "agents/reader.toml": "sha256:f64bf3eee33b59b5f4162df268b457391ac1d64349c3a0d7e7a4934f4ad192cc",
+        "agents/researcher.toml": "sha256:a9bffa6aecfa76aeaa32adc8af93d7d8d494dc8dc6d3feed5f05329067239c50",
+        "agents/searcher.toml": "sha256:20e71b54e5e6d332c32314c883fcac8814a3638ed2b6ee20433e4d9289730079",
         "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
         "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
       },

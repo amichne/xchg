@@ -20,7 +20,9 @@ class Code(StrEnum):
     DROPPED = "DROPPED"
     """A value has no slot on the target host and is absent from the output."""
     REFERENCE_ONLY = "REFERENCE_ONLY"
-    """A component's files are copied but the target host will not register it.
+    """A component's files are in the output, but the target host will not register it.
+
+    Codex gets an agent as a file of its own form, which it registers only outside a plugin.
 
     A manifest's `skills` value that xchg does not model is one too: the same host gets it
     back, and the skills under it are carried unread.

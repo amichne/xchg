@@ -14,6 +14,18 @@
   {
     "plugin": "review-kit",
     "code": "DERIVED",
+    "subject": "agents/unnamed.md",
+    "detail": "The agent has no description, so the file states its name"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "agents/unread.md",
+    "detail": "The file states the agent's name as its description, because xchg cannot read the one in agents/unread.md: frontmatter: '&text Keep each text.' starts with a tag or an anchor"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
     "subject": "entry.category",
     "detail": "Productivity"
   },
@@ -75,66 +87,78 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/reader.md",
+    "detail": "Agent 'reader' has the key 'color' of claude, which xchg does not write for codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/reader.md",
     "detail": "Agent 'reader' may use only Read, WebFetch of claude: xchg knows no codex field for the tools, so the agent gets every tool on codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/unread.md",
+    "detail": "Agent 'unread' has the key 'color' of claude, which xchg does not write for codex"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/barred.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/barred.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/caller.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/caller.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/finder.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/finder.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/free.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/free.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/keeper.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/keeper.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/limited.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/limited.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/planner.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/planner.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/reader.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/reader.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/unnamed.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/unnamed.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   },
   {
     "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/unread.md",
-    "detail": "Codex plugins do not register AGENT components"
+    "detail": "Codex registers no agent from a plugin. 'agents/unread.toml' is the agent file that Codex reads, and Codex registers it from $CODEX_HOME/agents/ or from .codex/agents/ of a trusted project"
   }
 ]
