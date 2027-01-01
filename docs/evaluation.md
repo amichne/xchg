@@ -134,7 +134,7 @@ that holds a file at, beside, and below every place.
 | Host | Kind | Place |
 | --- | --- | --- |
 | Claude | `SKILL` | `skills/<name>/SKILL.md` |
-| Claude | `AGENT` | `agents/*.md` |
+| Claude | `AGENT` | `agents/*.md`. Claude also reads the subfolders, and a projection counts an agent there as registered |
 | Claude | `COMMAND` | `commands/**/*.md` |
 | Claude | `HOOKS` | `hooks/hooks.json`, also when the manifest names another hook file |
 | Claude | `MCP` | `.mcp.json`, unless the manifest names another MCP file |

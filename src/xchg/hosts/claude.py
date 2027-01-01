@@ -11,7 +11,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from xchg import agenttools
-from xchg.discovery import CLAUDE_HOOKS, CLAUDE_MCP, CLAUDE_SKILLS, Named, component_at, found
+from xchg.discovery import (
+    CLAUDE_HOOKS,
+    CLAUDE_MCP,
+    CLAUDE_SKILLS,
+    Named,
+    component_at,
+    found,
+    scans_for_agents,
+)
 from xchg.findings import Code
 from xchg.hosts.base import (
     CLAUDE,
@@ -296,7 +304,9 @@ def _unregistered_reason(component: Component) -> str | None:
         case Skill():
             at = component_at(CLAUDE.name, component.kind, path + "/SKILL.md", Named())
             registered = at == path and path.endswith("/" + component.name)
-        case Agent() | Command():
+        case Agent():
+            registered = scans_for_agents(CLAUDE.name, path)
+        case Command():
             registered = component_at(CLAUDE.name, component.kind, path, Named()) == path
         case Hooks() | Mcp():
             registered = True

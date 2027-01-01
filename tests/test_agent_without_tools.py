@@ -17,14 +17,19 @@ from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.ir import (
     Agent,
+    Capability,
     Command,
     ComposedSource,
+    EveryTool,
     InheritedModel,
+    Invocation,
     Kind,
     Marketplace,
     NativeTools,
     NoTool,
+    OnlyTools,
     Plugin,
+    Skill,
 )
 from xchg.jsonvalue import Rejected, load
 from xchg.paths import Memory
@@ -321,3 +326,26 @@ def test_what_is_written_never_names_a_file_that_is_not(
     with pytest.raises(Rejected) as outcome:
         _ = claude(replace(source, plugins=(plugin,)), tmp_path)
     assert outcome.value.code == "WITHHELD_FILE_NAMED"
+
+
+def test_an_agent_with_tools_below_a_subfolder_is_registered(tmp_path: Path) -> None:
+    """Claude reads `agents/` at every depth, so no finding may say that it does not."""
+    path = "agents/review/critic.md"
+    files, findings = claude(market(tmp_path, path, OnlyTools((Capability.READ,))), tmp_path)
+    assert path in files
+    assert not [f for f in findings if f.code is Code.REFERENCE_ONLY]
+
+
+def test_an_agent_below_a_subfolder_keeps_its_skills(tmp_path: Path) -> None:
+    skill = Skill("look", "skills/look", "source/look", invocation=Invocation.IMPLICIT, governs=())
+    (tmp_path / "source/look").mkdir(parents=True)
+    _ = (tmp_path / "source/look/SKILL.md").write_text(
+        "---\nname: look\ndescription: Look.\n---\nX.\n"
+    )
+    source = market(tmp_path, "agents/review/critic.md", EveryTool(), beside=(skill,))
+    (plugin,) = source.plugins
+    agent = replace(plugin.of(Agent)[0], skills=("look",))
+    plugin = replace(plugin, components=(agent, skill))
+    files, findings = claude(replace(source, plugins=(plugin,)), tmp_path)
+    assert b"- look" in files["agents/review/critic.md"]
+    assert not [f for f in findings if "preloads" in f.detail]

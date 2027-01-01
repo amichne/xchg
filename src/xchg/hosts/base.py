@@ -754,7 +754,7 @@ class Builder:
                     if unsayable and not (own and _says_no_tool(result, agent, table)):
                         withheld[agent.path] = self._withhold(plugin, agent, result)
                         continue
-                    if agent.path in started:
+                    if agent.path in started or scans_for_agents(self.target.name, agent.path):
                         lost = tuple(name for name in agent.skills if name not in held)
                         reason = f"{self.target.name} registers no such skill of this plugin"
                     else:
