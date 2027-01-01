@@ -32,6 +32,7 @@ from xchg.hosts.base import (
     Builder,
     Common,
     Convention,
+    NoHookFile,
     Projection,
     common,
     component_file,
@@ -392,7 +393,7 @@ class Pi:
         package["pi"] = _resources(skills, prompts, extension=script is not None)
         for key, file in files.items():
             build.put(place, key, file)
-        build.report_found(plugin, stored, Named())
+        build.report_found(plugin, stored, Named(), NoHookFile.NO_HOOK_FILE)
         build.put_json(place, PACKAGE, package)
         return package
 

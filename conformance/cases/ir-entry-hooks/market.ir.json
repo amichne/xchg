@@ -1,0 +1,50 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 4,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "components": [
+        {
+          "kind": "HOOKS",
+          "name": "kept",
+          "path": "kept/hooks.json",
+          "source": "source/kept.json"
+        }
+      ],
+      "files": [
+        {
+          "path": "hooks/hooks.json",
+          "source": "source/stored.json"
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "manifestless": true,
+          "entry": {
+            "hooks": {
+              "Stop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "true"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

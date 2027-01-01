@@ -1,0 +1,20 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Amp catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "claude.entry.hooks",
+    "detail": "Claude runs these inline hooks, for Stop, and they do not run on amp: no amp field holds this claude value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "hooks/hooks.json",
+    "detail": "The inline hooks of the catalog entry replace this file on Claude, which has no plugin.json for the plugin, so Claude does not load it, and xchg carries it as a file"
+  }
+]

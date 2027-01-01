@@ -10,9 +10,8 @@ import pytest
 from support import (
     ALL_CASES,
     case_spec,
-    check_rejection,
+    declared,
     market,
-    projection_rejection,
     rejection,
 )
 
@@ -166,6 +165,12 @@ def test_a_plugin_without_a_kept_hook_has_no_hook_file_and_no_reference_to_one(
     unkept: Unkept, target: HookHost, tmp_path: Path
 ) -> None:
     source = kit(tmp_path, unkept.origin, {unkept.path: unkept.document}, unkept.path)
+    if (target, unkept.path) == (HookHost.COPILOT, "hooks/hooks.json"):
+        # The source file would stay where Copilot loads hooks by default.
+        with pytest.raises(Rejected) as outcome:
+            _ = HOSTS[target].project(source, tmp_path)
+        assert outcome.value.code == "STORED_HOOKS"
+        return
     projection = HOSTS[target].project(source, tmp_path)
     written = files(projection, target, "kit")
     assert "hooks" not in json.loads(written[MANIFEST[target]])
@@ -193,7 +198,7 @@ def projected(case: Path, target: HookHost) -> Projected:
     try:
         projection = HOSTS[target].project(market(case), case / "input")
     except Rejected as error:
-        if error.code not in (rejection(case), check_rejection(case), projection_rejection(case)):
+        if not declared(case, target, error.code):
             raise
         return Projected({}, frozenset())
     written: dict[str, bytes] = {}
@@ -250,12 +255,10 @@ def test_the_cases_have_a_hook_file_for_every_ordered_pair_of_hosts() -> None:
     assert reached == {(a.value, b.value) for a in HookHost for b in HookHost if a is not b}
 
 
-def test_one_case_turns_on_a_stored_hook_file_that_nothing_translates() -> None:
-    """No component says which format a stored file has, so it is copied with a finding."""
+def test_no_projection_turns_on_a_stored_hook_file() -> None:
+    """No component says which format a stored file has, so nothing could translate it."""
     stored = {(case.name, target.value): projected(case, target).stored for case, target in PAIRS}
-    assert {pair: names for pair, names in stored.items() if names} == {
-        ("codex-stored-components", "claude"): {"release-kit/hooks/hooks.json"}
-    }
+    assert {pair: names for pair, names in stored.items() if names} == {}
 
 
 def test_a_codex_command_gets_the_root_variable_of_claude_and_one_finding() -> None:
@@ -371,9 +374,14 @@ def test_two_codex_files_become_the_document_that_copilot_registers(tmp_path: Pa
     ]
 
 
-@pytest.mark.parametrize("target", [HookHost.CLAUDE, HookHost.COPILOT])
-def test_two_files_without_a_kept_hook_become_no_document(target: HookHost, tmp_path: Path) -> None:
-    hooks = {"hooks/a.json": UNKNOWN, "hooks/hooks.json": UNKNOWN}
+@pytest.mark.parametrize(
+    ("target", "second"),
+    [(HookHost.CLAUDE, "hooks/hooks.json"), (HookHost.COPILOT, "hooks/b.json")],
+)
+def test_two_files_without_a_kept_hook_become_no_document(
+    target: HookHost, second: str, tmp_path: Path
+) -> None:
+    hooks = {"hooks/a.json": UNKNOWN, second: UNKNOWN}
     projection = HOSTS[target].project(kit(tmp_path, HookHost.CODEX, hooks, *hooks), tmp_path)
     (plugin,) = HOSTS[target].ingest(Memory(projection.files)).plugins
     assert plugin.of(ir.Hooks) == ()
@@ -381,7 +389,7 @@ def test_two_files_without_a_kept_hook_become_no_document(target: HookHost, tmp_
     subjects = [f.subject for f in projection.findings if f.code is Code.DROPPED]
     assert [s for s in subjects if s.startswith("hooks/")] == [
         "hooks/a.json:SessionEnd[0]",
-        "hooks/hooks.json:SessionEnd[0]",
+        f"{second}:SessionEnd[0]",
     ]
 
 
@@ -439,27 +447,27 @@ INLINE: Json = {"Stop": [grouped("true")]}
 
 
 @pytest.mark.parametrize(
-    ("value", "expected"),
+    ("target", "value", "expected"),
     [
-        ("./own/hooks.json", "./own/hooks.json"),
-        (INLINE, INLINE),
-        (["./own/hooks.json", "./hooks/h.json", INLINE], ["./own/hooks.json", INLINE]),
-        (["./hooks/h.json", "./absent.json", "../outside.json"], None),
+        (HookHost.CODEX, "./own/hooks.json", "./own/hooks.json"),
+        (HookHost.COPILOT, INLINE, INLINE),
+        (HookHost.CODEX, ["./own/hooks.json", "./hooks/h.json"], ["./own/hooks.json"]),
+        (HookHost.CODEX, ["./hooks/h.json", "./absent.json"], None),
     ],
     ids=["a file of the target", "inline hooks", "one dropped path", "no path is left"],
 )
 def test_a_value_for_the_target_stays_when_it_names_a_file_that_is_its_own(
-    value: Json, expected: Json, tmp_path: Path
+    target: HookHost, value: Json, expected: Json, tmp_path: Path
 ) -> None:
     """The source does not register `own/hooks.json`, so its author wrote it for the target."""
     hooks: dict[str, Json] = {"hooks/h.json": UNKNOWN, "own/hooks.json": {"hooks": INLINE}}
     source = kit(tmp_path, HookHost.CLAUDE, hooks, "hooks/h.json")
-    source = authored(source, HookHost.CODEX, "manifest", value)
-    projection = HOSTS["codex"].project(source, tmp_path)
-    assert stated(projection, HookHost.CODEX, "manifest").get("hooks") == expected
+    source = authored(source, target, "manifest", value)
+    projection = HOSTS[target].project(source, tmp_path)
+    assert stated(projection, target, "manifest").get("hooks") == expected
     listed = value if isinstance(value, list) else [value]
     left = expected if isinstance(expected, list) else [] if expected is None else [expected]
-    dropped = of_hooks(projection, "codex.manifest.hooks")
+    dropped = of_hooks(projection, f"{target.value}.manifest.hooks")
     assert len(dropped) == len(listed) - len(left)
 
 
@@ -496,7 +504,7 @@ def test_every_path_that_a_manifest_names_exists(case: Path, target: HookHost) -
     try:
         projection = HOSTS[target].project(market(case), case / "input")
     except Rejected as error:
-        if error.code not in (rejection(case), check_rejection(case), projection_rejection(case)):
+        if not declared(case, target, error.code):
             raise
         return
     assert absent(projection, target) == []
@@ -759,7 +767,7 @@ def foreign_roots(case: Path, target: HookHost) -> set[str]:
         market_ = market(case)
         projection = HOSTS[target].project(market_, case / "input")
     except Rejected as error:
-        if error.code not in (rejection(case), check_rejection(case), projection_rejection(case)):
+        if not declared(case, target, error.code):
             raise
         return set()
     return {
@@ -773,11 +781,8 @@ def foreign_roots(case: Path, target: HookHost) -> set[str]:
 
 
 def test_no_projected_hook_or_mcp_file_names_the_root_variable_of_its_source() -> None:
-    """The one exception is the stored file above, which nothing translates."""
     found = {(case.name, target.value): foreign_roots(case, target) for case, target in PAIRS}
-    assert {pair: names for pair, names in found.items() if names} == {
-        ("codex-stored-components", "claude"): {"release-kit/hooks/hooks.json"}
-    }
+    assert {pair: names for pair, names in found.items() if names} == {}
 
 
 def test_no_finding_reports_the_root_variable_of_a_hook_that_a_shared_file_loses(

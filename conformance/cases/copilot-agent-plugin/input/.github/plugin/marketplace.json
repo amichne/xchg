@@ -1,0 +1,12 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": "./.github/plugin/review-kit"
+    }
+  ]
+}

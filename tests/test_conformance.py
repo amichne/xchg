@@ -14,8 +14,10 @@ from support import (
     INGEST_CASES,
     PROJECTION_REJECTED_CASES,
     REJECTED_CASES,
+    STORED_HOOKS,
     case_spec,
     check_rejection,
+    declared,
     ir_document,
     market,
     projection_rejection,
@@ -354,8 +356,7 @@ def silent_activations(case: Path, target: str) -> set[str] | None:
         source = market(case)
         projection = HOSTS[target].project(source, case / "input")
     except Rejected as error:
-        declared = (rejection(case), check_rejection(case), projection_rejection(case))
-        return set() if error.code in declared else None
+        return set() if declared(case, target, error.code) else None
     origins = {plugin.name: plugin for plugin in source.plugins}
     silent: set[str] = set()
     for plugin in HOSTS[target].ingest(Memory(projection.files)).plugins:
@@ -379,6 +380,15 @@ def test_a_finding_names_each_component_that_only_the_target_registers(
     """Every case goes to every host, also to one that the case does not list."""
     expected = None if (case.name, target) in REFUSED else set[str]()
     assert silent_activations(case, target) == expected
+
+
+@pytest.mark.parametrize(("name", "target"), sorted(STORED_HOOKS))
+def test_each_pair_with_a_stored_hook_file_rejects(name: str, target: str) -> None:
+    """A pair that no longer rejects leaves the table."""
+    case = next(case for case in ALL_CASES if case.name == name)
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS[target].project(market(case), case / "input")
+    assert outcome.value.code == "STORED_HOOKS"
 
 
 def test_every_refused_projection_belongs_to_a_case_and_a_host() -> None:

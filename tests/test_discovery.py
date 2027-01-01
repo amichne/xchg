@@ -7,7 +7,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from xchg.discovery import HostName, Named, component_at
+from xchg.discovery import (
+    COPILOT_AGENT_PLUGINS_HOOKS,
+    FixedHooks,
+    HooksKey,
+    HostName,
+    Named,
+    component_at,
+)
 from xchg.hosts import HOSTS, amp
 from xchg.ir import Kind
 from xchg.paths import File, Memory
@@ -32,6 +39,7 @@ CANDIDATES = [
     *(directory + "hooks.json" for directory in DIRECTORIES),
     *(directory + ".mcp.json" for directory in DIRECTORIES),
     "hooks/x.hooks.json",
+    "com.github.copilot/hooks/hooks.json",
     "mcp.json",
     "AGENTS.md",
 ]
@@ -51,6 +59,11 @@ CLAUDE_FINDS = {
     Kind.HOOKS: {"hooks/hooks.json"},
     Kind.MCP: {".mcp.json"},
 }
+CODEX_LOADS = {Kind.HOOKS: {"hooks/hooks.json"}}
+COPILOT_LOADS = {Kind.HOOKS: {"hooks.json", "hooks/hooks.json"}}
+AGENT_PLUGIN: JsonObject = {"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"}
+NAMED = {"hooks": "./hooks/x.hooks.json"}
+REPLACED = Named(hooks=HooksKey.REPLACES)
 ELSEWHERE = Named(skills="abilities", agents="helpers", mcp="mcp.json")
 
 FINDS: list[tuple[HostName, JsonObject, Named, dict[Kind, set[str]]]] = [
@@ -61,14 +74,31 @@ FINDS: list[tuple[HostName, JsonObject, Named, dict[Kind, set[str]]]] = [
         ELSEWHERE,
         {**CLAUDE_FINDS, Kind.MCP: set()},
     ),
-    (HostName.CODEX, {}, Named(), {}),
-    (HostName.CODEX, {"skills": "./abilities"}, ELSEWHERE, {Kind.SKILL: {"abilities/x"}}),
-    (HostName.COPILOT, {}, Named(), {}),
+    (HostName.CODEX, {}, Named(), CODEX_LOADS),
+    (HostName.CODEX, {**NAMED}, REPLACED, {}),
+    (
+        HostName.CODEX,
+        {"skills": "./abilities"},
+        ELSEWHERE,
+        {Kind.SKILL: {"abilities/x"}, **CODEX_LOADS},
+    ),
+    (HostName.COPILOT, {}, Named(), COPILOT_LOADS),
+    (HostName.COPILOT, {**NAMED}, REPLACED, {}),
+    (
+        HostName.COPILOT,
+        AGENT_PLUGIN,
+        Named(hooks=FixedHooks((COPILOT_AGENT_PLUGINS_HOOKS,))),
+        {Kind.HOOKS: {"com.github.copilot/hooks/hooks.json"}},
+    ),
     (
         HostName.COPILOT,
         {"skills": "./abilities", "agents": "./helpers"},
         ELSEWHERE,
-        {Kind.SKILL: {"abilities/x"}, Kind.AGENT: {"helpers/x.md", "helpers/SKILL.md"}},
+        {
+            Kind.SKILL: {"abilities/x"},
+            Kind.AGENT: {"helpers/x.md", "helpers/SKILL.md"},
+            **COPILOT_LOADS,
+        },
     ),
     (HostName.AMP, {}, ELSEWHERE, {}),
     (HostName.PI, {}, ELSEWHERE, {}),
@@ -136,8 +166,15 @@ def test_ingest_finds_exactly_what_the_function_names(
     host: HostName, manifest: JsonObject, finds: dict[Kind, set[str]]
 ) -> None:
     files = {key: File(data, 0o644) for key, data in native(host, manifest).items()}
+    if len(finds.get(Kind.HOOKS, ())) > 1:  # an ingest rejects both default files of Copilot
+        del files[".github/plugin/kit/hooks.json"]
+        finds = {**finds, Kind.HOOKS: {"hooks/hooks.json"}}
     (plugin,) = HOSTS[host].ingest(Memory(files)).plugins
-    by_path = {(Kind.MCP, "mcp.json")} if "mcpServers" in manifest else set[tuple[Kind, str]]()
+    by_path = {
+        (kind, str(manifest[key]).removeprefix("./"))
+        for key, kind in (("mcpServers", Kind.MCP), ("hooks", Kind.HOOKS))
+        if key in manifest
+    }
     assert {(c.kind, c.path) for c in plugin.components} - by_path == {
         (kind, path) for kind, paths in finds.items() for path in paths
     }

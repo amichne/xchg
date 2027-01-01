@@ -1,0 +1,34 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 4,
+  "origin": "copilot",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".github/plugin/review-kit"
+      },
+      "version": "1.0.0",
+      "description": "Review helpers.",
+      "components": [
+        {
+          "kind": "HOOKS",
+          "name": "hooks",
+          "path": "com.github.copilot/hooks/hooks.json"
+        }
+      ],
+      "extensions": {
+        "copilot": {
+          "manifest": {
+            "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
+          }
+        }
+      }
+    }
+  ]
+}

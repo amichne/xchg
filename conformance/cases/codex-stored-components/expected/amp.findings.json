@@ -22,5 +22,11 @@
     "code": "DROPPED",
     "subject": "codex.manifest.interface",
     "detail": "No amp field holds this codex value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "hooks/hooks.json",
+    "detail": "Amp bundles do not register HOOKS components"
   }
 ]

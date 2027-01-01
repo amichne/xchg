@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "hooks/hooks.json",
+    "detail": "The inline hooks of the catalog entry replace this file on Claude, which has no plugin.json for the plugin, so Claude does not load it, and xchg carries it as a file"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "kept/hooks.json",
+    "detail": "Claude does not load kept/hooks.json: the entry of this plugin is its manifest, and its inline hooks replace every hook file"
+  }
+]

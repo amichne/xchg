@@ -1,0 +1,50 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 4,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/review-kit"
+      },
+      "version": "1.0.0",
+      "description": "Review helpers.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "entry": {
+            "version": "1.0.0",
+            "description": "Review helpers.",
+            "hooks": {
+              "Stop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/stop.py"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "manifestless": true
+        }
+      }
+    }
+  ]
+}

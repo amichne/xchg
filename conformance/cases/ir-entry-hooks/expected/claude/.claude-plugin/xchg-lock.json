@@ -1,0 +1,21 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": "plugins/review-kit",
+      "files": {
+        "hooks/hooks.json": "sha256:3742e52ecfe030c57f4b135a43fd304fe1ab4f7eb8ca7391f96128844f0287bc",
+        "kept/hooks.json": "sha256:c6168095e48d2063e3c1b5b3b0127068f046635dde2473e50856655c191de25b"
+      },
+      "executables": [],
+      "sources": {
+        "hooks/hooks.json": "source/stored.json",
+        "kept/hooks.json": "source/kept.json"
+      }
+    }
+  ]
+}
