@@ -390,15 +390,53 @@ with one plain name on each line, and a list in brackets on one line.
 - The frontmatter around the key goes through `blockyaml.py`, like that of a skill. So a key below
   a quoted description that wraps rejects.
 - A file without the key preloads nothing. When xchg cannot read its frontmatter as
-  above, it does not guess, so it rejects each file in which a YAML reader could find the key. There are two
-  reasons, and a file without the key can have either one:
+  above, it does not guess, so it rejects each file in which a YAML reader could find the key. It
+  looks for either of two forms:
   - A top-level line starts with `skills:`, quoted or not. Top-level means no deeper than the first
     line. So a line of a string that wraps to the left edge counts.
   - A top-level line starts with `{`, `<<`, `&`, `*`, `!`, or a `?` that stands alone, and the word
     `skills` is anywhere in the frontmatter where a whole scalar can be. There it starts a line, or
     follows a bracket, a comma, a `?` or `-`, an anchor, or a tag, and it ends the line or comes
-    before a colon, a comma, a bracket, or a comment. So `description: "Audit skills: names"` above
+    before a colon, a comma, a bracket, or a comment. A `?` can touch the word, because
+    `{?skills: [review]}` states the key. So `description: "Audit skills: names"` above
     `<<: *b` does not reject, but it does when the sentence wraps in front of `skills`.
+
+  The text after `---` or `...` on one line is a top-level line too, so
+  `--- {name: critic, skills: [review]}` rejects. Those two marks and a `%` directive are not the
+  first line that gives the depth. The search ends where xchg closes the frontmatter, at a `---`
+  that stands alone on its line. A `---` with text after it, or a `...`, does not end it, so the
+  word in a second YAML document counts, also when that document is indented. A `--- ` with only a
+  space or a tab after it closes the frontmatter for some hosts. It ends the search when no plain
+  `---` follows, because then no host reads the text below it as frontmatter. When a plain one
+  follows, a host can read up to there, and so does the search. So a file still rejects when it
+  has a `--- ` closing line, a `---` rule in its body, and above that rule a body line such as
+  `* Check agents, skills, hooks.`. Without any closing line the search goes to the end of the
+  file. YAML 1.1 ends a line at more characters than YAML 1.2, and the search looks at the lines of
+  both.
+
+  Readers disagree on a byte order mark below the first line. PyYAML takes it as content. libyaml
+  skips it at the start of any line, and counts it as a column. The search follows both, so these
+  reject: `skills: [review]` after a mark, and ` skills: [review]` below `name: x` after a mark,
+  where the space and the mark have the same width.
+
+  A line that starts with `#` can be text of a string that wraps. Such a string opens on a line
+  above and ends at a quote of the same kind, so the search reads the line only from a quote on
+  that a line above has too. Otherwise no reader finds the key in the line, so
+  `# Ask, skills: don't` below `{name: critic}` does not reject. A `#` after a byte order mark is
+  content for PyYAML, so the search reads that whole line.
+
+  The search does not parse YAML. So a file in which no host finds the key rejects too, when the
+  word has one of the two forms but is:
+  - text of a longer scalar: a string that wraps in front of the word, a block scalar, or
+    `skills:review` without a space;
+  - in a comment at the end of a line, or in a `#` line after a quote that a line above has too;
+  - a key of an inner mapping, as in `{metadata: {skills: 3}}`;
+  - a whole value or list item, as in `{tags: [skills]}`, or a whole document;
+  - in text that is not YAML, such as a bracket that does not close;
+  - in the body, when the frontmatter has no closing line, or when its closing line has a space at
+    the end and a `---` rule stands below the word;
+  - a top-level key that the host does not get: in a document that it does not read, or in a
+    mapping that its reader refuses, as in `!!str {skills: [review]}`.
 - A name that is no skill of the plugin rejects. This is how `invocation` treats an input that the
   IR cannot hold, and ingest has no findings. Claude would skip such a name.
 

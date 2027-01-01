@@ -40,20 +40,34 @@ _COMMENT = r"(?:[ \t]+#.*)?"
 _BLANK = re.compile(r"[ \t]*(?:#.*)?")
 _ITEM = re.compile(rf"(?P<indent> *)- +(?P<name>[^#]*?)[ \t]*{_COMMENT}")
 _FLOW = re.compile(rf"\[(?P<names>[^\[\]#]*)\]{_COMMENT}")
-_OPENING = re.compile(r"[ \t]*---(?:[ \t].*)?")
-_CLOSING = re.compile(r"---[ \t]*")
-_BREAK = re.compile(r"\r\n|[\n\r\x85\u2028\u2029]")
+_BEFORE = re.compile(r"[\ufeff\s]*")
+_INDENT = re.compile(r"[ \t\ufeff]*")
+"""The space before a line, with each byte order mark.
+
+libyaml skips a mark at the start of any line, and counts it as a column. PyYAML skips only a
+mark that starts the text, and a later one is content.
+"""
+_MARK = re.compile(r"(?:---|\.\.\.)(?:[ \t](?P<content>.*))?")
+"""A line that starts or ends a YAML document. What follows the mark is content."""
+_CLOSING = re.compile(r"\n---(?=\r?(?:\n|\Z))")
+"""The line that closes the frontmatter for `frontmatter.split`."""
+_LOOSE_CLOSING = re.compile(r"[\n\r]---[ \t]*(?=[\n\r]|\Z)")
+"""A line that closes it only for a host that allows a space, or that ends a line at a return."""
+_BREAKS = (re.compile(r"\r\n|[\n\r]"), re.compile(r"\r\n|[\n\r\x85\u2028\u2029]"))
+"""What ends a line in YAML 1.2, and in YAML 1.1. Where one reader sees `---`, the other may not."""
+_QUOTES = ('"', "'")
 _ESCAPED = re.compile(r"\\(?:x([0-9A-Fa-f]{2})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8}))")
 _FOLD = re.compile(r"\\\n[ \t]*")
 """A line break that a double-quoted string leaves out."""
 _KEY_FIRST = re.compile(rf"[\"']?{KEY}[\"']?[ \t]*:")
 _SCALAR = re.compile(
-    rf"(?m:(?:^|[\[{{,]|[?-][ \t]|[&!][^\s&!]*[ \t])[ \t]*[\"']?{KEY}[\"']?[ \t]*(?:[:,\]}}#]|$))"
+    rf"(?m:(?:^|[\[{{,]|[?-][ \t]|[&!][^\s&!]*[ \t])[ \t]*\??[\"']?{KEY}[\"']?[ \t]*(?:[:,\]}}#]|$))"
 )
 """The word where a whole scalar can be.
 
-It starts a line, or follows a bracket, a comma, an indicator, an anchor, or a tag. It ends a
-line, or comes before a colon, a comma, a bracket, or a comment.
+It starts a line, or follows a bracket, a comma, an indicator, an anchor, or a tag. A `?` can
+touch it, because a flow mapping needs no space there. It ends a line, or comes before a colon,
+a comma, a bracket, or a comment.
 """
 _HIDES_A_KEY = re.compile(r"[{!&*]|<<|\?(?:[ \t]|$)")
 """A top-level line that starts like this can have a key that `_KEY_FIRST` does not see.
@@ -178,28 +192,64 @@ def _refused(text: str, reason: str) -> Opaque | Undecidable:
 
 
 def _may_hold_key(text: str) -> bool:
-    """Look at the lines that are no deeper than the first one, where top-level keys are."""
-    spelled = _ESCAPED.sub(_unescaped, text.removeprefix("\ufeff"))
+    """Look in the longest frontmatter that a host can cut from the text.
+
+    A host that closes it only at a plain `---` reads past a `--- ` line, but only when a plain
+    one follows. So the search ends at the plain one, and without it at the other.
+    """
+    file = _BEFORE.sub("", text, count=1)
+    closing = _CLOSING.search(file) or _LOOSE_CLOSING.search(file)
+    spelled = _ESCAPED.sub(_unescaped, file[: closing.start()] if closing else file)
+    return any(_shows_key(breaks.split(spelled)) for breaks in _BREAKS)
+
+
+def _shows_key(document: list[str]) -> bool:
+    """Look at the lines that are no deeper than the first one, where top-level keys are.
+
+    The content of a `---` line is one of them too. A mark and a directive have no depth. Below a
+    mark, another document can be deeper, so its first line can raise the depth. Each byte order
+    mark before a line is read in both ways: as space with a width or without, and as content.
+    """
+    top: list[str] = []
     lines: list[str] = []
-    opened = False
-    for line in _BREAK.split(spelled):
-        if not opened and _OPENING.fullmatch(line):
-            opened = True
-        elif opened and _CLOSING.fullmatch(line):
-            break
-        elif not _BLANK.fullmatch(line):
-            lines.append(line)
-    top = [line.lstrip(" \t") for line in lines if _column(line) <= _column(lines[0])]
+    quotes: set[str] = set()
+    depth, starts = 0, True
+    for raw in document:
+        line = _INDENT.sub(_unmarked, raw, count=1)
+        mark = _MARK.fullmatch(line)
+        content = line if mark is None else mark["content"] or ""
+        blank = _BLANK.fullmatch(content) is not None
+        empty = blank and line == raw
+        kept = _after_string(content, quotes) if empty else content
+        quotes.update(quote for quote in _QUOTES if quote in kept)
+        lines.append(kept)
+        starts = starts or mark is not None
+        if starts and mark is None and not line.startswith("%") and not empty:
+            depth, starts = max(depth, _column(raw)), blank
+        if blank:
+            continue
+        if mark is not None or _column(line) <= depth:
+            top.append(content.lstrip(" \t"))
     if any(_KEY_FIRST.match(line) for line in top):
         return True
     if not any(_HIDES_A_KEY.match(line) for line in top):
         return False
-    below = "\n".join(lines)
-    return any(_SCALAR.search(form) for form in (below, _FOLD.sub("", below)))
+    whole = "\n".join(lines)
+    return any(_SCALAR.search(form) for form in (whole, _FOLD.sub("", whole)))
+
+
+def _after_string(comment: str, quotes: set[str]) -> str:
+    """What a `#` line holds when it is text of a string that wraps: a quote above it ends there."""
+    ends = [comment.index(quote) for quote in quotes if quote in comment]
+    return comment[min(ends) :] if ends else ""
+
+
+def _unmarked(space: re.Match[str]) -> str:
+    return space[0].replace("\ufeff", "")
 
 
 def _column(line: str) -> int:
-    return len(line) - len(line.lstrip(" \t"))
+    return len(line) - len(line.lstrip(" \t\ufeff"))
 
 
 def _unescaped(escape: re.Match[str]) -> str:
