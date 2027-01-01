@@ -32,13 +32,18 @@ from xchglive.driver import (
 )
 from xchglive.hosts import driver_of
 from xchglive.install import (
+    Pin,
+    Release,
     command,
+    installs,
     read_versions,
     registry_environment,
     script_environment,
+    select,
 )
 from xchglive.livecase import TextAnswer
 from xchglive.observation import LiveHost
+from xchglive.version import EveryPin, Named, Version
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -63,8 +68,10 @@ def outcome(host: LiveHost, script: str | None, tmp_path: Path, seconds: float =
             f'[ "$1" = --version ] && {{ echo "tool {version}"; exit; }}\n{script}\n'
         )
         binary.chmod(0o755)
-    setup = Setup(hosts, scratch, "/usr/bin:/bin", seconds)
-    found = run_host(driver_of(host), VERSIONS[host], setup, TREES[host], TextAnswer())
+    setup = Setup(scratch, "/usr/bin:/bin", seconds)
+    found = run_host(
+        driver_of(host), Release(VERSIONS[host], hosts), setup, TREES[host], TextAnswer()
+    )
     assert list(scratch.iterdir()) == []
     return found
 
@@ -82,9 +89,45 @@ def test_another_version_stops_the_run(host: LiveHost, tmp_path: Path) -> None:
     _ = binary.write_text("#!/bin/sh\necho tool 0.0.1.\n")
     binary.chmod(0o755)
     (tmp_path / "scratch").mkdir()
-    setup = Setup(tmp_path / "hosts", tmp_path / "scratch", "/usr/bin:/bin", 20)
-    found = run_host(driver_of(host), VERSIONS[host], setup, TREES[host], TextAnswer())
+    setup = Setup(tmp_path / "scratch", "/usr/bin:/bin", 20)
+    release = Release(VERSIONS[host], tmp_path / "hosts")
+    found = run_host(driver_of(host), release, setup, TREES[host], TextAnswer())
     assert found == WrongVersion(VERSIONS[host].version, "tool 0.0.1.")
+
+
+@pytest.mark.parametrize(
+    ("said", "expected"),
+    [
+        ("tool {0}", Refused),
+        ("{0} (Tool)", Refused),
+        ("Tool {0}.\\nRun update", Refused),
+        ("tool 0.0.1, and {0} is there", WrongVersion),
+        ("tool {0}, and 0.0.1 is there", WrongVersion),
+        ("tool {0} {0}", WrongVersion),
+        ("tool {0}+build", WrongVersion),
+        ("tool {0}.1", WrongVersion),
+        ("tool {0}-dev-1", WrongVersion),
+        ("tool", WrongVersion),
+        ("tool {0}'; exit 3; '", Failed),
+    ],
+)
+def test_a_binary_says_one_version_and_ends_without_an_error(
+    said: str, expected: type[Outcome], tmp_path: Path
+) -> None:
+    """`Refused` comes from the next step, so the version passed."""
+    binary = tmp_path / "hosts/node_modules/.bin/codex"
+    binary.parent.mkdir(parents=True)
+    text = said.format(VERSIONS[LiveHost.CODEX].version)
+    _ = binary.write_text(
+        f"#!/bin/sh\n[ \"$1\" = --version ] && {{ printf '{text}'; exit; }}\nexit 1\n"
+    )
+    binary.chmod(0o755)
+    (tmp_path / "scratch").mkdir()
+    release = Release(VERSIONS[LiveHost.CODEX], tmp_path / "hosts")
+    setup = Setup(tmp_path / "scratch", "/usr/bin:/bin", 20)
+    tree = TREES[LiveHost.CODEX]
+    found = run_host(driver_of(LiveHost.CODEX), release, setup, tree, TextAnswer())
+    assert isinstance(found, expected)
 
 
 @pytest.mark.parametrize("host", LiveHost)
@@ -146,6 +189,39 @@ def test_the_installer_names_exact_versions_and_runs_no_script() -> None:
         "@anthropic-ai/claude-code@2.1.358",
         "@openai/codex@0.180.0",
         "@github/copilot@1.0.129",
+    ]
+
+
+def test_each_version_of_a_host_has_its_own_place_and_the_pins_keep_theirs(tmp_path: Path) -> None:
+    def place(version: str) -> Path:
+        release = select(VERSIONS, Named({LiveHost.CODEX: Version(version)}), tmp_path)[
+            LiveHost.CODEX
+        ]
+        return release.binary(LiveHost.CODEX)
+
+    pinned = tmp_path / "node_modules/.bin/codex"
+    newer = tmp_path / "codex/0.181.0/node_modules/.bin/codex"
+    assert [place("0.181.0"), place("0.182.0")] == [
+        newer,
+        tmp_path / "codex/0.182.0/node_modules/.bin/codex",
+    ]
+    assert place(VERSIONS[LiveHost.CODEX].version.text) == pinned
+    assert select(VERSIONS, EveryPin(), tmp_path)[LiveHost.CODEX].binary(LiveHost.CODEX) == pinned
+
+
+def test_one_download_fills_one_place(tmp_path: Path) -> None:
+    pins = installs(select(VERSIONS, EveryPin(), tmp_path))
+    assert [(item.folder, item.pins) for item in pins] == [(tmp_path, VERSIONS)]
+    asked = Named({LiveHost.CODEX: Version("0.181.0"), LiveHost.COPILOT: Version("1.0.130-23")})
+    assert [(item.folder, item.pins) for item in installs(select(VERSIONS, asked, tmp_path))] == [
+        (
+            tmp_path / "codex/0.181.0",
+            {LiveHost.CODEX: Pin("@openai/codex", Version("0.181.0"))},
+        ),
+        (
+            tmp_path / "copilot/1.0.130-23",
+            {LiveHost.COPILOT: Pin("@github/copilot", Version("1.0.130-23"))},
+        ),
     ]
 
 

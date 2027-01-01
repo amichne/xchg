@@ -12,8 +12,9 @@ import subprocess
 import tempfile
 from contextlib import suppress
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, override
+from typing import TYPE_CHECKING, ClassVar, Protocol, override
 
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, array, load, obj, text
@@ -25,15 +26,33 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from xchglive.directory import Directory
-    from xchglive.install import Pin
+    from xchglive.install import Pin, Release
     from xchglive.livecase import Session
     from xchglive.observation import LiveHost
     from xchglive.provider import Dialect
+    from xchglive.version import Version
 
 PROMPT = "Run the scripted step."
-_VERSION = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?")
+_VERSION = re.compile(r"\d+\.\d+\.\d+(?:[-+.0-9A-Za-z]*[0-9A-Za-z])?")
+"""The whole word that starts as a version, without the full stop of a sentence after it."""
 _SHOWN = 2000
 """How many characters of a host's output a message keeps. The end names the error."""
+
+
+class StopCode(StrEnum):
+    """The name of each way in which a side of a case gives no observation."""
+
+    BINARY_MISSING = "BINARY_MISSING"
+    WRONG_VERSION = "WRONG_VERSION"
+    REFUSED = "REFUSED"
+    ACCOUNT_NEEDED = "ACCOUNT_NEEDED"
+    FOREIGN_KEY = "FOREIGN_KEY"
+    TIMED_OUT = "TIMED_OUT"
+    FAILED = "FAILED"
+    UNFINISHED = "UNFINISHED"
+    UNREADABLE_LOG = "UNREADABLE_LOG"
+    CONVERSION_REJECTED = "CONVERSION_REJECTED"
+    """xchg wrote no tree for the host, so the driver never started it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,99 +62,111 @@ class Ran:
 
 @dataclass(frozen=True, slots=True)
 class Installed:
-    """A binary that reports the pinned version."""
+    """A binary that reports the version that the run asks for."""
 
-    version: str
+    version: Version
 
 
 @dataclass(frozen=True, slots=True)
 class BinaryMissing:
+    code: ClassVar = StopCode.BINARY_MISSING
     path: Path
 
     @override
     def __str__(self) -> str:
-        return f"BINARY_MISSING {self.path}: install the hosts with `bin/live --install`"
+        return f"{self.code} {self.path}: install the hosts with `bin/live --install`"
 
 
 @dataclass(frozen=True, slots=True)
 class WrongVersion:
-    expected: str
+    code: ClassVar = StopCode.WRONG_VERSION
+    expected: Version
     reported: str
 
     @override
     def __str__(self) -> str:
-        return f"WRONG_VERSION the binary reports {self.reported!r}, and the case needs {self.expected}"
+        return (
+            f"{self.code} the binary reports {self.reported!r}, and the case needs {self.expected}"
+        )
 
 
 @dataclass(frozen=True, slots=True)
 class Refused:
     """The host did not install the marketplace or a plugin of it."""
 
+    code: ClassVar = StopCode.REFUSED
     message: str
 
     @override
     def __str__(self) -> str:
-        return f"REFUSED {self.message}"
+        return f"{self.code} {self.message}"
 
 
 @dataclass(frozen=True, slots=True)
 class AccountNeeded:
+    code: ClassVar = StopCode.ACCOUNT_NEEDED
     message: str
 
     @override
     def __str__(self) -> str:
-        return f"ACCOUNT_NEEDED {self.message}"
+        return f"{self.code} {self.message}"
 
 
 @dataclass(frozen=True, slots=True)
 class ForeignKey:
     """The host sent a key that the driver did not give it. Nobody prints that key."""
 
+    code: ClassVar = StopCode.FOREIGN_KEY
+
     @override
     def __str__(self) -> str:
-        return f"FOREIGN_KEY {Progress.FOREIGN_KEY.value}"
+        return f"{self.code} {Progress.FOREIGN_KEY.value}"
 
 
 @dataclass(frozen=True, slots=True)
 class TimedOut:
+    code: ClassVar = StopCode.TIMED_OUT
     command: str
     seconds: float
 
     @override
     def __str__(self) -> str:
-        return f"TIMED_OUT {self.command} after {self.seconds} s"
+        return f"{self.code} {self.command} after {self.seconds} s"
 
 
 @dataclass(frozen=True, slots=True)
 class Failed:
+    code: ClassVar = StopCode.FAILED
     command: str
     message: str
 
     @override
     def __str__(self) -> str:
-        return f"FAILED {self.command}: {self.message}"
+        return f"{self.code} {self.command}: {self.message}"
 
 
 @dataclass(frozen=True, slots=True)
 class Unfinished:
     """The host ended without an error before the script did, so its log proves nothing."""
 
+    code: ClassVar = StopCode.UNFINISHED
     progress: Progress
 
     @override
     def __str__(self) -> str:
-        return f"UNFINISHED {self.progress.value}"
+        return f"{self.code} {self.progress.value}"
 
 
 @dataclass(frozen=True, slots=True)
 class UnreadableLog:
     """A hook ran, and its line does not say which event of the model started it."""
 
+    code: ClassVar = StopCode.UNREADABLE_LOG
     message: str
 
     @override
     def __str__(self) -> str:
-        return f"UNREADABLE_LOG {self.message}"
+        return f"{self.code} {self.message}"
 
 
 type Stop = (
@@ -163,8 +194,6 @@ class Stopped(Exception):  # noqa: N818 - it carries an outcome and never leaves
 class Setup:
     """What every run of one `bin/live` shares."""
 
-    hosts: Path
-    """The directory that `bin/live --install` filled."""
     scratch: Path
     """The home of each run is made here and removed with everything that the host wrote."""
     path: str
@@ -239,6 +268,11 @@ class Driver(Protocol):
         """The texts with which the host asks for a login."""
         ...
 
+    @property
+    def natives(self) -> tuple[str, ...]:
+        """What the launcher in `.bin` starts itself, as patterns below `node_modules`."""
+        ...
+
     def environment(self, home: Path, provider: str) -> dict[str, str]:
         """The variables that the host needs besides `PATH`, `HOME`, and `TMPDIR`."""
         ...
@@ -256,30 +290,33 @@ class Driver(Protocol):
         ...
 
 
-def run_host(driver: Driver, pin: Pin, setup: Setup, tree: Directory, session: Session) -> Outcome:
+def run_host(
+    driver: Driver, release: Release, setup: Setup, tree: Directory, session: Session
+) -> Outcome:
     def steps(bench: Bench, provider: FakeProvider) -> Outcome:
-        return _checked(pin, bench) or _observed(driver, bench, tree, provider)
+        return _checked(release.pin, bench) or _observed(driver, bench, tree, provider)
 
-    return _on_bench(driver, setup, session, steps)
+    return _on_bench(driver, release, setup, session, steps)
 
 
-def check_binary(driver: Driver, pin: Pin, setup: Setup) -> Installed | Stop:
+def check_binary(driver: Driver, release: Release, setup: Setup) -> Installed | Stop:
     """Ask an installed binary for its version, in the environment of a run."""
 
     def steps(bench: Bench, provider: FakeProvider) -> Installed | Stop:
         del provider  # It answers a binary that asks it in spite of `--version`.
-        return _checked(pin, bench) or Installed(pin.version)
+        return _checked(release.pin, bench) or Installed(release.pin.version)
 
-    return _on_bench(driver, setup, TextAnswer(), steps)
+    return _on_bench(driver, release, setup, TextAnswer(), steps)
 
 
 def _on_bench[Result](
     driver: Driver,
+    release: Release,
     setup: Setup,
     session: Session,
     steps: Callable[[Bench, FakeProvider], Result | Stop],
 ) -> Result | Stop:
-    binary = setup.hosts / "node_modules/.bin" / driver.host.value
+    binary = release.binary(driver.host)
     if not binary.is_file():
         return BinaryMissing(binary)
     with (
@@ -319,11 +356,14 @@ def _bench(driver: Driver, binary: Path, setup: Setup, root: Path, provider: str
     return Bench(binary, work, log, environment, setup.seconds)
 
 
-def _checked(pin: Pin, bench: Bench) -> WrongVersion | None:
-    version = bench.call("--version")
-    if pin.version in _VERSION.findall(version.output):
+def _checked(pin: Pin, bench: Bench) -> WrongVersion | Failed | None:
+    """The binary must end without an error, and name one version: the one that the run asks for."""
+    ended = bench.call("--version")
+    if ended.code:
+        return Failed(f"{bench.binary.name} --version", _shown(ended))
+    if _VERSION.findall(ended.output) == [pin.version.text]:
         return None
-    return WrongVersion(pin.version, version.output)
+    return WrongVersion(pin.version, ended.output)
 
 
 def _observed(driver: Driver, bench: Bench, tree: Directory, provider: FakeProvider) -> Outcome:

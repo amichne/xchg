@@ -2234,16 +2234,88 @@ pass where the case expects nothing.
 The cases passed on 2027-01-01 on Linux, with these versions from `conformance/live/versions.json`:
 Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129. They also passed in a network namespace
 with only the loopback interface, so they need no account and no vendor. The `live` workflow runs them
-in such a namespace, where no host can reach a vendor. A run of `bin/live` on a developer's machine has
-the network of that machine: there, only the switches of each host keep it from its vendor. A driver
-refuses a binary that reports another version.
+in such a namespace, where no host can reach a vendor. The namespace alone does not hold a hostile
+binary that can gain root, so the workflow runs the hosts as a separate user: no sudo, no supplementary
+group, no capability, and no new privileges. Every mount is read-only for that user, with these
+exceptions: its home, a private `/tmp`, a private `/dev/shm`, and `/proc`, where only the permissions of
+the kernel apply. A private `/run` hides the sockets of the system, because a network namespace does not
+separate a socket that has a path.
+
+Before the first host starts, `src/sandboxprobe.py` runs as that user in the same namespace. It reads the
+identity, the groups, and the interfaces of its process. It tries `sudo`, `docker info`, a route to an
+outside address, and `nsenter` into the namespace of process 1, and accepts only the refusal that it
+expects. It connects to each Unix socket in the kernel's list from outside the namespace, and to each
+socket file that it finds below `/run`, `/var`, `/tmp`, and `/dev`. It tries to write into `.github`, the
+hosts, the directory of `uv`, and each mount that is not read-only. A walk goes eight directories deep and
+ends after 30 seconds. The step fails if something gets out, or if a check gives no clear answer.
+
+The probe shows what the sandbox refuses before a host starts. It does not make a hostile host's result
+true: the hosts run as the same user as `bin/live`, so such a host could change the Python or the uv cache
+in that home and forge `outcome=verified`.
+
+A run of `bin/live` on a developer's machine has the network and the user of that machine: there, only the
+switches of each host keep it from its vendor.
+
+Before each run, a driver calls the binary with `--version`. The call must exit with 0, and its output
+must hold exactly one version: the one that the run asks for. On 2027-01-01 the outputs were
+`2.1.358 (Claude Code)`, `codex-cli 0.180.0`, and `GitHub Copilot CLI 1.0.129.` with a second line that
+says that offline mode is on and names no version. Codex 0.181.0-alpha.34 and Copilot CLI 1.0.130-23
+print the same forms.
 
 `bin/live --install` downloads the packages with `npm --ignore-scripts`, and only npm itself gets the
 proxy variables of the caller. Codex and Copilot have no install script. Claude Code needs its own, which
 puts the binary for the platform in place. npm runs that one script in a second step, and gives it
 `PATH`, a new empty `HOME`, and npm's own variables, without a proxy or a token. The script still runs
-as the user, so it can read each file that the user can read. Then each binary must report its pinned
+as the user, so it can read each file that the user can read. Then each binary must report its exact
 version.
+
+The install has two steps, and each runs alone. `bin/live --install download` gets the packages and
+runs nothing of them. `bin/live --install prepare` runs that script and asks each binary for its
+version, and it needs no network. It rejects with `NOT_DOWNLOADED` when the packages are not there at
+the right version.
+
+**Another version of a host.** `--host codex=0.181.0` uses that version in place of the pinned one.
+Repeat the option for another host. The version is one exact release, such as `0.181.0`,
+`0.181.0-alpha.9`, or `1.0.130-23`. A range or a tag rejects with `VERSION_NOT_EXACT`, and nothing asks
+the registry what a tag means. So does a build for one platform, such as `0.180.0-linux-x64`, which
+holds no command `codex`. An unknown host rejects with `HOST_UNKNOWN`, and a second version of a host
+with `HOST_REPEATED`. With `--install`, the option installs these versions and no other host.
+
+With `--host`, a side of a case runs exactly when its host is named, whether that host is the origin or
+a target. xchg converts the input tree without the origin host, so a target needs no run of its origin.
+Each side that runs is compared with what the case expects. The comparison with the peer follows only
+where the origin and the target are both named; the output names each target that has none. Where both
+match what the case expects, that comparison depends only on the case and on xchg, and `bin/check`
+makes it. A named host without a side in any case rejects with `NO_CASES`. Without the option, a
+pinned host without one does not run.
+
+The pinned versions share the hosts directory. Another version has its own directory below it, such as
+`codex/0.181.0`, so no install replaces another one.
+
+**The report.** `--report FILE` writes one JSON document after the last case. It empties the file as soon
+as it has read the options, so a run that stops leaves an empty file and no older report.
+`src/xchglive/report.py` holds its codec. The document has a `schemaVersion` and one entry for each host
+that ran:
+
+- the host, its exact version, and the protocol of the fake provider;
+- `artifact`: the npm integrity value of each installed package that the host needs, and the SHA-256 of
+  each file that the driver starts. On Codex and Copilot that is a Node script and the binary that the
+  script starts. On Claude it is the binary alone. A package without an integrity value is `MISSING`,
+  and an install that nothing identifies is `UNIDENTIFIED` with a reason;
+- `runs`: for each case, `MATCHED` or `DIFFERED` with every hook that ran, or `INCONCLUSIVE` with the
+  code that stopped the run. `DIFFERED` also lists the missing and the unexpected hook runs.
+
+The files are hashed before the first case and again after the last one. If a value differs, the run ends
+with `ARTIFACT_CHANGED` and exit code 2, and the file of the report stays empty. A file that changed
+and changed back in between is not noticed.
+
+The integrity value is a copy from `node_modules/.package-lock.json`, which npm wrote. Nothing computes
+it again from the installed files, so a later change of a file that is not hashed stays unseen. A host
+can run such files: on Codex `codex-code-mode-host`, `rg`, `bwrap`, and the voice libraries, and on Copilot
+the JavaScript of `detect-libc`. Node itself is not in the report either.
+
+The report does not hold the peer comparison or a message of a host. Both are in the output. So a run
+can fail while every entry of its report is `MATCHED`.
 
 The first run of `codex-default-file` found a defect. Claude completed no hook of the converted tree:
 xchg took the file for a stored file, so the commands still named `$PLUGIN_ROOT`, which Claude does not
