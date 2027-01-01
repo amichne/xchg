@@ -13,6 +13,7 @@ from xchg.findings import Code
 from xchg.hookbinding import Event
 from xchg.jsonvalue import Rejected, array, exact, load, member, obj, string, text
 from xchglive.directory import Directory
+from xchglive.feature import Proof, read_places
 from xchglive.observation import LiveHost, Observation, Run
 
 if TYPE_CHECKING:
@@ -85,6 +86,8 @@ class Case:
     expected: Mapping[LiveHost, Observation]
     """An entry for the origin and for each target, and for no other host."""
     differences: tuple[Difference, ...]
+    proves: Mapping[LiveHost, Proof]
+    """An entry for the origin and for each target, and for no other host."""
 
 
 def load_cases(root: Directory) -> tuple[Case, ...]:
@@ -101,7 +104,7 @@ def load_cases(root: Directory) -> tuple[Case, ...]:
 def read_case(root: Directory) -> Case:
     name = root.path.name
     where = f"{name}/case.json"
-    keys = {"origin", "targets", "session", "expected", "differences"}
+    keys = {"origin", "targets", "session", "expected", "differences", "proves"}
     raw = exact(obj(load((root.path / "case.json").read_bytes(), where), where), keys, where)
     origin = member(LiveHost, raw.get("origin"), f"{where}.origin")
     targets = tuple(
@@ -131,9 +134,27 @@ def read_case(root: Directory) -> Case:
     if not {difference.target for difference in differences} <= set(targets):
         raise Rejected("INVALID_CASE", f"{where}.differences names a host that is no target")
     session = _session(obj(raw.get("session"), f"{where}.session"), f"{where}.session")
-    return Case(
-        name, Directory(root.path / "input"), origin, targets, session, expected, differences
-    )
+    if "proves" not in raw:
+        raise Rejected("MISSING_PROVES", f"{where} does not say what the case proves on each host")
+    proves = _proves(obj(raw["proves"], f"{where}.proves"), expected, f"{where}.proves")
+    tree = Directory(root.path / "input")
+    return Case(name, tree, origin, targets, session, expected, differences, proves)
+
+
+def _proves(
+    raw: JsonObject, expected: Mapping[LiveHost, Observation], where: str
+) -> Mapping[LiveHost, Proof]:
+    """The keys of `expected` are the hosts of the case."""
+    other = sorted(raw.keys() - expected.keys())
+    if other:
+        raise Rejected("PROVES_OTHER_HOST", f"{where} names {other[0]!r}, no host of the case")
+    missing = sorted(expected.keys() - raw.keys())
+    if missing:
+        raise Rejected("PROVES_MISSING_HOST", f"{where} does not name {missing[0]}")
+    return {
+        host: Proof(host, read_places(raw[host], f"{where}.{host}"), runs)
+        for host, runs in expected.items()
+    }
 
 
 def _session(raw: JsonObject, where: str) -> Session:
