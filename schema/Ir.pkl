@@ -190,6 +190,51 @@ class Skill extends Placed {
   governs: List<GovernedAction>
 }
 
+/// One thing that an agent can do with tools: read a file, find files and text in them,
+/// create or change a file, or run a shell command.
+typealias Capability = "READ" | "SEARCH" | "FILE_EDIT" | "SHELL"
+
+/// The one order of capabilities in a list, so one set has one spelling.
+const hidden capabilities: List<Capability> = List("READ", "SEARCH", "FILE_EDIT", "SHELL")
+
+/// The agent has every tool of its host.
+class EveryTool {
+  type: "EVERY"
+}
+
+/// The agent has only these.
+class OnlyTools {
+  type: "ONLY"
+  names: List<Capability>(
+    !isEmpty,
+    isDistinct,
+    let (names = this) names == capabilities.filter((name) -> names.contains(name))
+  )
+}
+
+/// The tool names of one host, verbatim, because no `OnlyTools` says the same.
+class NativeTools {
+  type: "NATIVE"
+  host: Identity
+  names: List<NonEmpty>(!isEmpty)
+}
+
+typealias Tools = EveryTool | OnlyTools | NativeTools
+
+/// The host chooses the model, as it does for an agent that names none.
+class InheritedModel {
+  type: "INHERIT"
+}
+
+/// A model by the name that one host has for it. No name is good on every host.
+class NativeModel {
+  type: "NATIVE"
+  host: Identity
+  name: NonEmpty
+}
+
+typealias Model = InheritedModel | NativeModel
+
 class Agent extends Placed {
   kind: "AGENT"
   /// The names of the skills that the agent preloads, in the order of its author. Each is a
