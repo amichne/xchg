@@ -1,0 +1,38 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 4,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "description": "Release helpers.",
+      "components": [
+        {
+          "kind": "AGENT",
+          "name": "reviewer",
+          "path": "agents/review/reviewer.md",
+          "source": "source/reviewer.md",
+          "description": "Reviews a release.",
+          "tools": {
+            "type": "ONLY",
+            "names": [
+              "READ"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
+        }
+      ]
+    }
+  ]
+}
