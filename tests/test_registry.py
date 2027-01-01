@@ -329,11 +329,93 @@ def test_an_address_of_an_unknown_family_leaves_the_next_one(
         assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
 
 
-def test_a_length_that_python_cannot_read_is_a_broken_answer() -> None:
-    """Python reads no decimal number of more than 4300 digits."""
-    with serving(OK + b"Content-Length: " + b"9" * 4301 + b"\r\n\r\n{}") as peer:
+LENGTHS = {
+    "over the digits of int": [b"9" * 4301],
+    "20 digits": [b"1" * 20],
+    "negative": [b"-1"],
+    "sign": [b"+2"],
+    "letter": [b"1x"],
+    "underscore": [b"0_2"],
+    "empty": [b""],
+    "two headers": [b"2", b"3"],
+    "two values": [b"2, 3"],
+    "two spellings": [b"2", b"02"],
+}
+
+
+def with_lengths(*values: bytes) -> bytes:
+    return b"".join(b"Content-Length: " + value + b"\r\n" for value in values)
+
+
+@pytest.mark.parametrize("values", LENGTHS.values(), ids=LENGTHS)
+def test_a_length_that_is_not_one_number_is_a_broken_answer(values: list[bytes]) -> None:
+    """Builds of Python disagree about each of these, so xchg reads the header itself."""
+    with serving(OK + with_lengths(*values) + b"\r\n{}") as peer:
         found = get(at(peer), PACKAGE, ROOMY)
-    assert found == BrokenOff("a header holds a number that cannot be read")
+    assert found == BrokenOff("Content-Length is not one number of at most 19 digits")
+
+
+@pytest.mark.parametrize("values", [[b"2"], [b"2", b"2"], [b"2, 2"], [b"0" * 18 + b"2"]])
+def test_one_length_ends_the_document(values: list[bytes]) -> None:
+    with serving(OK + with_lengths(*values) + b"\r\n{}more") as peer:
+        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+
+
+def test_without_a_length_the_end_of_the_connection_ends_the_document() -> None:
+    with serving(OK + b"\r\n{}") as peer:
+        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+
+
+@pytest.mark.parametrize("values", [[b"9" * 4301], [b"2", b"3"]])
+def test_a_length_that_does_not_count_is_not_judged(values: list[bytes]) -> None:
+    """Chunks state their own sizes, and another status has no document."""
+    lengths = with_lengths(*values)
+    chunks = b"Transfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n"
+    with serving(OK + lengths + chunks) as peer:
+        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+    with serving(b"HTTP/1.1 404 X\r\n" + lengths + b"\r\n") as peer:
+        assert get(at(peer), PACKAGE, ROOMY) == HttpStatus(404)
+
+
+@pytest.mark.parametrize("size", [b"0x2", b"+2", b"-2", b" 2", b"0_2", b"", b"z", b"0" * 16 + b"2"])
+def test_a_chunk_without_a_plain_size_is_a_broken_answer(size: bytes) -> None:
+    with serving(CHUNKED + size + b"\r\n{}\r\n0\r\n\r\n") as peer:
+        found = get(at(peer), PACKAGE, ROOMY)
+    assert found == BrokenOff("a chunk has no size of at most 16 hex digits")
+
+
+def test_a_chunk_longer_than_its_size_is_a_broken_answer() -> None:
+    with serving(CHUNKED + b"2\r\n{}more\r\n0\r\n\r\n") as peer:
+        assert get(at(peer), PACKAGE, ROOMY) == BrokenOff(
+            "a chunk does not end where its size says"
+        )
+
+
+@pytest.mark.parametrize(("count", "whole"), [(50, True), (150, False)])
+def test_interim_answers_headers_and_trailers_have_a_limit(count: int, whole: bool) -> None:  # noqa: FBT001
+    interim, lines = b"HTTP/1.1 100 Continue\r\n\r\n" * count, b"a: b\r\n" * count
+    answers = (
+        interim + OK + b"\r\n{}",
+        OK + lines + b"\r\n{}",
+        CHUNKED + b"2\r\n{}\r\n0\r\n" + lines + b"\r\n",
+    )
+    for answer in answers:
+        with serving(answer) as peer:
+            found = get(at(peer), PACKAGE, ROOMY)
+        assert found == Fetched(b"{}") if whole else isinstance(found, BrokenOff)
+
+
+@pytest.mark.parametrize("line", [b"HTTP/1.1 0200 OK", b"HTTP/1.1 +200 OK", b"HTTP/2 200", b""])
+def test_another_first_line_is_a_broken_answer(line: bytes) -> None:
+    with serving(line + b"\r\n\r\n{}") as peer:
+        found = get(at(peer), PACKAGE, ROOMY)
+    assert found == BrokenOff("it does not start with a status line of HTTP/1")
+
+
+@pytest.mark.parametrize("line", [b"Transfer-Encoding: gzip, chunked", b"no colon"])
+def test_a_head_that_does_not_say_how_to_read_the_document_is_broken(line: bytes) -> None:
+    with serving(OK + line + b"\r\nContent-Length: 2\r\n\r\n{}") as peer:
+        assert isinstance(get(at(peer), PACKAGE, ROOMY), BrokenOff)
 
 
 def test_a_server_without_tls_is_insecure() -> None:

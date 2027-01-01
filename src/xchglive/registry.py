@@ -3,30 +3,34 @@
 It goes to one host, over HTTPS, and follows no redirect. It sends no credential and says nothing of
 who asks. It reads no proxy from the environment, because the URL of a proxy can hold a password.
 
-One deadline covers everything from the lookup of the name to the last byte. `http.client` has no such
-limit: inside one call it reads any number of headers, interim answers, and trailers. So each wait on
-the socket gets its time from `_Deadline`. Only the lookup runs on a thread, because it takes no
+One deadline covers everything from the lookup of the name to the last byte, because each wait on the
+socket gets its time from `_Deadline`. Only the lookup runs on a thread, because it takes no
 timeout. A thread for the whole request would be simpler, but after the deadline it would still hold
 the connection.
+
+This module reads the answer itself, apart from the header lines. `HTTPResponse` of one Python build
+refuses a length, a chunk size, or a number of interim answers that the one of another build accepts.
 """
 
 from __future__ import annotations
 
+import re
 import socket
 import ssl
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
-from http.client import HTTPException, HTTPResponse
+from http.client import HTTPException, parse_headers
 from io import BufferedReader, RawIOBase
 from queue import Empty, SimpleQueue
 from threading import Thread
 from time import monotonic
-from typing import TYPE_CHECKING, cast, override
+from typing import TYPE_CHECKING, override
 from urllib.parse import quote
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from http.client import HTTPMessage
 
     from _typeshed import WriteableBuffer
 
@@ -34,6 +38,11 @@ HOST = "registry.npmjs.org"
 USER_AGENT = "xchg-drift"
 _OK = 200
 _PART = 65536
+_LONGEST_LINE = 65536
+_MOST_INTERIM = 100
+_STATUS_LINE = re.compile(rb"HTTP/1\.[0-9] ([0-9]{3})(?: [^\r\n]*)?\r?\n")
+_LENGTH = re.compile(r"[0-9]{1,19}")
+_CHUNK_LINE = re.compile(rb"([0-9a-fA-F]{1,16})[ \t]*(?:;[^\r\n]*)?\r?\n")
 
 
 @dataclass(frozen=True, slots=True)
@@ -294,16 +303,7 @@ class _Timed(RawIOBase):
         return self._peer.recv_into(buffer)
 
 
-@dataclass(frozen=True, slots=True)
-class _Source:
-    """The one method of a socket that `HTTPResponse` calls."""
-
-    peer: socket.socket
-    deadline: _Deadline
-
-    def makefile(self, mode: str) -> BufferedReader:
-        del mode  # It is always `rb`.
-        return BufferedReader(_Timed(self.peer, self.deadline), _PART)
+type _Answer = BufferedReader[_Timed]
 
 
 def _ask(
@@ -317,31 +317,109 @@ def _ask(
         f"User-Agent: {USER_AGENT}",
         "Connection: close",
     )
-    with HTTPResponse(cast("socket.socket", _Source(peer, deadline)), method="GET") as response:
+    with BufferedReader(_Timed(peer, deadline), _PART) as answer:
         with deadline.step(Phase.HEAD, BrokenOff):
             peer.settimeout(deadline.left())
             peer.sendall("".join(f"{line}\r\n" for line in (*lines, "")).encode("ascii"))
-            _begin(response)
-        if response.status != _OK:
-            return HttpStatus(response.status)
+            status, headers = _head(answer)
+        if status != _OK:
+            return HttpStatus(status)
         with deadline.step(Phase.BODY, BrokenOff):
-            return _body(response, deadline.limits.size)
+            return _body(answer, _framing(headers), deadline.limits.size)
 
 
-def _begin(response: HTTPResponse) -> None:
-    """Read the head. `http.client` lets the error of `int` for a length of over 4300 digits out."""
-    try:
-        response.begin()
-    except ValueError as error:
-        raise _Stopped(BrokenOff("a header holds a number that cannot be read")) from error
+def _head(answer: _Answer) -> tuple[int, HTTPMessage]:
+    """The status and the headers of the final answer, after each interim one, such as `100`."""
+    for _ in range(_MOST_INTERIM + 1):
+        line = _STATUS_LINE.fullmatch(answer.readline(_LONGEST_LINE))
+        if line is None:
+            raise _broken("it does not start with a status line of HTTP/1")
+        status, headers = int(line[1]), parse_headers(answer)
+        if not line[1].startswith(b"1"):
+            return status, headers
+    raise _broken(f"it has over {_MOST_INTERIM} interim answers")
 
 
-def _body(response: HTTPResponse, size: int) -> Fetched | TooLarge | BrokenOff:
+@dataclass(frozen=True, slots=True)
+class _Length:
+    """The document has this many bytes."""
+
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
+class _Chunks:
+    """Each part of the document states its own size."""
+
+
+@dataclass(frozen=True, slots=True)
+class _ToTheEnd:
+    """Nothing states a length, so the document ends with the connection. A cut one looks whole here,
+    and is no JSON."""
+
+
+type _Framing = _Length | _Chunks | _ToTheEnd
+
+
+def _framing(headers: HTTPMessage) -> _Framing:
+    """How the document ends. With chunks, a length does not count."""
+    if headers.defects:
+        raise _broken("a line of its head is no header")
+    codings = headers.get_all("Transfer-Encoding", [])
+    if codings:
+        if [coding.strip().lower() for coding in codings] != ["chunked"]:
+            raise _broken("it has another Transfer-Encoding than chunked")
+        return _Chunks()
+    stated = headers.get_all("Content-Length", [])
+    if not stated:
+        return _ToTheEnd()
+    lengths = {length.strip(" \t") for value in stated for length in value.split(",")}
+    length = lengths.pop()
+    if lengths or not _LENGTH.fullmatch(length):
+        raise _broken("Content-Length is not one number of at most 19 digits")
+    return _Length(int(length))
+
+
+def _body(answer: _Answer, framing: _Framing, size: int) -> Fetched | TooLarge:
     data = bytearray()
-    while part := response.read1(_PART):
+    for part in _parts(answer, framing):
         data += part
         if len(data) > size:
             return TooLarge(size)
-    # `http.client` does not say that bytes of the stated length are missing.
-    missing = response.length
-    return BrokenOff(f"{missing} bytes are missing") if missing else Fetched(bytes(data))
+    return Fetched(bytes(data))
+
+
+def _parts(answer: _Answer, framing: _Framing) -> Iterator[bytes]:
+    match framing:
+        case _Length(count):
+            yield from _exactly(answer, count)
+        case _ToTheEnd():
+            while part := answer.read1(_PART):
+                yield part
+        case _Chunks():
+            while size := _chunk_size(answer):
+                yield from _exactly(answer, size)
+                if answer.readline(2) != b"\r\n":
+                    raise _broken("a chunk does not end where its size says")
+            # The trailers have the form of headers. Nobody reads them.
+            _ = parse_headers(answer)
+
+
+def _exactly(answer: _Answer, count: int) -> Iterator[bytes]:
+    while count:
+        part = answer.read1(min(count, _PART))
+        if not part:
+            raise _broken(f"{count} bytes are missing")
+        count -= len(part)
+        yield part
+
+
+def _chunk_size(answer: _Answer) -> int:
+    line = _CHUNK_LINE.fullmatch(answer.readline(_LONGEST_LINE))
+    if line is None:
+        raise _broken("a chunk has no size of at most 16 hex digits")
+    return int(line[1], 16)
+
+
+def _broken(cause: str) -> _Stopped:
+    return _Stopped(BrokenOff(cause))

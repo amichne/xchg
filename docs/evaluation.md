@@ -3330,7 +3330,9 @@ document has at most 64 MiB. One wait on the network has at most 30 seconds. Eve
 seconds together: the lookup of the name, the connection, TLS, the headers, the document, and its trailers.
 Each failure rejects with `REGISTRY_UNAVAILABLE`, the host, and the cause: no
 connection, no trusted TLS connection, another HTTP status than 200, a document over the limit, a step that ran out
-of time, or an answer that broke off. One host that fails leaves the output empty. The tests use a
+of time, or an answer that broke off. The last one is also an answer that does not say plainly where it
+ends, such as one with two different `Content-Length` values, or with a length of more than 19 digits. An
+answer without a length and without chunks ends with the connection, under the same limits. One host that fails leaves the output empty. The tests use a
 server on `127.0.0.1`; no run has asked the real registry yet, so the limits are not measured against its
 documents.
 
