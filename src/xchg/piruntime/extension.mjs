@@ -540,7 +540,10 @@ function sessionOf(ctx) {
     file: typeof file === "string" ? file : "",
     cwd: ctx.cwd,
     child: isChild(file, manager.getHeader()?.parentSession),
-    entries: manager.getEntries(),
+    // All that the session holds, also on a branch that the user left.
+    saved: manager.getEntries(),
+    // The path from the first entry to the one where the session is.
+    branch: manager.getBranch(),
   };
 }
 
@@ -601,8 +604,9 @@ export function payloadsFor(event, session) {
     case "session_start":
       switch (event.reason) {
         case "startup":
-          // Pi reports a session that its command line resumes as a startup too.
-          return start(holdsMessage(session.entries) ? "RESUME" : "STARTUP");
+          // Pi reports a session that its command line resumes as a startup too. A session stays
+          // the same one when the user goes back to a point before its first message.
+          return start(holdsMessage(session.saved) ? "RESUME" : "STARTUP");
         case "resume":
           return start("RESUME");
         case "new":
@@ -626,8 +630,8 @@ export function payloadsFor(event, session) {
         case "completed":
           return [
             call("STOP", "Stop", {
-              stop_hook_active: continuations(session.entries).active,
-              ...lastAnswer(session.entries),
+              stop_hook_active: continuations(session.branch).active,
+              ...lastAnswer(session.branch),
             }),
           ];
         case "aborted":
@@ -1522,7 +1526,7 @@ function serveHooks(pi, { root, plugin, hooks }) {
       case "SETTLE":
         return undefined;
       case "CONTINUE":
-        if (continuations(ctx.sessionManager.getEntries()).inARow >= MOST_CONTINUATIONS) {
+        if (continuations(ctx.sessionManager.getBranch()).inARow >= MOST_CONTINUATIONS) {
           const limit = `${MOST_CONTINUATIONS} times in a row`;
           tell(ctx, `Stop hooks made the model continue ${limit}, so xchg lets it stop now.`);
           return undefined;

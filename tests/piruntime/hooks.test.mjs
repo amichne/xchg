@@ -1,16 +1,16 @@
-// What starts a hook, what its command gets, and how a process ends. Each test runs a real shell
-// script. The line numbers are those of decisions.test.mjs.
+// The behavior of the file that is no mapping of data: its processes, the file system, and the
+// calls of the API of Pi. Each test runs a real shell script. The line numbers are those of
+// https://code.claude.com/docs/en/hooks.md of 2027-01-01.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { getEventListeners } from "node:events";
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { setTimeout as pause } from "node:timers/promises";
 
-import { EXTENSION, event, host, plugin, recorded, script } from "./support.mjs";
+import { EXTENSION, entry, event, host, plugin, script } from "./support.mjs";
 
 delete process.env.PI_SUBAGENT_CHILD;
 
@@ -24,16 +24,6 @@ const logged = ({ root }) => {
     .split("\n")
     .map((line) => JSON.parse(line));
 };
-const { parent } = recorded.sessions;
-const common = ({ work }, name) => ({
-  session_id: parent.header.id,
-  transcript_path: parent.file,
-  cwd: work,
-  hook_event_name: name,
-});
-const entry = (name) => ({ type: "message", message: recorded.history[name].message });
-const configured = [{ type: "model_change" }, { type: "thinking_level_change" }];
-
 test("a hook that exits with 2 blocks the write that it precedes", async (t) => {
   const { replay } = await plugin(t, "PRE_TOOL", [script("echo 'no writes here' >&2; exit 2")]);
   assert.deepEqual(await replay(event("tool_call write")), {
@@ -42,75 +32,7 @@ test("a hook that exits with 2 blocks the write that it precedes", async (t) => 
   });
 });
 
-// --- Payloads ------------------------------------------------------------------------------------
-
-// The fields of one call (2001, 2005, 2078-2094, 2036).
-const toolCases = [
-  ["write", ({ work }) => [["Write", { file_path: join(work, "b.txt"), content: "new\n" }]]],
-  [
-    "edit",
-    ({ work }) => [
-      ["Edit", { file_path: join(work, "a.txt"), old_string: "beta", new_string: "gamma" }],
-    ],
-  ],
-  [
-    "edit with two items",
-    ({ work }) => [
-      ["Edit", { file_path: join(work, "a.txt"), old_string: "beta", new_string: "gamma" }],
-      ["Edit", { file_path: join(work, "a.txt"), old_string: "one", new_string: "two" }],
-    ],
-  ],
-  // 10 seconds.
-  ["bash", () => [["Bash", { command: "echo hi; exit 3", timeout: 10_000 }]], "SHELL"],
-  ["read", () => []],
-  ["write", () => [], "SHELL"],
-  ["bash", () => [], "FILE_EDIT"],
-];
-for (const [name, calls, tool = "FILE_EDIT"] of toolCases) {
-  test(`a hook for ${tool} gets the payloads of ${name}`, async (t) => {
-    const host = await plugin(t, "PRE_TOOL", [script(LOG.text, { tool })]);
-    const named = name === "edit with two items" ? name : `tool_call ${name}`;
-    const sent = event(named);
-    assert.equal(await host.replay(sent), undefined);
-    assert.deepEqual(
-      logged(host),
-      calls(host).map(([tool_name, tool_input]) => ({
-        ...common(host, "PreToolUse"),
-        ...{ tool_name, tool_input, tool_use_id: sent.toolCallId },
-      })),
-    );
-    // The call itself stays as the model wrote it.
-    assert.deepEqual(sent, event(named));
-  });
-}
-
-test("a bash call without a timeout states none", async (t) => {
-  const host = await plugin(t, "PRE_TOOL", [script(LOG.text, { tool: "SHELL" })]);
-  const sent = event("tool_call bash");
-  delete sent.input.timeout;
-  await host.replay(sent);
-  assert.deepEqual(logged(host)[0].tool_input, { command: "echo hi; exit 3" });
-});
-
-test("a path is absolute by the rule of Pi", async (t) => {
-  const host = await plugin(t, "PRE_TOOL", [LOG]);
-  const paths = [
-    ...["~/a b.txt", "~", "~//c/", "~a", "../up.txt", "./c/../d.txt"],
-    ...["/e/../f", "file:///g%20h"],
-  ];
-  for (const path of paths) {
-    const sent = event("tool_call write");
-    sent.input.path = path;
-    await host.replay(sent);
-  }
-  assert.deepEqual(
-    logged(host).map(({ tool_input: { file_path: path } }) => path),
-    [
-      ...[join(homedir(), "a b.txt"), homedir(), join(homedir(), "c"), join(host.work, "~a")],
-      ...[join(host.root, "up.txt"), join(host.work, "d.txt"), "/f", "/g h"],
-    ],
-  );
-});
+// --- The file of a call --------------------------------------------------------------------------
 
 // Each spelling that `edit` of Pi 1.12.0 tries after the one that the model wrote, in the order of
 // its path-utils.js: the name in the call, the entries on disk, and the one that Pi changes.
@@ -169,55 +91,6 @@ test("edit stops at a link without a target, and at a path that it cannot look u
   }
 });
 
-// Each call of a tool from which no payload follows.
-for (const [name, tool, sent, cause] of [
-  ["an edit without an item", "edit", { edits: [] }, "edit has no item"],
-  ["an edit without a list", "edit", { edits: undefined }, "edit has no item"],
-  [
-    "an item without a new text",
-    "edit",
-    { edits: [{ oldText: "a", newText: "b" }, { oldText: "a" }] },
-    "an item of edit has no old or new text",
-  ],
-  ["an edit without a path", "edit", { path: undefined }, "edit has no path"],
-  ["a write without a path", "write", { path: undefined }, "write has no path"],
-  ["a write with an empty path", "write", { path: "" }, "write has no path"],
-  ["a write without content", "write", { content: 1 }, "write has no content"],
-  ["a bash call without a command", "bash", { command: "" }, "bash has no command"],
-  [
-    "a bash call with another timeout",
-    "bash",
-    { timeout: "10" },
-    "the timeout of bash is no number",
-  ],
-  [
-    "an edit of a file without an entry",
-    "edit",
-    { path: "it's gone.txt" },
-    new RegExp(
-      ": FILE_PATH_UNCERTAIN, this file does not exist yet under any spelling that Pi tries. " +
-        "Create it first, and edit it in a later call, once you have the result of the first$",
-    ),
-  ],
-  ["a write to a URL of no file", "write", { path: "file:///a%2Fb" }, /: FILE_URL_UNREADABLE, /],
-  ["an edit of a URL of no file", "edit", { path: "file:///a%2Fb" }, /: FILE_URL_UNREADABLE, /],
-]) {
-  test(`a guard blocks ${name}, and a hook for another tool does not`, async (t) => {
-    const own = tool === "bash" ? "SHELL" : "FILE_EDIT";
-    const other = tool === "bash" ? "FILE_EDIT" : "SHELL";
-    const call = event(`tool_call ${tool}`);
-    Object.assign(call.input, sent);
-    const guard = await plugin(t, "PRE_TOOL", [script(LOG.text, { tool: own })]);
-    const { block, reason } = await guard.replay(call);
-    assert.equal(block, true);
-    if (cause instanceof RegExp) assert.match(reason, cause);
-    else assert.ok(reason.endsWith(` failed: TOOL_CALL_UNREADABLE, ${cause}`), reason);
-    assert.deepEqual(logged(guard), []);
-    const idle = await plugin(t, "PRE_TOOL", [script(LOG.text, { tool: other })]);
-    assert.equal(await idle.replay(call), undefined);
-  });
-}
-
 test("the items of an edit stop at the first that a hook blocks", async (t) => {
   const guard = script(`${LOG.text}; echo stop >&2; exit 2`);
   const host = await plugin(t, "PRE_TOOL", [guard]);
@@ -228,84 +101,10 @@ test("the items of an edit stop at the first that a hook blocks", async (t) => {
   assert.equal(logged(host).length, 1);
 });
 
-for (const [name, entries, source] of [
-  ["session_start startup", configured, "startup"],
-  ["session_start startup", [...configured, entry("user")], "resume"],
-  ["session_start resume", [...configured, entry("user")], "resume"],
-  ["session_start new", configured, "clear"],
-  ["session_start fork", [...configured, entry("user")], "fork"],
-  ["session_compact", [...configured, entry("user")], "compact"],
-]) {
-  test(`${name} with ${entries.length} entries has the source ${source} (1419)`, async (t) => {
-    const only = { sources: { type: "ONLY", names: [source.toUpperCase()] } };
-    const host = await plugin(t, "SESSION_START", [LOG, script(LOG.text, only)], { entries });
-    await host.replay(event(name));
-    const payload = { ...common(host, "SessionStart"), source };
-    assert.deepEqual(logged(host), [payload, payload]);
-  });
-}
-
-test("a hook does not run for a source that it does not name, or for a reload", async (t) => {
-  const only = { sources: { type: "ONLY", names: ["CLEAR", "COMPACT"] } };
-  const named = await plugin(t, "SESSION_START", [script(LOG.text, only)]);
-  await named.replay(event("session_start startup"));
-  const every = await plugin(t, "SESSION_START", [LOG]);
-  await every.replay(event("session_start reload"));
-  assert.deepEqual([logged(named), logged(every)], [[], []]);
-});
-
-test("a prompt hook gets the prompt, and runs for no input of an extension", async (t) => {
-  const host = await plugin(t, "PROMPT_SUBMIT", [LOG]);
-  await host.replay(event("input of an extension"));
-  assert.deepEqual(logged(host), []);
-  await host.replay(event("input"));
-  assert.deepEqual(logged(host), [{ ...common(host, "UserPromptSubmit"), prompt: "do the steps" }]);
-});
-
-test("a session without a file has an empty path", async (t) => {
-  const host = await plugin(t, "PROMPT_SUBMIT", [LOG]);
-  host.ctx.sessionManager.getSessionFile = () => undefined;
-  await host.replay(event("input"));
-  assert.equal(logged(host)[0].transcript_path, "");
-});
-
 // --- Stops ---------------------------------------------------------------------------------------
 
 const AGAIN = script("echo more >&2; exit 2");
-const stopped = { ...recorded.history["custom_message entry"].entry, customType: "xchg-hook-stop" };
 const answer = entry("assistant");
-
-for (const [name, entries, active] of [
-  ["a prompt", [entry("user"), answer], false],
-  ["a stop message", [entry("user"), answer, stopped, answer], true],
-  ["a stop message and a tool", [entry("user"), stopped, entry("toolResult"), answer], true],
-  ["a later prompt", [entry("user"), stopped, answer, entry("user"), answer], false],
-  [
-    "a message of another extension",
-    [entry("user"), answer, recorded.history["custom_message entry"].entry, answer],
-    false,
-  ],
-]) {
-  test(`stop_hook_active after ${name} is ${active} (3131)`, async (t) => {
-    const host = await plugin(t, "STOP", [LOG], { entries });
-    await host.replay(event("agent_before_settle"));
-    assert.deepEqual(logged(host), [
-      {
-        ...common(host, "Stop"),
-        stop_hook_active: active,
-        last_assistant_message: "first stop",
-      },
-    ]);
-  });
-}
-
-test("a stop hook runs for no aborted or failed turn", async (t) => {
-  const host = await plugin(t, "STOP", [LOG]);
-  for (const name of ["settle aborted", "settle error"]) {
-    assert.equal(await host.replay(event(name)), undefined);
-  }
-  assert.deepEqual(logged(host), []);
-});
 
 test("a continuation keeps the entries of other extensions", async (t) => {
   const { replay } = await plugin(t, "STOP", [AGAIN]);
@@ -340,53 +139,6 @@ test("the model stops after 8 continuations in a row (3133)", async (t) => {
   // A call of a tool starts the count again.
   host.entries.push(entry("toolResult"), answer);
   assert.equal(await settle(host, 12), 8);
-});
-
-test("the stop messages of two plugins at one stop are one continuation", async (t) => {
-  const pairs = (count) => Array(count).fill([stopped, stopped, answer]).flat();
-  const entries = [entry("user"), answer, ...pairs(7)];
-  const host = await plugin(t, "STOP", [AGAIN], { entries });
-  assert.equal(await settle(host, 12), 1);
-});
-
-// --- Children ------------------------------------------------------------------------------------
-
-for (const session of ["foreground child", "background child"]) {
-  test(`in a ${session} only the hooks before a tool run`, async (t) => {
-    const names = [
-      ["SESSION_START", "session_start startup"],
-      ["SESSION_START", "session_compact"],
-      ["PROMPT_SUBMIT", "input"],
-      ["STOP", "agent_before_settle"],
-    ];
-    for (const [kind, name] of names) {
-      const host = await plugin(t, kind, [LOG], { session });
-      assert.equal(await host.replay(event(name)), undefined);
-      assert.deepEqual(logged(host), []);
-    }
-    const host = await plugin(t, "PRE_TOOL", [LOG], { session });
-    await host.replay(event("tool_call write"));
-    assert.equal(logged(host).length, 1);
-  });
-}
-
-test("PI_SUBAGENT_CHILD=1 makes a child of any session", async (t) => {
-  assert.deepEqual(recorded.sessions["background child"].env, ["PI_SUBAGENT_CHILD=1"]);
-  process.env.PI_SUBAGENT_CHILD = "1";
-  t.after(() => delete process.env.PI_SUBAGENT_CHILD);
-  const host = await plugin(t, "PROMPT_SUBMIT", [LOG]);
-  await host.replay(event("input"));
-  assert.deepEqual(logged(host), []);
-});
-
-test("a fork is next to its parent, and is no child", async (t) => {
-  const host = await plugin(t, "PROMPT_SUBMIT", [LOG]);
-  const fork = parent.file.replace("18-26-03", "18-30-00");
-  assert.notEqual(fork, parent.file);
-  host.ctx.sessionManager.getSessionFile = () => fork;
-  host.ctx.sessionManager.getHeader = () => ({ ...parent.header, parentSession: parent.file });
-  await host.replay(event("input"));
-  assert.equal(logged(host).length, 1);
 });
 
 // --- Processes -----------------------------------------------------------------------------------
@@ -835,7 +587,7 @@ test("an error of the host before a tool blocks the call", async (t) => {
 
 test("a value outside a closed set throws", async (t) => {
   const { module } = await plugin(t, "STOP", [LOG]);
-  const session = { id: "a", file: "", cwd: "/", child: false, entries: [] };
+  const session = { id: "a", file: "", cwd: "/", child: false, saved: [], branch: [] };
   const hook = { name: "a", plugin: "b" };
   for (const ask of [
     () => module.payloadsFor({ type: "session_start", reason: "other" }, session),

@@ -2919,13 +2919,28 @@ Python and Pkl refuse each of these files. U+FFFD itself is legal.
 
 The extension runs the command of a hook as Claude Code runs it, and turns the answer into what Pi
 can do. No run of the real Pi covers this code yet. Its tests replay events to it, and run real
-shell scripts. `tests/piruntime/fixtures/recorded.json` holds the events that Pi 1.12.0 gave in lab
-runs on 2027-01-01. `from-source.json` next to it holds those that no run recorded, with shapes from
-the type declarations of that version.
+shell scripts.
+
+`conformance/pi-extension/hooks` is the contract of this section, for each reader that is to do the
+same. `payloads.json` states what a command gets for an event of Pi, and `decisions` what Pi gets
+for a result of the command, with one file for each event. `recorded.json` holds the events that Pi
+1.12.0 gave in lab runs on 2027-01-01. `from-source.json` holds those that no run recorded, with
+shapes from the type declarations of that version. `test_pi_hook_contract.py` checks the form of the
+cases, and the tests of the extension run each of them. The rules for processes and for files on
+disk are behavior of the shipped JavaScript file, and `tests/piruntime/hooks.test.mjs` tests them
+there.
+
+In a case, a text is one string or a list of its parts. `FILL` is a part that repeats, and
+`SYSTEM_TEXT` a message of the system or of its JSON parser, which can be any. `{cwd}`, `{parent}`,
+and `{home}` at the start of a text are the directory of the session, the one above it, and that of
+the user. `abandoned` holds the entries of a branch that the user left: it starts after the first
+entry of `active`, and Pi wrote it before the rest of `active`. Several `results` are those of hooks
+in the order of the data file, and the first hook ends last. `row` is the row of a table below.
 
 The rules for the answer are those of the page `https://code.claude.com/docs/en/hooks.md`, read on
-2027-01-01. `tests/piruntime/decisions.test.mjs` has one row for each result of a command, with the
-lines of that page. They are what the vendor documents, and no run of Claude here confirms them.
+2027-01-01. Each case in `decisions` names the lines of that page, and says in `ownRule` where the
+page states no rule or xchg differs from it. They are what the vendor documents, and no run of
+Claude here confirms them.
 
 ### Events of Pi
 
@@ -2943,13 +2958,15 @@ events that the hooks of the data file need.
 
 - Sources: `startup` is `STARTUP`, `resume` is `RESUME`, `new` is `CLEAR`, and `fork` is `FORK`. A
   `startup` whose session already holds a message is `RESUME`, because Pi reports that for a session
-  that its command line resumes. A `reload` runs no hook.
+  that its command line resumes. That counts a message on an abandoned branch too, because the
+  session is the same one. A `reload` runs no hook.
 - An input that an extension sends runs no hook.
 - `write` is `Write`, and `bash` is `Bash` with its timeout in milliseconds. `edit` is one `Edit`
   for each item of `edits`. Another tool runs no hook. `file_path` is the file that Pi changes, see
   [below](#the-file-of-a-call).
 - `stop_hook_active` is true when a stop hook of any xchg extension made the model continue since
-  the last prompt.
+  the last prompt. This field, `last_assistant_message`, and the limit of continuations come from
+  the active branch of the session alone.
 - In a child session only `PRE_TOOL` hooks run. A child is a process with `PI_SUBAGENT_CHILD=1`, or
   a session whose file is in the directory that has the name of its parent's file. The second is how
   `pi-subagents` 0.91.0 stores its sessions, which it does not document.
@@ -2994,6 +3011,7 @@ The extension finds the file by the rule of Pi 1.12.0, read from its `paths.js`,
 | --- | --- | --- | --- | --- |
 | Exit 0 without output | runs | continues | continues | stops |
 | Exit 0 with a text | runs, text not used | text is context | text is context | stops, text not used |
+| Exit 0 with `{}` or only unknown fields | runs | continues | continues | stops |
 | Exit 2 | blocks, the model reads stderr | refused, the user reads stderr | the user reads stderr | continues with stderr |
 | `additionalContext` | follows the result of the tool | context | context | continues with it |
 | `systemMessage` | the user reads it | the user reads it | the user reads it | the user reads it |
@@ -3021,10 +3039,17 @@ The extension finds the file by the rule of Pi 1.12.0, read from its `paths.js`,
 
 ### Failures
 
-A hook fails when its command does not start, a signal ends it, its time is over, its session ends
-first, the user interrupts the turn, it writes more than 1 MiB to both streams together, it ends
-with a code other than 0 and 2 and without one valid object, or it ends with 0 or such a code and
-its JSON is invalid.
+| Failure | When |
+| --- | --- |
+| `SYSTEM_ERROR` | The command does not start |
+| `SIGNALLED` | A signal ends it |
+| `TIMED_OUT` | Its time is over |
+| `SESSION_ENDED` | Its session ends first |
+| `ABORTED` | The user interrupts the turn. Pi reports that at no `STOP` |
+| `TOO_MUCH_OUTPUT` | It writes more than 1 MiB to both streams together |
+| `FAILED_EXIT` | It ends with a code other than 0 and 2, and without one valid object |
+| `NOT_ONE_OBJECT` | It ends with such a code or 0, and its JSON is not one object |
+| `WRONG_FIELD` | It ends with such a code or 0, and a field of its JSON has no legal value |
 
 **A hook that fails before a tool blocks the call on Pi.** The reason names the hook and the cause.
 Claude Code lets the call run unless the hook sets `onFailure`. This is a decision of xchg: a guard
