@@ -840,6 +840,8 @@ function startsOn({ sources: stated }, source) {
 export const MOST_OUTPUT = 2 ** 20;
 // A longer delay makes the timer of Node fire at once.
 const LONGEST_DELAY = 2 ** 31 - 1;
+// The milliseconds from one look at the group of an ended command to the next one.
+const BETWEEN_LOOKS = 500;
 
 // The xchg contract states no default, so these are the ones of Claude Code.
 function secondsOf({ event, timeout }) {
@@ -853,9 +855,9 @@ function secondsOf({ event, timeout }) {
   }
 }
 
-// Each command that runs: who started it, and its process group. A group outlives Node, so the end
-// of Pi has to end it. The listener is there only while a command runs, because Pi loads this file
-// again for each session.
+// Each command that runs or has left a process in its group: who started it, and that group. A group
+// outlives Node, so the end of Pi has to end it. The listener is there only while there is such a
+// command, because Pi loads this file again for each session.
 const live = new Set();
 
 function keep(command) {
@@ -933,12 +935,28 @@ export function runHook(
       ended = true;
       clearTimeout(timer);
       turn.removeEventListener("abort", interrupt);
-      release(command);
+      releaseEmpty();
       done(result);
     };
+    const releaseEmpty = () => {
+      if (ended && command.group.type === "EMPTY") release(command);
+    };
+    // The system can give the ID of an empty group to another program. So from the end of the shell
+    // on this looks at the group, and after the first look that finds it empty it gets no signal.
+    const watch = () => {
+      if (isEmpty(command.group)) {
+        command.group = { type: "EMPTY" };
+        releaseEmpty();
+      } else {
+        setTimeout(watch, BETWEEN_LOOKS).unref();
+      }
+    };
     const stop = (result) => {
+      const killed = killGroup(command.group);
+      command.group = { type: "EMPTY" };
+      releaseEmpty();
       if (ended) return;
-      finish({ ...result, group: killGroup(command.group) });
+      finish({ ...result, group: killed });
       // A process that left the group can hold these open.
       for (const stream of child.stdio ?? []) stream.destroy();
     };
@@ -950,11 +968,7 @@ export function runHook(
     if (child.stdio === undefined) return;
     keep(command);
     turn.addEventListener("abort", interrupt);
-    // A process outside the group can keep the output open after this. The system can give the ID
-    // of an empty group to another program, so only now is it sure whose group this is.
-    child.on("exit", () => {
-      if (!ended && isEmpty(command.group)) command.group = { type: "EMPTY" };
-    });
+    child.on("exit", watch);
     for (const [name, chunks] of Object.entries(output)) {
       child[name].on("error", (cause) => stop({ type: "SYSTEM_ERROR", cause }));
       child[name].on("data", (chunk) => {
@@ -983,7 +997,8 @@ export function runHook(
   });
 }
 
-// LED is a group that the shell of a command started. EMPTY has no process, or never had one.
+// LED is a group that the shell of a command started. EMPTY has no process, never had one, or has
+// got its kill.
 function killGroup(group) {
   return signalGroup(group, "SIGKILL");
 }

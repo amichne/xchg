@@ -28,7 +28,6 @@ if TYPE_CHECKING:
 EXTENSION = ROOT / "src/xchg/piruntime/extension.mjs"
 TESTS = ROOT / "tests/piruntime"
 DOCUMENTS = ROOT / "conformance/pi-extension"
-HOOKS = DOCUMENTS / "hooks"
 
 
 def run(*arguments: str) -> str:
@@ -51,10 +50,6 @@ def entries(name: str) -> int:
     return len(listed.get("bounds", listed))
 
 
-def cases(name: str) -> int:
-    return len(json.loads((HOOKS / name).read_bytes())["cases"])
-
-
 JAVASCRIPT_TESTS = {
     # One test for each document and each bound, and three others.
     "contract.test.mjs": 3
@@ -62,13 +57,13 @@ JAVASCRIPT_TESTS = {
     + entries("invalid/expected.json")
     + entries("invalid-bytes/expected.json")
     + entries("bounds.json"),
-    # One test for each case, and one for the tables of the documentation.
-    "decisions.test.mjs": 1
-    + sum(cases(f"decisions/{path.name}") for path in (HOOKS / "decisions").iterdir()),
+    # One test for each case, and one for the tables of the documentation. The number is stated, so
+    # a case that somebody deletes fails here. The same holds for the payloads.
+    "decisions.test.mjs": 181,
     "factory.test.mjs": 16,
-    "hooks.test.mjs": 72,
+    "hooks.test.mjs": 75,
     # One test for each case, and one for the files of the contract.
-    "payloads.test.mjs": 1 + cases("payloads.json"),
+    "payloads.test.mjs": 86,
 }
 """How many tests each file has. Node counts a file without a test as one that passes."""
 

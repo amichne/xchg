@@ -2745,7 +2745,7 @@ owns. The extension is one JavaScript file with the same bytes in every package,
 `xchg/plugin.json`, that says what one plugin gives to it. This section is the contract of the data
 file. The JavaScript file is `src/xchg/piruntime/extension.mjs`. It reads and checks the data file
 and [runs its hooks](#what-the-pi-extension-does-with-a-hook). It serves no instruction and no MCP
-server yet. No projection ships either file yet, and no run of Pi covers them.
+server yet. No projection ships either file yet.
 
 `schema/PiExtension.pkl` is the contract, schema version 1, and `src/xchg/piextension.py` has the
 types and the only Python codec. `read` in the JavaScript file is the third reader. All three give
@@ -2918,8 +2918,14 @@ Python and Pkl refuse each of these files. U+FFFD itself is legal.
 ## What the Pi extension does with a hook
 
 The extension runs the command of a hook as Claude Code runs it, and turns the answer into what Pi
-can do. No run of the real Pi covers this code yet. Its tests replay events to it, and run real
-shell scripts.
+can do. Its tests replay events to it, and run real shell scripts.
+
+Three runs by hand with the real Pi 1.12.0 in print mode, a fake provider, and one package cover this
+much, on 2027-01-01. A package with one hook for each event got `SessionStart`, `UserPromptSubmit`,
+`PreToolUse`, and `Stop`, in this order. A guard of `write` that ends with 2 kept the file from the
+disk, and the next request to the model held its stderr. `SIGTERM` during a guard that sleeps for 60
+seconds ended Pi within a second, with the exit code 143, and no process of the guard stayed. A
+process that a guard left in its group ended with Pi. No test repeats these runs yet.
 
 `conformance/pi-extension/hooks` is the contract of this section, for each reader that is to do the
 same. `payloads.json` states what a command gets for an event of Pi, and `decisions` what Pi gets
@@ -2933,9 +2939,13 @@ there.
 In a case, a text is one string or a list of its parts. `FILL` is a part that repeats, and
 `SYSTEM_TEXT` a message of the system or of its JSON parser, which can be any. `{cwd}`, `{parent}`,
 and `{home}` at the start of a text are the directory of the session, the one above it, and that of
-the user. `abandoned` holds the entries of a branch that the user left: it starts after the first
-entry of `active`, and Pi wrote it before the rest of `active`. Several `results` are those of hooks
-in the order of the data file, and the first hook ends last. `row` is the row of a table below.
+the user. Each whole text is part of the contract, so another reader gives the same words. The hooks
+of a case are `hook-0`, `hook-1`, and so on, of a plugin `craft`, and the texts hold these names. A
+case without `user` has one that agrees to a question, and a case without `history` has a session
+without entries. `abandoned` holds the entries of a branch that the user left: it starts after the
+first entry of `active`, and Pi wrote it before the rest of `active`. Several `results` are those of
+hooks in the order of the data file, and the first hook ends last. `row` is the row of a table
+below.
 
 The rules for the answer are those of the page `https://code.claude.com/docs/en/hooks.md`, read on
 2027-01-01. Each case in `decisions` names the lines of that page, and says in `ownRule` where the
@@ -3071,10 +3081,11 @@ no refusal for `PROMPT_SUBMIT` and `STOP`, when the command printed nothing and 
 - The contract of the hook bindings states no default for an absent `timeout`. The extension takes
   those of Claude Code: 30 seconds for `PROMPT_SUBMIT`, and 600 for the other events. At the end of
   the time it kills the process group of the command.
-- The extension also kills the groups of its running commands when Pi reports `session_shutdown`,
-  and when the process of Pi exits. A command still survives when Pi ends without an exit of Node:
-  by `SIGKILL`, by a crash of Node itself, or by a signal that Pi does not handle, such as `SIGINT`
-  in print mode.
+- The extension also kills the groups of its commands when Pi reports `session_shutdown`, and when
+  the process of Pi exits. That includes the group of a command that has ended and left a process in
+  the background, such as a server that a `SESSION_START` hook starts. A command still survives when
+  Pi ends without an exit of Node: by `SIGKILL`, by a crash of Node itself, or by a signal that Pi
+  does not handle, such as `SIGINT` in print mode.
 - An interrupt of the turn, as by Esc, kills the group too. Pi gives `ctx.signal` to a handler while
   the model or its tools work. That covers each `tool_call`, a `session_compact` between two
   requests of a turn, and an `input` that joins a running turn. The call then blocks. After the
@@ -3090,10 +3101,10 @@ no refusal for `PROMPT_SUBMIT` and `STOP`, when the command printed nothing and 
   them.
 - A process that leaves the group with `setsid` survives the timeout, an interrupt, and the end of
   Pi.
-- When the shell of a command ends and its group is empty, the extension sends that group no signal
-  again, because the system can give its ID to another program. One case remains: a group that still
-  has a process then, and becomes empty later while another group holds the output open. A kill in
-  that time can reach a program that got the same ID.
+- When the shell of a command has ended and its group is empty, the extension sends that group no
+  signal again, because the system can give its ID to another program. It looks at the end of the
+  shell, and then each half second until the group is empty. So a kill can reach another program only
+  when the system gives out the same ID within that half second.
 - A text of a hook has at most 10,000 characters. Claude Code saves a longer one to a file and gives
   the model the path. The extension saves nothing: it keeps the first 10,000 characters and adds a
   line with the whole number and the limit. The page states the limit for context, `systemMessage`,

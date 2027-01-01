@@ -1107,6 +1107,61 @@
       }
     },
     {
+      "name": "8 stops with the messages of two plugins each are 8 continuations",
+      "row": "Exit 2",
+      "rule": {
+        "page": [
+          3133
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "",
+          "stderr": "more\n"
+        }
+      ],
+      "history": {
+        "active": [
+          "user",
+          "assistant",
+          "stop message",
+          "stop message",
+          "assistant",
+          "stop message",
+          "stop message",
+          "assistant",
+          "stop message",
+          "stop message",
+          "assistant",
+          "stop message",
+          "stop message",
+          "assistant",
+          "stop message",
+          "stop message",
+          "assistant",
+          "stop message",
+          "stop message",
+          "assistant",
+          "stop message",
+          "stop message",
+          "assistant",
+          "stop message",
+          "stop message",
+          "assistant"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "SETTLE",
+        "notified": [
+          "Stop hooks made the model continue 8 times in a row, so xchg lets it stop now."
+        ]
+      }
+    },
+    {
       "name": "8 continuations on an abandoned branch do not count",
       "row": "Exit 2",
       "rule": {

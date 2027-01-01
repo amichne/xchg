@@ -172,9 +172,15 @@ const runs = (pid) => {
     if (error.code === "ESRCH") return false;
     throw error;
   }
-  // On Linux, a process that has ended stays until somebody waits for it.
-  const status = `/proc/${pid}/status`;
-  return !existsSync(status) || !/^State:\s+Z/m.test(readFileSync(status, "utf8"));
+  // On Linux, a process that has ended stays until somebody waits for it. That can happen between
+  // the signal and this read.
+  if (!existsSync("/proc/self/status")) return true;
+  try {
+    return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ESRCH") return false;
+    throw error;
+  }
 };
 
 for (const [name, text] of [
@@ -261,6 +267,54 @@ test("the end of a session ends its commands, and not those of another one", asy
   } finally {
     pids.forEach(killLeft);
   }
+});
+
+// The command ends, and its group still has a process that holds none of its streams open.
+const LEFT = "sleep 30 </dev/null >/dev/null 2>&1 & echo $! > pid.new; mv pid.new pid";
+
+test("the end of a session ends what a command left in its group", async (t) => {
+  const before = process.listenerCount("exit");
+  const { work, replay } = await plugin(t, "PRE_TOOL", [script(LEFT)]);
+  assert.equal(await replay(event("tool_call write")), undefined);
+  const pid = await startedIn(work);
+  try {
+    assert.ok(runs(pid));
+    await replay(event("session_shutdown"));
+    assert.ok(await gone(pid), `process ${pid} still runs`);
+    assert.equal(process.listenerCount("exit"), before);
+  } finally {
+    killLeft(pid);
+  }
+});
+
+test("the exit of Pi ends what a command left in its group", async (t) => {
+  const { work } = await plugin(t, "PRE_TOOL", [LOG]);
+  // Node exits by itself, so nothing that watches the group holds it open.
+  const ended = inNode(
+    "process.stdout.write((await runHook(hook, {}, { root: cwd, cwd })).type);",
+    { command: LEFT, cwd: work },
+  );
+  const pid = await startedIn(work);
+  try {
+    assert.deepEqual([ended.status, ended.stdout, ended.stderr], [0, "RAN", ""]);
+    assert.ok(await gone(pid), `process ${pid} still runs`);
+  } finally {
+    killLeft(pid);
+  }
+});
+
+test("a group that became empty later gets no kill at the end of a session", async (t) => {
+  const before = process.listenerCount("exit");
+  const { replay } = await plugin(t, "PRE_TOOL", [
+    script("sleep 0.3 </dev/null >/dev/null 2>&1 &"),
+  ]);
+  const { mock } = t.mock.method(process, "kill");
+  await replay(event("tool_call write"));
+  assert.equal(process.listenerCount("exit"), before + 1);
+  for (let i = 0; i < 300 && process.listenerCount("exit") > before; i++) await pause(10);
+  await replay(event("session_shutdown"));
+  const signals = mock.calls.map((call) => call.arguments).filter(([to]) => to < 0);
+  assert.ok(signals.length > 1 && signals.every(([, signal]) => signal === 0));
 });
 
 // The shell ends, and a process in a group of its own keeps the output open. So nothing holds the

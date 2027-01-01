@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+from collections import Counter
 from enum import StrEnum
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -318,6 +319,11 @@ def cases() -> Iterator[tuple[str, Callable[[Json], str], Json]]:
         yield "payloads.json", mapping, case
 
 
+def repeated(names: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """The names that one file has more than once."""
+    return [name for name, count in Counter(names).items() if count > 1]
+
+
 def test_the_directory_has_these_files_alone() -> None:
     found = {str(each.relative_to(CONTRACT)) for each in CONTRACT.rglob("*") if each.is_file()}
     assert found == {"payloads.json", *Source, *(f"decisions/{name}" for name in FILES.values())}
@@ -327,12 +333,70 @@ def test_the_directory_has_these_files_alone() -> None:
 def test_each_case_has_its_form_and_a_name_of_its_own() -> None:
     names = [(file, read(case)) for file, read, case in cases()]
     assert {file for file, _ in names} == {"payloads.json", *FILES.values()}
-    assert len(names) == len(set(names))
+    assert repeated(names) == []
+    assert repeated([*names, names[0]]) == [names[0]]
+
+
+def without_enum(value: Json, *at: str | int) -> Iterator[tuple[tuple[str | int, ...], Json]]:
+    """The value with a string outside its closed set, for each string of one, and its place."""
+    match value:
+        case dict():
+            for key, item in value.items():
+                if (*at, key) == ("event", "input"):
+                    continue
+                if key in CLOSED and isinstance(item, str):
+                    yield (*at, key), {**value, key: "OTHER"}
+                for place, other in without_enum(item, *at, key):
+                    yield place, {**value, key: other}
+        case list():
+            for i, item in enumerate(value):
+                for place, other in without_enum(item, *at, i):
+                    yield place, [*value[:i], other, *value[i + 1 :]]
+        case _:
+            pass
+
+
+CLOSED = {"type", "ownRule", "user", "event", "tool", "session", "hook_event_name", "tool_name"}
+"""The fields of a case whose text is from a closed set."""
+
+
+def test_a_text_outside_its_closed_set_is_refused() -> None:
+    seen: set[str | int] = set()
+    for _, read, case in cases():
+        for place, other in without_enum(case):
+            seen.add(place[-1])
+            with pytest.raises(Rejected):
+                _ = read(other)
+    assert seen == CLOSED
 
 
 @pytest.mark.parametrize("file", Source)
 def test_each_shape_of_pi_has_its_form(file: Source) -> None:
     source(document(file), file)
+
+
+@pytest.mark.parametrize("file", Source)
+def test_a_fault_in_a_shape_of_pi_is_refused(file: Source) -> None:
+    """Each field of the file, of an event, a session and an entry. Below them Pi has the say."""
+    whole_file = document(file)
+    others: list[JsonObject] = [{**whole_file, "unknown": 1}]
+    others += [{k: v for k, v in whole_file.items() if k != name} for name in whole_file]
+    for part in SHAPES:
+        shapes_of_part = obj(whole_file[part], part)
+        for name, each in shapes_of_part.items():
+            shape = obj(each, name)
+            changed: list[JsonObject] = [
+                {**shape, "unknown": 1},
+                *({**shape, key: None} for key in shape),
+            ]
+            changed += [
+                {k: v for k, v in shape.items() if k != key} for key in shape.keys() - {"file"}
+            ]
+            for other in changed:
+                others.append({**whole_file, part: {**shapes_of_part, name: other}})
+    for other in others:
+        with pytest.raises(Rejected):
+            source(other, file)
 
 
 def test_no_shape_has_two_authors() -> None:
