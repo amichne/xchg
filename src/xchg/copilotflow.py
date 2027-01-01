@@ -29,6 +29,15 @@ _WORD = re.compile(
     rf"(?:[^{SPACES},\[\]{{}}#?:]|[:?](?=[\w/])|[{SPACES}]+(?=[^{SPACES},\[\]{{}}#?:]))*"
 )
 """Plain text in brackets, which cannot start with a mark of YAML. A dash starts it before text."""
+_WORD_ENDS = {
+    "]": re.compile(rf"[{SPACES}]*(?:[,\]]|(?<=[{SPACES}])#)|[ \t]*:[{SPACES}]"),
+    "}": re.compile(rf"[{SPACES}]*(?:[,}}]|(?<=[{SPACES}])#)"),
+}
+"""What shows that a word is a whole plain value, by the bracket that closes its collection.
+
+YAML reads on after `_WORD` at any other mark, as in `1#c`, `1 ?a`, and `1 :a`. In a list, a word
+can also be the key of a pair.
+"""
 _COLON = re.compile(rf"[{SPACES}]*:(?=[{SPACES}]|$)")
 """The end of a plain key."""
 _COLON_AT_END = re.compile(r":\}")
@@ -126,6 +135,79 @@ _BOOLEANS = {
     **dict.fromkeys(("n", "no", "off", "false"), False),
 }
 """The words that some reader takes for a boolean, in lower case."""
+
+
+class Limit(Enum):
+    """What a limit of the reader of Copilot does to one integer or one key."""
+
+    WITHIN = "WITHIN"
+    PAST = "PAST"
+    """A run shows that Copilot refuses a header with it."""
+    UNMEASURED = "UNMEASURED"
+    """The runs give xchg no rule for it, or there is no run."""
+
+
+_LIKE_AN_INTEGER = re.compile(
+    r"[-+]*(?:0[xX][-+]?(?P<x>[0-9a-fA-F_]+)|0[oO][-+]?(?P<o>[0-7_]+)"
+    r"|0[bB][-+]?(?P<b>[01_]+)|(?P<decimal>[0-9][0-9_]*))"
+)
+_BASES = {"x": 16, "o": 8, "b": 2}
+_SIGNED_LIMIT = 2**63
+_UNSIGNED_LIMIT = 2**64
+_LONGEST_KEY = 1024
+_MEASURED_KEY = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def size_of_value(text: str) -> Limit:
+    """Whether Copilot takes a plain value, which is refused when it is the integer 2^64.
+
+    Copilot takes 2^63 as a decimal integer. Of the other numbers from 2^63 on, the runs have some
+    that it takes and some that it refuses, and xchg knows no rule for them.
+    """
+    return Limit.WITHIN if text == str(_SIGNED_LIMIT) else _size(text)
+
+
+def _size(text: str) -> Limit:
+    if text == str(_UNSIGNED_LIMIT):
+        return Limit.PAST
+    integer = _LIKE_AN_INTEGER.fullmatch(text)
+    return Limit.UNMEASURED if integer is not None and _is_wide(integer) else Limit.WITHIN
+
+
+def _is_wide(integer: re.Match[str]) -> bool:
+    """Whether the size is 2^63 or more, in any base. `int` does not take very long decimals."""
+    decimal = (integer["decimal"] or "").replace("_", "").lstrip("0")
+    limit = str(_SIGNED_LIMIT)
+    return (len(decimal), decimal) >= (len(limit), limit) or any(
+        int((integer[name] or "").replace("_", "") or "0", base) >= _SIGNED_LIMIT
+        for name, base in _BASES.items()
+    )
+
+
+def length_of_key(before_colon: str) -> Limit:
+    """Whether a key with this text before its colon is short enough, at the top level.
+
+    The runs have plain keys of 1024 and 1025 letters. Too few runs have another character, quotes,
+    or a space before the colon, so xchg does not say that Copilot refuses such a longer key.
+    """
+    if len(before_colon.encode()) <= _LONGEST_KEY:
+        return Limit.WITHIN
+    return Limit.PAST if _MEASURED_KEY.fullmatch(before_colon) else Limit.UNMEASURED
+
+
+def limit_of_key(before_colon: str) -> Limit:
+    """The worst limit of a key at the top level: its length, or its size as a plain integer."""
+    found = {length_of_key(before_colon), _size(before_colon.rstrip(SPACES))}
+    return next((each for each in (Limit.PAST, Limit.UNMEASURED) if each in found), Limit.WITHIN)
+
+
+def limit_of_inner_key(before_colon: str) -> Limit:
+    """The limit of a key of a map in another value. Too few runs have a long one there."""
+    match length_of_key(before_colon):
+        case Limit.WITHIN:
+            return _size(before_colon.rstrip(SPACES))
+        case Limit.PAST | Limit.UNMEASURED:
+            return Limit.UNMEASURED
 
 
 def key_in_quotes(text: str) -> Key:
@@ -249,7 +331,27 @@ def _node(text: str, at: int, depth: int) -> int | _Stop:
     if ALIAS.match(text, at):
         return _Stop(Flow.ALIAS)
     scalar = _scalar(text, at)
-    return scalar if isinstance(scalar, _Stop) else scalar.end()
+    if isinstance(scalar, _Stop):
+        return scalar
+    return scalar.end()
+
+
+def _item(text: str, at: int, depth: int, closer: str) -> int | _Stop:
+    """The position after a value of a collection. `closer` is the bracket that ends this one."""
+    end = _node(text, at, depth)
+    if isinstance(end, _Stop) or _WORD_ENDS[closer].match(text, end) is None:
+        return end
+    return _stopped(size_of_value(text[at:end])) or end
+
+
+def _stopped(limit: Limit) -> _Stop | None:
+    match limit:
+        case Limit.WITHIN:
+            return None
+        case Limit.PAST:
+            return _Stop(Flow.REFUSED)
+        case Limit.UNMEASURED:
+            return _Stop(Flow.UNCLEAR)
 
 
 def _scalar(text: str, at: int) -> re.Match[str] | _Stop:
@@ -276,7 +378,7 @@ def _collection(text: str, at: int, depth: int) -> int | _Stop:
             if isinstance(value, _Stop):
                 return value
             at = value
-        end = _node(text, at, depth)
+        end = _item(text, at, depth, closer)
         if isinstance(end, _Stop):
             return end
         at = _after_space(text, end)
@@ -316,8 +418,13 @@ def _key(text: str, at: int) -> tuple[Key, int] | _Stop:
     if colon is None:
         empty = _COLON_AT_END.match(text, scalar.end()) is not None
         return _Stop(Flow.REFUSED if empty else Flow.UNCLEAR)
-    match yamltext.whole(scalar[0], []):
+    return _stopped(limit_of_inner_key(text[at : colon.end() - 1])) or _resolved(scalar[0], colon)
+
+
+def _resolved(scalar: str, colon: re.Match[str]) -> tuple[Key, int] | _Stop:
+    match yamltext.whole(scalar, []):
         case Text(name):
+            quoted = scalar.startswith(('"', "'"))
             return key_in_quotes(name) if quoted else plain_key(name), colon.end()
         case Missing() | Unread():
             return _Stop(Flow.UNCLEAR)

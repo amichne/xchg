@@ -43,6 +43,8 @@ def header(*lines: str) -> str:
 
 
 DESCRIBED = "description: Works."
+WIDE = str(2**64)
+"""The one integer that a run refuses."""
 PASSED_OVER = {
     "m2 a colon in plain text": header("description: Use when: x"),
     "a colon at the end": header("description: Use when:"),
@@ -74,6 +76,28 @@ PASSED_OVER = {
     "a key twice in braces": header(DESCRIBED, "x: {a: 1, a: 2}"),
     "a key twice in braces in a list": header(DESCRIBED, "x:", "  - [{'a': 1, \"a\": 2}]"),
     "one boolean twice": header(DESCRIBED, "FALSE: a", "false: b"),
+    "a wide integer": header(DESCRIBED, f"x: {WIDE} # a"),
+    "a wide integer on the next line": header(DESCRIBED, "x:", f"  {WIDE}"),
+    "a wide integer in a list": header(DESCRIBED, "x:", f"  - {WIDE}"),
+    "a wide integer in brackets": header(DESCRIBED, f"x: [a, {WIDE}]"),
+    **{
+        f"a wide integer between {opens!r} and {end!r}": header(
+            DESCRIBED, *f"x: {opens}{WIDE}{end}".split("\n")
+        )
+        for opens, end in (
+            *(("[", " ]"), ("[", "\t, a]"), ("[", "\n  , a]"), ("[[", "]]"), ("{a: ", " , b: 1}")),
+            *(("[", " # a\n  ]"), ("[", "\n  # a\n  ]"), ("{a: ", " # a\n  }")),
+            *(("[", ": a]"), ("[", " : b]"), ("[", ":\n  a]")),
+        )
+    },
+    "a wide integer in braces": header(DESCRIBED, f"x: {{a: {WIDE}}}"),
+    "a wide integer as a key": header(DESCRIBED, f"{WIDE}: a"),
+    "a wide integer as a key in braces": header(DESCRIBED, f"x: {{{WIDE}: a}}"),
+    "a wide integer as a key in a map": header(DESCRIBED, "x:", f"  {WIDE}: a"),
+    "a wide integer as the description": header(f"description: {WIDE}"),
+    "a wide integer as the name": header(f"name: {WIDE}", DESCRIBED),
+    "a key of 1025 characters": header(DESCRIBED, "a" * 1025 + ": b"),
+    "a key of 5000 characters": header("a" * 5000 + ":", DESCRIBED),
     "one integer twice": header(DESCRIBED, "x: {31: a, 0x1f: b}"),
     "one integer twice beside a float": header(DESCRIBED, "1.0: a", "1: b", "0x1: c"),
     "one octal spelling twice": header(DESCRIBED, "x: {0o17: a, 0o17: b}"),
@@ -167,6 +191,32 @@ REGISTERED = {
             ("3 files", "3"),
         )
     },
+    "the widest integers of 64 bits with a sign": header(
+        DESCRIBED, f"x: [{2**63 - 1}, {-(2**63) + 1}, {hex(2**63 - 1)}]", f"{2**63 - 1}: a"
+    ),
+    "the integer 2^63 as a value": header(DESCRIBED, f"x: [{2**63}]", "y:", f"  - {2**63}"),
+    "long spellings of small integers": header(DESCRIBED, f"x: [{1:025}, {10**18:_}]"),
+    "a wide integer in quotes": header(DESCRIBED, f"x: ['{WIDE}', \"{WIDE}\"]", f"'{WIDE}': a"),
+    "a wide integer in a block text": header(DESCRIBED, "x: |", f"  {WIDE}"),
+    **{
+        f"a wide integer before {rest!r} on lines": header(
+            *(DESCRIBED, f"x: {WIDE}{rest}", "y:", f"  {WIDE}{rest}", "z:", f"  - {WIDE}{rest}"),
+            f"t: &a {WIDE}{rest}",
+        )
+        for rest in ("#a", " ?a", " :a", "?", "?a", ":a", " [a]", ",")
+    },
+    "a wide integer in a text": header(f"description: {WIDE} files", f"x: a {WIDE}"),
+    "a wide float": header(DESCRIBED, f"x: [{WIDE}.5, 1e300, 1e400]"),
+    "long hex letters without a mark": header(DESCRIBED, "x: " + "deadbeef" * 4),
+    "keys of 1024 characters": header(
+        DESCRIBED,
+        "a" * 1024 + ": b",
+        '"' + "a" * 1022 + '": b',
+        "x:",
+        "  " + "a" * 1024 + ": b",
+        "y: {" + "a" * 1024 + ": b}",
+    ),
+    "a text of 5000 characters": header("description: " + "a" * 5000, "x:", "  " + "a" * 5000),
     "a pair that no escape states": header(DESCRIBED, r"x: ['\ud83d\ude80', \ud83d\ude80]"),
     "an escaped mark before a pair": header(DESCRIBED, r'x: "\\ud83d\\ude80"'),
     "an escape of eight digits": header(DESCRIBED, r'x: ["\U0001f680", "\xe9\u2728"]'),
@@ -230,13 +280,60 @@ UNDECIDED = {
             ("0X1F", "31"),
             ("9007199254740993", "9007199254740992.0"),
             ("0x20000000000001", "9007199254740992.0"),
-            ("18446744073709551616", "18446744073709551617"),
+            ("18446744073709551617", "18446744073709551618"),
             ("<<", "<<"),
             ("'<<'", "<<"),
             ("~", "a"),
             ("nUll", "nUll"),
         )
     },
+    **{
+        f"the integer {number[:30]} {place}": header(DESCRIBED, line.format(number))
+        for number in (
+            *(str(2**63 + 1), str(2**64 - 1), str(2**64 + 1), str(2**128), "1" * 5000),
+            *(str(-(2**63)), str(-(2**64)), f"+{2**63}", f"+{WIDE}", f"0{WIDE}", f"--{WIDE}"),
+            *(hex(2**63), hex(2**64), oct(2**64), bin(2**64), f"-{2**64:#x}", "0X1" + "0" * 16),
+            *(f"{2**64:_}", f"{2**64:#_x}"),
+        )
+        for place, line in {
+            "as a value": "x: {}",
+            "as a key": "{}: a",
+            "in brackets": "x: [{}]",
+            "as a key in braces": "x: {{{}: a}}",
+        }.items()
+        if place != "as a key" or (number[0] not in "+-" and len(number) < 1000)
+    },
+    **{
+        f"a wide integer between {opens!r} and {rest!r}": header(
+            DESCRIBED, *f"x: {opens}{WIDE}{rest}{closes}".split("\n")
+        )
+        for opens, closes in (("[", "]"), ("[b, ", ", c]"), ("{b: ", "}"), ("[[", "]]"))
+        for rest in ("#a", " ?a", " :a", "?", ":", " [a]", "\n  : a", "\n  ?a")
+    },
+    "a wide integer before the end of a map in brackets": header(DESCRIBED, f"x: [{WIDE}}}]"),
+    "a wide integer before the end of a list in braces": header(DESCRIBED, f"x: {{b: {WIDE}]}}"),
+    "a wide integer before ': a' in braces": header(DESCRIBED, f"x: {{b: {WIDE}: a}}"),
+    "a wide integer before '#a' as a key in braces": header(DESCRIBED, f"x: {{{WIDE}#a: b}}"),
+    "a wide integer before ' ?a' as a key in braces": header(DESCRIBED, f"x: {{{WIDE} ?a: b}}"),
+    "the integer 2^63 as a key": header(DESCRIBED, f"{2**63}: a"),
+    "the integer 2^63 as a key in braces": header(DESCRIBED, f"x: {{{2**63}: a}}"),
+    "a wide integer after the tag of a text": header(DESCRIBED, f"x: !!str {WIDE}"),
+    "a wide integer as the description in hex": header(f"description: {2**64:#x}"),
+    "a wide integer with marks as the description": header(f"description: {2**64:_}"),
+    "a key and a space of 1025 characters": header(DESCRIBED, "a" * 1024 + " : b"),
+    "a key of 1025 characters and spaces": header(DESCRIBED, "a b" * 342 + ": b"),
+    "a key in quotes of 1025 characters": header(DESCRIBED, '"' + "a" * 1023 + '": b'),
+    "a key of 1025 characters in a map": header(DESCRIBED, "x:", "  " + "a" * 1025 + ": b"),
+    "a key of 1025 characters in a list": header(DESCRIBED, "x:", "  - " + "a" * 1025 + ": b"),
+    "a key of 1025 characters in braces": header(DESCRIBED, "x: {" + "a" * 1025 + ": b}"),
+    "a key in quotes of 1025 characters in braces": header(
+        DESCRIBED, "x: {'" + "a" * 1023 + "': b}"
+    ),
+    "a key and a space of 1025 characters in braces": header(
+        DESCRIBED, "x: {" + "a" * 1024 + " : b}"
+    ),
+    "a key of 1026 bytes": header(DESCRIBED, "\u00e9" * 513 + ": b"),
+    "a key of 1026 bytes in braces": header(DESCRIBED, "x: {" + "\u00e9" * 513 + ": b}"),
     "one number in two forms at the top": header(DESCRIBED, "1: a", "1.0: b"),
     "one boolean twice in a map": header(DESCRIBED, "x:", "  true: a", "  True: b"),
     "a space for a value in braces": header(DESCRIBED, "x: {a: }"),
@@ -962,6 +1059,155 @@ MEASURED: dict[str, tuple[bool, tuple[str, ...]]] = {
             "x: {a: 1, a: 2}",
         ),
     ),
+    "run 12 t01": (
+        True,
+        (
+            "description: Works.",
+            "x: {.inf: a}",
+        ),
+    ),
+    "run 12 t02": (
+        True,
+        (
+            "description: Works.",
+            "x: {.nan: a}",
+        ),
+    ),
+    "run 12 t03": (
+        True,
+        (
+            "description: Works.",
+            "x: {.inf: a, -.inf: b}",
+        ),
+    ),
+    "run 12 t04": (
+        True,
+        (
+            "description: Works.",
+            "null: a",
+        ),
+    ),
+    "run 12 t05": (
+        True,
+        (
+            "description: Works.",
+            "x:",
+            "  null: a",
+        ),
+    ),
+    "run 12 t06": (
+        True,
+        (
+            "description: Works.",
+            "x: .inf",
+        ),
+    ),
+    "run 12 t07": (
+        False,
+        (
+            "description: Works.",
+            "x: 18446744073709551616",
+        ),
+    ),
+    "run 12 t08": (
+        False,
+        (
+            "description: Works.",
+            "x: {18446744073709551616: a}",
+        ),
+    ),
+    "run 12 t09": (
+        False,
+        (
+            "description: Works.",
+            "a" * 1025 + ": b",
+        ),
+    ),
+    "run 12 t10": (
+        False,
+        (
+            "description: Works.",
+            "x: {1: a, 0x01: b}",
+        ),
+    ),
+    "run 12 t11": (
+        False,
+        (
+            "description: Works.",
+            "x: {-1: a, -1: b}",
+        ),
+    ),
+    "run 12 t12": (
+        False,
+        (
+            "description: Works.",
+            "'a': 1",
+            '"a": 2',
+        ),
+    ),
+    "run 12 t13": (
+        False,
+        (
+            "description: Works.",
+            '"description": Other.',
+        ),
+    ),
+    "run 12 t14": (
+        False,
+        (
+            "description: Works.",
+            'x: {"\\x61": 1, a: 2}',
+        ),
+    ),
+    "run 12 t15": (
+        False,
+        (
+            "description: Works.",
+            "x: [{a:}]",
+        ),
+    ),
+    "run 12 t16": (
+        False,
+        (
+            "description: Works.",
+            "x: {http://x:}",
+        ),
+    ),
+    "run 12 t19": (
+        True,
+        (
+            "description: Works.",
+            "x: 9223372036854775808",
+        ),
+    ),
+    "run 12 t20": (
+        True,
+        (
+            "description: Works.",
+            "a" * 1024 + ": b",
+        ),
+    ),
+    "run 13 v13": (True, ("description: Works.", 'x: "18446744073709551616"')),
+    "run 13 v15": (False, ("description: Works.", "x: &a 18446744073709551616")),
+    "run 13 v16": (False, ("description: Works.", "x: [18446744073709551616]")),
+    "run 13 v17": (False, ("description: 18446744073709551616",)),
+    "run 13 v18": (True, ('description: "18446744073709551616"',)),
+    "run 13 v24": (False, ("description: Works.", "a" * 3000 + ": b")),
+    "run 14 r03": (False, ("description: Works.", "x: [18446744073709551616: a]")),
+    "run 14 r04": (False, ("description: Works.", "18446744073709551616: a")),
+    "run 14 r05": (False, ("description: Works.", "1" * 1025 + ": b")),
+    "run 14 r06": (False, ("description: Works.", "a-_1" * 257 + ": b")),
+    "run 14 r07": (False, ("description: Works.", "x:", "  - 18446744073709551616")),
+    "run 14 r08": (False, ("description: Works.", "x:", "  18446744073709551616: a")),
+    "run 14 r09": (False, ("description: Works.", "x: {a: 18446744073709551616}")),
+    "run 14 r10": (True, ("description: Works.", "x: 18446744073709551616.0")),
+    "run 14 r11": (True, ("description: Works.", '"' + "a" * 1022 + '": b')),
+    "run 14 r12": (True, ("description: Works.", "x: " + "a" * 5000)),
+    "run 14 r13": (False, ("description: Works.", "x: 18446744073709551616 # c")),
+    "run 14 r14": (True, ("description: Works.", "x: 1.8446744073709551616e19")),
+    "run 14 r16": (False, ("description: Works.", "x:", "  18446744073709551616")),
+    "run 14 r17": (False, ("name: 18446744073709551616", "description: Works.")),
+    "run 14 r18": (False, ("description: Works.", "x: [a, 18446744073709551616]")),
 }
 """Runs of Copilot CLI 1.0.129 on 2027-01-01: whether it registered a file with these lines."""
 
@@ -984,13 +1230,45 @@ STRICTER: dict[str, tuple[str, ...]] = {
     "run 7 n10": ("description: Works.", "x: " + "[" * 40 + "a" + "]" * 40),
     "run 7 n11": ("description: Works.", "<<: [a]"),
     "run 10 r13": ("description: Works.", "x: [a,", "b]"),
+    "run 12 t17": (
+        "description: Works.",
+        "x: {~: a}",
+    ),
+    "run 12 t18": (
+        "description: Works.",
+        "~: a",
+    ),
+    "run 13 v01": ("description: Works.", "x: 9223372036854775809"),
+    "run 13 v02": ("description: Works.", "x: 18446744073709551615"),
+    "run 13 v03": ("description: Works.", "x: 18446744073709551617"),
+    "run 13 v04": ("description: Works.", "x: 340282366920938463463374607431768211456"),
+    "run 13 v05": ("description: Works.", "x: -9223372036854775808"),
+    "run 13 v06": ("description: Works.", "x: -9223372036854775809"),
+    "run 13 v07": ("description: Works.", "x: 0x8000000000000000"),
+    "run 13 v08": ("description: Works.", "x: 0x10000000000000000"),
+    "run 13 v09": ("description: Works.", "x: +18446744073709551616"),
+    "run 13 v10": ("description: Works.", "x: 18_446_744_073_709_551_616"),
+    "run 13 v11": ("description: Works.", "x: 018446744073709551616"),
+    "run 13 v12": ("description: Works.", "x: {9223372036854775808: a}"),
+    "run 13 v14": ("description: Works.", "x: !!str 18446744073709551616"),
+    "run 13 v19": ("description: Works.", '"' + "a" * 1023 + '": b'),
+    "run 13 v20": ("description: Works.", "x: {" + "a" * 1025 + ": b}"),
+    "run 13 v21": ("description: Works.", "x:", "  " + "a" * 1025 + ": b"),
+    "run 13 v22": ("description: Works.", "\u00e9" * 600 + ": b"),
+    "run 13 v23": ("description: Works.", "a" * 1024 + " : b"),
+    "run 14 r01": ("description: Works.", "x: [18446744073709551616#c]"),
+    "run 14 r02": ("description: Works.", "x: [18446744073709551616 ?a]"),
+    "run 14 r15": ("description: Works.", "x: [18446744073709551616 :a]"),
     "run 9 q01": ("description: Works.", 'x: ["a', '  # b" c', '  d"]'),
 }
 
 
 @pytest.mark.parametrize("lines", STRICTER.values(), ids=STRICTER)
 def test_a_measured_header_outside_the_rules_stays_in_doubt(lines: tuple[str, ...]) -> None:
-    """Copilot registered each file but n05 and q01. xchg rejects them, which loses no agent silently."""
+    """Copilot registered each file but n05, q01, v03, v06, v08, v09, and v19 to v23.
+
+    xchg rejects them, which loses no agent silently.
+    """
     verdict = copilotheader.judge(Y, header(*lines).encode())
     assert isinstance(verdict, copilotheader.Doubtful)
 
@@ -1337,6 +1615,8 @@ NAMES = {
     "name: .inf": ".inf",
     "name: 0": "0",
     "name: -0x1f": "-0x1f",
+    f"name: {WIDE}": WIDE,
+    f"name: {2**64 + 1}": str(2**64 + 1),
 }
 NO_NAMES = {"name:": "x", "name: null": "x", "name: ~": "x"}
 
