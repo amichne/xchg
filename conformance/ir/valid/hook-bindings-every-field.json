@@ -1,0 +1,80 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 6,
+  "origin": "codex",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "components": [
+        {
+          "kind": "HOOK_BINDINGS",
+          "name": "conduct",
+          "path": "hooks/conduct.hooks.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "SESSION_START",
+                "payload": "SNAKE_CASE",
+                "sources": {
+                  "type": "ONLY",
+                  "names": [
+                    "STARTUP",
+                    "RESUME",
+                    "CLEAR",
+                    "COMPACT"
+                  ]
+                },
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/context.py\"",
+                "timeout": 10,
+                "status": "Loading the rules"
+              },
+              {
+                "event": "SESSION_START",
+                "payload": "SNAKE_CASE",
+                "sources": {
+                  "type": "EVERY"
+                },
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/start.py\""
+              },
+              {
+                "event": "PROMPT_SUBMIT",
+                "payload": "SNAKE_CASE",
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/prompt.py\"",
+                "timeout": 5,
+                "status": "Reading the prompt"
+              },
+              {
+                "event": "PRE_TOOL",
+                "payload": "SNAKE_CASE",
+                "tool": "FILE_EDIT",
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/edit.py\"",
+                "timeout": 10,
+                "status": "Checking for edits to generated files"
+              },
+              {
+                "event": "PRE_TOOL",
+                "payload": "SNAKE_CASE",
+                "tool": "SHELL",
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/shell.py\""
+              },
+              {
+                "event": "STOP",
+                "payload": "SNAKE_CASE",
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/stop.py\"",
+                "timeout": 2147483647,
+                "status": "Checking the result"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

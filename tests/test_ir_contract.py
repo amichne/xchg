@@ -22,7 +22,7 @@ VALID = [
 ]
 INVALID_DIR = ROOT / "conformance/ir/invalid"
 EXPECTED: dict[str, str] = json.loads((INVALID_DIR / "expected.json").read_bytes())
-SCHEMA_REJECTION = re.compile(r"at xchg\.(Ir|Check)\b")
+SCHEMA_REJECTION = re.compile(r"at xchg\.(Ir|Check|Hooks|CheckHooks)\b")
 
 
 def _id(path: Path) -> str:

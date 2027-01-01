@@ -64,6 +64,7 @@ from xchg.ir import (
     Component,
     ComposedSource,
     EveryTool,
+    HookBindings,
     Hooks,
     InheritedModel,
     Instruction,
@@ -505,6 +506,13 @@ class Builder:
     """The place of each plugin that has files, by its name."""
 
     def __post_init__(self) -> None:
+        """Refuse a marketplace that no projection can write, and decide the place of each plugin.
+
+        Every host module starts with a `Builder`, so this comes before any file of the output.
+        """
+        for plugin in self.market.plugins:
+            for hooks in plugin.of(HookBindings):
+                raise not_projected(hooks)
         self.places = {
             plugin.name: self._place(plugin)
             for plugin in self.market.plugins
@@ -1561,7 +1569,7 @@ class Builder:
 def _compose(plugin: Plugin, root: Path) -> dict[str, File]:
     """Assemble a composed plugin's tree; identical bytes may arrive from two sources."""
     tree: dict[str, File] = {}
-    placements = [(c.path, c.source) for c in plugin.components]
+    placements = [(c.path, c.source) for c in plugin.placed]
     placements += [(f.path, f.source) for f in plugin.files]
     for path, source in placements:
         if source is None:
@@ -2034,6 +2042,15 @@ def _says_no_tool(files: Mapping[str, File], agent: Agent, table: ToolTable) -> 
         return False
 
 
+def not_projected(hooks: HookBindings) -> Rejected:
+    """Why a projection refuses `HOOK_BINDINGS`. To leave them out would lose the hooks."""
+    return Rejected(
+        "UNSUPPORTED_COMPONENT",
+        f"No projection writes {hooks.kind.value} yet, so the hooks of {hooks.name!r} for "
+        f"{hooks.path!r} would be lost",
+    )
+
+
 def component_file(files: Mapping[str, File], component: Component, plugin: str) -> File:
     """The one file of a component that a projection must read; a directory has no such file."""
     file = files.get(component.path)
@@ -2053,6 +2070,8 @@ def _reads(component: Component, path: str) -> bool:
             return path in {f"{component.path}/{name}" for name in invocation.STATING_FILES}
         case Agent():
             return path == component.path
+        case HookBindings():
+            raise not_projected(component)
         case Command() | Hooks() | Mcp() | Instruction():
             return PluginPath.of_key(path).within(PluginPath.of_key(component.path))
 

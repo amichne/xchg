@@ -54,7 +54,7 @@ def build(
             "files": digests,
             "executables": executables,
         }
-        sources = {c.path: c.source for c in plugin.components if c.source is not None}
+        sources = {c.path: c.source for c in plugin.placed if c.source is not None}
         sources.update({f.path: f.source for f in plugin.files})
         if sources:
             entry["sources"] = dict[str, Json](sorted(sources.items()))

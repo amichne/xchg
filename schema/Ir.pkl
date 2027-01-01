@@ -6,6 +6,8 @@
 @ModuleInfo { minPklVersion = "0.32.0" }
 module xchg.Ir
 
+import "Hooks.pkl"
+
 /// A name that is also safe as one directory segment.
 typealias Identity = String(matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*")))
 
@@ -178,9 +180,13 @@ typealias Source = LocalSource | RemoteSource | ComposedSource
 
 /// What every registered unit inside a plugin directory has. A fact of one kind is a
 /// required property of that kind's class.
-abstract class Placed {
+abstract class Unit {
   name: NonEmpty
   path: RelativePath
+}
+
+/// A unit whose bytes are at its path in the source tree.
+abstract class Placed extends Unit {
   /// For a COMPOSED plugin, the marketplace-relative file or directory copied to `path`.
   source: RelativePath?
 }
@@ -265,8 +271,16 @@ class Command extends Placed {
   kind: "COMMAND"
 }
 
-class Hooks extends Placed {
+/// A hook file in the form of the origin host.
+class HookFile extends Placed {
   kind: "HOOKS"
+}
+
+/// Hooks without a host. No file of the source states them, so there is no `source`. `path` is
+/// the file that a host with one hook file for each component gets.
+class HookBindings extends Unit {
+  kind: "HOOK_BINDINGS"
+  bindings: Hooks.HookBindings(!this.bindings.isEmpty)
 }
 
 class Mcp extends Placed {
@@ -278,7 +292,7 @@ class Instruction extends Placed {
   kind: "INSTRUCTION"
 }
 
-typealias Component = Skill | Agent | Command | Hooks | Mcp | Instruction
+typealias Component = Skill | Agent | Command | HookFile | HookBindings | Mcp | Instruction
 
 /// A support file or directory copied into a COMPOSED plugin without registration.
 class FileRef {
@@ -291,6 +305,12 @@ const function preloadsOwnSkills(components: List<Component>): Boolean =
   let (names = components.filterIsInstance(Skill).map((s) -> s.name))
     components.filterIsInstance(Agent).every((a) -> a.skills.every((s) -> names.contains(s)))
 
+/// Whether no other component has the path of a `HookBindings`.
+const function ownHookPaths(components: List<Component>): Boolean =
+  components
+    .filterIsInstance(HookBindings)
+    .every((hooks) -> components.count((c) -> c.path == hooks.path) == 1)
+
 class Plugin {
   name: Identity
   source: Source
@@ -301,16 +321,19 @@ class Plugin {
   repository: NonEmpty?
   license: NonEmpty?
   keywords: Listing<NonEmpty>
-  /// A COMPOSED plugin's components all name a source; any other plugin's never do.
+  /// A COMPOSED plugin's `Placed` components all name a source; any other plugin's never do.
   /// Two skills never share a path: one directory has one invocation policy. Nor do two
-  /// agents: one file has one list of preloaded skills.
+  /// agents: one file has one list of preloaded skills. No other component has the path
+  /// of a `HookBindings`.
   components: Listing<Component>(
-    if (source is ComposedSource) toList().every((c) -> c.source != null)
-    else toList().every((c) -> c.source == null),
+    if (source is ComposedSource)
+      toList().filterIsInstance(Placed).every((c) -> c.source != null)
+    else toList().filterIsInstance(Placed).every((c) -> c.source == null),
     isEmpty || !(source is RemoteSource),
     toList().filterIsInstance(Skill).isDistinctBy((s) -> s.path),
     toList().filterIsInstance(Agent).isDistinctBy((a) -> a.path),
-    preloadsOwnSkills(toList())
+    preloadsOwnSkills(toList()),
+    ownHookPaths(toList())
   )
   files: Listing<FileRef>(isEmpty || source is ComposedSource)
   /// Host-owned values keyed by host, then by section, kept for lossless return. Pkl code writes

@@ -45,6 +45,7 @@ from xchg.hosts.base import (
     component_file,
     kept_keys,
     locked,
+    not_projected,
     plugin_from,
     redundant_fields,
     section,
@@ -54,6 +55,7 @@ from xchg.ir import (
     Agent,
     Command,
     Component,
+    HookBindings,
     Hooks,
     InheritedModel,
     Instruction,
@@ -788,6 +790,8 @@ def _unregistered_reason(component: Component) -> str | None:
     match component:
         case Skill() | Agent() | Command() | Hooks() | Instruction():
             return None
+        case HookBindings():
+            raise not_projected(component)
         case Mcp():
             return "Pi packages do not register MCP"
     assert_never(component)

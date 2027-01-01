@@ -59,6 +59,7 @@ from xchg.hosts.base import (
     manifest_fields,
     mark_default,
     modeled,
+    not_projected,
     plugin_from,
     redundant_fields,
     section,
@@ -68,6 +69,7 @@ from xchg.ir import (
     Agent,
     Command,
     Component,
+    HookBindings,
     Hooks,
     Instruction,
     Kind,
@@ -399,6 +401,8 @@ def _unregistered_reason(component: Component) -> str | None:
     match component:
         case Skill() | Agent() | Hooks():
             return None
+        case HookBindings():
+            raise not_projected(component)
         case Command() | Mcp() | Instruction():
             return f"Copilot plugins here do not register {component.kind.value} components"
     assert_never(component)
