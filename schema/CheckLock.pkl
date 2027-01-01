@@ -2,41 +2,44 @@
 @ModuleInfo { minPklVersion = "0.32.0" }
 module xchg.CheckLock
 
-import "pkl:json"
-
-import "Check.pkl"
+import "Document.pkl"
 import "Ir.pkl"
 import "Lock.pkl"
 
-function plugin(raw: Dynamic): Lock.LockedPlugin = (
-  Check.checked(raw, List("name", "path", "files", "executables", "sources"))
+function plugin(raw: Mapping): Lock.LockedPlugin = (
+  Document.checked(raw, List("name", "path", "files", "executables", "sources"))
     .toTyped(Lock.LockedPlugin)
 ) {
   files = new Mapping<Ir.RelativePath, Lock.Digest> {
-    for (key, value in raw.files.toMap()) { [key] = value }
+    for (key, value in raw["files"].toMap()) { [key] = value }
   }
   sources = new Mapping<Ir.RelativePath, Ir.RelativePath> {
-    for (key, value in Check.stated(raw, "sources", new Dynamic {}).toMap()) {
+    for (key, value in Document.stated(raw, "sources", new Mapping {}).toMap()) {
       [key] = value
     }
   }
-  executables = new Listing<Ir.RelativePath> { for (p in Check.array(raw.executables)) { p } }
+  executables = new Listing<Ir.RelativePath> { for (p in Document.array(raw["executables"])) { p } }
 }
 
-function lock(raw: Dynamic): Lock.Lock = (
-  Check.checked(
+function lock(raw: Mapping): Lock.Lock = (
+  Document.checked(
     raw,
     List("type", "schemaVersion", "host", "marketplace", "provenance", "plugins"),
   ).toTyped(Lock.Lock)
 ) {
-  type = raw.type
+  type = raw["type"]
   provenance =
-    if (raw.getPropertyOrNull("provenance") == null) null
-    else Check.checked(raw.provenance, List("sourceDigest", "generatedAt")).toTyped(Ir.Provenance)
-  plugins = new Listing<Lock.LockedPlugin> { for (p in Check.array(raw.plugins)) { plugin(p) } }
+    if (raw.getOrNull("provenance") == null) null
+    else
+      Document
+        .checked(raw["provenance"], List("sourceDigest", "generatedAt"))
+        .toTyped(Ir.Provenance)
+  plugins = new Listing<Lock.LockedPlugin> {
+    for (p in Document.array(raw["plugins"])) { plugin(p) }
+  }
 }
 
 output {
-  value = lock((new json.Parser {}).parse(read(read("prop:input"))) as Dynamic)
+  value = lock(Document.input())
   renderer = new JsonRenderer { omitNullProperties = true }
 }

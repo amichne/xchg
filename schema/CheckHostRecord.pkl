@@ -2,122 +2,119 @@
 @ModuleInfo { minPklVersion = "0.32.0" }
 module xchg.CheckHostRecord
 
-import "pkl:json"
-
-import "Check.pkl"
+import "Document.pkl"
 import "HostRecord.pkl"
 
-function integrity(raw: Dynamic): HostRecord.Integrity =
-  let (type = raw.getPropertyOrNull("type"))
+function integrity(raw: Mapping): HostRecord.Integrity =
+  let (type = raw.getOrNull("type"))
     if (type == "RECORDED")
-      Check.checked(raw, List("type", "value")).toTyped(HostRecord.RecordedIntegrity)
+      Document.checked(raw, List("type", "value")).toTyped(HostRecord.RecordedIntegrity)
     else if (type == "MISSING")
-      Check.checked(raw, List("type")).toTyped(HostRecord.MissingIntegrity)
+      Document.checked(raw, List("type")).toTyped(HostRecord.MissingIntegrity)
     else
       throw("An integrity must be RECORDED or MISSING")
 
-function package(raw: Dynamic): HostRecord.Package = (
-  Check.checked(raw, List("name", "integrity")).toTyped(HostRecord.Package)
+function package(raw: Mapping): HostRecord.Package = (
+  Document.checked(raw, List("name", "integrity")).toTyped(HostRecord.Package)
 ) {
-  integrity = module.integrity(raw.integrity)
+  integrity = module.integrity(raw["integrity"])
 }
 
-function executable(raw: Dynamic): HostRecord.Executable =
-  Check.checked(raw, List("path", "digest")).toTyped(HostRecord.Executable)
+function executable(raw: Mapping): HostRecord.Executable =
+  Document.checked(raw, List("path", "digest")).toTyped(HostRecord.Executable)
 
-function artifact(raw: Dynamic): HostRecord.Artifact =
-  let (type = raw.getPropertyOrNull("type"))
+function artifact(raw: Mapping): HostRecord.Artifact =
+  let (type = raw.getOrNull("type"))
     if (type == "IDENTIFIED")
-      (Check
+      (Document
         .checked(raw, List("type", "packages", "executables"))
         .toTyped(HostRecord.Identified)) {
         packages = new Listing<HostRecord.Package> {
-          for (p in Check.array(raw.packages)) { module.package(p) }
+          for (p in Document.array(raw["packages"])) { module.package(p) }
         }
         executables = new Listing<HostRecord.Executable> {
-          for (e in Check.array(raw.executables)) { executable(e) }
+          for (e in Document.array(raw["executables"])) { executable(e) }
         }
       }
     else if (type == "UNIDENTIFIED")
-      Check.checked(raw, List("type", "gap")).toTyped(HostRecord.Unidentified)
+      Document.checked(raw, List("type", "gap")).toTyped(HostRecord.Unidentified)
     else
       throw("An artifact must be IDENTIFIED or UNIDENTIFIED")
 
-function prior(raw: Dynamic): HostRecord.Prior =
-  let (type = raw.getPropertyOrNull("type"))
+function prior(raw: Mapping): HostRecord.Prior =
+  let (type = raw.getOrNull("type"))
     if (type == "VERSION")
-      Check.checked(raw, List("type", "version")).toTyped(HostRecord.PriorVersion)
+      Document.checked(raw, List("type", "version")).toTyped(HostRecord.PriorVersion)
     else if (type == "NONE")
-      Check.checked(raw, List("type")).toTyped(HostRecord.NoPrior)
+      Document.checked(raw, List("type")).toTyped(HostRecord.NoPrior)
     else
       throw("A prior version must be VERSION or NONE")
 
-/// `raw` is a property of a `Dynamic`, so a list that the document omits must fail as an array.
 function hookRuns(raw: Any): Listing<HostRecord.HookRun> = new {
-  for (run in Check.array(raw)) {
-    Check.checked(run, List("event", "marker")).toTyped(HostRecord.HookRun)
+  for (run in Document.array(raw)) {
+    Document.checked(run, List("event", "marker")).toTyped(HostRecord.HookRun)
   }
 }
 
 function scope(raw: Any): Listing<HostRecord.Feature> = new {
-  for (feature in Check.array(raw)) { feature }
+  for (feature in Document.array(raw)) { feature }
 }
 
-function other(raw: Dynamic): HostRecord.Other =
-  let (type = raw.getPropertyOrNull("type"))
+function other(raw: Mapping): HostRecord.Other =
+  let (type = raw.getOrNull("type"))
     if (type == "NONE")
-      Check.checked(raw, List("type")).toTyped(HostRecord.NoOther)
+      Document.checked(raw, List("type")).toTyped(HostRecord.NoOther)
     else if (type == "DIFFERENCE")
-      (Check
+      (Document
         .checked(raw, List("type", "missing", "unexpected"))
         .toTyped(HostRecord.OtherDifference)) {
-        missing = hookRuns(raw.missing)
-        unexpected = hookRuns(raw.unexpected)
+        missing = hookRuns(raw["missing"])
+        unexpected = hookRuns(raw["unexpected"])
       }
     else
       throw("Another difference must be NONE or DIFFERENCE")
 
-function outcome(raw: Dynamic): HostRecord.Outcome =
-  let (type = raw.getPropertyOrNull("type"))
+function outcome(raw: Mapping): HostRecord.Outcome =
+  let (type = raw.getOrNull("type"))
     if (type == "CONFIRMED")
-      Check.checked(raw, List("type")).toTyped(HostRecord.Confirmed)
+      Document.checked(raw, List("type")).toTyped(HostRecord.Confirmed)
     else if (type == "REGRESSED")
-      (Check
+      (Document
         .checked(raw, List("type", "missing", "unexpected", "scope", "other"))
         .toTyped(HostRecord.Regressed)) {
-        missing = hookRuns(raw.missing)
-        unexpected = hookRuns(raw.unexpected)
-        scope = module.scope(raw.scope)
-        other = module.other(raw.other)
+        missing = hookRuns(raw["missing"])
+        unexpected = hookRuns(raw["unexpected"])
+        scope = module.scope(raw["scope"])
+        other = module.other(raw["other"])
       }
     else if (type == "UNSTABLE")
-      (Check
+      (Document
         .checked(raw, List("type", "missing", "unexpected", "scope"))
         .toTyped(HostRecord.Unstable)) {
-        missing = hookRuns(raw.missing)
-        unexpected = hookRuns(raw.unexpected)
-        scope = module.scope(raw.scope)
+        missing = hookRuns(raw["missing"])
+        unexpected = hookRuns(raw["unexpected"])
+        scope = module.scope(raw["scope"])
       }
     else if (type == "INCONCLUSIVE")
-      Check.checked(raw, List("type", "stop")).toTyped(HostRecord.Inconclusive)
+      Document.checked(raw, List("type", "stop")).toTyped(HostRecord.Inconclusive)
     else if (type == "WITHHELD")
-      Check.checked(raw, List("type", "reason")).toTyped(HostRecord.Withheld)
+      Document.checked(raw, List("type", "reason")).toTyped(HostRecord.Withheld)
     else
       throw("An outcome must be CONFIRMED, REGRESSED, UNSTABLE, INCONCLUSIVE, or WITHHELD")
 
-function evidence(raw: Dynamic): HostRecord.Evidence =
-  let (type = raw.getPropertyOrNull("type"))
+function evidence(raw: Mapping): HostRecord.Evidence =
+  let (type = raw.getOrNull("type"))
     if (type == "RAN")
-      Check.checked(raw, List("type", "output")).toTyped(HostRecord.Ran)
+      Document.checked(raw, List("type", "output")).toTyped(HostRecord.Ran)
     else if (type == "SAME_ARTIFACT")
-      Check.checked(raw, List("type", "version")).toTyped(HostRecord.SameArtifact)
+      Document.checked(raw, List("type", "version")).toTyped(HostRecord.SameArtifact)
     else if (type == "NO_OUTPUT")
-      Check.checked(raw, List("type")).toTyped(HostRecord.NoOutput)
+      Document.checked(raw, List("type")).toTyped(HostRecord.NoOutput)
     else
       throw("Evidence must be RAN, SAME_ARTIFACT, or NO_OUTPUT")
 
-function row(raw: Dynamic): HostRecord.Row = (
-  Check
+function row(raw: Mapping): HostRecord.Row = (
+  Document
     .checked(
       raw,
       List(
@@ -137,29 +134,29 @@ function row(raw: Dynamic): HostRecord.Row = (
     )
     .toTyped(HostRecord.Row)
 ) {
-  artifact = module.artifact(raw.artifact)
-  prior = module.prior(raw.prior)
-  outcome = module.outcome(raw.outcome)
-  evidence = module.evidence(raw.evidence)
+  artifact = module.artifact(raw["artifact"])
+  prior = module.prior(raw["prior"])
+  outcome = module.outcome(raw["outcome"])
+  evidence = module.evidence(raw["evidence"])
 }
 
-function hostRecord(raw: Dynamic): HostRecord.HostRecord = (
-  Check.checked(raw, List("schemaVersion", "sequence", "rows")).toTyped(HostRecord.HostRecord)
+function hostRecord(raw: Mapping): HostRecord.HostRecord = (
+  Document.checked(raw, List("schemaVersion", "sequence", "rows")).toTyped(HostRecord.HostRecord)
 ) {
-  rows = new Listing<HostRecord.Row> { for (r in Check.array(raw.rows)) { row(r) } }
+  rows = new Listing<HostRecord.Row> { for (r in Document.array(raw["rows"])) { row(r) } }
 }
 
-function storedOutput(raw: Dynamic): HostRecord.StoredOutput = (
-  Check
+function storedOutput(raw: Mapping): HostRecord.StoredOutput = (
+  Document
     .checked(raw, List("schemaVersion", "host", "version", "case", "basis", "observed"))
     .toTyped(HostRecord.StoredOutput)
 ) {
   observed = new Listing<Listing<HostRecord.HookRun>> {
-    for (run in Check.array(raw.observed)) { hookRuns(run) }
+    for (run in Document.array(raw["observed"])) { hookRuns(run) }
   }
 }
 
 output {
-  value = hostRecord((new json.Parser {}).parse(read(read("prop:input"))) as Dynamic)
+  value = hostRecord(Document.input())
   renderer = new JsonRenderer { omitNullProperties = true }
 }

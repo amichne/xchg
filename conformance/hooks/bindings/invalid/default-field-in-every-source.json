@@ -1,0 +1,17 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 3,
+  "bindings": [
+    {
+      "event": "SESSION_START",
+      "payload": "SNAKE_CASE",
+      "sources": {
+        "type": "EVERY",
+        "default": true
+      },
+      "command": "python3 \"${XCHG_PLUGIN_ROOT}/hooks/context.py\"",
+      "timeout": 10,
+      "status": "Loading policy"
+    }
+  ]
+}

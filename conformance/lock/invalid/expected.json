@@ -2,6 +2,11 @@
   "array-files.json": "INVALID_SHAPE",
   "array-sources.json": "INVALID_SHAPE",
   "boolean-version.json": "UNSUPPORTED_LOCK",
+  "default-field-in-document.json": "UNKNOWN_FIELD",
+  "default-field-in-plugin.json": "UNKNOWN_FIELD",
+  "default-field-in-provenance.json": "UNKNOWN_FIELD",
+  "default-file-malformed-digest.json": "LOCK_MISMATCH",
+  "default-source-escapes.json": "UNSAFE_PATH",
   "fractional-version.json": "UNSUPPORTED_LOCK",
   "malformed-digest.json": "LOCK_MISMATCH",
   "missing-type.json": "UNSUPPORTED_LOCK",
@@ -9,6 +14,8 @@
   "object-executables.json": "INVALID_SHAPE",
   "object-plugins.json": "INVALID_SHAPE",
   "shared-path.json": "LOCK_MISMATCH",
+  "trailing-slash-path.json": "UNSAFE_PATH",
+  "trailing-slash-source.json": "UNSAFE_PATH",
   "unknown-field.json": "UNKNOWN_FIELD",
   "unsorted-executables.json": "LOCK_MISMATCH"
 }

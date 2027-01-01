@@ -1,0 +1,19 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 3,
+  "bindings": [
+    {
+      "event": "SESSION_START",
+      "payload": "CAMEL_CASE",
+      "sources": {
+        "type": "ONLY",
+        "names": [
+          "STARTUP",
+          "COMPACT"
+        ],
+        "default": true
+      },
+      "command": "true"
+    }
+  ]
+}

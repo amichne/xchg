@@ -1,0 +1,21 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 5,
+  "origin": "claude",
+  "name": "invalid",
+  "plugins": [
+    {
+      "name": "solo",
+      "source": {
+        "type": "COMPOSED",
+        "default": true
+      },
+      "files": [
+        {
+          "path": "hooks/run.py",
+          "source": "source/run.py"
+        }
+      ]
+    }
+  ]
+}

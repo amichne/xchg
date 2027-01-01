@@ -1,104 +1,95 @@
 /// Decode an IR JSON file named by `-p input=<uri>` and render it through the typed schema.
 ///
-/// JSON arrives as `Dynamic`. Each level is checked for unknown fields and
+/// `Document.pkl` reads the JSON. Each level is checked for unknown fields and
 /// converted explicitly, so every constraint in `Ir.pkl` applies to the input.
 @ModuleInfo { minPklVersion = "0.32.0" }
 module xchg.Check
 
-import "pkl:json"
-
+import "Document.pkl"
 import "Ir.pkl"
 
-function checked(raw: Dynamic, keys: List<String>): Dynamic =
-  let (extra = raw.toMap().keys.filter((k) -> !keys.contains(k)))
-    if (extra.isEmpty) raw else throw("Unknown IR field: \(extra.toList().sort().first)")
+function person(raw: Mapping): Ir.Person =
+  Document.checked(raw, List("name", "email", "url")).toTyped(Ir.Person)
 
-/// An optional field's value when the document states it, even as null, or `absent`.
-/// Only a nullable property accepts null, so a null list or object fails to convert.
-function stated(raw: Dynamic, key: String, absent: Any): Any =
-  if (raw.hasProperty(key)) raw.getProperty(key) else absent
-
-/// A JSON array. The parser gives an object as `Dynamic`, and a `for` loop would read its
-/// values as if they were items.
-function array(value: Listing): Listing = value
-
-function person(raw: Dynamic): Ir.Person =
-  checked(raw, List("name", "email", "url")).toTyped(Ir.Person)
-
-function source(raw: Dynamic): Ir.Source =
-  if (raw.getPropertyOrNull("type") == "LOCAL")
-    checked(raw, List("type", "path")).toTyped(Ir.LocalSource)
-  else if (raw.getPropertyOrNull("type") == "REMOTE")
-    // `spec` is read here because an absent `Dynamic` property would default to an empty one.
-    (checked(raw, List("type", "host", "spec")).toTyped(Ir.RemoteSource)) { spec = raw.spec }
-  else if (raw.getPropertyOrNull("type") == "COMPOSED")
-    checked(raw, List("type")).toTyped(Ir.ComposedSource)
+function source(raw: Mapping): Ir.Source =
+  if (raw.getOrNull("type") == "LOCAL")
+    Document.checked(raw, List("type", "path")).toTyped(Ir.LocalSource)
+  else if (raw.getOrNull("type") == "REMOTE")
+    // `spec` is read here because an absent `Mapping` property would default to an empty one.
+    (Document.checked(raw, List("type", "host", "spec")).toTyped(Ir.RemoteSource)) {
+      spec = raw["spec"]
+    }
+  else if (raw.getOrNull("type") == "COMPOSED")
+    Document.checked(raw, List("type")).toTyped(Ir.ComposedSource)
   else
     throw("IR source type must be LOCAL, REMOTE, or COMPOSED")
 
 function governs(raw: Any): List<Ir.GovernedAction> =
-  array(raw)
+  Document.array(raw)
     .toList()
     .map((item) ->
-      checked(item, List("action", "pattern", "example")).toTyped(Ir.GovernedAction)
+      Document.checked(item, List("action", "pattern", "example")).toTyped(Ir.GovernedAction)
     )
 
 local placed = List("kind", "name", "path", "source")
 
-function skill(raw: Dynamic): Ir.Skill = (
-  checked(raw, placed + List("invocation", "governs")).toTyped(Ir.Skill)
+function skill(raw: Mapping): Ir.Skill = (
+  Document.checked(raw, placed + List("invocation", "governs")).toTyped(Ir.Skill)
 ) {
-  governs = module.governs(raw.governs)
+  governs = module.governs(raw["governs"])
 }
 
-function tools(raw: Dynamic): Ir.Tools =
-  let (type = raw.getPropertyOrNull("type"))
+function tools(raw: Mapping): Ir.Tools =
+  let (type = raw.getOrNull("type"))
     if (type == "EVERY")
-      checked(raw, List("type")).toTyped(Ir.EveryTool)
+      Document.checked(raw, List("type")).toTyped(Ir.EveryTool)
     else if (type == "NONE")
-      checked(raw, List("type")).toTyped(Ir.NoTool)
+      Document.checked(raw, List("type")).toTyped(Ir.NoTool)
     else if (type == "ONLY")
-      (checked(raw, List("type", "names")).toTyped(Ir.OnlyTools)) {
-        names = array(raw.names).toList()
+      (Document.checked(raw, List("type", "names")).toTyped(Ir.OnlyTools)) {
+        names = Document.array(raw["names"]).toList()
       }
     else if (type == "NATIVE")
-      (checked(raw, List("type", "host", "names")).toTyped(Ir.NativeTools)) {
-        names = array(raw.names).toList()
+      (Document.checked(raw, List("type", "host", "names")).toTyped(Ir.NativeTools)) {
+        names = Document.array(raw["names"]).toList()
       }
     else
       throw("Agent tools must be EVERY, NONE, ONLY, or NATIVE")
 
-function model(raw: Dynamic): Ir.Model =
-  let (type = raw.getPropertyOrNull("type"))
+function model(raw: Mapping): Ir.Model =
+  let (type = raw.getOrNull("type"))
     if (type == "INHERIT")
-      checked(raw, List("type")).toTyped(Ir.InheritedModel)
+      Document.checked(raw, List("type")).toTyped(Ir.InheritedModel)
     else if (type == "NATIVE")
-      checked(raw, List("type", "host", "name")).toTyped(Ir.NativeModel)
+      Document.checked(raw, List("type", "host", "name")).toTyped(Ir.NativeModel)
     else
       throw("An agent model must be INHERIT or NATIVE")
 
-function agent(raw: Dynamic): Ir.Agent = (
-  checked(raw, placed + List("description", "tools", "model", "skills", "apps")).toTyped(Ir.Agent)
+function agent(raw: Mapping): Ir.Agent = (
+  Document
+    .checked(raw, placed + List("description", "tools", "model", "skills", "apps"))
+    .toTyped(Ir.Agent)
 ) {
-  tools = module.tools(raw.tools)
-  model = module.model(raw.model)
-  skills = array(raw.skills).toList()
+  tools = module.tools(raw["tools"])
+  model = module.model(raw["model"])
+  skills = Document.array(raw["skills"]).toList()
 }
 
-function component(raw: Dynamic): Ir.Component =
-  let (kind = raw.getPropertyOrNull("kind"))
+function component(raw: Mapping): Ir.Component =
+  let (kind = raw.getOrNull("kind"))
     if (kind == "SKILL") skill(raw)
     else if (kind == "AGENT") agent(raw)
-    else if (kind == "COMMAND") checked(raw, placed).toTyped(Ir.Command)
-    else if (kind == "HOOKS") checked(raw, placed).toTyped(Ir.Hooks)
-    else if (kind == "MCP") checked(raw, placed).toTyped(Ir.Mcp)
-    else if (kind == "INSTRUCTION") checked(raw, placed).toTyped(Ir.Instruction)
+    else if (kind == "COMMAND") Document.checked(raw, placed).toTyped(Ir.Command)
+    else if (kind == "HOOKS") Document.checked(raw, placed).toTyped(Ir.Hooks)
+    else if (kind == "MCP") Document.checked(raw, placed).toTyped(Ir.Mcp)
+    else if (kind == "INSTRUCTION") Document.checked(raw, placed).toTyped(Ir.Instruction)
     else throw("Unknown IR component kind: \(kind)")
 
-function file(raw: Dynamic): Ir.FileRef = checked(raw, List("path", "source")).toTyped(Ir.FileRef)
+function file(raw: Mapping): Ir.FileRef =
+  Document.checked(raw, List("path", "source")).toTyped(Ir.FileRef)
 
-function plugin(raw: Dynamic): Ir.Plugin = (
-  checked(
+function plugin(raw: Mapping): Ir.Plugin = (
+  Document.checked(
     raw,
     List(
       "name",
@@ -116,22 +107,22 @@ function plugin(raw: Dynamic): Ir.Plugin = (
     ),
   ).toTyped(Ir.Plugin)
 ) {
-  source = module.source(raw.source)
-  author = if (raw.getPropertyOrNull("author") == null) null else person(raw.author)
+  source = module.source(raw["source"])
+  author = if (raw.getOrNull("author") == null) null else person(raw["author"])
   keywords = new Listing<Ir.NonEmpty> {
-    for (k in array(stated(raw, "keywords", new Listing {}))) { k }
+    for (k in Document.array(Document.stated(raw, "keywords", new Listing {}))) { k }
   }
   components = new Listing<Ir.Component> {
-    for (c in array(stated(raw, "components", new Listing {}))) { component(c) }
+    for (c in Document.array(Document.stated(raw, "components", new Listing {}))) { component(c) }
   }
   files = new Listing<Ir.FileRef> {
-    for (f in array(stated(raw, "files", new Listing {}))) { file(f) }
+    for (f in Document.array(Document.stated(raw, "files", new Listing {}))) { file(f) }
   }
-  extensions = stated(raw, "extensions", new Dynamic {})
+  extensions = Document.stated(raw, "extensions", new Mapping {})
 }
 
-function marketplace(raw: Dynamic): Ir.Marketplace = (
-  checked(
+function marketplace(raw: Mapping): Ir.Marketplace = (
+  Document.checked(
     raw,
     List(
       "type",
@@ -146,16 +137,19 @@ function marketplace(raw: Dynamic): Ir.Marketplace = (
     ),
   ).toTyped(Ir.Marketplace)
 ) {
-  type = raw.type
-  owner = if (raw.getPropertyOrNull("owner") == null) null else person(raw.owner)
+  type = raw["type"]
+  owner = if (raw.getOrNull("owner") == null) null else person(raw["owner"])
   provenance =
-    if (raw.getPropertyOrNull("provenance") == null) null
-    else checked(raw.provenance, List("sourceDigest", "generatedAt")).toTyped(Ir.Provenance)
-  extensions = stated(raw, "extensions", new Dynamic {})
-  plugins = new Listing<Ir.Plugin> { for (p in array(raw.plugins)) { plugin(p) } }
+    if (raw.getOrNull("provenance") == null) null
+    else
+      Document
+        .checked(raw["provenance"], List("sourceDigest", "generatedAt"))
+        .toTyped(Ir.Provenance)
+  extensions = Document.stated(raw, "extensions", new Mapping {})
+  plugins = new Listing<Ir.Plugin> { for (p in Document.array(raw["plugins"])) { plugin(p) } }
 }
 
 output {
-  value = marketplace((new json.Parser {}).parse(read(read("prop:input"))) as Dynamic)
+  value = marketplace(Document.input())
   renderer = new JsonRenderer { omitNullProperties = true }
 }

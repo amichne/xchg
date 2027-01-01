@@ -1,0 +1,12 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 3,
+  "bindings": [
+    {
+      "event": "STOP",
+      "payload": "SNAKE_CASE",
+      "command": "first\nsecond",
+      "default": true
+    }
+  ]
+}

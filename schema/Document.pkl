@@ -1,0 +1,33 @@
+/// The one way in which a check module reads the JSON document named by `-p input=<uri>`.
+///
+/// The parser gives each object as a `Mapping`, which has every key as an entry. A `Dynamic` has a
+/// hidden property `default`, so it hides a field of that name: an unknown field would pass, and a
+/// value would vanish.
+@ModuleInfo { minPklVersion = "0.32.0" }
+module xchg.Document
+
+import "pkl:json"
+
+/// The document: a `Mapping` for an object, a `Listing` for an array, or a plain value.
+function input(): Any = parse(read(read("prop:input")))
+
+function parse(source: Resource | String): Any =
+  (new json.Parser { useMapping = true }).parse(source)
+
+/// The fields of an object, of which each has a name in `keys`. No key is invisible here, and a
+/// `Map` has no default, so reading a field that the document omits fails.
+function checked(raw: Mapping, keys: List<String>): Map =
+  let (extra = raw.toMap().keys.filter((k) -> !keys.contains(k)))
+    if (extra.isEmpty)
+      raw.toMap()
+    else
+      throw("Unknown field: \(extra.toList().sort().first)")
+
+/// An optional field's value when the document states it, even as null, or `absent`.
+/// Only a nullable property accepts null, so a null list or object fails to convert.
+function stated(raw: Mapping, key: String, absent: Any): Any =
+  if (raw.containsKey(key)) raw[key] else absent
+
+/// A JSON array. An object is a `Mapping`, and a `for` loop would read its values as if they
+/// were items.
+function array(value: Listing): Listing = value

@@ -1,0 +1,32 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 5,
+  "origin": "claude",
+  "name": "invalid",
+  "plugins": [
+    {
+      "name": "solo",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/solo"
+      },
+      "components": [
+        {
+          "kind": "AGENT",
+          "name": "review",
+          "path": "agents/review.md",
+          "description": "Find what a change misses.",
+          "tools": {
+            "type": "EVERY",
+            "default": true
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        }
+      ]
+    }
+  ]
+}
