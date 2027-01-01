@@ -1,0 +1,44 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "interface.displayName",
+    "detail": "Title-cased marketplace name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No codex field holds this copilot value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Codex marketplaces have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "entry.category",
+    "detail": "Productivity"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "entry.policy",
+    "detail": "Codex default policy"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "manifest.interface",
+    "detail": "From shared metadata"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/x.md",
+    "detail": "Codex plugins do not register AGENT components"
+  }
+]

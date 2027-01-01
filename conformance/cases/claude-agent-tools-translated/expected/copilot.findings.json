@@ -105,7 +105,7 @@
     "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": "agents/unread.md",
-    "detail": "Wrote the header of the agent from the IR, without the other keys of the file"
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same description"
   },
   {
     "plugin": "review-kit",

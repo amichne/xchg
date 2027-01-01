@@ -10,8 +10,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, assert_never
 
-from xchg import agenttools
+from xchg import agenttools, copilotheader
 from xchg.agentlist import Fate
+from xchg.copilotheader import Doubtful, PassedOver, Registers
 from xchg.discovery import (
     COPILOT_AGENT_PLUGINS_AGENTS,
     COPILOT_AGENT_PLUGINS_HOOKS,
@@ -24,6 +25,7 @@ from xchg.discovery import (
     CopilotManifest,
     FixedHooks,
     Named,
+    SameId,
     component_at,
     copilot_agent_id,
     copilot_agents,
@@ -422,10 +424,19 @@ def _read(plugin: str, agents: CopilotAgents, files: Mapping[str, File]) -> tupl
             _ = agent_at(files, copilot_agent_id(path), path, agenttools.COPILOT, plugin)
             raise Rejected(
                 "UNDECIDABLE_AGENTS",
-                f"{plugin}: no run of Copilot CLI says whether copilot registers {path}: {doubt.value}",
+                f"{plugin}: no run of Copilot CLI says whether copilot registers {path}: "
+                f"{_doubt(doubt)}",
             )
         case tuple() as registered:
             return registered
+
+
+def _doubt(doubt: Doubtful | SameId) -> str:
+    match doubt:
+        case Doubtful(reason):
+            return f"its frontmatter is unclear: {reason}"
+        case SameId():
+            return "another file gives an agent of the same name, and not in the same place"
 
 
 def _agents(plugin: str, files: Mapping[str, File], manifest: JsonObject) -> tuple[str, ...]:
@@ -529,16 +540,30 @@ def _registrable(build: Builder, plugin: Plugin, payload: Payload) -> tuple[str,
     wanted = [a for a in plugin.of(Agent) if payload.agents[a.path] is Fate.REGISTERED]
     for agent in wanted:
         _ = component_file(payload.files, agent, plugin.name)
-    named = CopilotAgents(tuple(sorted(agent.path for agent in wanted)))
-    registered = _read(plugin.name, named, payload.files)
+    lost = {agent.path: _lost(agent.path, payload.files) for agent in wanted}
+    registered = tuple(sorted(path for path, why in lost.items() if why is None))
     for agent in plugin.of(Agent):
         if agent.path not in registered:
-            detail = (
+            detail = lost.get(agent.path) or (
                 "Copilot registers an agent only from a '.md' file with frontmatter, and only one "
                 f"agent with the name {copilot_agent_id(agent.path)!r}"
             )
             build.note(plugin.name, Code.REFERENCE_ONLY, agent.path, detail)
     return registered
+
+
+def _lost(path: str, files: Mapping[str, File]) -> str | None:
+    """Why the manifest does not list this file, or None for one that Copilot registers."""
+    match copilotheader.judge(path, files[path].data):
+        case Registers():
+            return None
+        case PassedOver(reason):
+            return f"Copilot registers no agent from this file: {reason.value}"
+        case Doubtful(reason):
+            return (
+                "The manifest does not list this file, because xchg cannot say whether Copilot "
+                f"reads its frontmatter: {reason}"
+            )
 
 
 def _registers(named: CopilotAgents, agents: tuple[str, ...], files: Mapping[str, File]) -> bool:

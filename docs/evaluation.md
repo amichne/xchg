@@ -608,7 +608,8 @@ skills:
 - A file without a description gets the name of the agent as one on another host, because both hosts
   require the key. The finding is `DERIVED`. When the file has a description that xchg cannot read, a
   header that must change for another reason gets the name too, and the finding gives the cause.
-  Otherwise the file keeps its text, which the host may read.
+  For Copilot, such a header always changes, because Copilot may not register the agent otherwise. On
+  another host the file keeps its text, which the host may read.
 - A file whose header must change rejects with `UNDECIDABLE_AGENT_HEADER` when xchg cannot tell its
   keys: a key that stands twice, a merge, an explicit key, a flow mapping, a second document, an unusual line break, or an
   anchor in a removed value that a kept key can use. When such a file already has the facts, it is
@@ -647,6 +648,10 @@ session event `session.custom_agents_updated` listed the agents. The plugins had
 | Legacy | No value, with `n.txt`, `u.MD`, and a `.md` file without frontmatter in `agents/` | None of these three, but the other files there |
 | Legacy | No value, with `x.md` and `x.agent.md` in `agents/` | One agent `x`, from `x.agent.md` |
 | Legacy | `["./agents/x.md", "./agents/x.agent.md"]` | One agent `x`, from the first file |
+| Legacy | No value, with an `x.agent.md` without frontmatter and a valid `x.md` in `agents/` | No agent `x`, but the other files there |
+| Legacy | `["./agents/x.agent.md", "./agents/x.md"]` with the same two files | One agent `x`, from `x.md` |
+| Legacy | `"./"`, with `root.md` in the root of the plugin | `root.md`, and none in `agents/` |
+| Legacy | `"/agents"` | None, also not the files in `agents/`: "agents path escapes plugin directory" |
 | Legacy | No value, with `com.github.copilot/agents/c.agent.md` | Only the files in `agents/` |
 | Legacy, or no manifest and `strict: false` | No value, and `agents` in the catalog entry | Each `.md` file directly in `agents/`. Copilot ignores the entry |
 | Agent Plugins 1.0.0 and 1.1.0 | No value | Each `.md` file directly in `com.github.copilot/agents/`, and none in `agents/` |
@@ -656,6 +661,16 @@ No file in a subfolder of any of these directories registered. The name of an ag
 without `.md` or `.agent.md`. A `name` line gives only the name for display: `file-a.md` with
 `name: named-b` registered as `file-a`.
 
+Each of these headers stood in a file of `agents/`, beside a valid file that registered:
+
+| Header | Registered | Warning |
+| --- | --- | --- |
+| Only `description` | The agent | None |
+| Only `name`, or no line between the two `---` | None | "description: Required" |
+| `description: Use when: x` | None | "mapping values are not allowed in this context" |
+| Two `description` lines | None | "duplicate entry with key" |
+| No closing `---` | None | "missing or malformed YAML frontmatter" |
+
 The `tools` line of an agent file limited the tools. With `tools: [read, search]` the model was
 offered `view`, `grep`, and `glob` in a delegated task. In a session that ran as the agent it was also
 offered `skill` and `sql`, and `bash` was refused.
@@ -663,15 +678,31 @@ offered `skill` and `sql`, and `bash` was refused.
 `copilot_agents` in `src/xchg/discovery.py` is the one parser of a manifest. It gives `CopilotAgents`, the
 places that the manifest names, in their order. `copilot_registers` there compares them with the files of a
 plugin, and only it says which files register. An ingest, `check`, and each projection ask both.
+`copilotheader.py` is the one judge of a header: Copilot registers the file, passes over it, or xchg cannot
+say.
+
+- **Registers**: each value has a form that xchg knows, and `description` is a text. The forms are
+  plain, quoted, and block text, a list in brackets of plain words and strings, and lists and maps on
+  lines of their own.
+- **Passed over**: no frontmatter, no closing line, no `description`, a top-level key that stands twice,
+  or a key with a plain value that has `: ` or ends with `:`.
+- **Cannot say**: everything else, and a doubt in one place counts for the whole header. It can be
+  good YAML, such as an anchor, an alias, a tag, a merge, a map in braces, a list in a list, an explicit
+  key, or a tab. It can be surely bad YAML, such as a string or a bracket that stays open. It can also be a
+  `description` that is empty or reads as `null`, a number, a boolean, a list, or a map, a key that
+  stands twice in an inner map, or a `---` line with a space or text beside it.
+
+In a scan, `x.agent.md` has its name before Copilot reads it. So when Copilot passes over it, `x.md` does not
+register either. In a list, the first file of a name that Copilot can read registers.
 
 **Ingest.** It takes the files that Copilot registers. The name of the component is that of the file, so the
 `name` line stays only in the file. Every other file is a stored one.
 
 - A value that Copilot refuses rejects with `UNSUPPORTED_AGENTS`: a number, an object without `paths`, and a
-  path that leaves the plugin. Copilot registers nothing for it, so the source is broken.
+  path that is absolute or leaves the plugin. Copilot registers nothing for it, so the source is broken.
 - An absent path that ends with `.md` rejects with `MISSING_COMPONENT`, like an absent hook file, although
   Copilot only registers nothing. Another absent path can be a directory and is accepted.
-- A file that exists and that Copilot passes over, because it is no `.md` file or has no frontmatter, is
+- A file that exists and that Copilot passes over, because of its name or its header, is
   accepted and gives no agent. Like every stored file, Claude can register it because of its place in
   `agents/`, and the projection reports that as `DERIVED`.
 - The IR keeps the value of the author in `extensions.copilot.manifest`, unless a projection would write
@@ -682,10 +713,14 @@ plugin, and only it says which files register. An ingest, `check`, and each proj
   manifest, which Copilot ignores.
 
 **Projection to a legacy manifest.** Copilot registers each agent of the IR whose file ends with `.md` and has
-frontmatter, in any directory, and no other file. Another agent is `REFERENCE_ONLY`. So is each agent after
+a header that Copilot reads, in any directory, and no other file. Another agent is `REFERENCE_ONLY`. So is each agent after
 the first one, in the order of the paths, whose files give one name on Copilot.
 
 - With agents, the manifest lists their files. A file that is only stored stays a file.
+- xchg writes a new header for an agent of another host when Copilot would not surely read the one that is
+  there, such as `description: Use when: x`. A `REWRITTEN` finding says so. When xchg cannot take the
+  header apart, such as one with a key twice, the file stays as it is. The manifest then does not list it,
+  and the agent is `REFERENCE_ONLY` with the reason.
 - Without agents, the manifest gets `"agents": []` when a stored file would register by default, as in
   `codex-stored-components`. Otherwise it gets no value.
 - A value that the IR keeps for the manifest is written when it registers exactly the agents. Any other
@@ -707,10 +742,17 @@ that finds a field of this format which turns such a file off could remove the s
   with `UNSUPPORTED_AGENTS`.
 - One agent name from files in two directories, or from a file that a list names and another one that a
   scan finds. An ingest rejects it with `UNDECIDABLE_AGENTS`. A projection lists only one of the files.
-- Frontmatter that does not end or does not start on a plain first line, and a file that is not UTF-8. An
-  ingest rejects it with `UNDECIDABLE_AGENTS`, or with the code of a fact that xchg cannot read there.
-- Frontmatter with a delimiter at each end that is no valid YAML, or that lacks a key. xchg takes the file as
-  an agent.
+- A header of which xchg cannot say what Copilot does, by the list above, frontmatter that does not start on
+  a plain first line, and a file that is not UTF-8. An ingest rejects each one with `UNDECIDABLE_AGENTS`, or
+  with the code of a fact that xchg cannot read there. A file that gets no name needs no decision.
+- A key other than `description` that stands twice, a `:` at the end of a plain value, and `: ` in the value
+  of another key. xchg applies the measured rule.
+- A value of another key that is good YAML and that Copilot could refuse, such as `name: 3`. xchg takes the
+  file as an agent.
+- A path in another spelling, such as `"."`, an empty text, or one with `..` that stays in the plugin. An
+  ingest rejects it with `UNSUPPORTED_AGENTS`.
+- A scan beside another place in one list, when the first file of a name in that scan has a bad header.
+  xchg applies the rule of a single scan.
 - A file `.MD` that a list names. xchg registers none.
 - A symbolic link. xchg rejects each one in a plugin.
 - For an Agent Plugins manifest, two files of one name and a file without frontmatter. xchg applies the rule of

@@ -448,11 +448,14 @@ def test_another_host_gets_a_description_where_the_file_has_none(
     assert (same, findings) == (document, [])
 
 
-def test_a_description_that_only_the_target_reads_stays(tmp_path: Path) -> None:
-    """To write the name would lose the text that the host can read."""
+def test_copilot_gets_the_name_for_a_description_that_xchg_cannot_read(tmp_path: Path) -> None:
+    """No run says that Copilot registers the agent with the text that is there."""
     document = "---\nname: critic\ndescription: &d Look.\n---\nFind it.\n"
-    same, _ = projected(tmp_path, "copilot", document, critic(EveryTool(), text="critic"))
-    assert same == document
+    text, findings = projected(tmp_path, "copilot", document, critic(EveryTool(), text="critic"))
+    assert text == '---\nname: critic\ndescription: "critic"\n---\nFind it.\n'
+    assert {code for code, _ in findings} == {Code.REWRITTEN, Code.DERIVED}
+    (why,) = [detail for code, detail in findings if code is Code.DERIVED]
+    assert "xchg cannot read" in why
 
 
 def claude_tree(root: Path, document: str) -> Marketplace:

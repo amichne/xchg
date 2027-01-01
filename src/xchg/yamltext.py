@@ -55,6 +55,7 @@ _ESCAPES = {
 _OTHER_BREAK = re.compile("[\r\x85\u2028\u2029]")
 _END = re.compile(r"\.\.\.(?:[ \t]|$)")
 _BLANKS = (" ", "\t")
+_QUOTES = ('"', "'")
 _LAST_CODE = 0x10FFFF
 _BLOCK = re.compile(
     r"(?P<style>[|>])(?:(?P<depth>[1-9])?(?P<chomp>[-+])?|(?P<chomp2>[-+])(?P<depth2>[1-9]))"
@@ -97,6 +98,29 @@ def read(inner: list[str], key: str) -> Reading:
         return _read([blockyaml.bare(line) for line in inner], key)
     except Rejected as refusal:
         return Unread(refusal.message)
+
+
+def whole(value: str, below: list[str]) -> Reading:
+    """The text of a value that YAML surely reads as one text, on its line and on those below.
+
+    Unlike `read`, it has no text for a line that YAML refuses or reads as a list.
+    """
+    strange = next((line for line in (value, *below) if _OTHER_BREAK.search(line)), None)
+    if strange is not None:
+        return Unread(f"{strange!r} has a character that ends a line in YAML 1.1 only")
+    block = _BLOCK.fullmatch(value)
+    try:
+        if block is not None:
+            return Text(_block(block, below))
+        return Text(_wrapped(value, below)) if value.startswith(_QUOTES) else _plain(value, below)
+    except Rejected as refusal:
+        return Unread(refusal.message)
+
+
+def has_key_mark(value: str) -> bool:
+    """Whether a line starts a plain text and has the mark of a key in it, which YAML refuses."""
+    text = _COMMENT.sub("", value, count=1)
+    return _NO_PLAIN.match(text) is None and _KEY_MARK.search(text) is not None
 
 
 def _read(lines: list[str], key: str) -> Text | Missing:

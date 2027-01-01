@@ -1,0 +1,20 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".pi/example-tools/review-kit",
+      "files": {
+        "agents/x.agent.md": "sha256:7f256b6e4e9fa9e8d5413c1a8502f5841b894b3751d778205e612a3160968ffc",
+        "agents/x.md": "sha256:5e322a8a2830b64511ea47e8d7818a8a68f215ced5b5a1aa2e6565e80e6932ab",
+        "agents/y.md": "sha256:f49d4e8fa3daeeb7938ae49fbe4a17d3916021f84d20c007dbbacdc85e3d53f6",
+        "package.json": "sha256:01ae57e9887afc4d9db4ecd091deaa4129f6497449adbda86518babd47186204",
+        "prompts/example-tools-y.md": "sha256:20c82ea493bbf003db6636b4cdf00a12168f260378f7378f878739411e864b44"
+      },
+      "executables": []
+    }
+  ]
+}

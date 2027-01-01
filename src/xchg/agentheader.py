@@ -12,8 +12,18 @@ from dataclasses import dataclass
 from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
-from xchg import agentfile, agenttools, blockyaml, headervalue, preload, yamlspan, yamltext
+from xchg import (
+    agentfile,
+    agenttools,
+    blockyaml,
+    copilotheader,
+    headervalue,
+    preload,
+    yamlspan,
+    yamltext,
+)
 from xchg.agenttools import Unspelled
+from xchg.discovery import HostName
 from xchg.frontmatter import DELIMITER, Framed, Unclear, Unframed
 from xchg.ir import EveryTool, InheritedModel, NativeModel
 from xchg.jsonvalue import Rejected
@@ -132,7 +142,8 @@ def write(
             kept, dropped = [], tuple(dict.fromkeys(key.name for key in others))
             unstated = {
                 Fact.MODEL: _has_idle_model(parts.keys, wanted.model),
-                Fact.DESCRIPTION: agentfile.described(data) == Missing(),
+                Fact.DESCRIPTION: agentfile.described(data) == Missing()
+                or not _registers(data, table),
             }
             differs = tuple(fact for fact in Fact if fact in differs or unstated.get(fact, False))
     if not differs and not dropped:
@@ -155,6 +166,13 @@ def write(
                 _code(fact), f"{where}: no header states exactly this for {fact.value!r}"
             )
     return Written(written, differs, dropped)
+
+
+def _registers(data: bytes, table: ToolTable) -> bool:
+    """Whether the host takes a file with this header at all. Only Copilot has a known rule."""
+    if table.host != HostName.COPILOT:
+        return True
+    return copilotheader.judge("agent.md", data) == copilotheader.Registers()
 
 
 def _has_idle_model(keys: list[_Key], wanted: Model) -> bool:
