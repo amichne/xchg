@@ -34,11 +34,6 @@ def described(data: bytes) -> Reading:
     return stated(data, "description")
 
 
-def lacks_description(data: bytes) -> bool:
-    """Whether the agent can have its name as the description, because the file states none."""
-    return not isinstance(described(data), Text)
-
-
 def stated(data: bytes, key: str) -> Reading:
     """The text that the file states for a key. An empty text states none."""
     try:

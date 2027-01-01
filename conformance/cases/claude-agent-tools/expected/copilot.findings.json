@@ -15,19 +15,13 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/researcher.md",
-    "detail": "Agent 'researcher' may use only Read, WebFetch, mcp__docs__* of claude: xchg knows no copilot names for them, so the agent gets every tool on copilot"
+    "detail": "Agent 'researcher' may use 'mcp__docs__*' of claude: xchg knows no copilot name for it, so the agent does not get it on copilot"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/researcher.md",
     "detail": "Agent 'researcher' runs on the claude model 'haiku': the name is good on no other host, so copilot chooses the model"
-  },
-  {
-    "plugin": "review-kit",
-    "code": "DROPPED",
-    "subject": "agents/searcher.md",
-    "detail": "Agent 'searcher' may use only Grep of claude: xchg knows no copilot names for them, so the agent gets every tool on copilot"
   },
   {
     "plugin": "review-kit",

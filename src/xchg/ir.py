@@ -146,6 +146,11 @@ class EveryTool:
 
 
 @dataclass(frozen=True, slots=True)
+class NoTool:
+    """The agent has no tool at all."""
+
+
+@dataclass(frozen=True, slots=True)
 class OnlyTools:
     """The agent has only these. One set of capabilities has one spelling: no repeat, one order."""
 
@@ -174,7 +179,7 @@ class NativeTools:
             raise Rejected("EMPTY_TOOLS", f"NATIVE must name at least one tool of {self.host}")
 
 
-type Tools = EveryTool | OnlyTools | NativeTools
+type Tools = EveryTool | NoTool | OnlyTools | NativeTools
 
 
 @dataclass(frozen=True, slots=True)
@@ -352,6 +357,9 @@ def tools(value: Json, where: str) -> Tools:
         case "EVERY":
             _ = exact(raw, {"type"}, where)
             return EveryTool()
+        case "NONE":
+            _ = exact(raw, {"type"}, where)
+            return NoTool()
         case "ONLY":
             names = texts(exact(raw, {"type", "names"}, where).get("names"), where + ".names")
             return OnlyTools(tuple(_capability(name, where + ".names[]") for name in names))
@@ -360,7 +368,7 @@ def tools(value: Json, where: str) -> Tools:
             host = identity(raw.get("host"), where + ".host")
             return NativeTools(host, texts(raw.get("names"), where + ".names"))
         case _:
-            raise Rejected("INVALID_SHAPE", f"{where}.type must be EVERY, ONLY, or NATIVE")
+            raise Rejected("INVALID_SHAPE", f"{where}.type must be EVERY, NONE, ONLY, or NATIVE")
 
 
 def _capability(name: str, where: str) -> Capability:
@@ -376,6 +384,8 @@ def tools_json(value: Tools) -> JsonObject:
     match value:
         case EveryTool():
             return {"type": "EVERY"}
+        case NoTool():
+            return {"type": "NONE"}
         case OnlyTools(names):
             return {"type": "ONLY", "names": [name.value for name in names]}
         case NativeTools(host, names):

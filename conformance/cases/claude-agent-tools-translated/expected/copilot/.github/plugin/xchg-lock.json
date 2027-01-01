@@ -1,0 +1,23 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "copilot",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".github/plugin/review-kit",
+      "files": {
+        "agents/caller.md": "sha256:54c2945342590057bac0469f605ffb3436b578c7fd0c43700e7c397b3a57b620",
+        "agents/finder.md": "sha256:a6da2e5fb3d28645ab1a5fb6309900f90cb1b8571177a3789f38335949f55845",
+        "agents/keeper.md": "sha256:d3b5564e628b538aaedbde57ca1ae291b5e9b14ad93e1ae36b835c7dad0fe75a",
+        "agents/planner.md": "sha256:2a88fe6f57cfb5d7a828171e70a36a55650dbba15162cd0416217a75bdf7697c",
+        "agents/reader.md": "sha256:509efa04635239408983a94b5964a94dda0ff191ab646564387a9c1956227419",
+        "plugin.json": "sha256:31203363b2e99422eda4328b43efd6faae7145f31e498c0ee99c7fa2768f48a0",
+        "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
+        "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
+      },
+      "executables": []
+    }
+  ]
+}

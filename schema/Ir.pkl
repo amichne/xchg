@@ -202,6 +202,11 @@ class EveryTool {
   type: "EVERY"
 }
 
+/// The agent has no tool at all.
+class NoTool {
+  type: "NONE"
+}
+
 /// The agent has only these.
 class OnlyTools {
   type: "ONLY"
@@ -219,7 +224,7 @@ class NativeTools {
   names: List<NonEmpty>(!isEmpty)
 }
 
-typealias Tools = EveryTool | OnlyTools | NativeTools
+typealias Tools = EveryTool | NoTool | OnlyTools | NativeTools
 
 /// The host chooses the model, as it does for an agent that names none.
 class InheritedModel {

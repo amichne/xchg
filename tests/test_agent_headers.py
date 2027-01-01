@@ -22,6 +22,7 @@ from xchg.ir import (
     Marketplace,
     NativeModel,
     NativeTools,
+    NoTool,
     OnlyTools,
     Plugin,
 )
@@ -81,6 +82,7 @@ FORMS = {
         header(NativeTools("copilot", ("*", "github/*", "a, b"))),
         None,
     ),
+    "copilot: no tool": (COPILOT, header(NoTool()), "tools: []\n"),
     "copilot: a star": (
         COPILOT,
         header(NativeTools("copilot", ("*", "github/*", "x(a, b)"))),
@@ -253,21 +255,73 @@ def test_a_list_goes_to_another_host_in_its_names(tmp_path: Path) -> None:
     ]
 
 
-def test_a_finding_says_that_lost_tools_mean_every_tool(tmp_path: Path) -> None:
-    document = CLAUDE_FILE.replace("Grep, Glob", "WebFetch")
-    agent = critic(NativeTools("claude", ("Read", "WebFetch")), NativeModel("claude", "sonnet"))
-    text, findings = projected(tmp_path, "copilot", document, agent)
-    assert text == '---\nname: critic\ndescription: "Look."\n---\nFind it.\n'
-    assert (
+NATIVE: dict[str, tuple[tuple[str, ...], str, tuple[str, ...]]] = {
+    "a half of a search": (("Grep",), "[search]", ()),
+    "the web": (("Read", "WebFetch"), "[read, web]", ()),
+    "a name left out": (("Read", "Skill", "mcp__x__*"), "[read]", ("Skill", "mcp__x__*")),
+    "each name left out": (("Skill",), "[]", ("Skill",)),
+}
+
+
+def left_out(name: str, origin: str, target: str) -> tuple[Code, str]:
+    return (
         Code.DROPPED,
-        "Agent 'critic' may use only Read, WebFetch of claude: xchg knows no copilot names for "
-        "them, so the agent gets every tool on copilot",
-    ) in findings
+        f"Agent 'critic' may use {name!r} of {origin}: xchg knows no {target} name for it, so the "
+        f"agent does not get it on {target}",
+    )
+
+
+@pytest.mark.parametrize(("names", "value", "lost"), NATIVE.values(), ids=NATIVE)
+def test_the_tools_of_claude_never_become_more_on_copilot(
+    names: tuple[str, ...], value: str, lost: tuple[str, ...], tmp_path: Path
+) -> None:
+    document = CLAUDE_FILE.replace("Read, Grep, Glob", ", ".join(names))
+    text, findings = projected(tmp_path, "copilot", document, critic(NativeTools("claude", names)))
+    assert text == f'---\nname: critic\ndescription: "Look."\ntools: {value}\n---\nFind it.\n'
+    assert [finding for finding in findings if finding[0] is Code.DROPPED] == [
+        left_out(name, "claude", "copilot") for name in lost
+    ]
+
+
+def test_a_model_of_another_host_is_dropped(tmp_path: Path) -> None:
+    agent = critic(EveryTool(), NativeModel("claude", "sonnet"))
+    _, findings = projected(tmp_path, "copilot", CLAUDE_FILE, agent)
     assert (
         Code.DROPPED,
         "Agent 'critic' runs on the claude model 'sonnet': the name is good on no other host, so "
         "copilot chooses the model",
     ) in findings
+
+
+def composed(root: Path, tools: Tools, *, path: str = "agents/critic.md") -> Marketplace:
+    """A marketplace of Copilot with one agent, and its source file."""
+    (root / "source").mkdir(exist_ok=True)
+    _ = (root / "source/critic.md").write_text("Find it.\n")
+    agent = replace(critic(tools, composed=True), path=path)
+    return Marketplace("copilot", "tools", (Plugin("kit", ComposedSource(), components=(agent,)),))
+
+
+@pytest.mark.parametrize(
+    ("tools", "lost"),
+    [(NoTool(), ()), (NativeTools("copilot", ("github/*",)), ("github/*",))],
+    ids=["no tool", "no name"],
+)
+def test_claude_gets_no_agent_without_a_tool(
+    tools: Tools, lost: tuple[str, ...], tmp_path: Path
+) -> None:
+    """Without a documented form for no tool, a written file could give it every tool."""
+    projection = HOSTS["claude"].project(composed(tmp_path, tools), tmp_path)
+    assert not any("critic" in path for path in projection.files)
+    after = HOSTS["claude"].ingest(Memory(projection.files))
+    assert [agent for plugin in after.plugins for agent in plugin.of(Agent)] == []
+    assert [(f.code, f.detail) for f in projection.findings if f.subject == "agents/critic.md"] == [
+        (
+            Code.DROPPED,
+            "Agent 'critic' has no tool on claude, and the documentation of claude has no form for "
+            "that, so the agent is not written",
+        ),
+        *(left_out(name, "copilot", "claude") for name in lost),
+    ]
 
 
 def test_a_key_that_denies_tools_is_lost_with_a_warning(tmp_path: Path) -> None:

@@ -85,6 +85,19 @@
             "type": "INHERIT"
           },
           "skills": []
+        },
+        {
+          "kind": "AGENT",
+          "name": "a4",
+          "path": "agents/a4.md",
+          "description": "Find what a change misses.",
+          "tools": {
+            "type": "NONE"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": []
         }
       ]
     }

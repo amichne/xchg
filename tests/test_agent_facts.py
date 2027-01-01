@@ -7,7 +7,15 @@ from typing import TYPE_CHECKING
 import pytest
 
 from xchg import ir
-from xchg.ir import Capability, EveryTool, InheritedModel, NativeModel, NativeTools, OnlyTools
+from xchg.ir import (
+    Capability,
+    EveryTool,
+    InheritedModel,
+    NativeModel,
+    NativeTools,
+    NoTool,
+    OnlyTools,
+)
 from xchg.jsonvalue import Rejected
 
 if TYPE_CHECKING:
@@ -17,6 +25,7 @@ if TYPE_CHECKING:
 READ_ONLY = (Capability.READ, Capability.SEARCH)
 TOOLS: dict[str, tuple[JsonObject, Tools]] = {
     "every tool": ({"type": "EVERY"}, EveryTool()),
+    "no tool": ({"type": "NONE"}, NoTool()),
     "only some": ({"type": "ONLY", "names": ["READ", "SEARCH"]}, OnlyTools(READ_ONLY)),
     "all four": (
         {"type": "ONLY", "names": ["READ", "SEARCH", "FILE_EDIT", "SHELL"]},
@@ -61,12 +70,13 @@ ILLEGAL_TOOLS: dict[str, tuple[JsonObject, str]] = {
     ),
     "no list": ({"type": "ONLY"}, "INVALID_SHAPE"),
     "a host that is no name": ({"type": "NATIVE", "host": "a b", "names": ["x"]}, "INVALID_NAME"),
+    "names beside no tool": ({"type": "NONE", "names": []}, "UNKNOWN_FIELD"),
     "names beside every tool": ({"type": "EVERY", "names": ["READ"]}, "UNKNOWN_FIELD"),
     "a host beside only some": (
         {"type": "ONLY", "host": "claude", "names": ["READ"]},
         "UNKNOWN_FIELD",
     ),
-    "another case": ({"type": "NONE"}, "INVALID_SHAPE"),
+    "another case": ({"type": "SOME"}, "INVALID_SHAPE"),
     "no case": ({}, "INVALID_SHAPE"),
 }
 

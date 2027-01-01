@@ -117,11 +117,7 @@
           "path": "agents/star.agent.md",
           "description": "Do anything.",
           "tools": {
-            "type": "NATIVE",
-            "host": "copilot",
-            "names": [
-              "*"
-            ]
+            "type": "EVERY"
           },
           "model": {
             "type": "INHERIT"

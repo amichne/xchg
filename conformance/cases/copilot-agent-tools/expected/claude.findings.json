@@ -15,19 +15,13 @@
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/researcher.agent.md",
-    "detail": "Agent 'researcher' may use only read, web, docs/* of copilot: xchg knows no claude names for them, so the agent gets every tool on claude"
+    "detail": "Agent 'researcher' may use 'docs/*' of copilot: xchg knows no claude name for it, so the agent does not get it on claude"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
     "subject": "agents/researcher.agent.md",
     "detail": "Agent 'researcher' runs on the copilot model 'claude-sonnet-5': the name is good on no other host, so claude chooses the model"
-  },
-  {
-    "plugin": "review-kit",
-    "code": "DROPPED",
-    "subject": "agents/star.agent.md",
-    "detail": "Agent 'star' may use only * of copilot: xchg knows no claude names for them, so the agent gets every tool on claude"
   },
   {
     "plugin": "review-kit",

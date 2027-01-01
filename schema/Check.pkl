@@ -55,6 +55,8 @@ function tools(raw: Dynamic): Ir.Tools =
   let (type = raw.getPropertyOrNull("type"))
     if (type == "EVERY")
       checked(raw, List("type")).toTyped(Ir.EveryTool)
+    else if (type == "NONE")
+      checked(raw, List("type")).toTyped(Ir.NoTool)
     else if (type == "ONLY")
       (checked(raw, List("type", "names")).toTyped(Ir.OnlyTools)) {
         names = array(raw.names).toList()
@@ -64,7 +66,7 @@ function tools(raw: Dynamic): Ir.Tools =
         names = array(raw.names).toList()
       }
     else
-      throw("Agent tools must be EVERY, ONLY, or NATIVE")
+      throw("Agent tools must be EVERY, NONE, ONLY, or NATIVE")
 
 function model(raw: Dynamic): Ir.Model =
   let (type = raw.getPropertyOrNull("type"))

@@ -12,8 +12,8 @@
         "agents/helper.md": "sha256:70781cf642634eab5f97337f5dabfa1399edf0c164895ba876f909f0d29fb688",
         "agents/maker.md": "sha256:3c8a4dd2150400fb06b6de0d5d001a485ccf42a5829169fa67bac1875af708b9",
         "agents/reader.md": "sha256:28e0d28e866497a75db2d12b6e76896beada02cc93dbb493218d5ad5f0536532",
-        "agents/researcher.md": "sha256:304db102d86b8dbfc9c43a719faa2bdb3f2af9a0e5ff51d3f0de7973192a774d",
-        "agents/searcher.md": "sha256:78cc01e2763c8ea53d51f529c0708994bdba172dfaba9452e7064fad1c848aa0",
+        "agents/researcher.md": "sha256:b962d2dbdee63e1efe73ea4404cfeff500cdb37b56ed846f88774e2ef7412c40",
+        "agents/searcher.md": "sha256:6ed763327234d9d44ed40fadbe2c49a789ceb995486466ce8431db80465b1fb3",
         "plugin.json": "sha256:31203363b2e99422eda4328b43efd6faae7145f31e498c0ee99c7fa2768f48a0",
         "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
         "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"

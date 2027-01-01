@@ -43,12 +43,6 @@
   },
   {
     "plugin": "review-kit",
-    "code": "DROPPED",
-    "subject": "agents/star.agent.md",
-    "detail": "Agent 'star' may use only * of copilot: xchg knows no amp field for the tools, so the agent gets every tool on amp"
-  },
-  {
-    "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/helper.agent.md",
     "detail": "Amp bundles do not register AGENT components"

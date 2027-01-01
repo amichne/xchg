@@ -67,12 +67,6 @@
   },
   {
     "plugin": "review-kit",
-    "code": "DROPPED",
-    "subject": "agents/star.agent.md",
-    "detail": "Agent 'star' may use only * of copilot: xchg knows no codex field for the tools, so the agent gets every tool on codex"
-  },
-  {
-    "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": "agents/helper.agent.md",
     "detail": "Codex plugins do not register AGENT components"

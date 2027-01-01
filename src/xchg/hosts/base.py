@@ -17,7 +17,7 @@ from xchg import (
     preload,
     skillfacts,
 )
-from xchg.agenttools import NoAgentFile, ToolTable
+from xchg.agenttools import EmptyList, NoAgentFile, ToolTable
 from xchg.discovery import HostName, Named, found
 from xchg.findings import Code, Finding
 from xchg.hookformat import Format
@@ -43,6 +43,7 @@ from xchg.ir import (
     Model,
     NativeModel,
     NativeTools,
+    NoTool,
     OnlyTools,
     Person,
     Plugin,
@@ -82,6 +83,7 @@ from xchg.paths import (
     utf8,
 )
 from xchg.skillfacts import SkillFacts
+from xchg.yamltext import Text
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -736,6 +738,10 @@ class Builder:
                 }
                 started = found(result, self.target.name, Kind.AGENT, named)
                 for agent in plugin.of(Agent):
+                    tools = self._tools(plugin, agent, table)
+                    if tools == NoTool() and table.empty is EmptyList.UNDOCUMENTED:
+                        self._withhold(plugin, agent, result)
+                        continue
                     if agent.path in started:
                         lost = tuple(name for name in agent.skills if name not in held)
                         reason = f"{self.target.name} registers no such skill of this plugin"
@@ -743,38 +749,52 @@ class Builder:
                         lost = agent.skills
                         reason = f"{self.target.name} registers no agent at this path"
                     self._lose_preload(plugin, agent, lost, reason)
-                    header = self._header(plugin, agent, held, table)
+                    header = self._header(plugin, agent, held, tools)
                     plain = agentheader.states_nothing(header)
                     if agent.path in result or not plain:  # a directory states nothing
                         self._state_agent(plugin, origin, agent, header, table, result)
 
     def _header(
-        self, plugin: Plugin, agent: Agent, held: set[str], table: ToolTable
+        self, plugin: Plugin, agent: Agent, held: set[str], tools: Tools
     ) -> agentheader.Header:
         """What the target can state of the agent. Ingest names a local agent after its file."""
         composed = isinstance(plugin.source, ComposedSource)
         return agentheader.Header(
             agentheader.Exactly(agent.name) if composed else agentheader.IfAbsent(agent.name),
             agent.description,
-            self._tools(plugin, agent, table),
+            tools,
             self._model(plugin, agent),
             tuple(name for name in agent.skills if name in held),
         )
 
     def _tools(self, plugin: Plugin, agent: Agent, table: ToolTable) -> Tools:
         match agent.tools:
-            case EveryTool() | OnlyTools() as tools:
+            case EveryTool() | NoTool() | OnlyTools() as tools:
                 return tools
             case NativeTools(host=host, names=names):
                 if host == self.target.name:
                     return table.meaning(names)
-                detail = (
-                    f"Agent {agent.name!r} may use only {', '.join(names)} of {host}: xchg knows no "
-                    f"{self.target.name} names for them, so the agent gets every tool on "
-                    f"{self.target.name}"
-                )
-                self.note(plugin.name, Code.DROPPED, agent.path, detail)
-                return EveryTool()
+                written = agenttools.translated(agent.tools, table)
+                for name in written.left_out:
+                    detail = (
+                        f"Agent {agent.name!r} may use {name!r} of {host}: xchg knows no "
+                        f"{self.target.name} name for it, so the agent does not get it on "
+                        f"{self.target.name}"
+                    )
+                    self.note(plugin.name, Code.DROPPED, agent.path, detail)
+                return written.tools
+
+    def _withhold(self, plugin: Plugin, agent: Agent, result: dict[str, File]) -> None:
+        """Leave out an agent without a tool. A file without `tools` would give it every tool."""
+        _ = component_file(result, agent, plugin.name)
+        del result[agent.path]
+        target = self.target.name
+        detail = (
+            f"Agent {agent.name!r} has no tool on {target}, and the documentation of {target} has "
+            "no form for that, so the agent is not written"
+        )
+        self.note(plugin.name, Code.DROPPED, agent.path, detail)
+        self._lose_preload(plugin, agent, agent.skills, f"{target} gets no such agent")
 
     def _model(self, plugin: Plugin, agent: Agent) -> Model:
         match agent.model:
@@ -829,7 +849,7 @@ class Builder:
             if key == agenttools.DENIED:
                 detail += ", so the agent gets the tools that it denies"
             self.note(plugin.name, Code.DROPPED, agent.path, detail)
-        if agentfile.lacks_description(file.data) and agent.description == agent.name:
+        if not isinstance(agentfile.described(file.data), Text) and agent.description == agent.name:
             detail = "The agent has no description, so the file states its name"
             self.note(plugin.name, Code.DERIVED, agent.path, detail)
 
@@ -837,13 +857,15 @@ class Builder:
         match agent.tools:
             case EveryTool():
                 return
+            case NoTool():
+                may = "no tool"
             case OnlyTools(names):
-                only = ", ".join(names)
+                may = f"only {', '.join(names)}"
             case NativeTools(host=host, names=names):
-                only = f"{', '.join(names)} of {host}"
+                may = f"only {', '.join(names)} of {host}"
         target = self.target.name
         detail = (
-            f"Agent {agent.name!r} may use only {only}: xchg knows no {target} field for the "
+            f"Agent {agent.name!r} may use {may}: xchg knows no {target} field for the "
             f"tools, so the agent gets every tool on {target}"
         )
         self.note(plugin.name, Code.DROPPED, agent.path, detail)

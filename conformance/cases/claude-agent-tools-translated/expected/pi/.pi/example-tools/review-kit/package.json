@@ -1,0 +1,23 @@
+{
+  "name": "example-tools-pi-review-kit",
+  "version": "1.0.0",
+  "description": "Review a change.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./skills/plan",
+      "./skills/review"
+    ],
+    "prompts": [
+      "./prompts/example-tools-caller.md",
+      "./prompts/example-tools-finder.md",
+      "./prompts/example-tools-keeper.md",
+      "./prompts/example-tools-planner.md",
+      "./prompts/example-tools-reader.md"
+    ],
+    "extensions": []
+  }
+}

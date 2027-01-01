@@ -9,7 +9,7 @@ import pytest
 from hiddenkeys import framed, hidden
 
 from xchg import agentfile, agenttools
-from xchg.agenttools import CLAUDE, COPILOT
+from xchg.agenttools import CLAUDE, COPILOT, EQUIVALENTS, Translated
 from xchg.ir import (
     Capability,
     EveryTool,
@@ -17,6 +17,7 @@ from xchg.ir import (
     Model,
     NativeModel,
     NativeTools,
+    NoTool,
     OnlyTools,
     Tools,
 )
@@ -69,7 +70,10 @@ COPILOT_READS: dict[str, tuple[str, Tools]] = {
     "the shell by other names": ("tools: [shell, Bash]\n", OnlyTools((SHELL,))),
     "one shell": ("tools: [powershell]\n", copilot("powershell")),
     "another alias": ("tools: [read, web]\n", copilot("read", "web")),
-    "every tool by name": ('tools: ["*"]\n', copilot("*")),
+    "every tool by name": ('tools: ["*"]\n', EveryTool()),
+    "every tool by name among others": ('tools: ["*", read]\n', copilot("*", "read")),
+    "no tool": ("tools: []\n", NoTool()),
+    "no tool, with spaces": ("tools: [ ] # none\n", NoTool()),
     "a tool of a server": ("tools: [github/*, a.b/c]\n", copilot("github/*", "a.b/c")),
 }
 READS = [
@@ -131,12 +135,88 @@ def test_a_tools_value_that_is_unclear_rejects(text: str, table: agenttools.Tool
     assert outcome.value.message.startswith(WHERE + ": ")
 
 
-def test_an_agent_without_a_tool_rejects() -> None:
-    """Copilot documents it as an agent without tools. The IR has no such case, and EVERY is false."""
+def test_an_empty_list_without_a_documented_meaning_rejects() -> None:
+    """Copilot documents it as an agent without tools. The page of Claude does not name it."""
     with pytest.raises(Rejected) as outcome:
-        _ = agenttools.read(framed("tools: []\n"), COPILOT, WHERE)
+        _ = agenttools.read(framed("tools: []\n"), CLAUDE, WHERE)
     assert outcome.value.code == "EMPTY_TOOLS"
     assert outcome.value.message.startswith(WHERE + ": ")
+
+
+TRANSLATIONS: dict[str, tuple[NativeTools, agenttools.ToolTable, Translated]] = {
+    "a half of a search": (claude("Grep"), COPILOT, Translated(OnlyTools((SEARCH,)), ())),
+    "the web": (
+        claude("Read", "WebFetch", "WebSearch"),
+        COPILOT,
+        Translated(copilot("read", "web"), ()),
+    ),
+    "a name without an equivalent": (
+        claude("Read", "Skill", "mcp__docs__*", "Skill"),
+        COPILOT,
+        Translated(OnlyTools((READ,)), ("Skill", "mcp__docs__*")),
+    ),
+    "a part of a tool": (
+        claude("Bash(git log *)", "Edit"),
+        COPILOT,
+        Translated(OnlyTools((EDIT,)), ("Bash(git log *)",)),
+    ),
+    "a name in the case of another host": (
+        claude("read"),
+        COPILOT,
+        Translated(NoTool(), ("read",)),
+    ),
+    "no equivalent": (claude("Skill"), COPILOT, Translated(NoTool(), ("Skill",))),
+    "the web and a server": (
+        copilot("read", "WEB", "github/*"),
+        CLAUDE,
+        Translated(claude("Read", "WebSearch", "WebFetch"), ("github/*",)),
+    ),
+    "a compatible alias": (
+        copilot("grep", "powershell"),
+        CLAUDE,
+        Translated(OnlyTools((SEARCH, SHELL)), ()),
+    ),
+    "no equivalent in Claude": (copilot("github/*"), CLAUDE, Translated(NoTool(), ("github/*",))),
+    "every tool among others": (
+        copilot("*", "read"),
+        CLAUDE,
+        Translated(OnlyTools((READ,)), ("*",)),
+    ),
+    "a host without names": (
+        NativeTools("codex", ("shell",)),
+        CLAUDE,
+        Translated(NoTool(), ("shell",)),
+    ),
+}
+
+
+@pytest.mark.parametrize(("tools", "target", "value"), TRANSLATIONS.values(), ids=TRANSLATIONS)
+def test_each_name_of_another_host_is_translated_or_left_out(
+    tools: NativeTools, target: agenttools.ToolTable, value: Translated
+) -> None:
+    assert agenttools.translated(tools, target) == value
+
+
+def test_each_equivalent_goes_both_ways() -> None:
+    for row in EQUIVALENTS:
+        for name in (*row.claude, *row.claude_also):
+            assert agenttools.translated(claude(name), COPILOT) == Translated(
+                COPILOT.limited((row.copilot,)), ()
+            )
+        for name in (row.copilot, *row.aliases):
+            for spelling in (name, name.upper()):
+                assert agenttools.translated(copilot(spelling), CLAUDE) == Translated(
+                    CLAUDE.limited(row.claude), ()
+                )
+
+
+def test_a_capability_is_the_same_by_its_table_and_by_its_names() -> None:
+    """Two tables name the tools of a capability. A list must not change with the one that is used."""
+    for capability in Capability:
+        names = tuple(tool[0] for tool in CLAUDE.of(capability))
+        assert agenttools.translated(claude(*names), COPILOT).tools == OnlyTools((capability,))
+        for name in (name for tool in COPILOT.of(capability) for name in tool):
+            assert agenttools.translated(copilot(name), CLAUDE).tools == OnlyTools((capability,))
 
 
 MODELS: dict[str, tuple[str, Model]] = {

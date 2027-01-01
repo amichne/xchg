@@ -1,0 +1,98 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "interface.displayName",
+    "detail": "Title-cased marketplace name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No codex field holds this copilot value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Codex marketplaces have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "entry.category",
+    "detail": "Productivity"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "entry.policy",
+    "detail": "Codex default policy"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DERIVED",
+    "subject": "manifest.interface",
+    "detail": "From shared metadata"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/caller.agent.md",
+    "detail": "Agent 'caller' may use only github/* of copilot: xchg knows no codex field for the tools, so the agent gets every tool on codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/finder.agent.md",
+    "detail": "Agent 'finder' may use only Grep, powershell of copilot: xchg knows no codex field for the tools, so the agent gets every tool on codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/planner.agent.md",
+    "detail": "Agent 'planner' may use only agent, todo of copilot: xchg knows no codex field for the tools, so the agent gets every tool on codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/reader.agent.md",
+    "detail": "Agent 'reader' may use only read, web, docs/search of copilot: xchg knows no codex field for the tools, so the agent gets every tool on codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/thinker.agent.md",
+    "detail": "Agent 'thinker' may use no tool: xchg knows no codex field for the tools, so the agent gets every tool on codex"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/caller.agent.md",
+    "detail": "Codex plugins do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/finder.agent.md",
+    "detail": "Codex plugins do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/planner.agent.md",
+    "detail": "Codex plugins do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/reader.agent.md",
+    "detail": "Codex plugins do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/thinker.agent.md",
+    "detail": "Codex plugins do not register AGENT components"
+  }
+]

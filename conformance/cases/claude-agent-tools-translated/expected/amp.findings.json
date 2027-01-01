@@ -1,0 +1,68 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Amp catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/caller.md",
+    "detail": "Agent 'caller' may use only Skill of claude: xchg knows no amp field for the tools, so the agent gets every tool on amp"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/finder.md",
+    "detail": "Agent 'finder' may use only Grep of claude: xchg knows no amp field for the tools, so the agent gets every tool on amp"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/keeper.md",
+    "detail": "Agent 'keeper' may use only Read, Skill, mcp__docs__* of claude: xchg knows no amp field for the tools, so the agent gets every tool on amp"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/planner.md",
+    "detail": "Agent 'planner' may use only Task, TodoWrite, NotebookEdit, PowerShell of claude: xchg knows no amp field for the tools, so the agent gets every tool on amp"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/reader.md",
+    "detail": "Agent 'reader' may use only Read, WebFetch of claude: xchg knows no amp field for the tools, so the agent gets every tool on amp"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/caller.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/finder.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/keeper.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/planner.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/reader.md",
+    "detail": "Amp bundles do not register AGENT components"
+  }
+]

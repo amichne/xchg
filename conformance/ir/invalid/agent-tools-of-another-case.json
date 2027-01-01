@@ -17,7 +17,7 @@
           "path": "agents/critic.md",
           "description": "Find what a change misses.",
           "tools": {
-            "type": "NONE"
+            "type": "SOME"
           },
           "model": {
             "type": "INHERIT"

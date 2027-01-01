@@ -1,0 +1,62 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/caller.md",
+    "detail": "Agent 'caller' may use 'Skill' of claude: xchg knows no copilot name for it, so the agent does not get it on copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/keeper.md",
+    "detail": "Agent 'keeper' may use 'Skill' of claude: xchg knows no copilot name for it, so the agent does not get it on copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/keeper.md",
+    "detail": "Agent 'keeper' may use 'mcp__docs__*' of claude: xchg knows no copilot name for it, so the agent does not get it on copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/reader.md",
+    "detail": "Agent 'reader' has the key 'color' of claude, which xchg does not write for copilot"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/reader.md",
+    "detail": "Agent 'reader' has the key 'disallowedTools' of claude, which xchg does not write for copilot, so the agent gets the tools that it denies"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/caller.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/finder.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/keeper.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/planner.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/reader.md",
+    "detail": "Wrote the header of the agent from the IR, because the file did not state the same tools"
+  }
+]

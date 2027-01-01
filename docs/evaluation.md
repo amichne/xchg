@@ -364,7 +364,7 @@ and [`skills`](#preloaded-skills). Each one is required, so no fact is absent wi
 | Field | Values |
 | --- | --- |
 | `description` | Text that is not empty. It can have line breaks and any other character that JSON holds, because a block scalar gives such a text. A host file always has it on one line, as a string with escapes |
-| `tools` | `EVERY`: the agent has every tool of the host. `ONLY` with `names`: some of `READ`, `SEARCH`, `FILE_EDIT`, and `SHELL`, in this order and each once, so one set has one spelling. `NATIVE` with `host` and `names`: the tool names of one host as they stand |
+| `tools` | `EVERY`: the agent has every tool of the host. `NONE`: it has no tool. `ONLY` with `names`: some of `READ`, `SEARCH`, `FILE_EDIT`, and `SHELL`, in this order and each once, so one set has one spelling. `NATIVE` with `host` and `names`: the tool names of one host as they stand |
 | `model` | `INHERIT`: the host chooses. `NATIVE` with `host` and `name`: a name that is good on that host only |
 
 A document with an illegal value rejects: `EMPTY_DESCRIPTION`, `EMPTY_TOOLS` for a list without a
@@ -379,7 +379,9 @@ documentation fact.
 | Claude | `model` | "Model to use: `sonnet`, `opus`, `haiku`, `fable`, a full model ID such as `claude-opus-5-5`, or `inherit`." | the same |
 | Claude | both, in a plugin | `tools` and `model` are in the list "Supported fields" | <https://code.claude.com/docs/en/plugins/components.md> |
 | Copilot | `tools` | "Supports both a comma separated string and yaml string array. If unset, defaults to all tools." "All aliases are case insensitive" | <https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-agents-configuration.md> |
-| Copilot | `model` | "If unset, inherits the default model." | the same |
+| Copilot | `tools`, without a name | "Use an empty list (`tools: []`) to disable all tools for the agent." "Omit the `tools` property entirely or use `tools: ["*"]` to enable all available tools." | the same |
+| Claude | `tools`, without a name | The page does not name an empty list. A list in which no name is a tool "usually fails to launch" | <https://code.claude.com/docs/en/sub-agents.md> |
+| Copilot | `model` | "If unset, inherits the default model." | <https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-agents-configuration.md> |
 
 **Names of tools.** `agenttools.py` has one table for each host, and a test compares it with this
 one. A capability stands for all the tools in its cell. Of a tool with several names, any one
@@ -392,12 +394,30 @@ counts, and projection writes the first.
 | `FILE_EDIT` | `Edit` and `Write` | `edit` |
 | `SHELL` | `Bash` | `execute`, `shell`, or `bash` |
 
-The names of Claude are those of its page. Those of Copilot are in the table "Tool aliases" of its
-page: `read` is "Read file contents", `search` is "Search for files or text in files", `edit` is
-"Allow LLM to edit", and `execute` is "Execute a command in the appropriate shell for the operating
-system", with the compatible aliases `shell` and `Bash`. xchg compares the names of Copilot without
-their case. It does not read the other compatible aliases, such as `Grep`, `Write`, and
-`powershell`, as a capability. They stay `NATIVE`.
+The names of Claude are those of its page. xchg compares the names of Copilot without their case, as
+its page says. In this table Copilot has only its own names and two aliases of the shell. A Copilot
+list with another compatible alias, such as `Grep`, `Write`, or `powershell`, stays `NATIVE` at
+ingest, and a projection to Claude translates it by the next table.
+
+**Equivalent names.** The page of Copilot has the table "Tool aliases": for each of its tools, the
+"compatible aliases", most of which are names of Claude. This is the one documented relation between
+the names of the two hosts. `EQUIVALENTS` in `agenttools.py` holds it, and a test compares it with
+this table. Claude gets the third column. The fourth has other names of Claude with the same
+equivalent: its page says that `Task` is an alias of `Agent`, which Copilot reads as its own `agent`,
+and that `PowerShell` is a tool, which Copilot reads as `powershell`.
+
+| Copilot | Compatible aliases | Written for Claude | Also read from Claude |
+| --- | --- | --- | --- |
+| `execute` | `shell`, `Bash`, `powershell` | `Bash` | `PowerShell` |
+| `read` | `Read`, `NotebookRead` | `Read` | `NotebookRead` |
+| `edit` | `Edit`, `MultiEdit`, `Write`, `NotebookEdit` | `Edit`, `Write` | `MultiEdit`, `NotebookEdit` |
+| `search` | `Grep`, `Glob` | `Grep`, `Glob` | none |
+| `agent` | `custom-agent`, `Task` | `Agent` | `Task` |
+| `web` | `WebSearch`, `WebFetch` | `WebSearch`, `WebFetch` | none |
+| `todo` | `TodoWrite` | `TodoWrite` | none |
+
+An equivalent can be a larger tool: `Grep` of Claude becomes `search`, which also finds files by
+name. Copilot reads the name `Grep` itself in this way, so the list allows there what it always did.
 
 **Ingest.** Only the ingests of Claude and Copilot give an agent.
 
@@ -405,19 +425,29 @@ their case. It does not read the other compatible aliases, such as `Grep`, `Writ
   without `Glob` is `NATIVE`: as `SEARCH` it would come back with a tool that its author left out.
   One unknown name, such as `WebFetch`, makes the whole list `NATIVE`. So no name is lost, and a
   name never stands beside a capability that the host would read in another way.
-- `["*"]` on Copilot is `NATIVE` too. The page says that it means every tool, as does a file without
-  the key.
+- `["*"]` on Copilot is `EVERY`, because its page gives both spellings for it. `*` beside another name
+  stays `NATIVE`.
 - No key gives `EVERY` and `INHERIT`. So does `model: inherit`.
 - `tools` can be names with commas between them, a list in brackets, or a block list. Each name is
   plain or quoted, and each value or item is on one line. A comma in parentheses is a part of a
   name, as in `Agent(worker, researcher)`. `model` is one plain or quoted name.
-- Any other value rejects, with `UNDECIDABLE_TOOLS` or `UNDECIDABLE_MODEL`: no value, a number or a
-  boolean, a list that wraps, an anchor, or a string with an escape that JSON does not have. So does
-  a file whose frontmatter xchg cannot read and in which a host could find the key, by the rules of
-  [Preloaded skills](#preloaded-skills). A lost `tools` line would give the agent every tool. So
-  `tools: Read` below a quoted description that wraps rejects.
-- `tools: []` rejects with `EMPTY_TOOLS`. Copilot documents it as an agent without tools. The IR
-  has no such case, and `EVERY` would say the opposite.
+- `tools: []` on Copilot is `NONE`. On Claude it rejects with `EMPTY_TOOLS`, because the page does not
+  say what it means.
+- Any other value rejects, with `UNDECIDABLE_TOOLS` or `UNDECIDABLE_MODEL`. Before the IR had these
+  facts, xchg copied such a file. A lost `tools` line would give the agent every tool, so none of
+  these reads as absent:
+  - a key without a value: `tools:` or `model:` alone, `null`, or an empty string;
+  - a number, a boolean, a mapping, an anchor, an alias, a tag, or a block scalar;
+  - a list or a text that wraps;
+  - an item with a comma, as in `tools: [Agent(a, b)]`, where YAML itself splits the list inside the
+    parentheses, or an item such as `- Read, Grep`;
+  - a string with an escape that JSON does not have;
+  - a key that stands twice;
+  - `tools` or `model` in frontmatter in which xchg refuses any line, above the key or below it. The
+    reader takes whole frontmatter or none. So `tools: Read` rejects beside a quoted `description`
+    that wraps, a value with an anchor or a tag, a merge, or a bracket that wraps, though each is good YAML;
+  - a key that a host could find in frontmatter that xchg cannot take apart at all, by the rules of
+    [Preloaded skills](#preloaded-skills).
 - A list in `model`, which Copilot documents, rejects: the IR holds one name.
 - An agent whose file states no description, or one that xchg cannot read, gets its name as the
   description. Both hosts document the key as required, but a tree without it ingested before the
@@ -447,8 +477,14 @@ skills:
   Another host gets none of them, and a `DROPPED` finding names each key. So a file with such a key
   is rewritten even if its facts agree. For `disallowedTools` the finding says that the agent gets
   the tools that it denies.
-- The names of tools and the model of another host have no slot. Each is `DROPPED` with its values.
-  The finding for the tools says that the agent gets every tool on the target.
+- A `NATIVE` list of another host is translated name by name with the table of equivalent names. A
+  name without an equivalent is left out: a server such as `mcp__docs__*` or `docs/*`, a part of a
+  tool such as `Bash(git log *)`, or `Skill`. A `DROPPED` finding for each says that the agent does
+  not get it. So the list can become shorter, and it never becomes `EVERY`.
+- When no name has an equivalent, the agent has no tool. Copilot gets `tools: []`. Claude has no
+  documented form for it, and a file without the key would give the agent every tool. So the agent
+  file is not written for Claude, and a `DROPPED` finding names the agent. The same holds for `NONE`.
+- The model of another host has no slot. It is `DROPPED` with its name.
 - Codex, Amp, and Pi have no agent file that xchg knows. `tools` other than `EVERY` and `model`
   other than `INHERIT` are `DROPPED` there, one finding for each, and the finding for the tools says
   that the agent gets every tool. Their files stay as they were without the facts.

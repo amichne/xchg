@@ -1,0 +1,24 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "amp",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".amp/plugins/review-kit",
+      "files": {
+        "agents/caller.agent.md": "sha256:24f13550d240a7043355064c1fa4b8ccde15d16e24b5b318d93924df7a16e403",
+        "agents/finder.agent.md": "sha256:503fbe5551c98fcbe487ed7f54a157520e8a59a01d7f82cad7ef919fd05fd27e",
+        "agents/planner.agent.md": "sha256:c8c592caf7060b0ae202e05eae3507ec1a42c99e0ab6cf541943f55b928d4a20",
+        "agents/reader.agent.md": "sha256:4ab5fb99d85beeec1dbd77461637f21a897067854ff6f08363520cddd13084f6",
+        "agents/thinker.agent.md": "sha256:9f45727382c75fbf297edb9ae4c1d167910058c279936895c3a53adfc51ccd86",
+        "index.js": "sha256:c82be5c41e62775af207ada07c001edad0f57740589029ba19b9dead9e4862bb",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0",
+        "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa",
+        "skills/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949"
+      },
+      "executables": []
+    }
+  ]
+}

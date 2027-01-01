@@ -1,0 +1,74 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No pi field holds this copilot value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/caller.agent.md",
+    "detail": "Agent 'caller' may use only github/* of copilot: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/finder.agent.md",
+    "detail": "Agent 'finder' may use only Grep, powershell of copilot: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/planner.agent.md",
+    "detail": "Agent 'planner' may use only agent, todo of copilot: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/reader.agent.md",
+    "detail": "Agent 'reader' may use only read, web, docs/search of copilot: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/thinker.agent.md",
+    "detail": "Agent 'thinker' may use no tool: xchg knows no pi field for the tools, so the agent gets every tool on pi"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-caller.md",
+    "detail": "Converted agents/caller.agent.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-finder.md",
+    "detail": "Converted agents/finder.agent.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-planner.md",
+    "detail": "Converted agents/planner.agent.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-reader.md",
+    "detail": "Converted agents/reader.agent.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-thinker.md",
+    "detail": "Converted agents/thinker.agent.md to a Pi prompt that keeps only its description"
+  }
+]

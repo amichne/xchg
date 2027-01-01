@@ -43,12 +43,6 @@
   },
   {
     "plugin": "review-kit",
-    "code": "DROPPED",
-    "subject": "agents/star.agent.md",
-    "detail": "Agent 'star' may use only * of copilot: xchg knows no pi field for the tools, so the agent gets every tool on pi"
-  },
-  {
-    "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": "prompts/example-tools-helper.md",
     "detail": "Converted agents/helper.agent.md to a Pi prompt that keeps only its description"

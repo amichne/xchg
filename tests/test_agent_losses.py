@@ -18,6 +18,7 @@ from xchg.ir import (
     Marketplace,
     NativeModel,
     NativeTools,
+    NoTool,
     OnlyTools,
     Plugin,
 )
@@ -63,10 +64,11 @@ def losses(  # noqa: PLR0913
 @pytest.mark.parametrize(
     ("tools", "said"),
     [
-        (SOME, "READ, SHELL"),
-        (NativeTools("claude", ("Read", "WebFetch")), "Read, WebFetch of claude"),
+        (NoTool(), "no tool"),
+        (SOME, "only READ, SHELL"),
+        (NativeTools("claude", ("Read", "WebFetch")), "only Read, WebFetch of claude"),
     ],
-    ids=["capabilities", "names"],
+    ids=["none", "capabilities", "names"],
 )
 def test_lost_tools_are_dropped_and_mean_every_tool(
     target: str, tools: Tools, said: str, tmp_path: Path
@@ -77,7 +79,7 @@ def test_lost_tools_are_dropped_and_mean_every_tool(
     assert [finding for finding in findings if finding not in others] == [
         (
             Code.DROPPED,
-            f"Agent 'critic' may use only {said}: xchg knows no {target} field for the tools, so "
+            f"Agent 'critic' may use {said}: xchg knows no {target} field for the tools, so "
             f"the agent gets every tool on {target}",
         )
     ]
