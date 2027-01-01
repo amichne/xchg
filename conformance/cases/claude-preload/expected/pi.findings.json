@@ -1,0 +1,38 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/critic.md",
+    "detail": "Agent 'critic' preloads review, plan: xchg knows no pi field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/navigator.md",
+    "detail": "Agent 'navigator' preloads plan: xchg knows no pi field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-critic.md",
+    "detail": "Converted agents/critic.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-navigator.md",
+    "detail": "Converted agents/navigator.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-scout.md",
+    "detail": "Converted agents/scout.md to a Pi prompt that keeps only its description"
+  }
+]

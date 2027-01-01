@@ -124,10 +124,10 @@ loads them.
 | Code | Meaning |
 | --- | --- |
 | `DERIVED` | A required target field, or a skill's `skill.json`, was synthesized, only the target registers a skill or another stored file, or an Amp or Pi catalog cannot name the plugin's directory |
-| `DROPPED` | A value has no slot on the target, or the target cannot hold a hook |
+| `DROPPED` | A value has no slot on the target, such as the skills that an agent preloads, or the target cannot hold a hook |
 | `REFERENCE_ONLY` | The files are copied, but the target does not register them, or xchg carries a `skills` path unread |
 | `OMITTED` | A whole plugin is absent |
-| `REWRITTEN` | Payload bytes changed, such as a root variable, a skill's invocation policy, or its `skill.json`, or a kept hook can do something else on the target |
+| `REWRITTEN` | Payload bytes changed, such as a root variable, a skill's invocation policy, its `skill.json`, or the `skills` of an agent file, or a kept hook can do something else on the target |
 | `UNSUPPORTED` | The target cannot apply a policy; the nearest one was written |
 | `DUPLICATE_NAME` | `check` only: two plugins with components register a skill under the same name |
 | `UNREAD` | `check` only: xchg does not model a value of a registered hook file |
@@ -240,6 +240,41 @@ A malformed file is rejected, and the message names the file:
 | `INVALID_PATTERN` | The pattern is malformed, outside the [portable subset](docs/evaluation.md#portable-regular-expressions), or over one of its limits on repeats and alternatives |
 | `EXAMPLE_MISMATCH` | The example is not one line of printable ASCII, has more than 256 characters, or is not found by the pattern |
 | `UNSUPPORTED_SKILL_FACTS` | `type` or `schemaVersion` is not the one above |
+
+## Preloaded skills
+
+Each `AGENT` component states the skills that the agent starts with. `skills` is required and
+may be empty. Each name is the name of a `SKILL` component of the same plugin, stated once.
+
+```json
+{"kind": "AGENT", "name": "critic", "path": "agents/critic.md", "skills": ["review", "plan"]}
+```
+
+| Host | Where the list is | Projection |
+| --- | --- | --- |
+| Claude, Copilot | `skills` in the frontmatter of the agent file | The file states the list of the IR. A changed file is `REWRITTEN` |
+| Codex, Amp, Pi | xchg knows no field | Each agent with a list is `DROPPED`, with the names of its skills |
+
+Ingest reads a block list with one plain name on each line, or a list in brackets on one line:
+
+```yaml
+skills:
+  - review
+  - plan
+```
+
+An agent file without the key preloads nothing, whatever else its frontmatter holds. A list that
+the IR cannot hold rejects, and the message names the file:
+
+| Code | Meaning |
+| --- | --- |
+| `UNKNOWN_PRELOAD` | A name is no skill that the same plugin registers |
+| `DUPLICATE_PRELOAD` | The list holds a name twice |
+| `UNDECIDABLE_PRELOAD` | `skills` has another form, such as `review, plan` or a quoted name, or xchg cannot read the frontmatter around it without a guess |
+
+A skill that Claude or Copilot does not register after a projection, because of its directory,
+leaves the list with a `DROPPED` finding.
+[Preloaded skills](docs/evaluation.md#preloaded-skills) has the sources and the limits.
 
 ## Contract
 

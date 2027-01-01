@@ -1,0 +1,38 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Amp catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/critic.md",
+    "detail": "Agent 'critic' preloads review, plan: xchg knows no amp field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/navigator.md",
+    "detail": "Agent 'navigator' preloads plan: xchg knows no amp field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/critic.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/navigator.md",
+    "detail": "Amp bundles do not register AGENT components"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "agents/scout.md",
+    "detail": "Amp bundles do not register AGENT components"
+  }
+]

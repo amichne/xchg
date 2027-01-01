@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "origin": "copilot",
   "name": "pairing",
   "owner": {
@@ -45,7 +45,8 @@
         {
           "kind": "AGENT",
           "name": "navigator",
-          "path": "agents/navigator.agent.md"
+          "path": "agents/navigator.agent.md",
+          "skills": []
         },
         {
           "kind": "HOOKS",

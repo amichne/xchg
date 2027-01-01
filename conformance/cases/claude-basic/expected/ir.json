@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "origin": "claude",
   "name": "example-tools",
   "owner": {
@@ -47,7 +47,8 @@
         {
           "kind": "AGENT",
           "name": "reviewer",
-          "path": "agents/reviewer.md"
+          "path": "agents/reviewer.md",
+          "skills": []
         },
         {
           "kind": "COMMAND",

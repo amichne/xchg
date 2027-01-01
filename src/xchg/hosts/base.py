@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import TYPE_CHECKING, Protocol
 
-from xchg import hookformat, invocation, lock, skillfacts
+from xchg import hookformat, invocation, lock, preload, skillfacts
 from xchg.discovery import HostName, Named, found
 from xchg.findings import Code, Finding
 from xchg.hookformat import Format
@@ -20,6 +20,7 @@ from xchg.hooktranslate import (
 )
 from xchg.invocation import Encoding
 from xchg.ir import (
+    Agent,
     Component,
     ComposedSource,
     Hooks,
@@ -32,6 +33,7 @@ from xchg.ir import (
     RemoteSource,
     Skill,
     Source,
+    admit_preloads,
     distinct_skills,
     person,
     person_json,
@@ -101,6 +103,8 @@ class Convention:
     hook_host: HookHost | NoHookFile
     invocation: Encoding
     """Where the host reads a skill's invocation policy."""
+    preload: preload.Slot
+    """Where the host reads the skills that an agent preloads."""
     entry_keys: EntryKeys
     path_fields: frozenset[str]
     """The manifest fields that the host reads as a path in the plugin, or as a list of paths.
@@ -135,6 +139,7 @@ CLAUDE = Convention(
     Format.CLAUDE,
     HookHost.CLAUDE,
     Encoding.FRONTMATTER,
+    preload.Slot.FRONTMATTER,
     EntryKeys(frozenset({"name", "source"})),
     frozenset(
         {
@@ -159,6 +164,7 @@ CODEX = Convention(
     Format.CLAUDE,
     HookHost.CODEX,
     Encoding.OPENAI,
+    preload.Slot.NO_SLOT,
     EntryKeys(frozenset({"name", "source"}), frozenset({"source", "path"})),
     frozenset({"apps", "hooks", "mcpServers", "onboardingSkill", "skills"}),
 )
@@ -169,6 +175,7 @@ COPILOT = Convention(
     Format.COPILOT,
     HookHost.COPILOT,
     Encoding.FRONTMATTER,
+    preload.Slot.FRONTMATTER,
     EntryKeys(frozenset({"name", "source"})),
     frozenset({"agents", "commands", "extensions", "hooks", "lspServers", "mcpServers", "skills"}),
 )
@@ -179,6 +186,7 @@ AMP = Convention(
     Format.CLAUDE,
     NoHookFile.NO_HOOK_FILE,
     Encoding.FRONTMATTER,
+    preload.Slot.NO_SLOT,
     EntryKeys(frozenset({"name", "path"})),
     UNCITED_PATH_FIELDS,
 )
@@ -189,6 +197,7 @@ PI = Convention(
     Format.CLAUDE,
     NoHookFile.NO_HOOK_FILE,
     Encoding.FRONTMATTER,
+    preload.Slot.NO_SLOT,
     EntryKeys(frozenset({"name", "path"})),
     UNCITED_PATH_FIELDS,
 )
@@ -533,6 +542,7 @@ class Builder:
         for skill in (*plugin.of(Skill), *stored):
             self._state_invocation(plugin, skill, result, own=own)
             self._state_facts(plugin, skill, result)
+        self._state_preloads(plugin, scanned, result)
         return Payload(result, hooks)
 
     def _authored_hooks(
@@ -573,20 +583,40 @@ class Builder:
         """Report each stored file that only the target registers, because of where it is.
 
         `stored` is what `payload` returned, without the files that the host module writes.
-        `payload` itself reports the skills, because it also states their policy, so `named`
-        does not need their directory.
+        `payload` itself reports the skills, because it also states their policy.
         """
+        stored = tuple(stored)
         registered = {(component.kind, component.path) for component in plugin.components}
         for kind in Kind:
             for path in found(stored, self.target.name, kind, named):
                 if kind is not Kind.SKILL and (kind, path) not in registered:
-                    self.note(
-                        plugin.name,
-                        Code.DERIVED,
-                        f"{kind.value} {path}",
+                    detail = (
                         "The target registers this file because of its location, but the source "
-                        f"has no {kind.value} component at this path",
+                        f"has no {kind.value} component at this path"
                     )
+                    if kind is Kind.AGENT:
+                        detail += self._stored_preload(plugin, path, stored, named)
+                    self.note(plugin.name, Code.DERIVED, f"{kind.value} {path}", detail)
+
+    def _stored_preload(
+        self, plugin: Plugin, path: str, stored: Iterable[str], named: Named
+    ) -> str:
+        """What a stored agent that the target registers preloads there.
+
+        No component states its list, so the file must. A list that an ingest of the output
+        would reject rejects the projection with the same code.
+        """
+        match self.target.preload:
+            case preload.Slot.NO_SLOT:
+                return ""
+            case preload.Slot.FRONTMATTER:
+                file = self.files[f"{self.places[plugin.name].path}/{path}"]
+                agent = agent_at({path: file}, path, path, plugin.name)
+                skills = found(stored, self.target.name, Kind.SKILL, named)
+                admit_preloads(
+                    plugin.name, (agent,), {skill.rsplit("/", 1)[-1] for skill in skills}
+                )
+                return f"; it preloads {', '.join(agent.skills)}" if agent.skills else ""
 
     def _state_invocation(
         self, plugin: Plugin, skill: Skill, result: dict[str, File], *, own: bool
@@ -645,6 +675,48 @@ class Builder:
         if before.data != dumps(skillfacts.encode(stated)):
             detail += "; the file was also reformatted"
         self.note(plugin.name, Code.REWRITTEN, path, detail)
+
+    def _state_preloads(self, plugin: Plugin, scanned: str | None, result: dict[str, File]) -> None:
+        """Make each agent file state the IR's list, or report the names that the target loses.
+
+        The target finds a preloaded skill by its name, so one that it does not register is lost.
+        """
+        match self.target.preload:
+            case preload.Slot.NO_SLOT:
+                reason = f"xchg knows no {self.target.name} field for this list"
+                for agent in plugin.of(Agent):
+                    self._lose_preload(plugin, agent, agent.skills, reason)
+            case preload.Slot.FRONTMATTER:
+                paths = found(result, self.target.name, Kind.SKILL, Named(skills=scanned))
+                held = {
+                    skill.name
+                    for skill in plugin.of(Skill)
+                    if skill.path in paths and skill.path.rsplit("/", 1)[-1] == skill.name
+                }
+                for agent in plugin.of(Agent):
+                    if agent.skills or agent.path in result:  # a directory states nothing
+                        self._state_preload(plugin, agent, held, result)
+
+    def _state_preload(
+        self, plugin: Plugin, agent: Agent, held: set[str], result: dict[str, File]
+    ) -> None:
+        lost = tuple(name for name in agent.skills if name not in held)
+        reason = f"{self.target.name} registers no such skill of this plugin"
+        self._lose_preload(plugin, agent, lost, reason)
+        wanted = tuple(name for name in agent.skills if name in held)
+        file = component_file(result, agent, plugin.name)
+        data = preload.write(file.data, wanted, f"{plugin.name}: {agent.path}")
+        if data != file.data:
+            result[agent.path] = File(data, file.mode)
+            detail = f"States the skills that the agent preloads as {', '.join(wanted) or 'none'}"
+            self.note(plugin.name, Code.REWRITTEN, agent.path, detail)
+
+    def _lose_preload(
+        self, plugin: Plugin, agent: Agent, lost: tuple[str, ...], reason: str
+    ) -> None:
+        if lost:
+            detail = f"Agent {agent.name!r} preloads {', '.join(lost)}: {reason}"
+            self.note(plugin.name, Code.DROPPED, agent.path, detail)
 
     def register_hooks(
         self,
@@ -1120,6 +1192,11 @@ def skill_at(files: Mapping[str, File], path: str, convention: Convention, plugi
         case SkillFacts(stated, governs):
             policy = invocation.confirm(files, path, encoding, stated, plugin)
             return Skill(name, path, invocation=policy, governs=governs)
+
+
+def agent_at(files: Mapping[str, File], name: str, path: str, plugin: str) -> Agent:
+    """Ingest one agent file of a host that reads the preloaded skills from its frontmatter."""
+    return Agent(name, path, skills=preload.names(files[path].data, f"{plugin}: {path}"))
 
 
 def skills_in(

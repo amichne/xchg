@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "origin": "codex",
   "name": "notebook",
   "provenance": {

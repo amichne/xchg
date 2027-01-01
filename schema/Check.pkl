@@ -51,10 +51,16 @@ function skill(raw: Dynamic): Ir.Skill = (
   governs = module.governs(raw.governs)
 }
 
+function agent(raw: Dynamic): Ir.Agent = (
+  checked(raw, placed + List("skills")).toTyped(Ir.Agent)
+) {
+  skills = array(raw.skills).toList()
+}
+
 function component(raw: Dynamic): Ir.Component =
   let (kind = raw.getPropertyOrNull("kind"))
     if (kind == "SKILL") skill(raw)
-    else if (kind == "AGENT") checked(raw, placed).toTyped(Ir.Agent)
+    else if (kind == "AGENT") agent(raw)
     else if (kind == "COMMAND") checked(raw, placed).toTyped(Ir.Command)
     else if (kind == "HOOKS") checked(raw, placed).toTyped(Ir.Hooks)
     else if (kind == "MCP") checked(raw, placed).toTyped(Ir.Mcp)

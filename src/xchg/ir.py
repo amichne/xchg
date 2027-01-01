@@ -30,10 +30,13 @@ from xchg.layout import LAYOUTS
 from xchg.paths import SKIPPED, PluginPath, canonical, first_nested
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from collections.abc import Set as AbstractSet
+
     from xchg.governs import GovernedAction
 
 TYPE = "XCHG_MARKETPLACE"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MAX_IR_DEPTH = MAX_DEPTH + 5
 """The depth of the deepest IR that ingest prints.
 
@@ -123,6 +126,11 @@ class Skill(_Placed):
 @dataclass(frozen=True, slots=True)
 class Agent(_Placed):
     kind: ClassVar[Kind] = Kind.AGENT
+    skills: tuple[str, ...] = field(kw_only=True)
+    """The names of the skills that the agent preloads, in the order of its author.
+
+    `Plugin` admits only names of its own skills, each once. It may be empty.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,8 +171,32 @@ class Plugin:
     files: tuple[FileRef, ...] = ()
     extensions: JsonObject = field(default_factory=dict[str, Json])
 
+    def __post_init__(self) -> None:
+        admit_preloads(self.name, self.of(Agent), {skill.name for skill in self.of(Skill)})
+
     def of[C: Component](self, kind: type[C]) -> tuple[C, ...]:
         return tuple(c for c in self.components if isinstance(c, kind))
+
+
+def admit_preloads(plugin: str, agents: Iterable[Agent], skills: AbstractSet[str]) -> None:
+    """Reject an agent that preloads a name that is no skill of its plugin, or one name twice.
+
+    Ingest and `decode` both build a `Plugin`, so neither can go around this check.
+    """
+    for agent in agents:
+        seen: set[str] = set()
+        for name in agent.skills:
+            if name not in skills:
+                raise Rejected(
+                    "UNKNOWN_PRELOAD",
+                    f"{plugin}: agent {agent.path!r} preloads {name!r}, "
+                    "which is the name of no SKILL component of this plugin",
+                )
+            if name in seen:
+                raise Rejected(
+                    "DUPLICATE_PRELOAD", f"{plugin}: agent {agent.path!r} preloads {name!r} twice"
+                )
+            seen.add(name)
 
 
 @dataclass(frozen=True, slots=True)
@@ -312,7 +344,9 @@ def _component_json(component: Component) -> JsonObject:
         case Skill():
             result["invocation"] = component.invocation.value
             result["governs"] = governs.encode(component.governs)
-        case Agent() | Command() | Hooks() | Mcp() | Instruction():
+        case Agent():
+            result["skills"] = list[Json](component.skills)
+        case Command() | Hooks() | Mcp() | Instruction():
             pass
     return result
 
@@ -427,7 +461,8 @@ def _component(value: Json, where: str) -> Component:
             governed = governs.decode(raw.get("governs"), where + ".governs")
             return Skill(*placed, invocation=invocation, governs=governed)
         case Kind.AGENT:
-            return Agent(*_placed(raw, where))
+            placed = _placed(raw, where, {"skills"})
+            return Agent(*placed, skills=texts(raw.get("skills"), where + ".skills"))
         case Kind.COMMAND:
             return Command(*_placed(raw, where))
         case Kind.HOOKS:

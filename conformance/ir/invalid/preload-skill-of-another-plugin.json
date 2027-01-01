@@ -1,0 +1,41 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 3,
+  "origin": "claude",
+  "name": "invalid",
+  "plugins": [
+    {
+      "name": "solo",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/solo"
+      },
+      "components": [
+        {
+          "kind": "AGENT",
+          "name": "critic",
+          "path": "agents/critic.md",
+          "skills": [
+            "review"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "other",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/other"
+      },
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "review",
+          "path": "skills/review",
+          "invocation": "IMPLICIT",
+          "governs": []
+        }
+      ]
+    }
+  ]
+}

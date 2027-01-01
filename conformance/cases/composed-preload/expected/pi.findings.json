@@ -1,0 +1,50 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/absent.md",
+    "detail": "Agent 'absent' preloads plan, review: xchg knows no pi field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/agrees.md",
+    "detail": "Agent 'agrees' preloads plan, review: xchg knows no pi field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/differs.md",
+    "detail": "Agent 'differs' preloads plan, review: xchg knows no pi field for this list"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-absent.md",
+    "detail": "Converted agents/absent.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-agrees.md",
+    "detail": "Converted agents/agrees.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-differs.md",
+    "detail": "Converted agents/differs.md to a Pi prompt that keeps only its description"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "prompts/example-tools-emptied.md",
+    "detail": "Converted agents/emptied.md to a Pi prompt that keeps only its description"
+  }
+]

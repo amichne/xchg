@@ -1,0 +1,17 @@
+{
+  "name": "review-kit",
+  "version": "1.0.0",
+  "description": "Review a change.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Review Kit",
+    "shortDescription": "Review a change.",
+    "longDescription": "Review a change.",
+    "developerName": "Example Tools",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ]
+  }
+}

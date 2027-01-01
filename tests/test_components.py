@@ -84,9 +84,9 @@ def test_a_directory_between_hosts_that_share_a_root_variable_is_kept(
 @pytest.mark.parametrize(
     ("origin", "target", "components"),
     [
-        ("claude", "copilot", (Agent("x", "parts/x"),)),
-        ("claude", "pi", (Agent("x", "parts/x"),)),
-        ("pi", "pi", (Agent("x", "parts/x"),)),
+        ("claude", "copilot", (Agent("x", "parts/x", skills=()),)),
+        ("claude", "pi", (Agent("x", "parts/x", skills=()),)),
+        ("pi", "pi", (Agent("x", "parts/x", skills=()),)),
         ("claude", "claude", (Hooks("h", "h.json"), Hooks("x", "parts/x"))),
         ("claude", "codex", (Hooks("x", "parts/x"),)),
         ("codex", "copilot", (Hooks("x", "parts/x"),)),

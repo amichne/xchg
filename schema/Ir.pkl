@@ -1,4 +1,4 @@
-/// The host-neutral marketplace IR, schema version 2.
+/// The host-neutral marketplace IR, schema version 3.
 ///
 /// This module is the language-neutral contract. Implementations decode IR JSON
 /// into their own types; the conformance suite checks that each one accepts and
@@ -191,6 +191,10 @@ class Skill extends Placed {
 
 class Agent extends Placed {
   kind: "AGENT"
+  /// The names of the skills that the agent preloads, in the order of its author. Each is a
+  /// `SKILL` component of the same plugin. A `List` has no default, so a document must state
+  /// an empty one.
+  skills: List<NonEmpty>(isDistinct)
 }
 
 class Command extends Placed {
@@ -218,6 +222,11 @@ class FileRef {
   source: RelativePath
 }
 
+/// Whether each agent preloads only skills that are components of the same plugin.
+const function preloadsOwnSkills(components: List<Component>): Boolean =
+  let (names = components.filterIsInstance(Skill).map((s) -> s.name))
+    components.filterIsInstance(Agent).every((a) -> a.skills.every((s) -> names.contains(s)))
+
 class Plugin {
   name: Identity
   source: Source
@@ -233,7 +242,8 @@ class Plugin {
   components: Listing<Component>(
     if (source is ComposedSource) toList().every((c) -> c.source != null)
     else toList().every((c) -> c.source == null),
-    toList().filterIsInstance(Skill).isDistinctBy((s) -> s.path)
+    toList().filterIsInstance(Skill).isDistinctBy((s) -> s.path),
+    preloadsOwnSkills(toList())
   )
   files: Listing<FileRef>(isEmpty || source is ComposedSource)
   /// Host-owned values keyed by host, then by section, kept for lossless return.
@@ -250,7 +260,7 @@ class Provenance {
 
 class Marketplace {
   type: "XCHG_MARKETPLACE"
-  schemaVersion: Int(this == 2)
+  schemaVersion: Int(this == 3)
   /// The host whose conventions the referenced payload bytes follow.
   origin: Identity
   name: Identity
