@@ -403,8 +403,11 @@ with one plain name on each line, and a list in brackets on one line.
 
   The text after `---` or `...` on one line is a top-level line too, so
   `--- {name: critic, skills: [review]}` rejects. Those two marks and a `%` directive are not the
-  first line that gives the depth. A later `---` line with text, or a `...`, does not end the
-  search, so the word in a second YAML document counts. In a comment line, only a word after a
+  first line that gives the depth. Only a `---` that stands alone on its line, which is where xchg
+  closes the frontmatter, ends the search. A `---` with text or a space after it, or a `...`, does
+  not, so the word in a second YAML document counts, also when that document is indented. Without
+  a closing line the search goes to the end of the file. A byte order mark in the space before a
+  line has no width, because a reader can skip it there. In a comment line, only a word after a
   quote counts, because a string that wraps can hold the `#`. YAML 1.1 ends a line at more
   characters than YAML 1.2, and the search looks at the lines of both.
 - A name that is no skill of the plugin rejects. This is how `invocation` treats an input that the

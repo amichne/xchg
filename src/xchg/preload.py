@@ -43,9 +43,10 @@ _NO_TEXT_IN_IT = re.compile(r"[ \t]*(?:#[^\"']*)?")
 _ITEM = re.compile(rf"(?P<indent> *)- +(?P<name>[^#]*?)[ \t]*{_COMMENT}")
 _FLOW = re.compile(rf"\[(?P<names>[^\[\]#]*)\]{_COMMENT}")
 _BEFORE = re.compile(r"[\ufeff\s]*")
+_INDENT = re.compile(r"[ \t\ufeff]*")
+"""The space before a line. A reader can skip a byte order mark there, and it has no width."""
 _MARK = re.compile(r"(?:---|\.\.\.)(?:[ \t](?P<content>.*))?")
 """A line that starts or ends a YAML document. What follows the mark is content."""
-_CLOSING = re.compile(r"---[ \t]*")
 _BREAKS = (re.compile(r"\r\n|[\n\r]"), re.compile(r"\r\n|[\n\r\x85\u2028\u2029]"))
 """What ends a line in YAML 1.2, and in YAML 1.1. Where one reader sees `---`, the other may not."""
 _ESCAPED = re.compile(r"\\(?:x([0-9A-Fa-f]{2})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8}))")
@@ -184,29 +185,37 @@ def _refused(text: str, reason: str) -> Opaque | Undecidable:
 
 
 def _may_hold_key(text: str) -> bool:
-    spelled = _ESCAPED.sub(_unescaped, _BEFORE.sub("", text, count=1))
+    """Look up to the line that closes the frontmatter for `frontmatter.split`, or to the end.
+
+    No other line ends the search, so a key that the frame of xchg holds is always in it.
+    """
+    opening, *below = blockyaml.split(_BEFORE.sub("", text, count=1))
+    inside = takewhile(lambda line: blockyaml.bare(line) != DELIMITER, below)
+    spelled = _ESCAPED.sub(_unescaped, "".join((opening, *inside)))
     return any(_shows_key(breaks.split(spelled)) for breaks in _BREAKS)
 
 
 def _shows_key(document: list[str]) -> bool:
     """Look at the lines that are no deeper than the first one, where top-level keys are.
 
-    The content of a `---` line is one of them too. A mark and a directive have no depth.
+    The content of a `---` line is one of them too. A mark and a directive have no depth. Below a
+    mark, another document can be deeper, so its first line can raise the depth.
     """
     top: list[str] = []
     lines: list[str] = []
-    depth: int | None = None
-    opening, *below = document
-    for line in (opening, *takewhile(lambda line: not _CLOSING.fullmatch(line), below)):
+    depth, starts = 0, True
+    for raw in document:
+        line = _INDENT.sub(_unmarked, raw, count=1)
         mark = _MARK.fullmatch(line)
         content = line if mark is None else mark["content"] or ""
         if not _NO_TEXT_IN_IT.fullmatch(content):
             lines.append(content)
+        starts = starts or mark is not None
         if _BLANK.fullmatch(content):
             continue
-        if depth is None and mark is None and not line.startswith("%"):
-            depth = _column(line)
-        if depth is None or mark is not None or _column(line) <= depth:
+        if starts and mark is None and not line.startswith("%"):
+            depth, starts = max(depth, _column(line)), False
+        if mark is not None or _column(line) <= depth:
             top.append(content.lstrip(" \t"))
     if any(_KEY_FIRST.match(line) for line in top):
         return True
@@ -214,6 +223,10 @@ def _shows_key(document: list[str]) -> bool:
         return False
     whole = "\n".join(lines)
     return any(_SCALAR.search(form) for form in (whole, _FOLD.sub("", whole)))
+
+
+def _unmarked(space: re.Match[str]) -> str:
+    return space[0].replace("\ufeff", "")
 
 
 def _column(line: str) -> int:

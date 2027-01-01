@@ -198,6 +198,18 @@ HIDDEN_KEY = {
     "below a second opening line": b"---\n--- # agent\n  skills: [review]\n---\n",
     "below a document end": b"---\n...\n  skills: [review]\n---\n",
     "below a directive": b"---\n%YAML 1.1\n--- # agent\n  skills: [review]\n---\n",
+    "after a byte order mark below the delimiter": (b"---\n\xef\xbb\xbfskills: [review]\n---\n"),
+    "after a byte order mark that hides the depth": (
+        b"---\n\xef\xbb\xbf  name: critic\n  skills: [review]\n...\n---\n"
+    ),
+    "in an indented second document": (b"---\nname: x\n--- # two\n  skills: [review]\n---\n"),
+    "in an indented document below a document end": (
+        b"---\nname: x\n...\n  skills: [review]\n---\n"
+    ),
+    "below a second opening line with a space": b"---\n--- \nskills: [review]\n---\n",
+    "below a delimiter that ends at a carriage return": (
+        b"---\nname: x\r---\rskills: [review]\n---\n"
+    ),
     "after a string that wraps at a number sign": (
         b'---\n{name: "a\n  # b", skills: [review]}\n---\n'
     ),
