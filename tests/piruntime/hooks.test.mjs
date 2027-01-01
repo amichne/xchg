@@ -332,10 +332,18 @@ test("a group that became empty later gets no kill at the end of a session", asy
   const { work, replay } = await plugin(t, "PRE_TOOL", [
     script("until [ -e go ]; do sleep 0.01; done </dev/null >/dev/null 2>&1 &"),
   ]);
-  const { mock } = t.mock.method(process, "kill");
+  // A group whose last process nobody reaps never becomes empty for the system. That is up to the
+  // first process of the machine, so this test says itself when the group is empty.
+  const kill = process.kill.bind(process);
+  let empty = false;
+  const { mock } = t.mock.method(process, "kill", (to, signal) => {
+    if (to < 0 && empty) throw Object.assign(new Error("kill ESRCH"), { code: "ESRCH" });
+    return kill(to, signal);
+  });
   await replay(event("tool_call write"));
   assert.equal(process.listenerCount("exit"), before + 1);
   writeFileSync(join(work, "go"), "");
+  empty = true;
   for (let i = 0; i < 1000 && process.listenerCount("exit") > before; i++) await pause(10);
   await replay(event("session_shutdown"));
   const signals = mock.calls.map((call) => call.arguments).filter(([to]) => to < 0);
