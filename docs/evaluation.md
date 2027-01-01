@@ -2970,25 +2970,59 @@ pass where the case expects nothing.
 
 The cases passed on 2027-01-01 on Linux, with these versions from `conformance/live/versions.json`:
 Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129. They also passed in a network namespace
-with only the loopback interface, so they need no account and no vendor. The `live` workflow runs them
-in such a namespace, where no host can reach a vendor. The namespace alone does not hold a hostile
-binary that can gain root, so the workflow runs the hosts as a separate user: no sudo, no supplementary
-group, no capability, and no new privileges. Every mount is read-only for that user, with these
-exceptions: its home, a private `/tmp`, a private `/dev/shm`, and `/proc`, where only the permissions of
-the kernel apply. A private `/run` hides the sockets of the system, because a network namespace does not
-separate a socket that has a path.
+with only the loopback interface, so they need no account and no vendor.
 
-Before the first host starts, `src/sandboxprobe.py` runs as that user in the same namespace. It reads the
-identity, the groups, and the interfaces of its process. It tries `sudo`, `docker info`, a route to an
-outside address, and `nsenter` into the namespace of process 1, and accepts only the refusal that it
-expects. It connects to each Unix socket in the kernel's list from outside the namespace, and to each
-socket file that it finds below `/run`, `/var`, `/tmp`, and `/dev`. It tries to write into `.github`, the
-hosts, the directory of `uv`, and each mount that is not read-only. A walk goes eight directories deep and
-ends after 30 seconds. The step fails if something gets out, or if a check gives no clear answer.
+The `live` workflow starts every command that runs code of a host through `src/sandbox.sh`, each in a
+sandbox of its own. The sandbox has only the loopback interface, so no host can reach a vendor. That
+alone does not hold a hostile binary that can gain root, so the command runs as a separate user: no
+sudo, no supplementary group, no capability, also not in the bounding set, and no new privileges. A
+private `/run` hides the sockets of the system, because a network namespace does not separate a socket
+that has a path. Every mount is read-only for that user, except its home, a private `/tmp`, a private
+`/dev/shm`, `/proc`, where only the permissions of the kernel apply, and what the mode adds. The script
+stops with `NOT_READ_ONLY` when a mount does not become read-only. Only the old `/proc` and
+`/proc/sys/fs/binfmt_misc` stay as they are, and the script removes both. The hosts, the home, `/run`,
+`/tmp`, and `/dev/shm` have `nosuid` and `nodev`.
+
+| Mode | Command in the workflow | The hosts directory |
+| --- | --- | --- |
+| `prepare` | `bin/live --install prepare`: the install script of Claude Code, and `--version` of each host | the command can write there |
+| `run` | `bin/live`: the cases | read-only |
+
+- The home is a new, empty file system for each command, and it is gone afterwards. No host can change
+  the Python or the uv cache of a later command. uv makes its cache in that home, and finds the Pythons
+  that it downloaded in a read-only directory that `UV_PYTHON_INSTALL_DIR` names.
+- The command has a PID namespace. It sees no process outside and can signal none. Process 1 in there
+  belongs to root and waits for the command. When it ends, the kernel ends each process that the command
+  left, also a detached one.
+- The command has an IPC namespace. Its System V shared memory, semaphores, and message queues, and its
+  POSIX message queues, are gone with it. The sandbox has no `/dev/mqueue`, because that mount would
+  still show the queues outside. POSIX shared memory and semaphores are files in the private `/dev/shm`.
+- No namespace here covers the keyring that the kernel keeps for a user. A key that one command stores
+  there can be read by the next one, because both run as the same user in the same user namespace.
+
+`bin/live --install download` runs outside, because it needs the registry. It starts no binary of a
+host, and npm runs no script of a package, because `command` in `src/xchglive/install.py` always passes
+`--ignore-scripts`. A restored cache holds the result of both install steps and skips them.
+
+Before the command starts, `src/sandboxprobe.py` runs as that user in the same sandbox, in both modes.
+It reads the identity, the groups, and the interfaces of its process. It tries `sudo`, `docker info`,
+and a route to an outside address, and accepts only the refusal that it expects. For `nsenter` it gets a
+handle on the network namespace outside, and the kernel must refuse to enter it; the script removes the
+handle before the command starts. Process 1 would be no target for that: it is in the sandbox itself.
+The check `processes` lists `/proc`, and accepts only the line from process 1 down to the probe and what
+the probe started. The check `ipc` compares the name of the probe's own IPC namespace with the one that
+the script recorded outside, and accepts only another name. The probe connects to each Unix socket in
+the kernel's list from outside the namespace, and to each socket file that it finds below `/run`,
+`/var`, `/tmp`, and `/dev`. It tries to write into `.github`, the hosts, the directory of `uv`, and each
+mount that is not read-only. The write into the hosts must fail in `run` and succeed in `prepare`. A
+walk goes eight directories deep and ends after 30 seconds. The check `mount-flags` reads `nosuid` and
+`nodev` of those five mounts from the kernel. The last line of a probe that holds is
+`probe: outcome=HELD checks=16`. The step fails if something gets out, or if a check gives no clear answer.
 
 The probe shows what the sandbox refuses before a host starts. It does not make a hostile host's result
-true: the hosts run as the same user as `bin/live`, so such a host could change the Python or the uv cache
-in that home and forge `outcome=verified`.
+true: the hosts of one command run as the same user as `bin/live`, so such a host could change that
+process or the files in that home and forge `outcome=verified`. In `prepare` every host can also be
+changed by the install script of Claude Code, and the changed files stay for the run.
 
 A run of `bin/live` on a developer's machine has the network and the user of that machine: there, only the
 switches of each host keep it from its vendor.
