@@ -1581,7 +1581,8 @@ edited tree on purpose, delete its lock.
     `'It's a file'` the outer quotes go. A comment stays in a line that YAML refuses and after a
     list or a mapping in brackets.
   - An agent without a description gets its name in the prompt, with a `DERIVED` finding. So does
-    one whose description is null: no value, `~`, or `null`.
+    one whose description is null or empty: no value, `~`, `null`, `""`, or a block scalar without
+    text.
   - These descriptions also get the name of the agent, and a `DERIVED` finding with the reason:
     - A value that starts with a tag (`!`) or an anchor (`&a`), and an alias (`*a`) when a line
       above has its anchor. Readers differ on a tag, and the line is not the text.

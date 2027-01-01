@@ -22,10 +22,9 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
-from xchg import blockyaml, hookformat, yamltext
+from xchg import agentfile, hookformat
 from xchg.discovery import Named
 from xchg.findings import Code
-from xchg.frontmatter import DELIMITER, Framed, Unclear, Unframed, split
 from xchg.hookformat import Format
 from xchg.hosts.base import (
     PI,
@@ -519,36 +518,8 @@ def _agent(document: str) -> tuple[Reading, str]:
 
     The body is the whole file when xchg does not know where the frontmatter ends.
     """
-    description, body = _parts(document)
+    description, body = agentfile.parts(document)
     return description, body.strip() + "\n"
-
-
-def _with_plain_end(document: str) -> str:
-    """The document without the spaces after the `---` that closes its frontmatter.
-
-    YAML ends the first document at that line too.
-    """
-    lines = blockyaml.split(document)
-    if not lines or blockyaml.bare(lines[0]) != DELIMITER:
-        return document
-    for number, line in enumerate(lines[1:], start=1):
-        bare = blockyaml.bare(line)
-        if bare.rstrip(" \t") == DELIMITER:
-            lines[number] = DELIMITER + line[len(bare) :]
-            break
-    return "".join(lines)
-
-
-def _parts(document: str) -> tuple[Reading, str]:
-    match split(_with_plain_end(document)):
-        case Unframed():
-            return Missing(), document
-        case Unclear(reason):
-            return Unread(reason), document
-        case Framed(lines, end) as frame:
-            if any(line.startswith(DELIMITER) for line in frame.inner):
-                return Unread("the frontmatter has another line that starts with '---'"), document
-            return yamltext.read(frame.inner, "description"), "".join(lines[end + 1 :])
 
 
 def _stem(path: str) -> str:

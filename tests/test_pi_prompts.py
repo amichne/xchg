@@ -69,9 +69,6 @@ READ = {
     "single-quoted that wraps below the key": (" # c\n  'Find\n\n  files.'", "Find\nfiles."),
     "double-quoted with a comment that touches it": ('"Find"#c', "Find"),
     "double-quoted with two halves of a character": ('"\\ud83d\\ude00"', "\U0001f600"),
-    "empty": ('""', ""),
-    "an empty block scalar": ("|", ""),
-    "an empty block scalar with a blank line": (">-\n", ""),
     "literal with a tab": ("|\n  Find\n  \tfiles.", "Find\n\tfiles.\n"),
     "folded with a tab": (">\n  Find\n  \tfiles.\n  Now.", "Find\n\tfiles.\nNow.\n"),
     "literal below the key": ("\n  |\n  Find\n  files.", "Find\nfiles.\n"),
@@ -418,7 +415,10 @@ def test_an_alias_of_an_anchor_above_gets_a_finding(tmp_path: Path) -> None:
     [
         BODY,
         f"---\nname: scout\n---\n{BODY}",
-        *(f"---\ndescription: {value}\n---\n{BODY}" for value in ("# c", "~", "null", "NULL # c")),
+        *(
+            f"---\ndescription: {value}\n---\n{BODY}"
+            for value in ("# c", "~", "null", "NULL # c", '""', "''", "|", ">-\n")
+        ),
         f"---\ndescription:\n  null\n---\n{BODY}",
     ],
 )
