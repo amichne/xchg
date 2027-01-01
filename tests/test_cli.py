@@ -465,16 +465,21 @@ def test_projection_applies_the_depth_limit_to_a_sidecar_it_copies(tmp_path: Pat
     assert not out.exists()
 
 
-@pytest.mark.parametrize("name", ["agents/critic.md", "hooks/hooks.json"])
-def test_a_translated_file_that_is_not_utf_8_is_rejected_by_name(name: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("name", "code", "reason"),
+    [
+        ("agents/critic.md", "UNDECIDABLE_MODEL", ": the file is not UTF-8"),
+        ("hooks/hooks.json", "NOT_UTF_8", " is not UTF-8"),
+    ],
+)
+def test_a_translated_file_that_is_not_utf_8_is_rejected_by_name(
+    name: str, code: str, reason: str, tmp_path: Path
+) -> None:
     source = claude_tree(tmp_path)
     path = source / "plugins/review-kit" / name
     path.parent.mkdir(exist_ok=True)
     _ = path.write_bytes(b"---\nmodel: \xff\n---\n")
-    assert refused("convert", source, tmp_path / "out") == (
-        "NOT_UTF_8",
-        f"review-kit: {name} is not UTF-8",
-    )
+    assert refused("convert", source, tmp_path / "out") == (code, f"review-kit: {name}{reason}")
 
 
 @pytest.mark.parametrize(

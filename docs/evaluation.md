@@ -356,6 +356,75 @@ different guarantee:
   process for a document from an author whom you do not trust. Its own `--timeout` does not
   interrupt a search.
 
+### Facts of an agent
+
+An `AGENT` component states what its host reads in the agent file: `description`, `tools`, `model`,
+and [`skills`](#preloaded-skills). Each one is required, so no fact is absent without a word.
+
+| Field | Values |
+| --- | --- |
+| `description` | Text that is not empty. It can have line breaks and any other character that JSON holds, because a block scalar gives such a text. A host file always has it on one line, as a string with escapes |
+| `tools` | `EVERY`: the agent has every tool of the host. `ONLY` with `names`: some of `READ`, `SEARCH`, `FILE_EDIT`, and `SHELL`, in this order and each once, so one set has one spelling. `NATIVE` with `host` and `names`: the tool names of one host as they stand |
+| `model` | `INHERIT`: the host chooses. `NATIVE` with `host` and `name`: a name that is good on that host only |
+
+A document with an illegal value rejects: `EMPTY_DESCRIPTION`, `EMPTY_TOOLS` for a list without a
+name, `DUPLICATE_TOOL`, `UNORDERED_TOOLS`, and `UNKNOWN_CAPABILITY`. `Ir.pkl` has the same rules.
+
+The documentation of the hosts was read on 2027-01-01. No host session ran, so each row is a
+documentation fact.
+
+| Host | Key | What the documentation says | Page |
+| --- | --- | --- | --- |
+| Claude | `tools` | "Tools the subagent can use, as a comma-separated string such as `Read, Grep, Bash` or a YAML list. Inherits every tool available to subagents if omitted." | <https://code.claude.com/docs/en/sub-agents.md> |
+| Claude | `model` | "Model to use: `sonnet`, `opus`, `haiku`, `fable`, a full model ID such as `claude-opus-5-5`, or `inherit`." | the same |
+| Claude | both, in a plugin | `tools` and `model` are in the list "Supported fields" | <https://code.claude.com/docs/en/plugins/components.md> |
+| Copilot | `tools` | "Supports both a comma separated string and yaml string array. If unset, defaults to all tools." "All aliases are case insensitive" | <https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-agents-configuration.md> |
+| Copilot | `model` | "If unset, inherits the default model." | the same |
+
+**Names of tools.** `agenttools.py` has one table for each host, and a test compares it with this
+one. A capability stands for all the tools in its cell. Of a tool with several names, any one
+counts, and projection writes the first.
+
+| Capability | Claude | Copilot |
+| --- | --- | --- |
+| `READ` | `Read` | `read` |
+| `SEARCH` | `Grep` and `Glob` | `search` |
+| `FILE_EDIT` | `Edit` and `Write` | `edit` |
+| `SHELL` | `Bash` | `execute`, `shell`, or `bash` |
+
+The names of Claude are those of its page. Those of Copilot are in the table "Tool aliases" of its
+page: `read` is "Read file contents", `search` is "Search for files or text in files", `edit` is
+"Allow LLM to edit", and `execute` is "Execute a command in the appropriate shell for the operating
+system", with the compatible aliases `shell` and `Bash`. xchg compares the names of Copilot without
+their case. It does not read the other compatible aliases, such as `Grep`, `Write`, and
+`powershell`, as a capability. They stay `NATIVE`.
+
+**Ingest.** Only the ingests of Claude and Copilot give an agent.
+
+- A list of tools is `ONLY` when it has every tool of some capabilities and no other tool. `Grep`
+  without `Glob` is `NATIVE`: as `SEARCH` it would come back with a tool that its author left out.
+  One unknown name, such as `WebFetch`, makes the whole list `NATIVE`. So no name is lost, and a
+  name never stands beside a capability that the host would read in another way.
+- `["*"]` on Copilot is `NATIVE` too. The page says that it means every tool, as does a file without
+  the key.
+- No key gives `EVERY` and `INHERIT`. So does `model: inherit`.
+- `tools` can be names with commas between them, a list in brackets, or a block list. Each name is
+  plain or quoted, and each value or item is on one line. A comma in parentheses is a part of a
+  name, as in `Agent(worker, researcher)`. `model` is one plain or quoted name.
+- Any other value rejects, with `UNDECIDABLE_TOOLS` or `UNDECIDABLE_MODEL`: no value, a number or a
+  boolean, a list that wraps, an anchor, or a string with an escape that JSON does not have. So does
+  a file whose frontmatter xchg cannot read and in which a host could find the key, by the rules of
+  [Preloaded skills](#preloaded-skills). A lost `tools` line would give the agent every tool. So
+  `tools: Read` below a quoted description that wraps rejects.
+- `tools: []` rejects with `EMPTY_TOOLS`. Copilot documents it as an agent without tools. The IR
+  has no such case, and `EVERY` would say the opposite.
+- A list in `model`, which Copilot documents, rejects: the IR holds one name.
+- An agent whose file states no description, or one that xchg cannot read, gets its name as the
+  description. Both hosts document the key as required, but a tree without it ingested before the
+  IR had the field. The page of Claude says that an agent whose frontmatter does not parse "can
+  still load", without its fields. Ingest has no findings, so Pi reports the name as `DERIVED`, as
+  before.
+
 ### Preloaded skills
 
 An agent can start with the whole text of some skills in its context. `Agent.skills` holds their
@@ -380,7 +449,8 @@ documentation fact.
 The documentation of Copilot disagrees with itself: the two GitHub reference tables of agent keys
 have no `skills`. xchg follows the changelog, which names the version that added the key.
 
-**Ingest.** `preload.py` is the only reader, for Claude and Copilot alike. It accepts a block list
+**Ingest.** `preload.py` is the only reader, for Claude and Copilot alike. `headerkey.py` finds the
+key for it, and the keys `tools` and `model` by the same rules. The reader accepts a block list
 with one plain name on each line, and a list in brackets on one line.
 
 - Every other form of the value rejects with `UNDECIDABLE_PRELOAD`. Both hosts document a list, so
@@ -470,7 +540,7 @@ ingest would reject rejects the projection with the same code.
 - A list of more than 32 names is written whole. No finding says that Claude reads only the first
   32.
 - The IR has no delegation class for an agent, because no host has a parameter for one. The other
-  keys of an agent file, such as `tools`, are copied and have no field in the IR.
+  keys of an agent file, such as `color`, are copied and have no field in the IR.
 
 ### Checks of a tree
 

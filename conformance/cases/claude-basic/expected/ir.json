@@ -53,7 +53,9 @@
             "type": "EVERY"
           },
           "model": {
-            "type": "INHERIT"
+            "type": "NATIVE",
+            "host": "claude",
+            "name": "sonnet"
           },
           "skills": []
         },

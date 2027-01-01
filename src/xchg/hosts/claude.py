@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from xchg import agenttools
 from xchg.discovery import CLAUDE_HOOKS, CLAUDE_MCP, CLAUDE_SKILLS, Named, component_at, found
 from xchg.findings import Code
 from xchg.hosts.base import (
@@ -143,7 +144,13 @@ class Claude:
         components: list[Component] = [
             *skills_in(files, named, CLAUDE, name),
             *(
-                agent_at(files, key.removeprefix("agents/").removesuffix(".md"), key, name)
+                agent_at(
+                    files,
+                    key.removeprefix("agents/").removesuffix(".md"),
+                    key,
+                    agenttools.CLAUDE,
+                    name,
+                )
                 for key in found(files, CLAUDE.name, Kind.AGENT, named)
             ),
             *(

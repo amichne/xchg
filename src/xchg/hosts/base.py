@@ -7,7 +7,8 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import TYPE_CHECKING, Protocol
 
-from xchg import agentfile, hookformat, invocation, lock, preload, skillfacts
+from xchg import agentfile, agenttools, hookformat, invocation, lock, preload, skillfacts
+from xchg.agenttools import NoAgentFile, ToolTable
 from xchg.discovery import HostName, Named, found
 from xchg.findings import Code, Finding
 from xchg.hookformat import Format
@@ -23,9 +24,7 @@ from xchg.ir import (
     Agent,
     Component,
     ComposedSource,
-    EveryTool,
     Hooks,
-    InheritedModel,
     Kind,
     LocalSource,
     Marketplace,
@@ -105,8 +104,8 @@ class Convention:
     hook_host: HookHost | NoHookFile
     invocation: Encoding
     """Where the host reads a skill's invocation policy."""
-    preload: preload.Slot
-    """Where the host reads the skills that an agent preloads."""
+    agent_file: ToolTable | NoAgentFile
+    """The names of tools in the agent files of the host. Such a file states each fact of an agent."""
     entry_keys: EntryKeys
     path_fields: frozenset[str]
     """The manifest fields that the host reads as a path in the plugin, or as a list of paths.
@@ -141,7 +140,7 @@ CLAUDE = Convention(
     Format.CLAUDE,
     HookHost.CLAUDE,
     Encoding.FRONTMATTER,
-    preload.Slot.FRONTMATTER,
+    agenttools.CLAUDE,
     EntryKeys(frozenset({"name", "source"})),
     frozenset(
         {
@@ -166,7 +165,7 @@ CODEX = Convention(
     Format.CLAUDE,
     HookHost.CODEX,
     Encoding.OPENAI,
-    preload.Slot.NO_SLOT,
+    NoAgentFile.NO_AGENT_FILE,
     EntryKeys(frozenset({"name", "source"}), frozenset({"source", "path"})),
     frozenset({"apps", "hooks", "mcpServers", "onboardingSkill", "skills"}),
 )
@@ -177,7 +176,7 @@ COPILOT = Convention(
     Format.COPILOT,
     HookHost.COPILOT,
     Encoding.FRONTMATTER,
-    preload.Slot.FRONTMATTER,
+    agenttools.COPILOT,
     EntryKeys(frozenset({"name", "source"})),
     frozenset({"agents", "commands", "extensions", "hooks", "lspServers", "mcpServers", "skills"}),
 )
@@ -188,7 +187,7 @@ AMP = Convention(
     Format.CLAUDE,
     NoHookFile.NO_HOOK_FILE,
     Encoding.FRONTMATTER,
-    preload.Slot.NO_SLOT,
+    NoAgentFile.NO_AGENT_FILE,
     EntryKeys(frozenset({"name", "path"})),
     UNCITED_PATH_FIELDS,
 )
@@ -199,7 +198,7 @@ PI = Convention(
     Format.CLAUDE,
     NoHookFile.NO_HOOK_FILE,
     Encoding.FRONTMATTER,
-    preload.Slot.NO_SLOT,
+    NoAgentFile.NO_AGENT_FILE,
     EntryKeys(frozenset({"name", "path"})),
     UNCITED_PATH_FIELDS,
 )
@@ -628,11 +627,11 @@ class Builder:
         No component states its list, so the file must. A list that an ingest of the output
         would reject rejects the projection with the same code.
         """
-        match self.target.preload:
-            case preload.Slot.NO_SLOT:
+        match self.target.agent_file:
+            case NoAgentFile():
                 return ""
-            case preload.Slot.FRONTMATTER:
-                agent = agent_at(written, path, path, plugin.name)
+            case ToolTable() as table:
+                agent = agent_at(written, path, path, table, plugin.name)
                 skills = found(written, self.target.name, Kind.SKILL, named)
                 admit_preloads(
                     plugin.name, (agent,), {skill.rsplit("/", 1)[-1] for skill in skills}
@@ -703,12 +702,12 @@ class Builder:
         The target finds a preloaded skill by its name, so one that it does not register is lost.
         An agent that it does not register starts with no skill at all.
         """
-        match self.target.preload:
-            case preload.Slot.NO_SLOT:
+        match self.target.agent_file:
+            case NoAgentFile():
                 reason = f"xchg knows no {self.target.name} field for this list"
                 for agent in plugin.of(Agent):
                     self._lose_preload(plugin, agent, agent.skills, reason)
-            case preload.Slot.FRONTMATTER:
+            case ToolTable():
                 paths = found(result, self.target.name, Kind.SKILL, named)
                 held = {
                     skill.name
@@ -1221,16 +1220,18 @@ def skill_at(files: Mapping[str, File], path: str, convention: Convention, plugi
             return Skill(name, path, invocation=policy, governs=governs)
 
 
-def agent_at(files: Mapping[str, File], name: str, path: str, plugin: str) -> Agent:
-    """Ingest one agent file of a host that reads the preloaded skills from its frontmatter."""
-    data = files[path].data
+def agent_at(
+    files: Mapping[str, File], name: str, path: str, table: ToolTable, plugin: str
+) -> Agent:
+    """Ingest one agent file of the host that has these tools."""
+    data, where = files[path].data, f"{plugin}: {path}"
     return Agent(
         name,
         path,
         description=agentfile.description(data, name),
-        tools=EveryTool(),
-        model=InheritedModel(),
-        skills=preload.names(data, f"{plugin}: {path}"),
+        tools=agenttools.read(data, table, where),
+        model=agentfile.model(data, table.host, where),
+        skills=preload.names(data, where),
     )
 
 

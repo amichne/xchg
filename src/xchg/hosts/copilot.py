@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, assert_never
 
+from xchg import agenttools
 from xchg.discovery import Named, found
 from xchg.findings import Code
 from xchg.hosts.base import (
@@ -346,7 +347,7 @@ def _components(
     agents = found(files, COPILOT.name, Kind.AGENT, named)
     components: list[Component] = [
         *skills,
-        *(agent_at(files, _agent_name(key), key, plugin) for key in agents),
+        *(agent_at(files, _agent_name(key), key, agenttools.COPILOT, plugin) for key in agents),
     ]
     hooks = manifest.get("hooks")
     if isinstance(hooks, str):

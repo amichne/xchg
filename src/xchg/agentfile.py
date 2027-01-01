@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from xchg import blockyaml, yamltext
+from xchg import blockyaml, headervalue, yamltext
 from xchg.frontmatter import DELIMITER, Framed, Unclear, Unframed, split
+from xchg.headerkey import Absent, Found, Opaque, Undecidable, find
+from xchg.ir import InheritedModel, Model, NativeModel
+from xchg.jsonvalue import Rejected
 from xchg.yamltext import Missing, Text, Unread
 
 if TYPE_CHECKING:
@@ -50,6 +53,25 @@ def parts(document: str) -> tuple[Reading, str]:
                 return Unread("the frontmatter has another line that starts with '---'"), document
             reading = yamltext.read(frame.inner, "description")
             return Missing() if reading == Text("") else reading, "".join(lines[end + 1 :])
+
+
+def model(data: bytes, host: str, where: str) -> Model:
+    """The model that the agent file names. A file that cannot hold the key names none."""
+    match find(data, "model"):
+        case Absent() | Unframed() | Opaque():
+            return InheritedModel()
+        case Undecidable(reason):
+            raise Rejected("UNDECIDABLE_MODEL", f"{where}: {reason}")
+        case Found(entry=entry):
+            match headervalue.text(entry):
+                case None:
+                    raise Rejected(
+                        "UNDECIDABLE_MODEL", f"{where}: 'model' must be one name on one line"
+                    )
+                case "inherit":
+                    return InheritedModel()
+                case name:
+                    return NativeModel(host, name)
 
 
 def _with_plain_end(document: str) -> str:

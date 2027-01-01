@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, assert_never
 from xchg import agentfile, hookformat
 from xchg.discovery import Named
 from xchg.findings import Code
+from xchg.headervalue import quoted
 from xchg.hookformat import Format
 from xchg.hosts.base import (
     PI,
@@ -89,8 +90,6 @@ DEFAULT_TIMEOUT = 30
 GENERATED = {"name", "version", "description", "type", "keywords", "pi"}
 NPM_FIELDS = ("homepage", "repository", "license")
 _RUNTIME_FORM = re.compile(r"^import \{ register \} from '\./(?P<runtime>[^']+)';$", re.MULTILINE)
-_NOT_RAW = re.compile("[\x7f-\x9f\u2028\u2029\ufeff\ufffe\uffff]")
-"""The characters that JSON keeps in a string, and that end a line or are refused in some YAML."""
 _ADAPTER = "import.meta.url)), "
 _SIMPLE_FORM = re.compile(
     r"^const instructions = (?P<instructions>\[.*?\]);$", re.MULTILINE | re.DOTALL
@@ -455,7 +454,7 @@ class Pi:
                         f"The prompt has the agent's name as its description, because xchg cannot"
                         f" read the one in {agent.path}: {reason}",
                     )
-            header = f"---\ndescription: {_double_quoted(description)}\n---\n"
+            header = f"---\ndescription: {quoted(description)}\n---\n"
             data = (header + body).encode()
             existing = files.get(target)
             if existing is not None and existing.data != data:
@@ -505,12 +504,6 @@ def _unregistered_reason(component: Component) -> str | None:
         case Mcp():
             return "Pi packages do not register MCP"
     assert_never(component)
-
-
-def _double_quoted(text: str) -> str:
-    """A string that JSON and each YAML version read as this text."""
-    quoted = json.dumps(text, ensure_ascii=False)
-    return _NOT_RAW.sub(lambda match: f"\\u{ord(match[0]):04x}", quoted)
 
 
 def _agent(document: str) -> tuple[Reading, str]:
