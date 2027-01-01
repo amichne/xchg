@@ -17,10 +17,14 @@ from typing import TYPE_CHECKING, Protocol, override
 
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, array, load, obj, text
+from xchglive.livecase import TextAnswer
 from xchglive.observation import LOG_VARIABLE, Observation, parse_log
 from xchglive.provider import FakeProvider, Progress
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from xchglive.directory import Directory
     from xchglive.install import Pin
     from xchglive.livecase import Session
     from xchglive.observation import LiveHost
@@ -35,6 +39,13 @@ _SHOWN = 2000
 @dataclass(frozen=True, slots=True)
 class Ran:
     observation: Observation
+
+
+@dataclass(frozen=True, slots=True)
+class Installed:
+    """A binary that reports the pinned version."""
+
+    version: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -245,7 +256,29 @@ class Driver(Protocol):
         ...
 
 
-def run_host(driver: Driver, pin: Pin, setup: Setup, tree: Path, session: Session) -> Outcome:
+def run_host(driver: Driver, pin: Pin, setup: Setup, tree: Directory, session: Session) -> Outcome:
+    def steps(bench: Bench, provider: FakeProvider) -> Outcome:
+        return _checked(pin, bench) or _observed(driver, bench, tree, provider)
+
+    return _on_bench(driver, setup, session, steps)
+
+
+def check_binary(driver: Driver, pin: Pin, setup: Setup) -> Installed | Stop:
+    """Ask an installed binary for its version, in the environment of a run."""
+
+    def steps(bench: Bench, provider: FakeProvider) -> Installed | Stop:
+        del provider  # It answers a binary that asks it in spite of `--version`.
+        return _checked(pin, bench) or Installed(pin.version)
+
+    return _on_bench(driver, setup, TextAnswer(), steps)
+
+
+def _on_bench[Result](
+    driver: Driver,
+    setup: Setup,
+    session: Session,
+    steps: Callable[[Bench, FakeProvider], Result | Stop],
+) -> Result | Stop:
     binary = setup.hosts / "node_modules/.bin" / driver.host.value
     if not binary.is_file():
         return BinaryMissing(binary)
@@ -254,10 +287,15 @@ def run_host(driver: Driver, pin: Pin, setup: Setup, tree: Path, session: Sessio
         FakeProvider(driver.dialect, session) as provider,
     ):
         bench = _bench(driver, binary, setup, Path(root), provider.origin)
+        found: Result | Stop
         try:
-            return _observed(driver, pin, bench, tree, provider)
+            found = steps(bench, provider)
         except Stopped as stopped:
-            return stopped.outcome
+            found = stopped.outcome
+        except Rejected as error:
+            found = Failed(f"{driver.host} run", f"{error.code}: {error.message}")
+        # Nothing that the host did after it sent a real credential counts.
+        return ForeignKey() if provider.progress() is Progress.FOREIGN_KEY else found
 
 
 def _bench(driver: Driver, binary: Path, setup: Setup, root: Path, provider: str) -> Bench:
@@ -281,22 +319,22 @@ def _bench(driver: Driver, binary: Path, setup: Setup, root: Path, provider: str
     return Bench(binary, work, log, environment, setup.seconds)
 
 
-def _observed(
-    driver: Driver, pin: Pin, bench: Bench, tree: Path, provider: FakeProvider
-) -> Outcome:
+def _checked(pin: Pin, bench: Bench) -> WrongVersion | None:
     version = bench.call("--version")
-    if pin.version not in _VERSION.findall(version.output):
-        return WrongVersion(pin.version, version.output)
+    if pin.version in _VERSION.findall(version.output):
+        return None
+    return WrongVersion(pin.version, version.output)
+
+
+def _observed(driver: Driver, bench: Bench, tree: Directory, provider: FakeProvider) -> Outcome:
     _install(driver, bench, tree)
     driver.trust(bench)
     # An install command may start hooks too. Only those of the session count.
     _ = bench.log.write_bytes(b"")
     ended = bench.call(*driver.session(PROMPT))
-    progress = provider.progress()
-    if progress is Progress.FOREIGN_KEY:
-        return ForeignKey()
     if ended.code:
         return _account(driver, ended) or Failed(f"{driver.host} session", _shown(ended))
+    progress = provider.progress()
     if progress is not Progress.FINISHED:
         return Unfinished(progress)
     try:
@@ -305,16 +343,16 @@ def _observed(
         return UnreadableLog(f"{error.code}: {error.message}")
 
 
-def _install(driver: Driver, bench: Bench, tree: Path) -> None:
+def _install(driver: Driver, bench: Bench, tree: Directory) -> None:
     path = HOSTS[driver.host].convention.layout.catalog
-    catalog = obj(load((tree / path).read_bytes(), path), path)
+    catalog = obj(load((tree.path / path).read_bytes(), path), path)
     market = text(catalog.get("name"), f"{path}.name")
     plugins = [
         text(obj(entry, path).get("name"), f"{path}.plugins[].name")
         for entry in array(catalog.get("plugins"), f"{path}.plugins")
     ]
     for arguments in (
-        ("plugin", "marketplace", "add", str(tree)),
+        ("plugin", "marketplace", "add", str(tree.path)),
         *(("plugin", driver.install_verb, f"{plugin}@{market}") for plugin in plugins),
     ):
         ended = bench.call(*arguments)

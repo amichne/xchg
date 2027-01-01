@@ -56,6 +56,11 @@ def test_a_camel_case_payload_of_copilot_names_its_event_by_its_fields(
         (LiveHost.CODEX, line("kit", '{"sessionId": "1", "prompt": "go"}'), "UNKNOWN_EVENT"),
         (
             LiveHost.COPILOT,
+            line("kit", '{"stopReason": "end_turn", "agentName": "navigator"}'),
+            "UNKNOWN_EVENT",
+        ),
+        (
+            LiveHost.COPILOT,
             line("kit", '{"toolName": "bash", "toolArgs": {}, "toolResult": {}}'),
             "UNKNOWN_EVENT",
         ),

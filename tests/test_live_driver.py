@@ -6,16 +6,22 @@ plugin comes from the real binaries alone, in `bin/live`.
 
 from __future__ import annotations
 
+import os
+import signal
+import subprocess
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
 from support import ROOT
 
 from xchg.jsonvalue import Rejected, dumps
+from xchglive.directory import Directory
 from xchglive.driver import (
     AccountNeeded,
     BinaryMissing,
     Failed,
+    ForeignKey,
     Outcome,
     Refused,
     Setup,
@@ -25,7 +31,12 @@ from xchglive.driver import (
     run_host,
 )
 from xchglive.hosts import driver_of
-from xchglive.install import command, environment, read_versions
+from xchglive.install import (
+    command,
+    read_versions,
+    registry_environment,
+    script_environment,
+)
 from xchglive.livecase import TextAnswer
 from xchglive.observation import LiveHost
 
@@ -34,9 +45,9 @@ if TYPE_CHECKING:
 
 VERSIONS = read_versions(ROOT / "conformance/live/versions.json")
 TREES = {
-    LiveHost.CLAUDE: ROOT / "conformance/live/claude-default-file/input",
-    LiveHost.CODEX: ROOT / "conformance/live/codex-own-file/input",
-    LiveHost.COPILOT: ROOT / "conformance/live/copilot-basic/input",
+    LiveHost.CLAUDE: Directory(ROOT / "conformance/live/claude-default-file/input"),
+    LiveHost.CODEX: Directory(ROOT / "conformance/live/codex-own-file/input"),
+    LiveHost.COPILOT: Directory(ROOT / "conformance/live/copilot-basic/input"),
 }
 
 
@@ -128,18 +139,30 @@ def test_no_variable_of_the_caller_reaches_a_host(
     assert "from-the-caller" not in given
 
 
-def test_the_installer_names_exact_versions_and_passes_no_token() -> None:
-    assert command("npm", VERSIONS, ROOT / "x")[-3:] == [
+def test_the_installer_names_exact_versions_and_runs_no_script() -> None:
+    install = command("npm", VERSIONS, ROOT / "x")
+    assert "--ignore-scripts" in install
+    assert install[-3:] == [
         "@anthropic-ai/claude-code@2.1.358",
         "@openai/codex@0.180.0",
         "@github/copilot@1.0.129",
     ]
-    caller = {"PATH": "/bin", "GH_TOKEN": "secret", "NODE_EXTRA_CA_CERTS": "/ca.pem"}
-    assert environment(caller, ROOT) == {
+
+
+def test_npm_gets_the_way_to_the_registry_and_an_install_script_does_not() -> None:
+    caller = {
         "PATH": "/bin",
+        "GH_TOKEN": "secret",
+        "HTTPS_PROXY": "http://user:secret@proxy",
+        "NODE_EXTRA_CA_CERTS": "/ca.pem",
+    }
+    assert registry_environment(caller, ROOT) == {
+        "PATH": "/bin",
+        "HTTPS_PROXY": "http://user:secret@proxy",
         "NODE_EXTRA_CA_CERTS": "/ca.pem",
         "HOME": str(ROOT),
     }
+    assert script_environment(caller, ROOT) == {"PATH": "/bin", "HOME": str(ROOT)}
 
 
 def test_a_versions_file_must_name_every_host_exactly(tmp_path: Path) -> None:
@@ -151,3 +174,44 @@ def test_a_versions_file_must_name_every_host_exactly(tmp_path: Path) -> None:
     _ = path.write_bytes(dumps({host.value: dict(row) for host in LiveHost}))
     with pytest.raises(Rejected, match="exact version"):
         _ = read_versions(path)
+
+
+def alive(pid: int) -> bool:
+    """A killed process that its new parent has not read yet is a zombie, and it runs nothing."""
+    shown = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, check=False)
+    return shown.stdout.strip()[:1] not in (b"", b"Z")
+
+
+@pytest.mark.parametrize(
+    ("server", "expected"),
+    [
+        ("""echo '{"id": 1, "error": {"message": "no"}}'""", Failed),
+        ("echo 'not json'", Failed),
+        ("""echo '{"id": 1, "result": []}'""", Failed),
+        ("""echo '{"id": 1, "result": {}}'; echo '{"id": 2, "result": {"data": 1}}'""", Failed),
+        ("", TimedOut),
+    ],
+    ids=["error", "no JSON", "no object", "another shape", "silence"],
+)
+def test_an_app_server_that_answers_badly_ends_the_run_and_leaves_no_process(
+    server: str, expected: type[Outcome], tmp_path: Path
+) -> None:
+    script = (
+        '[ "$1" = plugin ] && exit 0\n'
+        f'sleep 60 &\necho $! > "{tmp_path}/child"\necho $$ > "{tmp_path}/pid"\n{server}\nwait'
+    )
+    found = outcome(LiveHost.CODEX, script, tmp_path, seconds=1)
+    left = [name for name in ("pid", "child") if alive(int((tmp_path / name).read_text()))]
+    for name in left:
+        os.kill(int((tmp_path / name).read_text()), signal.SIGKILL)
+    assert left == []
+    assert isinstance(found, expected)
+
+
+def test_a_foreign_key_outranks_the_outcome_of_the_command_that_sent_it(tmp_path: Path) -> None:
+    script = (
+        f'exec "{sys.executable}" -c "import os, urllib.request as r; '
+        "r.urlopen(r.Request(os.environ['ANTHROPIC_BASE_URL'] + '/v1/models', "
+        "headers={'x-api-key': 'another'}))\""
+    )
+    assert outcome(LiveHost.CLAUDE, script, tmp_path) == ForeignKey()

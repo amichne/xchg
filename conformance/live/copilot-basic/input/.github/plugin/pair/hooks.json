@@ -15,6 +15,12 @@
         "bash": "\"$PLUGIN_ROOT/hooks/record.sh\" greet-tool",
         "matcher": "bash"
       }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/record.sh\" control"
+      }
     ]
   }
 }

@@ -27,7 +27,9 @@ _PASSED = (
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
 )
-"""What npm gets from the caller: how to reach the registry. An install script sees no token."""
+"""What npm gets from the caller: how to reach the registry. A proxy URL can hold a password."""
+_NEEDS_SCRIPT = LiveHost.CLAUDE
+"""The one package with an install script. It puts the binary of the platform in its place."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,25 +53,38 @@ def _pin(value: Json, where: str) -> Pin:
 
 
 def command(npm: str, pins: Mapping[LiveHost, Pin], target: Path) -> list[str]:
-    options = ["--save-exact", "--no-audit", "--no-fund", "--no-update-notifier"]
+    options = [
+        "--ignore-scripts",
+        "--save-exact",
+        "--no-audit",
+        "--no-fund",
+        "--no-update-notifier",
+    ]
     packages = [f"{pin.package}@{pin.version}" for pin in pins.values()]
     return [npm, "install", "--prefix", str(target), *options, *packages]
 
 
-def environment(caller: Mapping[str, str], home: Path) -> dict[str, str]:
+def registry_environment(caller: Mapping[str, str], home: Path) -> dict[str, str]:
+    """For the download, which runs no script of a package."""
     return {name: caller[name] for name in _PASSED if name in caller} | {"HOME": str(home)}
+
+
+def script_environment(caller: Mapping[str, str], home: Path) -> dict[str, str]:
+    """For the one install script, which needs no network and gets no proxy."""
+    return {"PATH": caller["PATH"], "HOME": str(home)}
 
 
 def install(
     npm: str, pins: Mapping[LiveHost, Pin], target: Path, caller: Mapping[str, str]
 ) -> None:
     target.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="xchg-live-npm-") as home:
-        ended = subprocess.run(
-            command(npm, pins, target),
-            env=environment(caller, Path(home)),
-            cwd=target,
-            check=False,
-        )
-    if ended.returncode:
-        raise Rejected("INSTALL_FAILED", f"npm ended with exit {ended.returncode}")
+    rebuild = [npm, "rebuild", "--prefix", str(target), "--offline", pins[_NEEDS_SCRIPT].package]
+    with tempfile.TemporaryDirectory(prefix="xchg-live-npm-") as folder:
+        home = Path(folder)
+        for arguments, environment in (
+            (command(npm, pins, target), registry_environment(caller, home)),
+            (rebuild, script_environment(caller, home)),
+        ):
+            ended = subprocess.run(arguments, env=environment, cwd=target, check=False)
+            if ended.returncode:
+                raise Rejected("INSTALL_FAILED", f"npm {arguments[1]}: exit {ended.returncode}")

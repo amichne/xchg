@@ -12,11 +12,11 @@ from typing import TYPE_CHECKING, override
 from xchg.findings import Code
 from xchg.hookbinding import Event
 from xchg.jsonvalue import Rejected, array, exact, load, member, obj, string, text
+from xchglive.directory import Directory
 from xchglive.observation import LiveHost, Observation, Run
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
 
     from xchg.jsonvalue import Json, JsonObject
 
@@ -78,7 +78,7 @@ class Difference:
 @dataclass(frozen=True, slots=True)
 class Case:
     name: str
-    input: Path
+    input: Directory
     origin: LiveHost
     targets: tuple[LiveHost, ...]
     session: Session
@@ -87,19 +87,22 @@ class Case:
     differences: tuple[Difference, ...]
 
 
-def load_cases(root: Path) -> tuple[Case, ...]:
+def load_cases(root: Directory) -> tuple[Case, ...]:
     found = tuple(
-        read_case(path) for path in sorted(root.iterdir()) if (path / "case.json").is_file()
+        read_case(Directory(path))
+        for path in sorted(root.path.iterdir())
+        if (path / "case.json").is_file()
     )
     if not found:
-        raise Rejected("NO_CASES", f"{root} holds no directory with a case.json")
+        raise Rejected("NO_CASES", f"{root.path} holds no directory with a case.json")
     return found
 
 
-def read_case(root: Path) -> Case:
-    where = f"{root.name}/case.json"
+def read_case(root: Directory) -> Case:
+    name = root.path.name
+    where = f"{name}/case.json"
     keys = {"origin", "targets", "session", "expected", "differences"}
-    raw = exact(obj(load((root / "case.json").read_bytes(), where), where), keys, where)
+    raw = exact(obj(load((root.path / "case.json").read_bytes(), where), where), keys, where)
     origin = member(LiveHost, raw.get("origin"), f"{where}.origin")
     targets = tuple(
         member(LiveHost, item, f"{where}.targets[]")
@@ -115,8 +118,12 @@ def read_case(root: Path) -> Case:
     }
     if expected.keys() != {origin, *targets}:
         raise Rejected("INVALID_CASE", f"{where}.expected must name the origin and each target")
-    if not expected[origin].runs:
-        raise Rejected("INVALID_CASE", f"{where}: a case whose origin runs no hook proves nothing")
+    for host, observation in expected.items():
+        if not observation.runs:
+            raise Rejected(
+                "INVALID_CASE",
+                f"{where}: {host} must run a hook, or a plugin that did not load passes too",
+            )
     differences = tuple(
         _difference(item, f"{where}.differences[]")
         for item in array(raw.get("differences"), f"{where}.differences")
@@ -124,7 +131,9 @@ def read_case(root: Path) -> Case:
     if not {difference.target for difference in differences} <= set(targets):
         raise Rejected("INVALID_CASE", f"{where}.differences names a host that is no target")
     session = _session(obj(raw.get("session"), f"{where}.session"), f"{where}.session")
-    return Case(root.name, root / "input", origin, targets, session, expected, differences)
+    return Case(
+        name, Directory(root.path / "input"), origin, targets, session, expected, differences
+    )
 
 
 def _session(raw: JsonObject, where: str) -> Session:

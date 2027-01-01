@@ -127,10 +127,18 @@ def test_a_text_answer_holds_the_text(dialect: Dialect) -> None:
 
 
 def post(provider: FakeProvider, body: bytes, key: str = KEY) -> int:
+    return send(provider, "POST", provider.dialect.path, {"Authorization": f"Bearer {key}"}, body)
+
+
+def send(
+    provider: FakeProvider,
+    method: str,
+    path: str,
+    headers: dict[str, str],
+    body: bytes | None = None,
+) -> int:
     request = urllib.request.Request(  # noqa: S310 - the address is the fake on this machine.
-        provider.origin + provider.dialect.path,
-        data=body,
-        headers={"Authorization": f"Bearer {key}"},
+        provider.origin + path, data=body, headers=headers, method=method
     )
     try:
         with urllib.request.urlopen(request, timeout=5) as reply:  # noqa: S310 - as above.
@@ -168,4 +176,37 @@ def test_a_key_that_the_driver_did_not_make_up_ends_the_script() -> None:
 def test_a_request_that_the_fake_cannot_read_gets_an_error() -> None:
     with FakeProvider(Dialect.MESSAGES, TextAnswer()) as provider:
         assert post(provider, b"not json") == 400
+        assert provider.progress() is Progress.NOT_ASKED
+
+
+METHODS = ("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "ANYTHING")
+
+
+@pytest.mark.parametrize("method", METHODS)
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Authorization": "Bearer another"},
+        {"Authorization": "Basic another"},
+        {"x-api-key": "another"},
+        {"x-api-key": KEY, "Authorization": "Bearer another"},
+        {"Cookie": "session=another", "x-api-key": KEY},
+        {},
+    ],
+    ids=["bearer", "basic", "x-api-key", "both", "cookie", "no key"],
+)
+@pytest.mark.parametrize("dialect", Dialect)
+def test_every_method_on_every_path_needs_the_made_up_key(
+    dialect: Dialect, headers: dict[str, str], method: str
+) -> None:
+    with FakeProvider(dialect, TextAnswer()) as provider:
+        assert post(provider, first(dialect)) == 200
+        assert send(provider, method, "/v1/some/other/page", headers) == 401
+        assert provider.progress() is Progress.FOREIGN_KEY
+
+
+def test_the_made_up_key_on_another_page_leaves_the_script_alone() -> None:
+    with FakeProvider(Dialect.MESSAGES, TextAnswer()) as provider:
+        assert send(provider, "GET", "/v1/models", {"x-api-key": KEY}) == 404
+        assert send(provider, "POST", "/v1/messages/count_tokens", {"x-api-key": KEY}, b"{}") == 404
         assert provider.progress() is Progress.NOT_ASKED

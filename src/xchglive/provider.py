@@ -17,6 +17,7 @@ from xchg.jsonvalue import Rejected, array, load, obj, text
 from xchglive.livecase import ShellCall, TextAnswer
 
 if TYPE_CHECKING:
+    from email.message import Message
     from types import TracebackType
 
     from xchg.jsonvalue import Json, JsonObject
@@ -268,7 +269,7 @@ class Progress(Enum):
     NOT_ASKED = "the host sent no request that the fake provider can read"
     STARTED = "the host never sent the result of the scripted tool call"
     FINISHED = "finished"
-    FOREIGN_KEY = "the host sent another key than the made-up one"
+    FOREIGN_KEY = "the host sent a request with another key than the made-up one, or with none"
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,6 +285,18 @@ def _error(status: int, message: str) -> Reply:
 
 
 NO_PAGE = _error(404, "no such page")
+NOT_THE_KEY = _error(401, "not the made-up key")
+_CREDENTIALS = ("Authorization", "Proxy-Authorization", "x-api-key", "api-key", "Cookie")
+"""The headers that can carry a credential. Together they must hold the made-up key, and only it."""
+
+
+def _only_the_key(headers: Message) -> bool:
+    found = {
+        value.removeprefix("Bearer ")
+        for name in _CREDENTIALS
+        for value in headers.get_all(name, [])
+    }
+    return found == {KEY}
 
 
 class FakeProvider:
@@ -313,12 +326,10 @@ class FakeProvider:
             ):
                 self._progress = progress
 
-    def reply(self, path: str, keys: set[str], data: bytes) -> Reply:
+    def reply(self, path: str, data: bytes) -> Reply:
+        """Answer a POST that carries the made-up key. `_handler` lets no other one through."""
         if path.partition("?")[0] != self.dialect.path:
             return NO_PAGE
-        if keys != {KEY}:
-            self.reach(Progress.FOREIGN_KEY)
-            return _error(401, "not the made-up key")
         try:
             request = parse_request(self.dialect, data)
         except Rejected as error:
@@ -352,6 +363,18 @@ def _handler(provider: FakeProvider) -> type[BaseHTTPRequestHandler]:
         def log_message(self, format: str, *args: object) -> None:
             """Print nothing: the outcome of the run states what matters."""
 
+        @override
+        def parse_request(self) -> bool:
+            """Check the key of each request here, before its method or its path chooses a page."""
+            if not super().parse_request():
+                return False
+            self._data = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            if _only_the_key(self.headers):
+                return True
+            provider.reach(Progress.FOREIGN_KEY)
+            self._send(NOT_THE_KEY)
+            return False
+
         def do_GET(self) -> None:
             self._send(NO_PAGE)
 
@@ -359,10 +382,7 @@ def _handler(provider: FakeProvider) -> type[BaseHTTPRequestHandler]:
             self._send(Reply(NO_PAGE.status, NO_PAGE.kind, b""))
 
         def do_POST(self) -> None:
-            data = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            bearer = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
-            keys = {key for key in (bearer, self.headers.get("x-api-key") or "") if key}
-            self._send(provider.reply(self.path, keys, data))
+            self._send(provider.reply(self.path, self._data))
 
         def _send(self, reply: Reply) -> None:
             self.send_response(reply.status)

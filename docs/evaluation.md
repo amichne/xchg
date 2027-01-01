@@ -1784,15 +1784,27 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 | `claude-default-file` | Claude | Codex, Copilot | `hooks/hooks.json` beside a `plugin.json` runs on all three |
 | `codex-default-file` | Codex | Copilot | Codex runs `hooks/hooks.json` when the manifest names no hook file, and so does Copilot |
 | `codex-own-file` | Codex | Claude, Copilot | the one file that the manifest names runs, and another stored file does not |
-| `codex-own-file-beside-default` | Codex | none | a file that the manifest names replaces `hooks/hooks.json` on Codex |
-| `copilot-basic` | Copilot | Claude, Codex | both hooks of the conformance case of this name are dropped, each with its finding |
+| `codex-own-file-beside-default` | Codex | none, so no peer comparison | a file that the manifest names replaces `hooks/hooks.json` on Codex |
+| `copilot-basic` | Copilot | Claude, Codex | both hooks of the conformance case of this name are dropped, each with its finding, and an added `Stop` hook runs on all three |
 | `copilot-camel-case-event` | Copilot | Claude, Codex | `SessionStart` runs everywhere, and a `DROPPED` finding announces that `preToolUse` does not |
 | `copilot-snake-case-events` | Copilot | Claude, Codex | all four modeled events run on all three |
 
+Every host of a case must run at least one hook. Without that rule, a plugin that did not load would
+pass where the case expects nothing.
+
 The cases passed on 2027-01-01 on Linux, with these versions from `conformance/live/versions.json`:
 Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129. They also passed in a network namespace
-with only the loopback interface, so they need no account and no vendor. A driver refuses a binary
-that reports another version.
+with only the loopback interface, so they need no account and no vendor. The `live` workflow runs them
+in such a namespace, where no host can reach a vendor. A run of `bin/live` on a developer's machine has
+the network of that machine: there, only the switches of each host keep it from its vendor. A driver
+refuses a binary that reports another version.
+
+`bin/live --install` downloads the packages with `npm --ignore-scripts`, and only npm itself gets the
+proxy variables of the caller. Codex and Copilot have no install script. Claude Code needs its own, which
+puts the binary for the platform in place. npm runs that one script in a second step, and gives it
+`PATH`, a new empty `HOME`, and npm's own variables, without a proxy or a token. The script still runs
+as the user, so it can read each file that the user can read. Then each binary must report its pinned
+version.
 
 `codex-default-file` leaves out Claude because the peers differ there. On the same day, Claude
 completed no hook of the converted tree: the commands still name `$PLUGIN_ROOT`, which Claude does
@@ -1804,8 +1816,9 @@ host's shell tool and then a text. A run counts only if the host went through th
 
 **No credential reaches a host.** The environment of a run is built from nothing: a `PATH`, a new
 `HOME`, a made-up key, and the switches against updates and telemetry. Claude can find a login
-outside its configuration directory, so the provider also refuses each request with another key, and
-the run fails.
+outside its configuration directory, so the provider checks the key of each request first, whatever
+its method and path. A request with another key, or with none, fails the run. This covers what a host
+sends to the provider. Only the namespace of the workflow covers what it sends elsewhere.
 
 **Trust on Codex.** Codex runs no hook of a new plugin until the user trusts it, and `codex exec`
 does not say so. The driver asks `codex app-server` for the hooks (`hooks/list`) and stores each hash
@@ -1820,6 +1833,8 @@ This is what a live run does not show:
 - why a hook is absent: one that the host starts and that fails before it writes its line counts as
   not run;
 - a file edit, a resumed session, or an event outside the model;
+- a hook of a subagent: a camelCase payload of Copilot names no event, so its fields tell it, and no
+  run has measured the fields of a subagent's stop;
 - Amp and Pi, which have no driver yet.
 
 ## Pkl as the IR contract

@@ -7,6 +7,7 @@ import os
 import shutil
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -14,13 +15,14 @@ from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected
 from xchg.publish import publish
 from xchglive.compare import against_expected, against_origin
-from xchglive.driver import Ran, Setup, run_host
+from xchglive.directory import Directory
+from xchglive.driver import Installed, Ran, Setup, check_binary, run_host
 from xchglive.hosts import driver_of
 from xchglive.install import install, read_versions
 from xchglive.livecase import load_cases
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
 
     from xchglive.driver import Outcome
     from xchglive.install import Pin
@@ -60,6 +62,13 @@ def _hosts(argument: str | None) -> Path:
     return Path(value).resolve()
 
 
+@contextmanager
+def _setup(hosts: Path) -> Iterator[Setup]:
+    path = f"{Path(_tool('node')).parent}:/usr/bin:/bin"
+    with tempfile.TemporaryDirectory(prefix="xchg-live-") as scratch:
+        yield Setup(hosts, Path(scratch).resolve(), path, SECONDS)
+
+
 class Report:
     """Prints each result when it is there, and counts the failures."""
 
@@ -83,7 +92,7 @@ class Report:
 def _run_case(case: Case, pins: Mapping[LiveHost, Pin], setup: Setup, report: Report) -> None:
     print(case.name, flush=True)
 
-    def observe(host: LiveHost, tree: Path) -> Outcome:
+    def observe(host: LiveHost, tree: Directory) -> Outcome:
         outcome = run_host(driver_of(host), pins[host], setup, tree, case.session)
         report.observed(host, outcome)
         if isinstance(outcome, Ran):
@@ -95,13 +104,13 @@ def _run_case(case: Case, pins: Mapping[LiveHost, Pin], setup: Setup, report: Re
         with tempfile.TemporaryDirectory(dir=setup.scratch, prefix="tree-") as folder:
             tree = Path(folder) / "market"
             try:
-                market = HOSTS[case.origin].ingest(case.input)
-                projection = HOSTS[target].project(market, case.input)
+                market = HOSTS[case.origin].ingest(case.input.path)
+                projection = HOSTS[target].project(market, case.input.path)
             except Rejected as error:
                 report.failed(f"{target} CONVERSION_REJECTED {error.code}: {error.message}")
                 continue
             publish(projection.files, tree)
-            outcome = observe(target, tree)
+            outcome = observe(target, Directory(tree))
         if isinstance(origin, Ran) and isinstance(outcome, Ran):
             peers = (origin.observation, outcome.observation)
             found = against_origin(target, *peers, case.differences, projection.findings)
@@ -120,13 +129,17 @@ def run(argv: Sequence[str]) -> int:
     pins = read_versions(LIVE / "versions.json")
     if args.install:
         install(_tool("npm"), pins, hosts, os.environ)
+        with _setup(hosts) as setup:
+            for host, pin in pins.items():
+                found = check_binary(driver_of(host), pin, setup)
+                if not isinstance(found, Installed):
+                    raise Rejected("INSTALL_UNVERIFIED", f"{host}: {found}")
+                print(f"  {host} {found.version}")
         print(f"live: outcome=installed hosts={hosts}")
         return 0
-    cases = load_cases(Path(args.cases))
+    cases = load_cases(Directory.parse(args.cases))
     report = Report()
-    path = f"{Path(_tool('node')).parent}:/usr/bin:/bin"
-    with tempfile.TemporaryDirectory(prefix="xchg-live-") as scratch:
-        setup = Setup(hosts, Path(scratch).resolve(), path, SECONDS)
+    with _setup(hosts) as setup:
         for case in cases:
             _run_case(case, pins, setup, report)
     outcome = "failed" if report.failures else "verified"

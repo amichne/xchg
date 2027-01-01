@@ -17,10 +17,24 @@
       {
         "event": "PRE_TOOL",
         "marker": "greet-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "control"
       }
     ],
-    "claude": [],
-    "codex": []
+    "claude": [
+      {
+        "event": "STOP",
+        "marker": "control"
+      }
+    ],
+    "codex": [
+      {
+        "event": "STOP",
+        "marker": "control"
+      }
+    ]
   },
   "differences": [
     {

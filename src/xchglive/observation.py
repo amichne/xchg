@@ -93,13 +93,17 @@ def _event(host: LiveHost, payload: JsonObject) -> Event:
 
 
 def _event_by_fields(payload: JsonObject) -> Event:
-    """A camelCase payload of Copilot names no event, so the fields of each one tell it."""
+    """A camelCase payload of Copilot names no event, so the fields of each one tell it.
+
+    The payloads of these four were measured. A subagent's stop was not: GitHub documents it with
+    an `agentName` beside the `stopReason`, so a payload with that name is no stop of the session.
+    """
     fields = frozenset(payload)
     for event, present, absent in (
         (Event.SESSION_START, {"source"}, set[str]()),
         (Event.PROMPT_SUBMIT, {"prompt"}, set[str]()),
         (Event.PRE_TOOL, {"toolName", "toolArgs"}, {"toolResult"}),
-        (Event.STOP, {"stopReason"}, set[str]()),
+        (Event.STOP, {"stopReason"}, {"agentName"}),
     ):
         if fields >= present and not fields & absent:
             return event

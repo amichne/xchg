@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import json
 import subprocess
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
-from threading import Timer
-from typing import TYPE_CHECKING, Self
+from threading import Event, Timer
+from typing import TYPE_CHECKING
 
 from xchg.jsonvalue import array, load, obj, text
-from xchglive.driver import Failed, Stopped, end
+from xchglive.driver import Failed, Stopped, TimedOut, end
 from xchglive.observation import LiveHost
 from xchglive.provider import KEY, Dialect
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
     from xchg.jsonvalue import JsonObject
@@ -89,7 +90,7 @@ stream_max_retries = 0
         The app server is the interface that an editor uses for this. It lists each hook with
         its current hash, and it stores the hash that the client sends back.
         """
-        with _AppServer(bench) as server:
+        with _app_server(bench) as server:
             hooks = server.hooks()
             state: JsonObject = {
                 text(hook.get("key"), "hook key"): {"trusted_hash": hook.get("currentHash")}
@@ -109,6 +110,17 @@ stream_max_retries = 0
         return ("exec", "--skip-git-repo-check", "--sandbox", "danger-full-access", prompt)
 
 
+@contextmanager
+def _app_server(bench: Bench) -> Iterator[_AppServer]:
+    """A server that is ready for calls. It ends with the block, also when it never gets ready."""
+    server = _AppServer(bench)
+    try:
+        server.initialize()
+        yield server
+    finally:
+        server.close()
+
+
 class _AppServer:
     """`codex app-server`: one JSON message per line on standard input and output."""
 
@@ -124,21 +136,23 @@ class _AppServer:
             stderr=subprocess.DEVNULL,
             start_new_session=True,
         )
-        if self._process.stdin is None or self._process.stdout is None:
-            raise Stopped(Failed("codex app-server", "it has no standard input or output"))
-        self._input, self._output = self._process.stdin, self._process.stdout
-        self._limit = Timer(bench.seconds, end, (self._process,))
-
-    def __enter__(self) -> Self:
+        self._seconds = bench.seconds
+        self._expired = Event()
+        self._limit = Timer(bench.seconds, self._expire)
         self._limit.start()
+
+    def _expire(self) -> None:
+        self._expired.set()
+        end(self._process)
+
+    def initialize(self) -> None:
         client: JsonObject = {"name": "xchg-live", "title": "xchg live", "version": "0"}
         _ = self.call(
             "initialize", {"clientInfo": client, "capabilities": {"experimentalApi": True}}
         )
         self._send({"method": "initialized"})
-        return self
 
-    def __exit__(self, *_: object) -> None:
+    def close(self) -> None:
         self._limit.cancel()
         end(self._process)
         _ = self._process.communicate()
@@ -155,19 +169,23 @@ class _AppServer:
         """Send a request, and skip every notification before its answer."""
         self._calls += 1
         self._send({"id": self._calls, "method": method, "params": params})
-        for line in self._output:
+        for line in self._process.stdout or ():
             message = obj(load(line, method), method)
             if message.get("id") == self._calls and "method" not in message:
                 if "error" in message:
                     raise Stopped(Failed(f"codex app-server {method}", str(message["error"])))
                 return obj(message.get("result"), method)
-        raise Stopped(Failed(f"codex app-server {method}", "the server ended without an answer"))
+        command = f"codex app-server {method}"
+        if self._expired.is_set():
+            raise Stopped(TimedOut(command, self._seconds))
+        raise Stopped(Failed(command, "the server ended without an answer"))
 
     def _send(self, message: JsonObject) -> None:
         """A server that the limit killed is a closed pipe here, and `call` reports it."""
-        with suppress(BrokenPipeError):
-            _ = self._input.write(json.dumps(message).encode() + b"\n")
-            self._input.flush()
+        if self._process.stdin is not None:
+            with suppress(BrokenPipeError):
+                _ = self._process.stdin.write(json.dumps(message).encode() + b"\n")
+                self._process.stdin.flush()
 
 
 @dataclass(frozen=True, slots=True)
