@@ -15,7 +15,7 @@
     "plugin": "review-kit",
     "code": "DERIVED",
     "subject": "prompts/example-tools-unread.md",
-    "detail": "The prompt has the agent's name as its description, because xchg cannot read the one in agents/unread.md: frontmatter: '&text Keep each text.' starts with a tag or an anchor"
+    "detail": "The prompt has the agent's name as its description, because xchg cannot read the one in agents/unread.md: frontmatter: '!text Keep each text.' starts with a tag or an anchor"
   },
   {
     "plugin": "review-kit",

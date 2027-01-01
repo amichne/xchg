@@ -13,7 +13,8 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 
-from xchg import agentfile, blockyaml, copilotscalar, frontmatter, yamltext
+from xchg import agentfile, blockyaml, copilotflow, copilotscalar, frontmatter, yamltext
+from xchg.copilotflow import Flow
 from xchg.copilotscalar import Scalar
 from xchg.frontmatter import Edge, Framed, Unclear, Unframed
 from xchg.yamltext import Missing, Text, Unread
@@ -22,22 +23,17 @@ _DESCRIPTION = "description"
 _NAME = "name"
 _BLANK = re.compile(r" *(?:#.*)?")
 _REFUSED = re.compile(
-    "[^\\x20-\\x7e\\xa0-\\u2027\\u202a-\\ud7ff\\ue000-\\ufefe\\uff00-\\ufffd\\U00010000-\\U0010ffff]"
+    "[^\\t\\x20-\\x7e\\xa0-\\u2027\\u202a-\\ud7ff\\ue000-\\ufefe\\uff00-\\ufffd\\U00010000-\\U0010ffff]"
 )
 """A character that YAML refuses, or that readers take for a space, a line end, or nothing."""
+_TAB_FIRST = re.compile(r" *(?:- *)*\t")
+"""A tab before the content of a line. YAML refuses it in places, and no run has one."""
+_BYTE_ORDER_MARK = "\ufeff"
 _ITEM = re.compile(r"-(?: +(?P<content>.*))?")
-_STRING = r"\"(?:[^\"\\]|\\.)*\"|'(?:[^']|'')*'"
-_WORD = r"(?:[\w./$(+<]|-(?=[\w.]))(?:[\w ./$()+<>=@~*&!%|;'\"^\\-]|[:?](?=[\w/]))*"
-_FLOW_LIST = re.compile(
-    rf"\[\s*(?:(?:{_STRING}|{_WORD})\s*(?:,\s*(?:{_STRING}|{_WORD})\s*)*(?:,\s*)?)?\](?: +(?P<comment>#.*))? *"
-)
-_STRINGS = re.compile(_STRING)
-_PAIR = rf"(?:{_STRING}|{_WORD}) *: +(?:{_STRING}|{_WORD})\s*"
-_FLOW_MAP = re.compile(rf"\{{\s*(?:{_PAIR}(?:,\s*{_PAIR})*)?\}}(?: +(?P<comment>#.*))? *")
-_FLOW_KEY = re.compile(rf"[{{,]\s*(?P<key>{_STRING}|{_WORD}) *: ")
-_NO_START = re.compile(r"[-?](?: .*)?|[@`%].*")
+_STRINGS = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'(?:[^']|'')*'")
+_AFTER = re.compile(r"(?:[ \t]+#.*)?[ \t]*")
+_NO_START = re.compile(r"[-?](?:[ \t].*)?|[@`%].*")
 """A value that YAML refuses on the line of its key."""
-_ALIAS = re.compile(r"\*[A-Za-z0-9_-]+(?: +#.*)?")
 _ANCHOR = re.compile(r"(?P<name>&[A-Za-z0-9_-]+) +(?=[^ #&!*])")
 _STRING_TAG = re.compile(r"!!str +(?=[^ #&!*\[{])")
 
@@ -97,6 +93,9 @@ class _NoScalar(Enum):
 type _Value = Scalar | _NoScalar
 type _Read = _Value | PassedOver | Doubtful
 
+_ALIASED = Doubtful("an alias can stand for any value of the header")
+"""The doubt for an alias. Without an anchor in the header, Copilot refuses it."""
+
 
 @dataclass(frozen=True, slots=True)
 class _Part:
@@ -111,7 +110,7 @@ def judge(path: str, data: bytes) -> Verdict:
     if not path.endswith(".md"):
         return PassedOver(Reason.NO_MARKDOWN)
     try:
-        document = data.decode("utf-8")
+        document = data.decode("utf-8").removeprefix(_BYTE_ORDER_MARK)
     except UnicodeDecodeError:
         return Doubtful("the file is not UTF-8")
     return _document(document)
@@ -132,14 +131,17 @@ def _document(document: str) -> Verdict:
 
 
 def _header(lines: list[str]) -> Verdict:
-    odd = next((line for line in lines if _REFUSED.search(line)), None)
+    odd = next((line for line in lines if _REFUSED.search(line) or _TAB_FIRST.match(line)), None)
     if odd is not None:
-        return Doubtful(f"{odd!r} has a tab or an unusual character")
+        return Doubtful(f"{odd!r} has a tab before its content or an unusual character")
     block = _dedented(lines)
     parts = block if isinstance(block, Doubtful) else _keys(block)
     if isinstance(parts, Doubtful):
         return parts
     values = [(part.key, _top(part, lines)) for part in parts]
+    if not any("&" in line for line in lines):
+        unknown = PassedOver(Reason.NO_YAML)
+        values = [(key, unknown if value == _ALIASED else value) for key, value in values]
     refused = _first_refused([value for _, value in values])
     if refused is not None:
         return refused
@@ -161,17 +163,12 @@ def _described(value: _Value | None) -> Verdict:
     match value:
         case None:
             return PassedOver(Reason.NO_DESCRIPTION)
-        case Scalar.TEXT:
+        case Scalar.TEXT | _NoScalar.EMPTY:
             return Registers()
         case Scalar.NULL | Scalar.BOOLEAN | Scalar.NUMBER | _NoScalar.COLLECTION:
             return PassedOver(Reason.DESCRIPTION_NO_TEXT)
         case Scalar.UNMEASURED:
             return Doubtful("no run covers a 'description' of this form")
-        case _NoScalar.EMPTY:
-            return Doubtful(
-                "its 'description' is empty: copilot registers the agent without one, and an agent "
-                "of xchg must have one"
-            )
 
 
 def _named(value: _Value | None) -> Verdict:
@@ -241,8 +238,6 @@ def _items(lines: list[str]) -> _Read:
 
 def _top(part: _Part, lines: list[str]) -> _Read:
     """The value of a top-level key, which can have an anchor or the tag of a text before it."""
-    if _ALIAS.fullmatch(part.value) and not any("&" in line for line in lines):
-        return PassedOver(Reason.NO_YAML)
     anchor, tag = _ANCHOR.match(part.value), _STRING_TAG.match(part.value)
     if anchor is not None:
         if sum(line.count(anchor["name"]) for line in lines) > 1:
@@ -292,6 +287,8 @@ def _scalar(value: str, below: list[str]) -> _Read:
     """A text that starts on this line, or a list or a map in brackets."""
     if value.startswith(("[", "{")):
         return _flow(value, below)
+    if value.startswith("*"):
+        return _alias(value)
     plain = not value.startswith(("'", '"', "|", ">"))
     match yamltext.whole(value, below):
         case Unread(reason):
@@ -304,16 +301,33 @@ def _scalar(value: str, below: list[str]) -> _Read:
             return copilotscalar.resolve(text) if plain else Scalar.TEXT
 
 
+def _alias(value: str) -> PassedOver | Doubtful:
+    if copilotflow.NO_ALIAS.match(value):
+        return PassedOver(Reason.NO_YAML)
+    if copilotflow.ALIAS.match(value):
+        return _ALIASED
+    return Doubtful(f"{value!r} starts like an alias")
+
+
 def _flow(value: str, below: list[str]) -> _Read:
-    """A list or a map of words and strings. Each line below its first one is deeper."""
+    """A list or a map in brackets. Each line below its first one is deeper."""
     lines = [line for line in below if not _BLANK.fullmatch(line)]
-    whole = " ".join([value, *(line.strip(" ") for line in lines)])
-    strings = _STRINGS.findall(whole)
-    readable = all(isinstance(yamltext.whole(string, []), Text) for string in strings)
-    deeper = all(line.startswith(" ") for line in lines)
-    match = _FLOW_LIST.fullmatch(whole) or _FLOW_MAP.fullmatch(whole)
-    ends = match is not None and [value, *lines][-1].endswith(match["comment"] or "")
-    keys = [] if value.startswith("[") else [key.strip(" '\"") for key in _FLOW_KEY.findall(whole)]
-    if ends and readable and deeper and len(set(keys)) == len(keys):
-        return _NoScalar.COLLECTION
-    return Doubtful(f"{value!r} starts a list or a map that has more than plain words and strings")
+    flow, rest = copilotflow.read(" ".join([value, *(line.strip(" ") for line in lines)]))
+    match flow:
+        case Flow.REFUSED:
+            return PassedOver(Reason.NO_YAML)
+        case Flow.ALIAS:
+            return _ALIASED
+        case Flow.READ if _ends(rest, [value, *lines]):
+            return _NoScalar.COLLECTION
+        case Flow.READ | Flow.UNCLEAR:
+            return Doubtful(f"{value!r} starts a list or a map that xchg does not read")
+
+
+def _ends(rest: str, lines: list[str]) -> bool:
+    """Whether only a comment on the last line follows the value, and each line is deep enough."""
+    return (
+        _AFTER.fullmatch(rest) is not None
+        and lines[-1].endswith(rest.strip(" "))
+        and all(line.startswith(" ") for line in lines[1:])
+    )

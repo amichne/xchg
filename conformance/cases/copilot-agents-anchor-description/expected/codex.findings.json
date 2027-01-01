@@ -20,12 +20,6 @@
   {
     "plugin": "review-kit",
     "code": "DERIVED",
-    "subject": "agents/x.agent.md",
-    "detail": "The file states the agent's name as its description, because xchg cannot read the one in agents/x.agent.md: frontmatter: '&d Find what a change misses.' starts with a tag or an anchor"
-  },
-  {
-    "plugin": "review-kit",
-    "code": "DERIVED",
     "subject": "entry.category",
     "detail": "Productivity"
   },

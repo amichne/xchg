@@ -120,8 +120,6 @@ def test_only_the_top_level_key_is_the_description(beside: str, tmp_path: Path) 
 
 
 UNREAD = {
-    "an anchor": "&a Find files.",
-    "a tag": "!!str Find files.",
     "an unknown tag": "!a Find files.",
     "a list": "\n  - Find",
     "a list item without text on its line": "\n  -\n\n  Find",

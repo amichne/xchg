@@ -9,7 +9,7 @@
       "path": ".agents/plugins/review-kit",
       "files": {
         ".codex-plugin/plugin.json": "sha256:9f4bc99c0975479f533d740a865ab118d9ca946f008a3aa43ad28701c05283df",
-        "agents/x.agent.toml": "sha256:1d45e499cd8a55ea7829fc16336e7d36893483a0a1efdd8db83d5309b5ae38a4",
+        "agents/x.agent.toml": "sha256:9d7813ee3dae9ac03474cd9e4bc21c9d7fb995ad2d17b401fa8ead5731cb91a7",
         "agents/x.md": "sha256:e701ad857be9032fb649c324bd937486f9658f387efd530e6d8851c6ea34a0e9",
         "agents/y.toml": "sha256:511bb948731dec905b333dfcdac0bbf0c4a97ca45d60caf7d65d8d297b5d6751"
       },

@@ -13,15 +13,9 @@
   },
   {
     "plugin": "review-kit",
-    "code": "DERIVED",
-    "subject": "prompts/example-tools-x.md",
-    "detail": "The prompt has the agent's name as its description, because xchg cannot read the one in agents/x.agent.md: frontmatter: '&d Find what a change misses.' starts with a tag or an anchor"
-  },
-  {
-    "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": "prompts/example-tools-x.md",
-    "detail": "Converted agents/x.agent.md to a Pi prompt"
+    "detail": "Converted agents/x.agent.md to a Pi prompt that keeps only its description"
   },
   {
     "plugin": "review-kit",

@@ -66,6 +66,8 @@ _NO_PLAIN = re.compile(r"[,\[\]{}#&*!|>'\"%@`]|[-?:](?:[ \n]|$)")
 _COMMENT = re.compile(r"(?<![ \t])[ \t]++#.*")
 _KEY_MARK = re.compile(r":(?:[ \t]|$)")
 _ALIAS = re.compile(r"\*(?P<name>\S+)(?:[ \t]+#.*)?")
+_PROPERTY = re.compile(r"(?:&[A-Za-z0-9_-]+|(?P<tag>!!str))[ \t]+(?=[^ \t#&!*])")
+"""One anchor, or the tag of a text, before a value. Neither is in the text of a reader."""
 _NULL = re.compile(r"~|null|Null|NULL")
 _OTHER_TEXT = re.compile(r"!|&[^ \t]")
 """The start of a value with a tag or an anchor, which is not in the text of a reader."""
@@ -191,6 +193,9 @@ def _decided(value: str, below: list[str], around: _Around) -> Text | Missing:
     strange = next((line for line in (value, *below) if _OTHER_BREAK.search(line)), None)
     if strange is not None:
         raise _undecided(f"{strange!r} has a character that ends a line in YAML 1.1 only")
+    marked = _PROPERTY.match(value)
+    if marked is not None:
+        return _after_property(marked, below)
     if not _IGNORED.fullmatch(value) and not _BLOCK.fullmatch(value) and _empty(below):
         return _one_line(value.rstrip(" \t"), _Around(around.above, [*below, *around.below]))
     while _IGNORED.fullmatch(value) and below:
@@ -201,6 +206,18 @@ def _decided(value: str, below: list[str], around: _Around) -> Text | Missing:
     if block is not None:
         return Text(_block(block, below))
     return Text(_wrapped(value, below)) if value.startswith(('"', "'")) else _plain(value, below)
+
+
+def _after_property(marked: re.Match[str], below: list[str]) -> Text | Missing:
+    """The text after an anchor or `!!str`. That tag makes a text of a null too."""
+    value = marked.string[marked.end() :]
+    match whole(value, below):
+        case Missing() if marked["tag"] is not None:
+            return Text(_COMMENT.sub("", value, count=1).rstrip(" \t"))
+        case Text() | Missing() as found:
+            return found
+        case Unread(reason):
+            raise Rejected("UNDECIDABLE_POLICY", reason)
 
 
 def _one_line(value: str, around: _Around) -> Text | Missing:

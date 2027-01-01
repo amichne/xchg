@@ -79,7 +79,7 @@
           "kind": "AGENT",
           "name": "keeper",
           "path": "agents/keeper.md",
-          "description": "keeper",
+          "description": "Keep the release notes.",
           "tools": {
             "type": "EVERY"
           },

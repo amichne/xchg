@@ -291,7 +291,7 @@ class SameId:
 
 @dataclass(frozen=True, slots=True)
 class AgentsUndecided:
-    """The file for which no run says whether Copilot registers it."""
+    """The file for which xchg cannot say whether Copilot registers it."""
 
     path: str
     doubt: Doubtful | SameId

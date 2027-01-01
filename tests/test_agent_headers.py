@@ -174,7 +174,7 @@ def test_a_header_whose_keys_are_unclear_is_not_replaced(document: str) -> None:
 
 
 def test_a_name_that_is_unclear_is_not_replaced(tmp_path: Path) -> None:
-    document = "---\nname: &n critic\ndescription: Look.\n---\n"
+    document = "---\nname: !n critic\ndescription: Look.\n---\n"
     with pytest.raises(Rejected) as outcome:
         _ = projected(tmp_path, "claude", document, critic(READ_ONLY))
     assert outcome.value.code == "UNDECIDABLE_AGENT_HEADER"
@@ -420,7 +420,7 @@ def test_keys_that_xchg_cannot_tell_are_a_finding(tmp_path: Path) -> None:
 
 
 def test_a_description_that_xchg_cannot_read_is_not_called_absent(tmp_path: Path) -> None:
-    document = "---\nname: critic\ndescription: &d Look.\ncolor: red\n---\nFind it.\n"
+    document = "---\nname: critic\ndescription: !d Look.\ncolor: red\n---\nFind it.\n"
     text, findings = projected(tmp_path, "copilot", document, critic(EveryTool(), text="critic"))
     assert 'description: "critic"\n' in text
     ((_, detail),) = [finding for finding in findings if finding[0] is Code.DERIVED]
@@ -448,11 +448,11 @@ def test_another_host_gets_a_description_where_the_file_has_none(
     assert (same, findings) == (document, [])
 
 
-def test_a_description_that_only_the_target_reads_stays(tmp_path: Path) -> None:
-    """To write the name would lose the text that Copilot reads, as run u37 shows."""
+def test_a_description_with_an_anchor_stays(tmp_path: Path) -> None:
+    """Run u37: Copilot reads the text after the anchor."""
     document = "---\nname: critic\ndescription: &d Look.\n---\nFind it.\n"
-    same, _ = projected(tmp_path, "copilot", document, critic(EveryTool(), text="critic"))
-    assert same == document
+    same, findings = projected(tmp_path, "copilot", document, critic(EveryTool()))
+    assert (same, findings) == (document, [])
 
 
 def test_copilot_gets_the_name_for_a_description_that_nobody_can_read(tmp_path: Path) -> None:

@@ -29,7 +29,7 @@
           "kind": "AGENT",
           "name": "x",
           "path": "agents/x.agent.md",
-          "description": "x",
+          "description": "Find what a change misses.",
           "tools": {
             "type": "EVERY"
           },

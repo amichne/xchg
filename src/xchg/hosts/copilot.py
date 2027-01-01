@@ -417,15 +417,14 @@ def _modeled(plugin: str, manifest: JsonObject) -> CopilotAgents:
 
 
 def _read(plugin: str, agents: CopilotAgents, files: Mapping[str, File]) -> tuple[str, ...]:
-    """The files that Copilot registers, or a rejection when no run says it."""
+    """The files that Copilot registers, or a rejection when xchg cannot say."""
     match copilot_registers(agents, files):
         case AgentsUndecided(path, doubt):
             # A fact that xchg cannot read in the file rejects with its own code.
             _ = agent_at(files, copilot_agent_id(path), path, agenttools.COPILOT, plugin)
             raise Rejected(
                 "UNDECIDABLE_AGENTS",
-                f"{plugin}: no run of Copilot CLI says whether copilot registers {path}: "
-                f"{_doubt(doubt)}",
+                f"{plugin}: xchg cannot say whether copilot registers {path}: {_doubt(doubt)}",
             )
         case tuple() as registered:
             return registered

@@ -56,6 +56,13 @@ PASSED_OVER = {
     "a name that is a block map": header(DESCRIBED, "name:", "  a: b"),
     "a colon after an anchor": header("description: &a Use when: x"),
     "an alias of nothing in another key": header(DESCRIBED, "x: *a"),
+    "a star in a list": header(DESCRIBED, "x: [a, **/*.md]"),
+    "a star in a map": header(DESCRIBED, "x:", "  y: *.md"),
+    "a star in a block list": header(DESCRIBED, "x:", "  - **/*.md"),
+    "a star beside an anchor": header(DESCRIBED, "x: &a b", "y: **/*.md"),
+    "an alias of nothing in brackets": header(DESCRIBED, "x: {a: *b}"),
+    "a reserved character in brackets": header(DESCRIBED, "x: [@a]"),
+    "a tab after a dash on the line of a key": header(DESCRIBED, "x: -\ta"),
     "a reserved character in another key": header(DESCRIBED, "x: @x"),
     "a number on the next line": header("description:", "  3"),
     "no description, and a name that no run covers": header("name: 00.5"),
@@ -92,6 +99,14 @@ REGISTERED = {
         DESCRIBED, "x:", "  description: a", "y:", "  description: b"
     ),
     "no value for another key": header(DESCRIBED, "x:", "y: ~", "z: 3"),
+    "options in brackets": header(DESCRIBED, "x: [-v, --a=b, -1, ~, $x, <a|b>, =, (c), a b]"),
+    "a map in a map in braces": header(DESCRIBED, "x: {a: {b: [c, {d: -e}]}, f: []}"),
+    "wrapped lists in a list": header(
+        DESCRIBED, "x: [", "  [--a],", "  # b", "  [b, c],", "  ] # d"
+    ),
+    "a tab before a comment": header("description: Works.\t# a", "x: [a]\t# b"),
+    "a tab beside a key": header("description\t:\tWorks."),
+    "an empty text with a tag": header("description: !!str ''"),
     "a map in braces": header(DESCRIBED, "x: {a: b, 'c d': \"e\"}", "y: {}"),
     "an anchor in another key": header(DESCRIBED, "x: &a [b]"),
     "a tag before quotes": header("description: !!str 'Works.'"),
@@ -100,10 +115,6 @@ REGISTERED = {
 }
 
 UNDECIDED = {
-    "u33 empty text": header('description: ""'),
-    "u34 empty text": header("description: ''"),
-    "u51 an empty block": header("description: |"),
-    "u52 an empty folded block": header("description: >"),
     "an alias": header("name: &a x", "description: *a"),
     "an alias of a later line": header("description: *a", "name: &a x"),
     "an anchor without a value": header("description: &a"),
@@ -112,12 +123,24 @@ UNDECIDED = {
     "another tag": header("description: !!int 3"),
     "a tag and a list": header("description: !!str [a]"),
     "a closing bracket": header("description: ]x"),
+    "an alias in brackets": header(DESCRIBED, "x: &a b", "y: [*a]"),
+    "an alias in a map": header(DESCRIBED, "x: &a b", "y:", "  z: *a"),
+    "a pair in a list": header(DESCRIBED, "x: [a: b]"),
+    "a key alone in braces": header(DESCRIBED, "x: {a}"),
+    "a dash alone in brackets": header(DESCRIBED, "x: [-]"),
+    "an open list in a list": header(DESCRIBED, "x: [a, [b, c]"),
+    "a list with another end": header(DESCRIBED, "x: [a}"),
+    "an anchor in brackets": header(DESCRIBED, "x: [&a b]"),
+    "two byte order marks": "\ufeff\ufeff" + header(DESCRIBED),
+    "a byte order mark in a line": header("description: a\ufeffb"),
+    "a tab after a dash": header(DESCRIBED, "x:", "  -\ta"),
+    "a tab after a dash and a space": header(DESCRIBED, "x:", "  - \ta"),
+    "a tab on a line alone": header(DESCRIBED, "\t", "name: y"),
+    "deep brackets": header(DESCRIBED, "x: " + "[" * 99 + "]" * 99),
     "a key twice in braces": header(DESCRIBED, "x: {a: 1, a: 2}"),
-    "a map in a map in braces": header(DESCRIBED, "x: {a: {b: c}}"),
     "a name that no run covers": header(DESCRIBED, "name: 00.5"),
     "a later line with a colon": header("description: Use", "  when: x"),
     "a merge": header(DESCRIBED, "<<: {a: b}"),
-    "a list in a list": header(DESCRIBED, "x: [[a]]"),
     "a string that stays open": header('description: "Works.', "name: n"),
     "text below a string": header('description: "Works." x'),
     "an escape that YAML has not": header(r'description: "a \d"'),
@@ -131,7 +154,6 @@ UNDECIDED = {
     "a key above the first one in a map": header(DESCRIBED, "x:", "    a: 1", "  b: 2"),
     "an unusual key in a map": header(DESCRIBED, "x:", "  <e>: 1"),
     "text below a list": header(DESCRIBED, "x: [a] # b", "    c"),
-    "a tab in a text": header("description: a\tb"),
     "a tab before a key": header(DESCRIBED, "x:", "\ty: 1"),
     "a control character": header("description: a\x07b"),
     "a line separator": header("description: a\u2028b"),
@@ -530,6 +552,140 @@ MEASURED: dict[str, tuple[bool, tuple[str, ...]]] = {
         ),
     ),
     "y, run 4": (True, ("description: Control.",)),
+    "k01": (
+        True,
+        (
+            "description: Works.",
+            "argument-hint: [--fix]",
+        ),
+    ),
+    "k02": (
+        True,
+        (
+            "description: Works.",
+            "args: [--stdio]",
+        ),
+    ),
+    "k03": (
+        True,
+        (
+            "description: Works.",
+            "mcp:",
+            "  server:",
+            "    args: [--stdio, -v]",
+        ),
+    ),
+    "k04": (
+        True,
+        (
+            "description: Works.",
+            "argument-hint: --fix",
+        ),
+    ),
+    "k05": (
+        True,
+        (
+            "description: Works.",
+            "tools: [read, search]",
+        ),
+    ),
+    "k06": (
+        True,
+        (
+            "description: Works.",
+            "tools:",
+            "  - read",
+            "  - search",
+        ),
+    ),
+    "k07": (True, ("description: Works.\t",)),
+    "k08": (True, ("description: Works\twith a tab.",)),
+    "k09": (
+        True,
+        (
+            "description: Works.",
+            "other:\tvalue",
+        ),
+    ),
+    "k10": (
+        True,
+        (
+            "description: Works.",
+            "hint: {a: -b}",
+        ),
+    ),
+    "k11": (
+        True,
+        (
+            "description: Works.",
+            "hint: [a, [b, c]]",
+        ),
+    ),
+    "k12": (
+        True,
+        (
+            "description: Works.",
+            "hint: [ ]",
+        ),
+    ),
+    "k13": (
+        True,
+        (
+            "description: Works.",
+            'hint: "[--fix]"',
+        ),
+    ),
+    "k14": (
+        False,
+        (
+            "description: Works.",
+            "glob: **/*.md",
+        ),
+    ),
+    "k15": (
+        True,
+        (
+            "description: Works.",
+            'glob: "**/*.md"',
+        ),
+    ),
+    "k16": (
+        True,
+        (
+            "description: Works.",
+            "hint: [<file>, --all]",
+        ),
+    ),
+    "k17": (
+        True,
+        (
+            "description: Works.",
+            "model: gpt-5.2",
+            "target: vscode",
+        ),
+    ),
+    "k18": (
+        True,
+        (
+            "description: Works.",
+            "# a comment line",
+            "name: k18",
+        ),
+    ),
+    "k19": (
+        True,
+        (
+            "description: Works.",
+            "",
+            "name: k19",
+        ),
+    ),
+    "k20": (True, ('description: Use when a "quoted" word and it\'s fine.',)),
+    "y, run 5": (True, ("description: Control.",)),
+    "u33": (True, ('description: ""',)),
+    "u34": (True, ("description: ''",)),
+    "u51": (True, ("description: |",)),
+    "u52": (True, ("description: >",)),
 }
 """Runs of Copilot CLI 1.0.129 on 2027-01-01: whether it registered a file with these lines."""
 
@@ -541,6 +697,47 @@ def test_each_measured_header_has_the_measured_verdict(
     source = copilot(tmp_path, {}, X, Y)
     rewrite(source, Y, header(*lines))
     assert agent_paths(HOSTS["copilot"].ingest(source)) == ({X, Y} if registers else {X})
+
+
+def test_a_byte_order_mark_before_the_header_changes_nothing(tmp_path: Path) -> None:
+    """Run bom: Copilot registered the file."""
+    source = copilot(tmp_path, {}, X, Y)
+    data = b"\xef\xbb\xbf---\ndescription: Works.\n---\n"
+    _ = (tmp_path / ".github/plugin/kit" / Y).write_bytes(data)
+    assert agent_paths(check(HOSTS["copilot"], source).market) == {X, Y}
+
+
+@pytest.mark.parametrize("line", ['""', "''", "|", ">"])
+def test_the_name_stands_for_an_empty_description_with_a_finding(line: str, tmp_path: Path) -> None:
+    """Runs u33, u34, u51, u52: Copilot registered the agent with an empty description."""
+    source = copilot(tmp_path, {}, Y)
+    rewrite(source, Y, header(f"description: {line}"))
+    market = check(HOSTS["copilot"], source).market
+    ((found,),) = (plugin.of(ir.Agent) for plugin in market.plugins)
+    assert found.description == "y"
+    assert HOSTS["copilot"].project(market, source).findings == ()
+    for target in ("claude", "codex", "pi"):
+        findings = HOSTS[target].project(market, source).findings
+        details = [f.detail for f in findings if f.code.value == "DERIVED"]
+        assert any("The agent has no description" in detail for detail in details), target
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        ("&a Some text.", "Some text."),
+        ("!!str 12", "12"),
+        ("!!str Tagged text.", "Tagged text."),
+        ("Works.\t", "Works."),
+        ("Works\twith a tab.", "Works\twith a tab."),
+    ],
+)
+def test_the_ir_has_the_text_that_copilot_reads(value: str, text: str, tmp_path: Path) -> None:
+    """Runs u37 to u39, k07, and k08."""
+    source = copilot(tmp_path, {}, Y)
+    rewrite(source, Y, header(f"description: {value}"))
+    ((found,),) = (p.of(ir.Agent) for p in HOSTS["copilot"].ingest(source).plugins)
+    assert found.description == text
 
 
 def test_line_ends_of_two_characters_change_nothing(tmp_path: Path) -> None:

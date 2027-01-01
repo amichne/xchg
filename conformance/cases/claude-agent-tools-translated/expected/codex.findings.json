@@ -21,7 +21,7 @@
     "plugin": "review-kit",
     "code": "DERIVED",
     "subject": "agents/unread.md",
-    "detail": "The file states the agent's name as its description, because xchg cannot read the one in agents/unread.md: frontmatter: '&text Keep each text.' starts with a tag or an anchor"
+    "detail": "The file states the agent's name as its description, because xchg cannot read the one in agents/unread.md: frontmatter: '!text Keep each text.' starts with a tag or an anchor"
   },
   {
     "plugin": "review-kit",
