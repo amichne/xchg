@@ -375,8 +375,8 @@ class Pi:
             build.note(plugin.name, Code.OMITTED, "source", "Pi catalogs list only local packages")
             return None
         place = build.places[plugin.name]
-        files = build.payload(market, plugin, root, scanned=None)
-        build.report_found(plugin, files, Named())
+        files = build.payload(market, plugin, root, Named())
+        stored = tuple(files)
         prompts = self._prompts(build, market, plugin, files)
         script = self._native(build, plugin, files, report=market.origin != PI.name)
         if script is not None:
@@ -390,6 +390,7 @@ class Pi:
         package["pi"] = _resources(skills, prompts, extension=script is not None)
         for key, file in files.items():
             build.put(place, key, file)
+        build.report_found(plugin, stored, Named())
         build.put_json(place, PACKAGE, package)
         return package
 

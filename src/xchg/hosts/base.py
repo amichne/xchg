@@ -34,7 +34,7 @@ from xchg.ir import (
     Skill,
     Source,
     admit_preloads,
-    distinct_skills,
+    distinct_paths,
     person,
     person_json,
 )
@@ -317,6 +317,15 @@ class NotJson(Enum):
     NOT_JSON = "NOT_JSON"
 
 
+class Removed(Enum):
+    """The projection does not write a stored file, because the target keeps no hook of it.
+
+    `Builder.register_hooks` decides this, and its findings name each lost hook.
+    """
+
+    REMOVED = "REMOVED"
+
+
 @dataclass(frozen=True, slots=True)
 class RegisteredHooks:
     """What a target may name as hooks. `Builder.register_hooks` makes it."""
@@ -493,20 +502,18 @@ class Builder:
         return Projection(dict(sorted(self.files.items())), tuple(sorted(self.findings)))
 
     def payload(
-        self, market: Marketplace, plugin: Plugin, root: Path, *, scanned: str | None
+        self, market: Marketplace, plugin: Plugin, root: Path, named: Named
     ) -> dict[str, File]:
         """The files of `unpack`, for a target that registers no hook file."""
-        return self.unpack(market, plugin, root, scanned=scanned).files
+        return self.unpack(market, plugin, root, named).files
 
-    def unpack(
-        self, market: Marketplace, plugin: Plugin, root: Path, *, scanned: str | None
-    ) -> Payload:
+    def unpack(self, market: Marketplace, plugin: Plugin, root: Path, named: Named) -> Payload:
         """Return the plugin's files with origin-owned manifests removed and roots translated.
 
         The host module gives the payload to `register_hooks`, which translates its hook files.
 
-        `scanned` is the directory where the target finds skills by their location, or None
-        for a target that registers each skill by its path.
+        `named` has the directories where the target finds skills and agents by their location.
+        Both are None for a target that registers each skill by its path.
         """
         if isinstance(plugin.source, LocalSource):
             tree = read_tree(root, plugin.source.path)
@@ -537,12 +544,12 @@ class Builder:
         hooks = self._authored_hooks(plugin, origin, result)
         if origin != self.target:
             self._follow_target(plugin, origin, hooks, result)
-        stored = self._found_by_target(plugin, origin, scanned, result)
+        stored = self._found_by_target(plugin, origin, named, result)
         own = origin == self.target and isinstance(plugin.source, LocalSource)
         for skill in (*plugin.of(Skill), *stored):
             self._state_invocation(plugin, skill, result, own=own)
             self._state_facts(plugin, skill, result)
-        self._state_preloads(plugin, scanned, result)
+        self._state_preloads(plugin, named, result)
         return Payload(result, hooks)
 
     def _authored_hooks(
@@ -560,13 +567,13 @@ class Builder:
                 return AuthoredHooks(route, tuple(sources.values()))
 
     def _found_by_target(
-        self, plugin: Plugin, origin: Convention, scanned: str | None, result: dict[str, File]
+        self, plugin: Plugin, origin: Convention, named: Named, result: dict[str, File]
     ) -> list[Skill]:
         """The skills that only the target registers, with the policy that the origin states."""
         registered = {skill.path for skill in plugin.of(Skill)}
         stored = [
             skill_at(result, path, origin, plugin.name)
-            for path in found(result, self.target.name, Kind.SKILL, Named(skills=scanned))
+            for path in found(result, self.target.name, Kind.SKILL, named)
             if path not in registered
         ]
         for skill in stored:
@@ -583,23 +590,36 @@ class Builder:
         """Report each stored file that only the target registers, because of where it is.
 
         `stored` is what `payload` returned, without the files that the host module writes.
-        `payload` itself reports the skills, because it also states their policy.
+        `payload` itself reports the skills, because it also states their policy. The host
+        module calls this after it put the files, so a file that the output lacks is one that the
+        target cannot register.
         """
-        stored = tuple(stored)
+        written = self._written(plugin, stored)
         registered = {(component.kind, component.path) for component in plugin.components}
         for kind in Kind:
-            for path in found(stored, self.target.name, kind, named):
+            for path in found(written, self.target.name, kind, named):
                 if kind is not Kind.SKILL and (kind, path) not in registered:
                     detail = (
                         "The target registers this file because of its location, but the source "
                         f"has no {kind.value} component at this path"
                     )
                     if kind is Kind.AGENT:
-                        detail += self._stored_preload(plugin, path, stored, named)
+                        detail += self._stored_preload(plugin, path, written, named)
                     self.note(plugin.name, Code.DERIVED, f"{kind.value} {path}", detail)
 
+    def _written(self, plugin: Plugin, stored: Iterable[str]) -> dict[str, File]:
+        """The stored files of a plugin that the output holds, by their paths in the plugin."""
+        written: dict[str, File] = {}
+        for path in stored:
+            match self.files.get(f"{self.places[plugin.name].path}/{path}", Removed.REMOVED):
+                case File() as file:
+                    written[path] = file
+                case Removed():
+                    pass
+        return written
+
     def _stored_preload(
-        self, plugin: Plugin, path: str, stored: Iterable[str], named: Named
+        self, plugin: Plugin, path: str, written: Mapping[str, File], named: Named
     ) -> str:
         """What a stored agent that the target registers preloads there.
 
@@ -610,9 +630,8 @@ class Builder:
             case preload.Slot.NO_SLOT:
                 return ""
             case preload.Slot.FRONTMATTER:
-                file = self.files[f"{self.places[plugin.name].path}/{path}"]
-                agent = agent_at({path: file}, path, path, plugin.name)
-                skills = found(stored, self.target.name, Kind.SKILL, named)
+                agent = agent_at(written, path, path, plugin.name)
+                skills = found(written, self.target.name, Kind.SKILL, named)
                 admit_preloads(
                     plugin.name, (agent,), {skill.rsplit("/", 1)[-1] for skill in skills}
                 )
@@ -676,10 +695,11 @@ class Builder:
             detail += "; the file was also reformatted"
         self.note(plugin.name, Code.REWRITTEN, path, detail)
 
-    def _state_preloads(self, plugin: Plugin, scanned: str | None, result: dict[str, File]) -> None:
+    def _state_preloads(self, plugin: Plugin, named: Named, result: dict[str, File]) -> None:
         """Make each agent file state the IR's list, or report the names that the target loses.
 
         The target finds a preloaded skill by its name, so one that it does not register is lost.
+        An agent that it does not register starts with no skill at all.
         """
         match self.target.preload:
             case preload.Slot.NO_SLOT:
@@ -687,22 +707,27 @@ class Builder:
                 for agent in plugin.of(Agent):
                     self._lose_preload(plugin, agent, agent.skills, reason)
             case preload.Slot.FRONTMATTER:
-                paths = found(result, self.target.name, Kind.SKILL, Named(skills=scanned))
+                paths = found(result, self.target.name, Kind.SKILL, named)
                 held = {
                     skill.name
                     for skill in plugin.of(Skill)
                     if skill.path in paths and skill.path.rsplit("/", 1)[-1] == skill.name
                 }
+                started = found(result, self.target.name, Kind.AGENT, named)
                 for agent in plugin.of(Agent):
+                    if agent.path in started:
+                        lost = tuple(name for name in agent.skills if name not in held)
+                        reason = f"{self.target.name} registers no such skill of this plugin"
+                    else:
+                        lost = agent.skills
+                        reason = f"{self.target.name} registers no agent at this path"
+                    self._lose_preload(plugin, agent, lost, reason)
                     if agent.skills or agent.path in result:  # a directory states nothing
                         self._state_preload(plugin, agent, held, result)
 
     def _state_preload(
         self, plugin: Plugin, agent: Agent, held: set[str], result: dict[str, File]
     ) -> None:
-        lost = tuple(name for name in agent.skills if name not in held)
-        reason = f"{self.target.name} registers no such skill of this plugin"
-        self._lose_preload(plugin, agent, lost, reason)
         wanted = tuple(name for name in agent.skills if name in held)
         file = component_file(result, agent, plugin.name)
         data = preload.write(file.data, wanted, f"{plugin.name}: {agent.path}")
@@ -1157,7 +1182,7 @@ def plugin_from(
         repository=shared.repository,
         license=shared.license,
         keywords=shared.keywords,
-        components=distinct_skills(
+        components=distinct_paths(
             tuple(sorted(components, key=lambda c: (list(Kind).index(c.kind), c.path))), name
         ),
         extensions=extensions,

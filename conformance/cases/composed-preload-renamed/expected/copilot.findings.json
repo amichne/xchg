@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "agents/critic.md",
+    "detail": "Agent 'critic' preloads review: copilot registers no such skill of this plugin"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REWRITTEN",
+    "subject": "agents/critic.md",
+    "detail": "States the skills that the agent preloads as plan"
+  }
+]

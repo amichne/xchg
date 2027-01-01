@@ -1,0 +1,26 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No claude field holds this copilot value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "helpers/critic.agent.md",
+    "detail": "Agent 'critic' preloads review: claude registers no agent at this path"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "helpers/critic.agent.md",
+    "detail": "Claude does not discover a AGENT at this path"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "helpers/scout.agent.md",
+    "detail": "Claude does not discover a AGENT at this path"
+  }
+]

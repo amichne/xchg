@@ -187,7 +187,7 @@ class Codex:
             build.note(plugin.name, Code.DERIVED, "entry.category", DEFAULT_CATEGORY)
 
         skills = build.skills_scan(market, plugin)
-        payload = build.unpack(market, plugin, root, scanned=skills.directory)
+        payload = build.unpack(market, plugin, root, Named(skills=skills.directory))
         files = payload.files
         hooks = build.register_hooks(plugin, payload, InPlace.IN_PLACE, entry)
         for key, file in files.items():

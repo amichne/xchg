@@ -1,0 +1,26 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "copilot",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "review-kit",
+      "path": ".github/plugin/review-kit",
+      "files": {
+        "abilities/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949",
+        "agents/critic.md": "sha256:b8e5e1c17ae7eac4438a07d908ee2ef1b0be3706aba15e4faabca44dd2cf5b53",
+        "helpers/scout.md": "sha256:caf85260bcf66a1b6dc509c365139d60f8e0edeabcf3836b7b6ae137997d1cfb",
+        "plugin.json": "sha256:31203363b2e99422eda4328b43efd6faae7145f31e498c0ee99c7fa2768f48a0",
+        "skills/plan/SKILL.md": "sha256:cff79131d227f8dca59052b082dc6fd0e0a9f5fd71c981b6db300b14b6a952fa"
+      },
+      "executables": [],
+      "sources": {
+        "abilities/review": "source/review",
+        "agents/critic.md": "source/critic.md",
+        "helpers/scout.md": "source/scout.md",
+        "skills/plan": "source/plan"
+      }
+    }
+  ]
+}

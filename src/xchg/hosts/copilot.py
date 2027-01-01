@@ -199,7 +199,8 @@ class Copilot:
             entry.update(without(manifest_fields(plugin), {"name"}))
 
         skills = build.skills_scan(market, plugin)
-        payload = build.unpack(market, plugin, root, scanned=skills.directory)
+        named = Named(skills=skills.directory, agents=_agents_directory(plugin))
+        payload = build.unpack(market, plugin, root, named)
         files = payload.files
         stored = tuple(files)
         registration = self._registration(build, market, plugin, files, skills)
@@ -243,7 +244,7 @@ class Copilot:
     ) -> JsonObject:
         """Register one skills and one agents directory; other members are reference-only."""
         result: JsonObject = {}
-        agents = shared_directory(plugin.of(Agent), "agents")
+        agents = _agents_directory(plugin)
         for kind, field, chosen in ((Skill, "skills", skills.directory), (Agent, "agents", agents)):
             members = () if kind is Skill and skills.unread else plugin.of(kind)
             if chosen is not None and not (kind is Skill and skills.kept):
@@ -319,6 +320,11 @@ def _unregistered_reason(component: Component) -> str | None:
         case Command() | Mcp() | Instruction():
             return f"Copilot plugins here do not register {component.kind.value} components"
     assert_never(component)
+
+
+def _agents_directory(plugin: Plugin) -> str | None:
+    """The one directory of agents that the manifest registers for the components."""
+    return shared_directory(plugin.of(Agent), "agents")
 
 
 def _directory(manifest: JsonObject, field: str) -> str | None:

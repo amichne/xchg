@@ -82,7 +82,10 @@ class LocalSource:
 
 @dataclass(frozen=True, slots=True)
 class RemoteSource:
-    """A host-native source spec that xchg carries but does not fetch."""
+    """A host-native source spec that xchg carries but does not fetch.
+
+    So the plugin has no component: a projection would copy none, and no finding would say it.
+    """
 
     host: str
     spec: JsonObject
@@ -418,7 +421,7 @@ def _plugin(value: Json, where: str) -> Plugin:
         repository=optional_text(raw, "repository", where),
         license=optional_text(raw, "license", where),
         keywords=texts(raw.get("keywords", []), where + ".keywords"),
-        components=distinct_skills(
+        components=distinct_paths(
             tuple(
                 _component(item, f"{where}.components[{i}]")
                 for i, item in enumerate(array(raw.get("components", []), where))
@@ -431,6 +434,10 @@ def _plugin(value: Json, where: str) -> Plugin:
         ),
         extensions=obj(raw.get("extensions", {}), where + ".extensions"),
     )
+    if isinstance(plugin.source, RemoteSource) and plugin.components:
+        raise Rejected(
+            "INVALID_SHAPE", f"{where}: xchg fetches no REMOTE plugin, so it has no components"
+        )
     if isinstance(plugin.source, ComposedSource):
         if any(c.source is None for c in plugin.components):
             raise Rejected("INVALID_SHAPE", f"{where}: every COMPOSED component names a source")
@@ -494,17 +501,24 @@ def _file(value: Json, where: str) -> FileRef:
     )
 
 
-def distinct_skills(components: tuple[Component, ...], where: str) -> tuple[Component, ...]:
-    """One directory holds one skill, so it has one invocation policy."""
-    seen: set[str] = set()
+def distinct_paths(components: tuple[Component, ...], where: str) -> tuple[Component, ...]:
+    """One directory holds one skill, so it has one policy. One file states one agent's list."""
+    skills: set[str] = set()
+    agents: set[str] = set()
     for component in components:
-        if isinstance(component, Skill):
-            if component.path in seen:
-                raise Rejected(
-                    "DUPLICATE_SKILL",
-                    f"{where}: two SKILL components share the path {component.path!r}",
-                )
-            seen.add(component.path)
+        match component:
+            case Skill():
+                seen, code = skills, "DUPLICATE_SKILL"
+            case Agent():
+                seen, code = agents, "DUPLICATE_AGENT"
+            case Command() | Hooks() | Mcp() | Instruction():
+                continue
+        if component.path in seen:
+            raise Rejected(
+                code,
+                f"{where}: two {component.kind.value} components share the path {component.path!r}",
+            )
+        seen.add(component.path)
     return components
 
 
