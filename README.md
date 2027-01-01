@@ -144,10 +144,12 @@ and the path:
 
 To keep such a file off, move or remove it in the source. xchg copies it either way.
 
-A hook file is the exception, because a hook runs a command. Claude, Codex, and Copilot each load
-`hooks/hooks.json` when no manifest value replaces it. A projection that would leave a stored hook
-file at such a place, where the target loads it and the IR has no hook component, rejects with
-`STORED_HOOKS`. `docs/evaluation.md` has the places of each host and the values that replace them.
+A hook file is the exception, because a hook runs a command. Claude and Codex load `hooks/hooks.json`
+when no manifest value replaces it, and so does Copilot with a legacy manifest, which may also have
+the file at `hooks.json`. With an Agent Plugins manifest, Copilot loads only
+`com.github.copilot/hooks/hooks.json`. A projection that would leave a stored hook file at such a
+place, where the target loads it and the IR has no hook component, rejects with `STORED_HOOKS`.
+`docs/evaluation.md` has the places of each host and the values that replace them.
 
 Between Claude, Codex, and Copilot a projection translates each registered hook file entry by entry.
 The target file has the target's names for events, tools, and the plugin root. Each entry that the

@@ -811,7 +811,7 @@ would uncover nothing.
 ### Default places of hook files
 
 Three hosts load a hook file that no manifest names. `location` in `src/xchg/discovery.py` is the one
-author of these places, for an ingest and for a projection, and `hooks_key` there says which value of a
+author of these places, for an ingest and for a projection, and `hooks_rule` there says which value of a
 manifest replaces them:
 
 | Host | Place | What replaces it | Vendor text |
@@ -826,7 +826,8 @@ present one replaces the default is read from it. No page explains an empty valu
 Copilot, or on Codex a path without `./`, an item that is neither a path nor inline hooks, or a list
 that has both kinds.
 
-`copilot_manifest` reads the format of a Copilot manifest from its `$schema`. Copilot "recognizes the
+`copilot_manifest` reads the format of a Copilot manifest from its `$schema`. It applies to Copilot
+only: the same `$schema` in a manifest of Codex or Claude says nothing about its hooks. Copilot "recognizes the
 canonical `$schema` values for Agent Plugins" 1.0.0 and 1.1.0, and "a manifest without one of these
 exact values uses the legacy format".
 
@@ -837,12 +838,28 @@ exact values uses the legacy format".
 - Copilot rejects a plugin with another version of Agent Plugins, so xchg rejects it with
   `UNSUPPORTED_MANIFEST`. That a URL below `https://agent-plugins.org/schemas/` is such a version is an
   assumption.
-- xchg writes the legacy form. An IR document that has an Agent Plugins `$schema` for Copilot and a hook
-  file at another place rejects with `UNSUPPORTED_MANIFEST`.
+- For Copilot, xchg writes the manifest fields that the IR keeps for Copilot. So a plugin that had an
+  Agent Plugins manifest there gets its `$schema` back, as in the `copilot-agent-plugin` case. An IR
+  document that keeps no such `$schema` for Copilot, such as an ingest from another host, gets a legacy
+  manifest. An IR document with the `$schema` and a hook file at another place than
+  `com.github.copilot/hooks/hooks.json` rejects with `UNSUPPORTED_MANIFEST`.
 - Only the hooks of this format are modeled. Its fixed `skills/`, its `mcp.json`, and the agents,
   commands, rules, and LSP servers in `com.github.copilot` are not, so such files are only copied. Nor
-  is the `plugin.json` at the root that Codex reads `extensions.com.openai` from, or a legacy manifest
-  of Copilot at another path than the root.
+  is the `plugin.json` at the root that Codex reads `extensions.com.openai` from.
+- Copilot ignores the `skills` and `agents` fields of such a manifest, but xchg still registers the
+  skills and agents that they name, so another host can get components that Copilot did not load.
+
+Copilot has more than one place for a manifest, and xchg reads only the `plugin.json` at the root. The
+page gives the order "`.plugin/plugin.json`, `plugin.json`, `.github/plugin/plugin.json`, or
+`.claude-plugin/plugin.json`" for legacy plugins, and a root manifest of Agent Plugins "takes precedence"
+over the others. So a legacy manifest at the root beside a `.plugin/plugin.json` rejects with
+`UNSUPPORTED_MANIFEST`, because xchg cannot say what Copilot loads. A projection to Copilot rejects the
+same when the plugin stores a file there, because Copilot would read it in place of the written manifest.
+
+A catalog entry of Copilot may have `hooks` too: "Path to hooks configuration or inline hooks object." No
+page says whether it replaces a hook file that Copilot loads by default, so the two together reject with
+`UNDECIDABLE_HOOKS`. In each other plugin xchg keeps the value for Copilot, and another host reports it
+as `DROPPED`. That includes a plugin whose manifest has `hooks`, where no page says which value wins.
 
 - An ingest takes the file at such a place as a component. When the manifest has a value that no page
   explains, and there is a file at such a place, it rejects with `UNDECIDABLE_HOOKS`.
