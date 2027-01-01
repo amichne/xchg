@@ -11,14 +11,19 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, override
 
 from xchg.hostrecord import (
+    CONTRADICTION,
     Concluded,
+    Contradicted,
     LiveHost,
     NoControl,
+    NoRow,
+    Row,
     Subject,
     Version,
     Withheld,
     WithheldReason,
     control_of,
+    current_row,
     rows_of,
 )
 from xchg.jsonvalue import Rejected, load, obj, text
@@ -192,16 +197,13 @@ def candidates(record: Record, listing: Listing, sides: Iterable[Side], now: Ins
     )
 
 
-_CONTRADICTION = Withheld(WithheldReason.RECORD_CONTRADICTED)
-
-
 def _contradicted(record: Record, host: LiveHost, sides: tuple[Side, ...]) -> tuple[Subject, ...]:
     current = {(side.case, side.basis) for side in sides}
     return tuple(
         dict.fromkeys(
             row.subject
             for row in record.rows
-            if row.result == _CONTRADICTION
+            if row.result == CONTRADICTION
             and row.subject.host is host
             and (row.subject.case, row.subject.basis) in current
         )
@@ -246,7 +248,7 @@ class _Settled:
 
 @dataclass(frozen=True, slots=True)
 class _Contradicted:
-    """The case contradicted the record."""
+    """The case contradicted the record, at this version or at another one with its binary."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,17 +263,21 @@ def _standing(record: Record, subject: Subject) -> _Settled | _Contradicted | _T
 
     Each job leaves every open case one row: a result, or one without. So the rows without a result are
     the tries, and the open case with the fewest counts for the version. That gives a new case, or a
-    new basis, its own three. `NO_CONTROL` says what was missing, so such a row does not count any more
-    once the case has a control.
+    new basis, its own three. `NO_CONTROL` says what was missing, so such a row does not count
+    while the case has a control. A case can lose it to a contradiction, and then every row counts again.
+    So a case adds at most three rows with a control, and a version with `n` open cases has at most
+    `3 * (n + 1)` tries. A control that is lost between the choice and the run costs one more.
     """
-    rows = rows_of(record, subject)
-    if any(row.result == _CONTRADICTION for row in rows):
-        return _Contradicted()
-    if any(isinstance(row.result, Concluded) for row in rows):
-        return _Settled()
-    uncontrolled = isinstance(control_of(record, subject), NoControl)
-    lacking = Withheld(WithheldReason.NO_CONTROL)
-    return _Tried(sum(uncontrolled or row.result != lacking for row in rows))
+    match current_row(record, subject):
+        case Contradicted():
+            return _Contradicted()
+        case Row(result=Concluded()):
+            return _Settled()
+        case Row() | NoRow():
+            uncontrolled = isinstance(control_of(record, subject), NoControl)
+            lacking = Withheld(WithheldReason.NO_CONTROL)
+            rows = rows_of(record, subject)
+            return _Tried(sum(uncontrolled or row.result != lacking for row in rows))
 
 
 def named(listing: Listing, versions: Iterable[Version]) -> tuple[Published, ...]:

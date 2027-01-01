@@ -15,6 +15,7 @@ from xchg.hookbinding import Event
 from xchg.hostrecord import (
     Concluded,
     Confirmed,
+    Contradicted,
     Difference,
     EventFeature,
     FileDigest,
@@ -34,12 +35,14 @@ from xchg.hostrecord import (
     SameArtifact,
     StopCode,
     StoredOutput,
+    Subject,
     Unstable,
     Version,
     Withheld,
     append,
     current_row,
     output_path,
+    rows_of,
 )
 from xchg.hostrecord import WithheldReason as Reason
 from xchg.jsonvalue import Rejected, dumps
@@ -47,17 +50,19 @@ from xchglive.compare import against_expected
 from xchglive.continuity import (
     Candidate,
     Job,
+    Judged,
     NothingNew,
     Publish,
     ReadOutputs,
     RepeatCandidate,
     RunCandidate,
     RunControl,
+    judge_all,
     start,
 )
 from xchglive.feature import Proof
 from xchglive.install import Pin
-from xchglive.recording import Side
+from xchglive.recording import Recorded, Side
 from xchglive.releases import Excluded, Exclusion, Published, candidates, read_listing
 from xchglive.report import CaseRun, HostReport, Matched, conclude
 
@@ -78,6 +83,7 @@ OLD = files(ONE, TWO)
 CANDIDATE = Candidate(
     Published(LiveHost.CODEX, Version("0.181.0"), datetime(2027, 1, 1, tzinfo=UTC)), NEW
 )
+LATER_CANDIDATE = replace(CANDIDATE, release=replace(CANDIDATE.release, version=Version("0.182.0")))
 JOB = Job(row("0.1.0").commit, row("0.1.0").ran_at, row("0.1.0").run)
 
 
@@ -370,10 +376,18 @@ def test_a_settled_case_rejects_a_candidate_with_other_files() -> None:
     """Also when the first row of the version has no key."""
     unknown = replace(row("0.181.0"), artifact=LOST)
     for record in (grown(row("0.181.0")), grown(unknown, row("0.181.0"))):
-        for sides in ((SIDE,), (SIDE, TWIN)):
-            assert code(lambda r=record, s=sides: begin(r, s)) == "ARTIFACT_CONFLICT"
+        assert code(lambda record=record: begin(record)) == "ARTIFACT_CONFLICT"
+        end = begin(record, (SIDE, TWIN))
+        assert only_withheld(end) == {"twin": Reason.FILES_CHANGED}
+        assert len(appended(record, end)) == 1
         assert begin(record, artifact=OLD) == begin(record, artifact=LOST) == NothingNew()
     assert begin(grown(unknown)) == NothingNew()
+
+
+def test_a_copy_for_another_case_of_changed_files_is_withheld_too() -> None:
+    """The twin would be a copy of `0.180.0`, which has the new files."""
+    record = grown(replace(twin_of("0.180.0"), artifact=NEW), row("0.181.0"))
+    assert only_withheld(begin(record, (SIDE, TWIN))) == {"twin": Reason.FILES_CHANGED}
 
 
 def test_a_known_binary_that_gets_no_row_is_named() -> None:
@@ -451,6 +465,63 @@ def test_a_changed_runner_is_no_contradiction_of_the_record() -> None:
         CASE: Reason.CONTROL_DIFFERED,
         "twin": Reason.OTHER_CASE_IN_DOUBT,
     }
+
+
+def test_a_contradiction_without_a_key_stops_the_copy_of_the_version() -> None:
+    """The install that contradicted had no key, and the outcome it contradicted has one."""
+    record = grown(replace(row("0.181.0"), artifact=NEW))
+    step = begin(record, (SIDE, TWIN), LOST)
+    assert isinstance(step, RunCandidate)
+    end = step.then(report("0.181.0", LOST, {CASE: NO_STOP, "twin": GOOD}))
+    record = grown(*record.rows, *appended(record, end))
+    (new,) = appended(record, start(record, LATER_CANDIDATE, (SIDE,), JOB))
+    assert new.result == Withheld(Reason.RECORD_CONTRADICTED)
+
+
+def test_a_second_start_of_a_contradicted_binary_changes_nothing() -> None:
+    gone = Withheld(Reason.RECORD_CONTRADICTED)
+    record = grown(
+        replace(row("0.180.0"), artifact=NEW),
+        replace(row("0.181.0"), artifact=NEW, result=gone),
+    )
+    rows = appended(record, start(record, LATER_CANDIDATE, (SIDE,), JOB))
+    assert [each.result for each in rows] == [gone]
+    assert start(grown(*record.rows, *rows), LATER_CANDIDATE, (SIDE,), JOB) == NothingNew()
+
+
+def test_a_contradiction_keeps_the_regression_that_it_doubts() -> None:
+    """`0.181.0` has the binary of a known regression and no result of its own."""
+    lost = Regressed((STOP_RUN,), (), NO_STOP_SCOPE)
+    regressed = replace(row("0.180.0", lost), artifact=NEW)
+    subject = replace(row("0.178.0").subject, case="other")
+    elsewhere = replace(row("0.178.0"), subject=subject, artifact=NEW)
+    record = grown(row("0.179.0"), elsewhere, regressed)
+    end = World([FINE], FINE).walk(begin(record, (SIDE, TWIN)))
+    (gone,) = (r for r in appended(record, end) if r.subject.case == CASE)
+    assert gone.result == Withheld(Reason.RECORD_CONTRADICTED)
+    after = grown(*record.rows, *end.recorded.rows) if isinstance(end, Publish) else record
+    for version in ("0.180.0", "0.181.0"):
+        found = current_row(after, row(version).subject)
+        assert found == Contradicted(regressed, gone)
+
+
+def test_a_contradicted_version_is_no_prior_and_no_control() -> None:
+    """Nor is a copy of it. `0.179.0` is another binary, so it still is both."""
+    copy = replace(
+        row("0.180.1"),
+        artifact=NEW,
+        result=Concluded(Confirmed(), SameArtifact(Version("0.180.0"))),
+    )
+    gone = replace(row("0.181.0"), artifact=NEW, result=Withheld(Reason.RECORD_CONTRADICTED))
+    record = grown(row("0.179.0"), replace(row("0.180.0"), artifact=NEW), copy, gone)
+    step = start(record, replace(LATER_CANDIDATE, artifact=files(TWO)), (SIDE,), JOB)
+    assert isinstance(step, RunCandidate)
+    step = step.then(report("0.182.0", files(TWO), {CASE: NO_STOP}))
+    assert isinstance(step, ReadOutputs)
+    assert [each.version for each in step.subjects] == [Version("0.179.0")]
+    step = step.then([StoredOutput(each, (EXPECTED,)) for each in step.subjects])
+    assert isinstance(step, RunControl)
+    assert step.version == Version("0.179.0")
 
 
 def test_a_settled_case_names_the_control_that_failed() -> None:
@@ -557,25 +628,64 @@ def daily(
     for day in range(1, 11):
         chosen = candidates(record, LISTING, sides, LATER).chosen
         days.append([each.version.text for each in chosen])
-        for release in chosen:
-            job = replace(JOB, ran_at=Instant(f"2027-01-{day:02}T00:00:00Z"))
-            step = start(record, Candidate(release, binary(release.version)), sides, job)
-            while not isinstance(step, Publish | NothingNew):
-                match step:
-                    case RunCandidate() | RunControl() | RepeatCandidate():
-                        name = step.version.text
-                        step = step.then(report(name, binary(step.version), does[name]))
-                    case ReadOutputs(subjects=subjects):
-                        step = step.then([StoredOutput(s, (EXPECTED,)) for s in subjects])
-            assert isinstance(step, Publish)
-            found = append(record, step.recorded.rows)
-            assert isinstance(found, Grown)
-            record = found.record
+        job = replace(JOB, ran_at=Instant(f"2027-01-{day:02}T00:00:00Z"))
+        record = judge_all(record, chosen, sides, job, Hosts(does)).record
     return record, days
 
 
+@dataclass
+class Hosts:
+    """Each release does the same on every day."""
+
+    does: Mapping[str, Mapping[str, Conclusion]]
+    key: Callable[[Version], Artifact] = field(default_factory=lambda: binary)
+    published: list[Subject] = field(default_factory=list[Subject])
+    """The outputs that a walk asked for, because this job did not make them."""
+
+    def install(self, release: Published) -> Artifact:
+        return self.key(release.version)
+
+    def run(self, host: LiveHost, version: Version) -> HostReport:
+        assert host is LiveHost.CODEX
+        return report(version.text, self.key(version), self.does[version.text])
+
+    def read(self, subject: Subject) -> tuple[StoredOutput, ...]:
+        self.published.append(subject)
+        return (StoredOutput(subject, (EXPECTED,)),)
+
+
+def test_a_candidate_starts_from_the_rows_of_the_one_before_it() -> None:
+    """Both have the binary of `0.180.0`. The first one contradicts it, so the second copies nothing."""
+    record = grown(replace(row("0.180.0"), artifact=NEW))
+    lost: dict[str, Conclusion] = {CASE: NO_STOP, "twin": GOOD}
+    does = {"0.180.0": FINE, "0.181.0": lost, "0.182.0": lost}
+    pair = [each for each in LISTING.releases if each.version.text in ("0.181.0", "0.182.0")]
+    end = judge_all(record, pair, (SIDE, TWIN), JOB, Hosts(does, lambda _: NEW))
+    assert end.record.rows == (*record.rows, *end.recorded.rows)
+    assert [(r.subject.version.text, r.subject.case) for r in end.withheld] == [
+        ("0.181.0", CASE),
+        ("0.182.0", CASE),
+    ]
+    assert judge_all(end.record, pair, (SIDE, TWIN), JOB, Hosts(does, lambda _: NEW)) == Judged(
+        end.record, Recorded((), ())
+    )
+
+
+def test_a_prior_of_the_same_job_has_its_output_there() -> None:
+    hosts = Hosts({name: {CASE: GOOD} for name in RELEASES})
+    end = judge_all(EMPTY, LISTING.releases[1:3], (SIDE,), JOB, hosts)
+    assert end.recorded.rows[1].prior == PriorVersion(Version(RELEASES[0]))
+    assert hosts.published == []
+    _ = judge_all(end.record, LISTING.releases[3:4], (SIDE,), JOB, hosts)
+    assert hosts.published == [end.recorded.rows[1].subject]
+
+
 def binary(version: Version) -> Artifact:
-    return files(FileDigest(f"sha256:{RELEASES.index(version.text):064}"))
+    return files(binary_digest(version.text))
+
+
+def binary_digest(name: str) -> FileDigest:
+    return FileDigest(f"sha256:{RELEASES.index(name):064}")
 
 
 def tries_of(days: list[list[str]]) -> dict[str, int]:
@@ -594,6 +704,20 @@ def test_five_releases_without_a_control_do_not_keep_out_the_sixth() -> None:
         last = current_row(record, row(name).subject)
         assert isinstance(last, Row)
         assert isinstance(last.result, Concluded)
+
+
+def test_five_releases_with_other_files_do_not_keep_out_the_sixth() -> None:
+    """The driver digests other files now, so no key is the one in the record. The twin is new."""
+    settled = [
+        replace(row(name), artifact=files(ONE, binary_digest(name))) for name in RELEASES[:5]
+    ]
+    record, days = daily(grown(*settled), (SIDE, TWIN), dict.fromkeys(RELEASES, FINE))
+    assert days[1][0] == RELEASES[5]
+    assert tries_of(days) == dict.fromkeys(RELEASES[:5], 3) | {RELEASES[5]: 1}
+    for old in settled:
+        twin = replace(old.subject, case="twin", basis=OTHER_BASIS)
+        assert [r.result for r in rows_of(record, twin)] == [Withheld(Reason.FILES_CHANGED)] * 3
+        assert rows_of(record, old.subject) == (old,)
 
 
 @pytest.mark.parametrize("seen", [NO_STOP, HUNG], ids=["no control", "no result"])

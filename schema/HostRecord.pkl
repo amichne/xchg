@@ -53,6 +53,7 @@ typealias WithheldReason =
   | "PRIOR_OUTPUT_MISSING"
   | "PRIOR_OUTPUT_WRONG"
   | "RECORD_CONTRADICTED"
+  | "FILES_CHANGED"
   | "OTHER_CASE_IN_DOUBT"
 
 /// Why nothing identifies the files of a host.
@@ -361,7 +362,8 @@ class HostRecord {
   /// Each published record has a higher one than the record before it.
   sequence: Int(isBetween(if (rows.isEmpty) 0 else 1, 9007199254740991))
   /// In the order in which they came. No row changes or goes away. The current row of a version, or
-  /// of a binary, is the first conclusive one, else the last other one.
+  /// of a binary, is the first conclusive one, else the last other one. A binary with a `RECORD_CONTRADICTED` row has
+  /// none.
   rows: Listing<Row>(
     isDistinct,
     let (conclusive = toList().filter((row) -> isConclusive(row)))

@@ -11,6 +11,7 @@ import pytest
 
 from xchg.hookbinding import Event
 from xchg.hostrecord import (
+    CONTRADICTION,
     ActionsRun,
     ArtifactKey,
     Basis,
@@ -18,6 +19,7 @@ from xchg.hostrecord import (
     Commit,
     Concluded,
     Confirmed,
+    Contradicted,
     Difference,
     EventFeature,
     Executable,
@@ -252,8 +254,11 @@ def test_a_withheld_case_contradicts_nothing_and_stays() -> None:
         assert len(grown(gone, again, row("0.180.0")).rows) == 3
         assert len(grown(row("0.180.0", REGRESSED), gone).rows) == 2
         assert append(grown(gone), [gone]) == Unchanged((gone,))
-        assert current_row(grown(gone, row("0.180.0", TIMED_OUT), again), gone.subject) == again
-        assert current_row(grown(row("0.180.0"), gone), gone.subject) == row("0.180.0")
+        late = current_row(grown(gone, row("0.180.0", TIMED_OUT), again), gone.subject)
+        contradicted = reason is WithheldReason.RECORD_CONTRADICTED
+        assert late == (Contradicted(NoRow(), gone) if contradicted else again)
+        done, found = row("0.180.0"), current_row(grown(row("0.180.0"), gone), gone.subject)
+        assert found == (Contradicted(done, gone) if contradicted else done)
 
 
 @pytest.mark.parametrize("conclusive", [[], [row("0.180.0")], [row("0.180.0", REGRESSED)]])
@@ -276,6 +281,24 @@ def test_one_binary_has_one_conclusive_outcome_at_every_version() -> None:
     assert len(grown(*unknown).rows) == 2
     twin = replace(second, subject=replace(second.subject, case="twin"))
     assert len(grown(first, twin).rows) == 2
+
+
+def test_a_contradiction_is_the_state_of_every_version_with_the_binary() -> None:
+    """The run that contradicted `0.181.0` had no key. The rows of that version have one."""
+    first, second = row("0.180.0"), row("0.181.0")
+    gone = replace(second, artifact=LOST, result=CONTRADICTION)
+    other = replace(row("0.182.0"), artifact=files(ONE))
+    twin = replace(first, subject=replace(first.subject, basis=OTHER_BASIS))
+    claude = replace(first, subject=replace(first.subject, host=LiveHost.CLAUDE))
+    record = grown(gone, first, second, other, twin, claude)
+    key = key_of(first.artifact)
+    assert isinstance(key, ArtifactKey)
+    assert current_row(record, first.subject) == Contradicted(first, gone)
+    assert current_row(record, second.subject) == Contradicted(second, gone)
+    assert current_row(record, Binary(key, BASIS, CASE)) == Contradicted(first, gone)
+    for kept in (other, twin, claude):
+        assert current_row(record, kept.subject) == kept
+    assert current_row(record, row("0.183.0").subject) == NoRow()
 
 
 def test_the_current_row_is_the_conclusive_one_else_the_newest_attempt() -> None:

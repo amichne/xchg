@@ -2627,7 +2627,8 @@ the row. A version also has one stored output, which one outcome describes. The 
 
 An `INCONCLUSIVE` or `WITHHELD` row contradicts nothing. Each attempt stays, whatever its code, before or after a
 conclusive row. `current_row` says which row counts for a version or for a key: the first conclusive one,
-else the other one that was appended last, whatever its `ranAt`.
+else the other one that was appended last, whatever its `ranAt`. A version or a key that contradicted the
+record has no such row: the answer is `Contradicted`, see "New versions of a host".
 
 The order of the rows, and their split into calls, does not change whether `append` accepts them, or
 what the record then says. One order counts: a `SAME_ARTIFACT` row comes after a run of the version that it
@@ -2644,7 +2645,8 @@ job calls them yet.
 
 **Which versions are tried.** `read_listing` in `src/xchglive/releases.py` parses the document of
 `https://registry.npmjs.org/<package>`. `candidates` selects from it at most five for a
-host: the ones with the fewest tries first, and of these the oldest publication first. It gives each other version the first of these reasons that applies:
+host: the ones with the fewest tries first, and of these the oldest publication first. It gives each other
+version the first of these reasons that applies:
 
 | Reason | The version |
 | --- | --- |
@@ -2654,7 +2656,7 @@ host: the ones with the fewest tries first, and of these the oldest publication 
 | `NOT_AFTER_BASELINE` | was not published after the pinned version |
 | `UNDER_24_HOURS` | was published less than 24 hours ago |
 | `COVERED` | has a conclusive row for each case of the host, with the current basis |
-| `CONTRADICTED` | has no open case, and one that contradicted the record |
+| `CONTRADICTED` | has no open case, and one whose binary contradicted the record |
 | `TRIED_THREE_TIMES` | has three tries for each case that is still open |
 | `OVER_THE_LIMIT` | can wait, because five other ones go first |
 
@@ -2664,12 +2666,23 @@ lower.
 Each job leaves every open case of a version one row: a result, or one without. The tries of a version are
 the rows without a result, `INCONCLUSIVE` or `WITHHELD`, of the open case that has the fewest at its
 current basis. So a new case, or a new basis, gives a version three more. `NO_CONTROL` rows stop counting
-when the case gets a control, because what they lacked is then there: such a version goes back to the
-untried ones without a person. It can have three tries before that and three after.
+while the case has a control, because what they lacked is then there: such a version goes back to the
+untried ones without a person. When a contradiction takes the control away, every row counts again. So a
+version has three tries, and at most three more for each case that gets a control later, however often it
+loses one and gets another. With `n` open cases that is at most `3 * (n + 1)`. There is one exception: when
+a job chooses a version and an earlier version of that job then takes the control away, the version can have
+one try more each time that this happens.
 
 `named` takes exact versions from a person. It applies none of these rules, and rejects with
 `VERSION_NOT_LISTED` what the registry does not list. A hand start runs the cases that are still open. It
 does not judge a settled case again, also not an `UNSTABLE` one: `start` then gives `NothingNew`.
+
+**One job.** `judge_all` in `src/xchglive/continuity.py` takes the chosen versions and judges one after the
+other, each on the record that the one before it left. A job must use it. With the record from the start of
+the job, a version could copy an outcome that an earlier one of the same job contradicted, and `append`
+does not refuse that. The job gives it a `Bench`, which installs a version, runs a host, and reads a
+published output. It has a limit: when it refuses one version, as with `WRONG_REPORT` for files that changed
+after the install, the job loses the rows of the versions before it, and the refused one gets no try.
 
 **What happens with one of them.** `start` in `src/xchglive/continuity.py` gives the first step, and each
 step takes the result that it asks for and gives the next one. A run of a host covers all its cases, so the
@@ -2680,7 +2693,8 @@ steps are about the host and the outcomes about one case.
 2. Otherwise the candidate runs (`RunCandidate`).
 3. The prior of a case is the highest confirmed lower version with the same case and basis. Its stored
    output is read (`ReadOutputs`) and compared. It must equal what the case expects, because its row is
-   `CONFIRMED` and the basis covers the expected hooks.
+   `CONFIRMED` and the basis covers the expected hooks. A version whose binary contradicted the record is
+   neither a prior nor a control; the next confirmed one is.
 4. If the candidate differs, the control of each differing case runs (`RunControl`). The basis does not
    cover the driver, the fake provider, or Node, so only a version that matched before can show that these
    did not change. The control is the prior. A case without a prior, as of a backport, takes the lowest
@@ -2693,16 +2707,28 @@ Two runs that differ are `REGRESSED`, in one way or in two. One that matches and
 an `INCONCLUSIVE` row with its code, and so does a repeat that stops after a difference.
 
 A case that differs and has no confirmed version at all is `WITHHELD` with `NO_CONTROL`, because nothing
-tells the host from the runner. This can only happen until the first version is confirmed for the case and
-its basis. A candidate must have the files of the rows that settled one of its cases, or `start` rejects
-with `ARTIFACT_CONFLICT`.
+tells the host from the runner. This happens until the first version is confirmed for the case and its
+basis, and again when a contradiction takes the last one away.
+
+**Other files for one version.** The record can have a result for a version from other files than the
+candidate has. Then the version was published again, or the driver digests other files than before. Nothing
+runs, and each case without a result is `WITHHELD` with `FILES_CHANGED`, which counts as a try. The case
+with the result keeps it and gets no row. A case without a result that is contradicted gets its `RECORD_CONTRADICTED` row, or
+none if this version has one, and never `FILES_CHANGED`. If every case has a result, `start` rejects with
+`ARTIFACT_CONFLICT`; only a person can start such a version. After a change of what the driver digests,
+a new `_FORM` gives every case a new basis.
 
 **A contradiction stays.** A run can contradict the outcome that the record has for the same binary. The
-case is then `WITHHELD` with `RECORD_CONTRADICTED`. From then on, no version of this binary gets a
-`SAME_ARTIFACT` row for the case, and no run settles it. `candidates` names each contradiction at a current
+case is then `WITHHELD` with `RECORD_CONTRADICTED`. What is in doubt is each outcome that the record holds
+for that version, so also the keys of those rows, whatever key the run itself had. From then on, no version
+with one of these keys gets a `SAME_ARTIFACT` row for the case, and no run settles it. Each such version
+gets one `WITHHELD` row, and a second start adds nothing. `candidates` names each contradiction at a current
 basis in `contradicted`, and the job is to fail as long as there is one. A person ends it with a change
 that gives the case a new basis: of the case, or of `_FORM` when the runner was the cause. The older row
-stays, and `current_row` still gives it for its version.
+stays. `current_row` gives `Contradicted` for each version that has a contradiction of its own, or a result
+with one of the keys. `held` is the result of that version, else the first one with such a key, so a known
+regression stays visible. `by` is the row that contradicts it. A version that only has an `INCONCLUSIVE` or
+another `WITHHELD` row still gets that row, also with such a key.
 
 The walk ends with `Publish`, or with `NothingNew` when no case is open and there is no row to add.
 `REGRESSED` and `UNSTABLE` rows are results, so they leave the job green. A `WITHHELD` row makes it fail.
@@ -2717,6 +2743,7 @@ Its reason is one of these:
 | `PRIOR_OUTPUT_MISSING` | the stored output of the prior is not there |
 | `PRIOR_OUTPUT_WRONG` | the stored output is not what a confirmed run has |
 | `RECORD_CONTRADICTED` | the control matched or there is none, and the record has an outcome for this binary that leaves no room for the run |
+| `FILES_CHANGED` | another case of this version has a result from other files |
 | `OTHER_CASE_IN_DOUBT` | one of the reasons about a control or a stored output holds for another case |
 
 ## Pkl as the IR contract
