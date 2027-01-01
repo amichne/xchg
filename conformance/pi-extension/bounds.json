@@ -1,0 +1,427 @@
+{
+  "document": "valid/every-field.json",
+  "bounds": [
+    {
+      "place": [
+        "plugin"
+      ],
+      "part": "TEXT",
+      "most": 128,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "instructions",
+        0,
+        "name"
+      ],
+      "part": "TEXT",
+      "most": 128,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "hooks",
+        0,
+        "name"
+      ],
+      "part": "TEXT",
+      "most": 128,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "name"
+      ],
+      "part": "TEXT",
+      "most": 128,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "name"
+      ],
+      "part": "TEXT",
+      "most": 128,
+      "prefix": "",
+      "fill": "😀",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        0,
+        "name"
+      ],
+      "part": "TEXT",
+      "most": 128,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        1,
+        "name"
+      ],
+      "part": "TEXT",
+      "most": 128,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "instructions",
+        0,
+        "path"
+      ],
+      "part": "TEXT",
+      "most": 1024,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "source"
+      ],
+      "part": "TEXT",
+      "most": 1024,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        0,
+        "cwd",
+        "path"
+      ],
+      "part": "TEXT",
+      "most": 1024,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "source"
+      ],
+      "part": "TEXT",
+      "most": 1024,
+      "prefix": "aa",
+      "fill": "/a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        0,
+        "command"
+      ],
+      "part": "TEXT",
+      "most": 4096,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        0,
+        "args",
+        0
+      ],
+      "part": "TEXT",
+      "most": 32768,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        0,
+        "env"
+      ],
+      "part": "KEY",
+      "most": 256,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        0,
+        "env",
+        "A"
+      ],
+      "part": "TEXT",
+      "most": 32768,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        1,
+        "url"
+      ],
+      "part": "TEXT",
+      "most": 8000,
+      "prefix": "https://a.example/",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        1,
+        "url"
+      ],
+      "part": "TEXT",
+      "most": 8000,
+      "prefix": "https://a.example/a",
+      "fill": "%20",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        1,
+        "url"
+      ],
+      "part": "TEXT",
+      "most": 261,
+      "prefix": "https://",
+      "fill": "a",
+      "reason": "INVALID_URL"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        1,
+        "url"
+      ],
+      "part": "TEXT",
+      "most": 261,
+      "prefix": "https://a",
+      "fill": ".a",
+      "reason": "INVALID_URL"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        1,
+        "headers"
+      ],
+      "part": "KEY",
+      "most": 256,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        1,
+        "headers",
+        "A"
+      ],
+      "part": "TEXT",
+      "most": 8192,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "hooks",
+        0,
+        "bindings",
+        "bindings",
+        0,
+        "command"
+      ],
+      "part": "TEXT",
+      "most": 8192,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "hooks",
+        0,
+        "bindings",
+        "bindings",
+        0,
+        "command"
+      ],
+      "part": "TEXT",
+      "most": 8192,
+      "prefix": "${XCHG_PLUGIN_ROOT}/a",
+      "fill": " a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "hooks",
+        0,
+        "bindings",
+        "bindings",
+        0,
+        "status"
+      ],
+      "part": "TEXT",
+      "most": 1024,
+      "prefix": "",
+      "fill": "a",
+      "reason": "TOO_LONG"
+    },
+    {
+      "place": [
+        "instructions"
+      ],
+      "part": "ITEMS",
+      "most": 256,
+      "prefix": "",
+      "fill": "",
+      "reason": "TOO_MANY"
+    },
+    {
+      "place": [
+        "hooks"
+      ],
+      "part": "ITEMS",
+      "most": 256,
+      "prefix": "",
+      "fill": "",
+      "reason": "TOO_MANY"
+    },
+    {
+      "place": [
+        "hooks",
+        0,
+        "bindings",
+        "bindings"
+      ],
+      "part": "ITEMS",
+      "most": 256,
+      "prefix": "",
+      "fill": "",
+      "reason": "TOO_MANY"
+    },
+    {
+      "place": [
+        "mcp"
+      ],
+      "part": "ITEMS",
+      "most": 256,
+      "prefix": "",
+      "fill": "",
+      "reason": "TOO_MANY"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers"
+      ],
+      "part": "ITEMS",
+      "most": 256,
+      "prefix": "",
+      "fill": "",
+      "reason": "TOO_MANY"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        0,
+        "args"
+      ],
+      "part": "ITEMS",
+      "most": 256,
+      "prefix": "",
+      "fill": "",
+      "reason": "TOO_MANY"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        0,
+        "env"
+      ],
+      "part": "ITEMS",
+      "most": 256,
+      "prefix": "",
+      "fill": "",
+      "reason": "TOO_MANY"
+    },
+    {
+      "place": [
+        "mcp",
+        0,
+        "servers",
+        1,
+        "headers"
+      ],
+      "part": "ITEMS",
+      "most": 256,
+      "prefix": "",
+      "fill": "",
+      "reason": "TOO_MANY"
+    }
+  ]
+}

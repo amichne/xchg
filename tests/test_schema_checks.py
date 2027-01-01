@@ -12,10 +12,11 @@ import pytest
 from support import ROOT, pkl_check, pkl_eval, without_empty
 from test_lock_contract import verify
 
-from xchg import hookbinding, ir, skillfacts
+from xchg import hookbinding, ir, piextension, skillfacts
 from xchg.hostrecordjson import decode_output, decode_record
 from xchg.jsonvalue import Json, JsonObject, Rejected, dumps, identity, load
 from xchg.paths import canonical
+from xchg.piextension import BindingsRefusal, PiExtension, Refusal
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
@@ -61,7 +62,21 @@ DOCUMENTS = {
     "CheckSkillFacts.pkl": ("skill-facts/valid/*.json",),
     "CheckHostRecord.pkl": ("host-record/record/valid/*.json",),
     "CheckHostOutput.pkl": ("host-record/output/valid/*.json",),
+    "CheckPiExtension.pkl": ("pi-extension/valid/*.json",),
 }
+
+
+def pi_extension(raw: Json) -> PiExtension:
+    """The value, or a rejection with the code of the codec that refused it."""
+    match piextension.decode(dumps(raw)):
+        case PiExtension() as extension:
+            return extension
+        case BindingsRefusal(code=code, detail=detail):
+            raise Rejected(code, detail)
+        case Refusal(reason=reason, detail=detail):
+            raise Rejected(reason, detail)
+
+
 DECODE: dict[str, Callable[[Json], object]] = {
     "Check.pkl": ir.decode,
     "CheckLock.pkl": lambda raw: verify(dumps(raw)),
@@ -69,6 +84,7 @@ DECODE: dict[str, Callable[[Json], object]] = {
     "CheckSkillFacts.pkl": lambda raw: skillfacts.decode(raw, "test"),
     "CheckHostRecord.pkl": decode_record,
     "CheckHostOutput.pkl": decode_output,
+    "CheckPiExtension.pkl": pi_extension,
 }
 
 FREE: JsonObject = {"default": {"default": 1, "length": [{"default": True}]}, "toMap": "x"}
@@ -88,12 +104,20 @@ OPEN_IR: JsonObject = {
 }
 LOCK_WITH_DEFAULT = CONFORMANCE / "lock/valid/file-named-default.json"
 OPEN_LOCK = load(LOCK_WITH_DEFAULT.read_bytes(), "lock")
+PI_WITH_DEFAULT = CONFORMANCE / "pi-extension/valid/maps-with-default.json"
+OPEN_PI = load(PI_WITH_DEFAULT.read_bytes(), "pi-extension")
 OPEN: dict[str, tuple[str, Json, tuple[str | int, ...]]] = {
     "Ir.Marketplace.extensions": ("Check.pkl", OPEN_IR, ("extensions",)),
     "Ir.Plugin.extensions": ("Check.pkl", OPEN_IR, ("plugins", 0, "extensions")),
     "Ir.RemoteSource.spec": ("Check.pkl", OPEN_IR, ("plugins", 0, "source", "spec")),
     "Lock.LockedPlugin.files": ("CheckLock.pkl", OPEN_LOCK, ("plugins", 0, "files")),
     "Lock.LockedPlugin.sources": ("CheckLock.pkl", OPEN_LOCK, ("plugins", 0, "sources")),
+    "PiExtension.Stdio.env": ("CheckPiExtension.pkl", OPEN_PI, ("mcp", 0, "servers", 0, "env")),
+    "PiExtension.Http.headers": (
+        "CheckPiExtension.pkl",
+        OPEN_PI,
+        ("mcp", 0, "servers", 1, "headers"),
+    ),
 }
 """Each property whose keys belong to the author of the document: the check that reads it, a valid
 document, and the place in it where an object has the key `default`."""

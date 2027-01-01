@@ -1,0 +1,53 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "craft",
+  "instructions": [],
+  "hooks": [],
+  "mcp": [
+    {
+      "name": "craft",
+      "source": ".mcp.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "review-index",
+          "command": "${XCHG_PLUGIN_ROOT}/bin/index-server",
+          "args": [
+            "--root",
+            "${XCHG_PLUGIN_ROOT}",
+            ""
+          ],
+          "env": {
+            "EMPTY": "",
+            "TITLE": "Prüfung …",
+            "default": "1",
+            "output": "2"
+          },
+          "cwd": {
+            "type": "INSIDE",
+            "path": "servers/index"
+          }
+        },
+        {
+          "type": "STDIO",
+          "name": "plain",
+          "command": "npx",
+          "args": [],
+          "env": {}
+        },
+        {
+          "type": "HTTP",
+          "name": "tracker",
+          "url": "https://tracker.example.com/mcp",
+          "headers": {
+            "Authorization": "Bearer ${TRACKER_TOKEN}",
+            "X-Team": "craft",
+            "default": "1"
+          }
+        }
+      ]
+    }
+  ]
+}
