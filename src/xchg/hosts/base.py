@@ -739,7 +739,7 @@ class Builder:
                     self._lose_preload(plugin, agent, agent.skills, reason)
                     self._lose_tools(plugin, agent)
                     self._lose_model(plugin, agent)
-                    self._lose_denials(plugin, agent, result)
+                    self._lose_denials(plugin, origin, agent, result)
             case ToolTable() as table:
                 paths = found(result, self.target.name, Kind.SKILL, named)
                 held = {
@@ -942,7 +942,12 @@ class Builder:
     ) -> None:
         """Report each header key of the origin that states no fact of the IR."""
         for key in dropped:
-            if key != agenttools.DENIED:
+            if key == agenttools.DENIED and not _reads_denials(origin):
+                detail = (
+                    f"The file of agent {agent.name!r} has the key {key!r}, which {origin.name} "
+                    f"does not read and xchg does not write for {self.target.name}"
+                )
+            elif key != agenttools.DENIED:
                 detail = (
                     f"Agent {agent.name!r} has the key {key!r} of {origin.name}, which xchg does "
                     f"not write for {self.target.name}"
@@ -988,13 +993,18 @@ class Builder:
         )
         self.note(plugin.name, Code.DROPPED, agent.path, detail)
 
-    def _lose_denials(self, plugin: Plugin, agent: Agent, result: dict[str, File]) -> None:
+    def _lose_denials(
+        self, plugin: Plugin, origin: Convention, agent: Agent, result: dict[str, File]
+    ) -> None:
         """Report a key that denies tools to an agent with every other one. Only the file tells.
 
-        The IR has a list without the denied tools, and `_lose_tools` reports that.
+        The IR has a list without the denied tools, and `_lose_tools` reports that. An origin
+        without such a key denies nothing with it, so there is nothing to lose.
         """
         file = result.get(agent.path)
         if file is None or agent.tools != EveryTool():  # a directory states nothing
+            return
+        if not _reads_denials(origin):
             return
         match headerkey.find(file.data, agenttools.DENIED):
             case Found():
@@ -1610,6 +1620,15 @@ def _names_one(spelling: str, paths: set[str]) -> bool:
     """Whether a manifest value is one of these paths in the plugin, in any spelling."""
     named = _named_path(spelling)
     return named is not None and str(named) in paths
+
+
+def _reads_denials(host: Convention) -> bool:
+    """Whether an agent file of the host has a key that denies tools."""
+    match host.agent_file:
+        case ToolTable(denied=key):
+            return key is not None
+        case NoAgentFile():
+            return False
 
 
 def _says_no_tool(files: Mapping[str, File], agent: Agent, table: ToolTable) -> bool:

@@ -488,3 +488,31 @@ def test_a_denied_tool_does_not_reach_another_host(listed: str, value: str, tmp_
         details = [f.detail for f in HOSTS[target].project(market, tmp_path).findings]
         assert any("gets every tool" in detail for detail in details)
         assert not any("disallowedTools" in detail for detail in details)
+
+
+@pytest.mark.parametrize(
+    "tools", [EveryTool(), OnlyTools((Capability.READ, Capability.SHELL))], ids=["every", "a list"]
+)
+def test_copilot_reads_no_key_that_denies_tools(tools: Tools, tmp_path: Path) -> None:
+    """There it is one more unknown key. It takes no tool, and no other host loses a limit."""
+    line = "" if tools == EveryTool() else "tools: [read, execute]\n"
+    path = tmp_path / "kit/agents/critic.md"
+    path.parent.mkdir(parents=True)
+    _ = path.write_text(
+        f"---\nname: critic\ndescription: Look.\n{line}disallowedTools: execute\n---\nX.\n"
+    )
+    plugin = Plugin("kit", LocalSource("kit"), version="1.0.0", components=(critic(tools),))
+    market = Marketplace("copilot", "tools", (plugin,))
+    details = {
+        target: [
+            f.detail
+            for f in HOSTS[target].project(market, tmp_path).findings
+            if "disallowedTools" in f.detail
+        ]
+        for target in HOSTS
+    }
+    assert details.pop("claude") == [
+        "The file of agent 'critic' has the key 'disallowedTools', which copilot does not read and "
+        "xchg does not write for claude"
+    ]
+    assert set(map(tuple, details.values())) == {()}

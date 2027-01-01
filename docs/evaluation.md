@@ -489,8 +489,11 @@ skills:
 - The other keys of the file follow with their bytes when the target is the host of the source.
   Another host gets none of them, and a `DROPPED` finding names each key. So a file with such a key
   is rewritten even if its facts agree. The key `disallowedTools`
+  of a Claude file
   has a finding only when the agent has `EVERY` tool. The finding then says that the target denies
-  none of them. Beside a list nothing is lost, because the IR has the list without these tools.
+  none of them. Beside a list nothing is lost, because the IR has the list without these tools. Copilot
+  has no such key, so there it takes no tool. Claude as the target does not get it, and the finding
+  says that Copilot does not read it.
 - A `NATIVE` list of another host is translated name by name with the table of equivalent names. A
   name without an equivalent is left out: a server such as `mcp__docs__*` or `docs/*`, a part of a
   tool such as `Bash(git log *)`, or `Skill`. A `DROPPED` finding for each says that the agent does
@@ -534,7 +537,7 @@ skills:
 - Codex, Amp, and Pi have no agent file that xchg knows. `tools` other than `EVERY` and `model`
   other than `INHERIT` are `DROPPED` there, one finding for each, and the finding for the tools says
   that the agent gets every tool. The same is true for a `disallowedTools` key of an agent
-  with `EVERY` tool. Their files stay as they were without the facts.
+  of Claude with `EVERY` tool. Their files stay as they were without the facts.
 - Pi takes the description of a prompt from the IR. It reads the agent file only for its body and to
   say in a `DERIVED` finding why the description is the name of the agent.
 - `model: inherit` does not reach another host. The pages of Copilot do not have the word.
