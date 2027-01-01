@@ -44,6 +44,7 @@ READ = {
     "plain with a comment": ("Find files. # c", "Find files."),
     "plain with a number sign": ("Find C# files.", "Find C# files."),
     "plain that wraps": ("Find\n  files\n\n  - now.\n  # c", "Find files\n- now."),
+    "plain with a tab that wraps": ("Find\tthe\t\n  files.", "Find\tthe files."),
     "plain below the key": ("\n  Find\n  files.", "Find files."),
     "plain with quotes": ("Find \"a\" and 'b'.", "Find \"a\" and 'b'."),
     "double-quoted": ('"Find: files" # c', "Find: files"),
@@ -51,6 +52,7 @@ READ = {
     "double-quoted that wraps": ('"Find the files that\n  a change touches."', None),
     "double-quoted with a blank line": ('"Find \n\n  \n  files." # c', "Find\n\nfiles."),
     "double-quoted with an escaped break": ('"Find fi\\\n  les."', "Find files."),
+    "double-quoted with an escaped space before a break": ('"Find\\ \n  files."', "Find  files."),
     "double-quoted with escapes": (
         r'"\x41\u00e9\U0001F600\t\"\\\/\e\N\_\ "',
         'A\u00e9\U0001f600\t"\\/\x1b\x85\xa0 ',
@@ -59,8 +61,22 @@ READ = {
     "single-quoted": ("'It''s a \\n file.'", "It's a \\n file."),
     "single-quoted that wraps": ("'Find the files that\n  a change touches.'", None),
     "single-quoted that wraps at a quote": ("'Find ''a''\n  file.'", "Find 'a' file."),
+    "double-quoted that wraps below the key": (
+        '\n  "Find the files that\n  a change touches."',
+        None,
+    ),
+    "single-quoted that wraps below the key": (" # c\n  'Find\n\n  files.'", "Find\nfiles."),
+    "double-quoted with a comment that touches it": ('"Find"#c', "Find"),
+    "double-quoted with two halves of a character": ('"\\ud83d\\ude00"', "\U0001f600"),
     "empty": ('""', ""),
+    "an empty block scalar": ("|", ""),
+    "an empty block scalar with a blank line": (">-\n", ""),
+    "literal with a tab": ("|\n  Find\n  \tfiles.", "Find\n\tfiles.\n"),
+    "folded with a tab": (">\n  Find\n  \tfiles.\n  Now.", "Find\n\tfiles.\nNow.\n"),
+    "literal below the key": ("\n  |\n  Find\n  files.", "Find\nfiles.\n"),
+    "a boolean below the key": ("\n  true", "true"),
     "literal": ("|\n  Find\n    a\n\n  file.\n\n", "Find\n  a\n\nfile.\n"),
+    "literal with a space in its header": ("|- \n  Find\n  files.", "Find\nfiles."),
     "literal without a last break": ("|- # c\n  Find\n  files.", "Find\nfiles."),
     "literal with each last break": ("|+\n  Find\n\n", "Find\n\n\n"),
     "literal with a depth": ("|2-\n    Find\n  files.", "  Find\nfiles."),
@@ -101,40 +117,31 @@ def test_only_the_top_level_key_is_the_description(beside: str, tmp_path: Path) 
 UNREAD = {
     "an anchor": "&a Find files.",
     "a tag": "!!str Find files.",
-    "an alias": "*a",
+    "an unknown tag": "!a Find files.",
     "a list": "\n  - Find",
     "a list item without text on its line": "\n  -\n\n  Find",
-    "a flow list": "[Find]",
+    "a list at the left edge": "\n- Find",
+    "a flow list that wraps": "[Find,\n  files]",
+    "a flow list below the key": "\n  [Find]",
     "a mapping": "\n  find: files",
     "a colon in plain text that wraps": "Use when: files\n  change.",
     "a colon in text below the key": "\n  Use when: files change.",
     "a colon at the end of a plain line": "Use when:\n  files change.",
-    "a tab in plain text that wraps": "Find\tthe\n  files.",
     "a list item below the text": "\n  Find\n- files",
-    "a boolean": "true",
-    "a null": "null",
-    "a number": "1.5",
-    "a date": "2027-01-01",
-    "a time": "2027-01-01 12:30:00 +01:00",
-    "a base 60 number": "12:30",
-    "an exponent": "1e3",
     "text below a comment": "Find # c\n  files.",
-    "text after a double-quoted string": '"Find" files.',
-    "an open quote": "'tis a file.",
-    "an open bracket": "[Find files.",
-    "a flow mapping": "{find: files}",
-    "a flow list with a comment that touches it": "[Find]#c",
+    "text below a string": '"Find"\n  files.',
     "text after a string that wraps": "'Find\n  files' now.",
     "a string that ends at the left edge": '"Find\nfiles."',
-    "a string that does not end": '"Find\n  files.',
-    "no YAML escape": '"Find \\q"',
+    "an open quote that a later line closes": "'tis a file.\nnote: '",
+    "a string that wraps and does not end": '"Find\n  files.',
+    "a string that wraps with no YAML escape": '"Find\n  \\q"',
     "half a character": '"\\ud83d"',
+    "halves of a character in the wrong order": '"\\ude00\\ud83d"',
+    "a tab before the text": "Find\n\tfiles.",
     "a deeper blank line first": "|\n     \n  Find",
     "a line that is not deep enough": "|\n    Find\n  files.",
-    "an empty block scalar": "|\n",
     "a depth of zero": "|0\n  Find",
-    "a line break of YAML 1.1": "'Find\u2028  files.'",
-    "a control character": '"Find\x07"',
+    "a line break of YAML 1.1": "'Find\u2028files.'",
     "an explicit key below it": "Find\n? description\n: x",
     "a key with an escape below it": 'Find\n"descr\\x69ption": x',
     "an alias as a key below it": "Find\n*a : x",
@@ -181,13 +188,37 @@ ONE_LINE = {
     "an emphasized word first": ("**Always** find files.", None),
     "a quoted word first": ("'Find' files.", None),
     "a quote inside single quotes": ("'It's a file.'", "It's a file."),
+    "a boolean": ("true", None),
+    "a word that YAML 1.1 reads as a boolean": ("no", None),
+    "a number": ("1.5", None),
+    "a hexadecimal number": ("0x1F", None),
+    "a date": ("2027-01-01", None),
+    "a time": ("2027-01-01 12:30:00 +01:00", None),
+    "an equals sign": ("=", None),
+    "a number and a comment": ("1.5 # c", "1.5"),
+    "a list in brackets": ("[Find files]", None),
+    "a mapping in braces": ("{find: files}", None),
+    "a list in brackets and a comment": ("[Find] # c", None),
+    "an open single quote": ("'tis a file.", None),
+    "an open double quote": ('"Find files.', None),
+    "an open bracket": ("[Find files.", None),
+    "a bracket closed by a brace": ("[Find} files.", None),
+    "a double-quoted word first": ('"Find" files.', None),
+    "a double-quoted key": ('"Find": files.', None),
+    "no YAML escape": ('"Find \\q"', None),
+    "a number that is no character": ('"\\U00110000"', None),
+    "an alias without an anchor": ("*a", None),
+    "a star": ("*", None),
+    "emphasis": ("**Find**", None),
+    "an ampersand first": ("& files", None),
+    "a control character": ("Find\x07files", None),
     "a comment": ("Find files. # c: d", "Find files."),
     "a comment after a tab": ("Find files.\t# c", "Find files."),
 }
 """Plain values on one line. None stands for a value that is the text as it stands.
 
-YAML refuses many of them, so the value is their only reading. The others have a comment, or
-outer quotes, which are not in the text.
+YAML refuses many of them, or reads another type than text, so the value is the only text. The
+others have a comment, or outer quotes, which are not in the text.
 """
 NEIGHBORS = {
     "alone": "",
@@ -273,6 +304,11 @@ def test_a_line_above_that_can_hold_the_description_gets_a_finding(
     assert {code for code, _ in findings} == {Code.DERIVED, Code.REWRITTEN}
 
 
+def test_a_key_without_a_space_after_its_colon_has_a_description(tmp_path: Path) -> None:
+    written, _ = projected(tmp_path, f"---\nname: scout\ndescription:Find files.\n---\n{BODY}")
+    assert written == prompt("Find files.")
+
+
 def test_an_indented_mapping_has_a_description(tmp_path: Path) -> None:
     written, _ = projected(
         tmp_path, f"---\n  name: scout\n# c\n  description: Find files.\n---\n{BODY}"
@@ -315,8 +351,20 @@ def test_a_prompt_keeps_the_whole_file_when_the_end_of_its_frontmatter_is_unclea
     assert {code for code, _ in findings} == {Code.DERIVED, Code.REWRITTEN}
 
 
+def test_an_alias_of_an_anchor_above_gets_a_finding(tmp_path: Path) -> None:
+    written, findings = projected(tmp_path, f"---\nnote: [&a Find]\ndescription: *a\n---\n{BODY}")
+    assert written == prompt("scout")
+    assert {code for code, _ in findings} == {Code.DERIVED, Code.REWRITTEN}
+
+
 @pytest.mark.parametrize(
-    "document", [BODY, f"---\nname: scout\n---\n{BODY}", f"---\ndescription: # c\n---\n{BODY}"]
+    "document",
+    [
+        BODY,
+        f"---\nname: scout\n---\n{BODY}",
+        *(f"---\ndescription: {value}\n---\n{BODY}" for value in ("# c", "~", "null", "NULL # c")),
+        f"---\ndescription:\n  null\n---\n{BODY}",
+    ],
 )
 def test_an_agent_without_a_description_gets_its_name(document: str, tmp_path: Path) -> None:
     written, findings = projected(tmp_path, document)

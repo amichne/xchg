@@ -9,7 +9,7 @@
     "plugin": "review-kit",
     "code": "DERIVED",
     "subject": "prompts/example-tools-keeper.md",
-    "detail": "The prompt has the agent's name as its description, because xchg cannot read the one in agents/keeper.md: frontmatter: '&purpose Keep the release notes.' starts with a tag, an anchor, or an alias"
+    "detail": "The prompt has the agent's name as its description, because xchg cannot read the one in agents/keeper.md: frontmatter: '&purpose Keep the release notes.' starts with a tag or an anchor"
   },
   {
     "plugin": "review-kit",

@@ -1534,23 +1534,36 @@ edited tree on purpose, delete its lock.
     Commands are registered as prompts unchanged.
   - The description is the text that a YAML reader gives for the key. `yamltext.py` reads a
     plain, single-quoted, or double-quoted value, on one line or wrapped, and a block scalar
-    (`|` or `>`). The prompt states that text in double quotes on one line.
-  - A description on one line that YAML refuses has one other reading, the line itself. So
-    `Use when: files change`, `- Find files`, `[Beta] Find files`, and `@scout finds files` go to
-    the prompt as they stand, with a comment that follows them. In `'It's a file'` the outer
-    quotes go. Where YAML accepts the line, its text counts: a ` #` starts a comment, which
-    is not in the prompt.
-  - Any other description gets a `DERIVED` finding with the reason, and the prompt has the name
-    of the agent in its place. This covers a tag, an anchor, or an alias, a value that YAML can
-    read as another type, such as `true`, a quote or a bracket that does not end on its line
-    and is no indented string, text after a double-quoted string, and a value on more lines that
-    YAML refuses. The lines
-    above the description count only when a quote or a bracket is still open below them, when
-    one is `...`, or when one holds a character that ends a line in YAML 1.1 only. `yamlspan.py`
-    follows each value over its lines. The lines below count only when one could state the key
-    again: an explicit key (`?`), an alias, a string with an escape, or a tag or an anchor before
-    the key. Of two `description` lines, the last one counts. An agent without a description also gets
-    its name, with a `DERIVED` finding.
+    (`|` or `>`). The value can start on the line of the key or below it. A comment is no
+    part of the text. The prompt states the text in double quotes on one line.
+  - A value on one line for which YAML has no text goes to the prompt as the line stands. YAML
+    refuses `Use when: files change`, `[Beta] Find files`, `'tis a file`, and `@scout finds files`.
+    It reads `true`, `1.5`, `2027-01-01`, and `[Find files]` as another type. In
+    `'It's a file'` the outer quotes go. A comment stays in a line that YAML refuses and after a
+    list or a mapping in brackets.
+  - An agent without a description gets its name in the prompt, with a `DERIVED` finding. So does
+    one whose description is null: no value, `~`, or `null`.
+  - These descriptions also get the name of the agent, and a `DERIVED` finding with the reason:
+    - A value that starts with a tag (`!`) or an anchor (`&a`), and an alias (`*a`) when a line
+      above has its anchor. Readers differ on a tag, and the line is not the text.
+    - A list, a mapping, or a tag or an anchor below the key, and a list in brackets that wraps.
+    - A value on more lines that YAML refuses: text with a colon and a space, text below a comment
+      or below the end of a string, a string that does not end, and an unknown escape. The first
+      line is not the whole value.
+    - A string or a text that goes on at the left edge, or after a tab at the start of a line.
+      YAML 1.2 refuses it, and some readers accept it.
+    - A block scalar with a line that is not as deep as its text, or with a deeper blank line
+      above the text.
+    - Half of a surrogate pair (`"\ud83d"`), which UTF-8 cannot hold.
+    - A value, or a line above it, with a character that ends a line in YAML 1.1 only.
+    - A description below a quote or a bracket that no line closes before it, or below `...`.
+      `yamlspan.py` follows each value above to its end, so one that wraps and ends is no
+      obstacle.
+    - A description above a line that can state the key again: an explicit key (`?`), an alias,
+      a string with an escape, or this key or a quoted key after a tag or an anchor. Of two plain
+      `description` lines, the last one counts.
+    - A file without a plain `description` line in which another line can hide the key: one of
+      the lines above, a merge (`<<`), or a mapping in braces.
   - When xchg cannot tell where the frontmatter ends, the prompt has the whole agent file below
     the name, and the same finding.
   - With `extensions.pi.entrypoint.runtime`, `native.ts` calls that module's
