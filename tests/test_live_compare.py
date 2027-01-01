@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from xchg.findings import Code, Finding
 from xchg.hookbinding import Event
+from xchg.hostrecord import LiveHost, Observation, Run
 from xchglive.compare import (
     Missing,
     NotObserved,
@@ -14,7 +15,6 @@ from xchglive.compare import (
     against_origin,
 )
 from xchglive.livecase import Difference, FindingName, Side
-from xchglive.observation import LiveHost, Observation, Run
 
 START = Run(Event.SESSION_START, "start")
 TOOL = Run(Event.PRE_TOOL, "tool")

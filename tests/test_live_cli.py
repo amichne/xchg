@@ -9,17 +9,24 @@ from typing import TYPE_CHECKING
 import pytest
 from support import ROOT
 
+from xchg.hostrecord import (
+    Gap,
+    Identified,
+    Inconclusive,
+    LiveHost,
+    Observation,
+    StopCode,
+    Unidentified,
+    Version,
+)
 from xchg.jsonvalue import Rejected, dumps, load
 from xchglive import cli
-from xchglive.artifact import Gap, Identified, Unidentified
 from xchglive.cli import main
 from xchglive.directory import Directory
-from xchglive.driver import Ran, StopCode, TimedOut
+from xchglive.driver import Ran, TimedOut
 from xchglive.install import read_versions
 from xchglive.livecase import load_cases
-from xchglive.observation import LiveHost, Observation
-from xchglive.report import Differed, Inconclusive, Matched, Report, decode
-from xchglive.version import Version
+from xchglive.report import Differed, Matched, Report, decode
 
 if TYPE_CHECKING:
     from pathlib import Path

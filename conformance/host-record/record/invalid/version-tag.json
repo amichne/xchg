@@ -47,7 +47,7 @@
       },
       "evidence": {
         "type": "RAN",
-        "output": "v1/runs/codex/latest/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"
+        "output": "v1/runs/codex/latest/codex-default-file/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"
       }
     }
   ]

@@ -10,9 +10,9 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from xchg.hostrecord import LiveHost, Version
 from xchg.jsonvalue import Rejected, exact, load, obj, text
-from xchglive.observation import LiveHost
-from xchglive.version import EveryPin, Named, Version
+from xchglive.version import EveryPin, Named
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping

@@ -11,15 +11,12 @@ from support import ROOT
 
 from xchg import hostrecord as record
 from xchg.hookbinding import Event
+from xchg.hostrecord import LiveHost, Observation, Run
 from xchg.hostrecordjson import decode_output, decode_record, encode_output, encode_record
 from xchg.jsonvalue import JsonObject, Rejected, dumps, load
-from xchg.nativehooks import HookHost
 from xchg.paths import File, read_tree
-from xchglive import artifact, driver, provider
 from xchglive.directory import Directory
-from xchglive.feature import EventFeature, PlaceFeature
 from xchglive.livecase import ShellCall, TextAnswer, load_cases
-from xchglive.observation import LiveHost, Observation, Run
 from xchglive.recording import Context, Recorded, basis_of, read_sides, record_report
 from xchglive.report import decode
 
@@ -40,7 +37,7 @@ CONTEXT = Context(
     record.Commit("0" * 40),
     record.Instant("2027-01-02T03:04:05Z"),
     record.ActionsRun("https://github.com/o/r/actions/runs/1"),
-    {HookHost.CODEX: record.PriorVersion(record.Version("0.180.0"))},
+    {LiveHost.CODEX: record.PriorVersion(record.Version("0.180.0"))},
 )
 HOOKS: list[Json] = [
     {"event": event, "marker": f"default-{marker}"}
@@ -150,9 +147,9 @@ def test_every_side_of_a_case_has_a_basis_of_its_own() -> None:
 def test_a_run_that_matched_is_a_confirmed_row_with_its_output() -> None:
     found = made(("codex-default-file", MATCHED))
     (row,), (output,) = found.rows, found.outputs
-    assert (row.outcome, row.evidence) == (record.Confirmed(), record.Ran())
+    assert row.result == record.Concluded(record.Confirmed(), record.Ran())
     assert row.subject == record.Subject(
-        HookHost.CODEX,
+        LiveHost.CODEX,
         record.Version("0.181.0-alpha.34"),
         "codex-default-file",
         basis("codex-default-file", LiveHost.CODEX),
@@ -163,36 +160,34 @@ def test_a_run_that_matched_is_a_confirmed_row_with_its_output() -> None:
         record.Integrity,
         record.NoIntegrity,
     ]
-    (kept,) = output.cases
-    assert encode_output(output)["cases"] == [{"case": kept.case, "observed": HOOKS}]
-    assert output.path == record.output_path(
-        row.subject.host, row.subject.version, row.subject.basis
-    )
+    assert encode_output(output)["observed"] == HOOKS
+    assert output.subject == row.subject
 
 
 def test_a_run_that_differed_is_a_regression_with_its_scope() -> None:
     found = made(("codex-default-file", DIFFERED))
-    stop = record.HookRun(Event.STOP, "default-stop")
-    assert found.rows[0].outcome == record.Regressed(
-        (stop,), (), frozenset({record.Feature.HOOK_EVENT_STOP})
+    stop = record.Run(Event.STOP, "default-stop")
+    assert found.rows[0].result == record.Concluded(
+        record.Regressed((stop,), (), frozenset({record.EventFeature.HOOK_EVENT_STOP})),
+        record.Ran(),
     )
-    assert [len(case.observed) for output in found.outputs for case in output.cases] == [3]
+    assert [len(output.observed.runs) for output in found.outputs] == [3]
 
 
 def test_an_inconclusive_run_stores_no_output() -> None:
     found = made(("codex-default-file", {"type": "INCONCLUSIVE", "stop": "TIMED_OUT"}))
-    assert found.rows[0].outcome == record.Inconclusive(record.StopCode.TIMED_OUT)
-    assert (found.rows[0].evidence, found.outputs) == (record.NoOutput(), ())
+    assert found.rows[0].result == record.Inconclusive(record.StopCode.TIMED_OUT)
+    assert found.outputs == ()
 
 
-def test_cases_with_one_basis_share_one_output() -> None:
-    """No two cases do today. The record must not write one file twice when two do."""
+def test_cases_with_one_basis_have_one_output_each() -> None:
+    """No two cases do today. A new one that does must not change a stored file."""
     twins = tuple(replace(side, basis=BASIS) for side in SIDES)
     case, twin = "codex-default-file", "twin"
     twins += tuple(replace(side, case=twin) for side in twins if side.case == case)
     found = record_report(report((case, MATCHED), (twin, MATCHED)), twins, CONTEXT)
-    (output,) = found.outputs
-    assert [entry.case for entry in output.cases] == [case, twin]
+    assert [output.subject.case for output in found.outputs] == [case, twin]
+    assert len({output.path for output in found.outputs}) == 2
 
 
 def test_what_a_report_becomes_survives_its_documents() -> None:
@@ -233,9 +228,10 @@ def test_a_report_that_the_context_does_not_cover_rejects() -> None:
     assert silent.value.code == "PRIOR_NOT_STATED"
 
 
-def test_the_record_names_the_same_closed_sets_as_a_run() -> None:
-    assert set(record.Feature) == {*PlaceFeature, *EventFeature}
-    assert set(record.StopCode) == set(driver.StopCode)
-    assert set(record.Gap) == set(artifact.Gap)
-    assert set(record.Provider) == set(provider.Dialect)
-    assert set(HookHost) == set(LiveHost)
+def test_the_report_of_a_real_run_becomes_a_record() -> None:
+    written = (ROOT / "tests/data/live-report.json").read_bytes()
+    priors = {host: record.NoPrior() for host in LiveHost}
+    found = record_report(decode(load(written, "report")), SIDES, replace(CONTEXT, priors=priors))
+    grown = record.append(record.Record(0, ()), found.rows)
+    assert isinstance(grown, record.Grown)
+    assert (len(grown.record.rows), len(found.outputs)) == (13, 13)

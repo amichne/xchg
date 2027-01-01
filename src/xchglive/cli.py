@@ -11,36 +11,28 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from xchg.hostrecord import Inconclusive, StopCode
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, dumps
 from xchg.publish import publish
 from xchglive.artifact import read_artifact
 from xchglive.compare import against_expected, against_origin
 from xchglive.directory import Directory
-from xchglive.driver import Installed, Ran, Setup, StopCode, check_binary, run_host
+from xchglive.driver import Installed, Ran, Setup, check_binary, run_host
 from xchglive.hosts import driver_of
-from xchglive.install import (
-    Step,
-    download,
-    find_download,
-    installs,
-    prepare,
-    read_versions,
-    select,
-)
+from xchglive.install import Step, download, find_download, installs, prepare, read_versions, select
 from xchglive.livecase import load_cases
-from xchglive.report import CaseRun, HostReport, Inconclusive, Report, conclude, encode
+from xchglive.report import CaseRun, HostReport, Report, conclude, encode
 from xchglive.version import EveryPin, Named, parse_hosts
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
     from xchg.findings import Finding
-    from xchglive.artifact import Artifact
+    from xchg.hostrecord import Artifact, LiveHost
     from xchglive.driver import Outcome
     from xchglive.install import Release
     from xchglive.livecase import Case
-    from xchglive.observation import LiveHost
     from xchglive.report import Conclusion
     from xchglive.version import Asked
 

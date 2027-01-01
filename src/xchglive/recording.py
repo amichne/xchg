@@ -10,12 +10,10 @@ from typing import TYPE_CHECKING
 from xchg import hostrecord as record
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected
-from xchg.nativehooks import HookHost
 from xchg.paths import read_tree
-from xchglive.artifact import Identified, Integrity, NoIntegrity, Unidentified
 from xchglive.compare import against_expected
 from xchglive.livecase import SessionType, ShellCall, TextAnswer
-from xchglive.report import Differed, Inconclusive, Matched, conclude
+from xchglive.report import Differed, Matched, conclude
 from xchglive.scope import scope_of
 
 if TYPE_CHECKING:
@@ -23,18 +21,18 @@ if TYPE_CHECKING:
 
     from xchg.jsonvalue import JsonObject
     from xchg.paths import File
-    from xchglive.artifact import Artifact
     from xchglive.feature import Proof
     from xchglive.livecase import Case, Session
-    from xchglive.observation import LiveHost, Observation, Run
-    from xchglive.report import CaseRun, Conclusion, HostReport, Report
+    from xchglive.report import Conclusion, Report
 
 _FORM = "xchg-basis/1"
 """Change it when the bytes that `basis_of` hashes change, so no old basis means something else."""
 _EXECUTABLE = 0o111
 
 
-def basis_of(session: Session, expected: Observation, files: Mapping[str, File]) -> record.Basis:
+def basis_of(
+    session: Session, expected: record.Observation, files: Mapping[str, File]
+) -> record.Basis:
     """Hash what a run stands on besides the host: the session, the expected runs, and the tree.
 
     `files` is the whole tree that the host installs. Each file counts with its path, its bytes, and
@@ -76,7 +74,7 @@ def read_sides(case: Case) -> tuple[Side, ...]:
     """Read the input tree and convert it as `bin/live` does, for the basis of each host."""
     root = case.input.path
 
-    def side(host: LiveHost, files: Mapping[str, File]) -> Side:
+    def side(host: record.LiveHost, files: Mapping[str, File]) -> Side:
         proof = case.proves[host]
         return Side(case.name, basis_of(case.session, proof.expected, files), proof)
 
@@ -95,77 +93,65 @@ class Context:
     """The xchg that ran the cases. The sides come from the same one."""
     ran_at: record.Instant
     run: record.ActionsRun
-    priors: Mapping[HookHost, record.Prior]
+    priors: Mapping[record.LiveHost, record.Prior]
 
 
 @dataclass(frozen=True, slots=True)
 class Recorded:
     rows: tuple[record.Row, ...]
     outputs: tuple[record.StoredOutput, ...]
-    """One for each row that ran. Rows with one basis share one."""
+    """One for each row that ran."""
 
 
 def record_report(report: Report, sides: Iterable[Side], context: Context) -> Recorded:
     """State each entry of the report as a row, and keep every hook run that it observed."""
     known = {(side.case, side.proof.host): side for side in sides}
     rows: list[record.Row] = []
-    outputs: dict[tuple[HookHost, record.Basis], list[record.CaseOutput]] = {}
+    outputs: list[record.StoredOutput] = []
     for entry in report.hosts:
-        host = HookHost(entry.host.value)
-        if host not in context.priors:
-            raise Rejected("PRIOR_NOT_STATED", f"Nothing says which version {host} had before")
+        if entry.host not in context.priors:
+            raise Rejected(
+                "PRIOR_NOT_STATED", f"Nothing says which version {entry.host} had before"
+            )
         for run in entry.runs:
             if (run.case, entry.host) not in known:
-                raise Rejected("UNKNOWN_CASE", f"No case {run.case} has a side of {host}")
+                raise Rejected("UNKNOWN_CASE", f"No case {run.case} has a side of {entry.host}")
             side = known[run.case, entry.host]
-            rows.append(_row(entry, run, side, context))
+            subject = record.Subject(entry.host, entry.version, run.case, side.basis)
+            rows.append(
+                record.Row(
+                    subject,
+                    entry.artifact,
+                    context.commit,
+                    entry.provider,
+                    context.ran_at,
+                    context.run,
+                    context.priors[entry.host],
+                    _result(run.conclusion, side),
+                )
+            )
             match run.conclusion:
                 case Matched(observed) | Differed(observed):
-                    outputs.setdefault((host, side.basis), []).append(
-                        record.CaseOutput(run.case, _runs(observed.runs))
-                    )
-                case Inconclusive():
+                    outputs.append(record.StoredOutput(subject, observed))
+                case record.Inconclusive():
                     pass
-    versions = {HookHost(e.host.value): record.Version(e.version.text) for e in report.hosts}
-    return Recorded(
-        tuple(rows),
-        tuple(
-            record.StoredOutput(host, versions[host], basis, tuple(cases))
-            for (host, basis), cases in outputs.items()
-        ),
-    )
+    return Recorded(tuple(rows), tuple(outputs))
 
 
-def _row(entry: HostReport, run: CaseRun, side: Side, context: Context) -> record.Row:
-    host = HookHost(entry.host.value)
-    outcome = _outcome(run.conclusion, side)
-    return record.Row(
-        record.Subject(host, record.Version(entry.version.text), run.case, side.basis),
-        _artifact(entry.artifact),
-        context.commit,
-        record.Provider(entry.provider.value),
-        context.ran_at,
-        context.run,
-        context.priors[host],
-        outcome,
-        record.NoOutput() if isinstance(outcome, record.Inconclusive) else record.Ran(),
-    )
-
-
-def _outcome(conclusion: Conclusion, side: Side) -> record.Outcome:
+def _result(conclusion: Conclusion, side: Side) -> record.Result:
     match conclusion:
         case Matched(observed):
             _check(conclusion, observed, side)
-            return record.Confirmed()
+            return record.Concluded(record.Confirmed(), record.Ran())
         case Differed(observed, missing, unexpected):
             _check(conclusion, observed, side)
-            scope = frozenset(record.Feature(f.value) for f in scope_of(side.proof, observed))
-            return record.Regressed(_runs(missing), _runs(unexpected), scope)
-        case Inconclusive(stop):
-            return record.Inconclusive(record.StopCode(stop.value))
+            scope = scope_of(side.proof, observed)
+            return record.Concluded(record.Regressed(missing, unexpected, scope), record.Ran())
+        case record.Inconclusive():
+            return conclusion
 
 
-def _check(conclusion: Matched | Differed, observed: Observation, side: Side) -> None:
+def _check(conclusion: Matched | Differed, observed: record.Observation, side: Side) -> None:
     """The report comes from a job that ran a host, so its word alone confirms nothing."""
     proof = side.proof
     if conclude(observed, against_expected(proof.host, proof.expected, observed)) != conclusion:
@@ -173,28 +159,3 @@ def _check(conclusion: Matched | Differed, observed: Observation, side: Side) ->
             "REPORT_MISMATCH",
             f"{proof.host} {side.case}: the observed hooks do not lead to this conclusion",
         )
-
-
-def _runs(runs: Iterable[Run]) -> tuple[record.HookRun, ...]:
-    return tuple(record.HookRun(run.event, run.marker) for run in runs)
-
-
-def _artifact(artifact: Artifact) -> record.Artifact:
-    match artifact:
-        case Identified(packages, executables):
-            return record.Identified(
-                tuple(record.Package(p.name, _integrity(p.integrity)) for p in packages),
-                tuple(
-                    record.Executable(e.path, record.FileDigest(str(e.digest))) for e in executables
-                ),
-            )
-        case Unidentified(gap):
-            return record.Unidentified(record.Gap(gap.value))
-
-
-def _integrity(integrity: Integrity | NoIntegrity) -> record.Integrity | record.NoIntegrity:
-    match integrity:
-        case Integrity():
-            return record.Integrity(str(integrity))
-        case NoIntegrity():
-            return record.NoIntegrity()

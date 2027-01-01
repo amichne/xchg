@@ -1,7 +1,11 @@
-"""The codec of the two documents in `hostrecord.py`. `HostRecord.pkl` accepts the same ones."""
+"""The codec of the two documents in `hostrecord.py`. `HostRecord.pkl` accepts the same ones.
+
+The report of `bin/live` spells an artifact and a hook run in the same way, so it uses the parts here.
+"""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -9,29 +13,30 @@ from xchg.hookbinding import Event
 from xchg.hostrecord import (
     ActionsRun,
     Basis,
-    CaseOutput,
     Commit,
+    Concluded,
     Confirmed,
-    EvidenceKind,
+    EventFeature,
     Executable,
-    Feature,
     FileDigest,
     Gap,
-    HookRun,
     Identified,
     Inconclusive,
     Instant,
     Integrity,
+    LiveHost,
     NoIntegrity,
-    NoOutput,
     NoPrior,
+    Observation,
     Package,
+    PlaceFeature,
     PriorVersion,
     Provider,
     Ran,
     Record,
     Regressed,
     Row,
+    Run,
     SameArtifact,
     StopCode,
     StoredOutput,
@@ -41,21 +46,18 @@ from xchg.hostrecord import (
     output_path,
 )
 from xchg.jsonvalue import Rejected, array, exact, member, obj, text, texts
-from xchg.nativehooks import HookHost
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from xchg.hostrecord import Artifact, Evidence, Outcome, Prior
+    from xchg.hostrecord import Artifact, Conclusive, Evidence, Feature, Prior, Result
     from xchg.jsonvalue import Json, JsonObject
 
 SCHEMA_VERSION = 1
 
+_SUBJECT = {"host", "version", "case", "basis"}
 _ROW = {
-    "host",
-    "version",
-    "case",
-    "basis",
+    *_SUBJECT,
     "artifact",
     "xchgCommit",
     "provider",
@@ -88,6 +90,17 @@ class _OutcomeType(StrEnum):
     INCONCLUSIVE = "INCONCLUSIVE"
 
 
+class _EvidenceType(StrEnum):
+    RAN = "RAN"
+    SAME_ARTIFACT = "SAME_ARTIFACT"
+    NO_OUTPUT = "NO_OUTPUT"
+
+
+@dataclass(frozen=True, slots=True)
+class _NoOutput:
+    """What a document says in place of evidence when nothing was observed."""
+
+
 def encode_record(record: Record) -> JsonObject:
     return {
         "schemaVersion": SCHEMA_VERSION,
@@ -99,33 +112,40 @@ def encode_record(record: Record) -> JsonObject:
 def encode_output(output: StoredOutput) -> JsonObject:
     return {
         "schemaVersion": SCHEMA_VERSION,
-        "host": output.host.value,
-        "version": output.version.text,
-        "basis": output.basis.text,
-        "cases": [
-            {"case": entry.case, "observed": _runs_json(entry.observed)} for entry in output.cases
-        ],
+        **_subject_json(output.subject),
+        "observed": runs_json(output.observed.runs),
+    }
+
+
+def _subject_json(subject: Subject) -> JsonObject:
+    return {
+        "host": subject.host.value,
+        "version": subject.version.text,
+        "case": subject.case,
+        "basis": subject.basis.text,
     }
 
 
 def _row_json(row: Row) -> JsonObject:
+    match row.result:
+        case Concluded(outcome, evidence):
+            pass
+        case Inconclusive() as outcome:
+            evidence = _NoOutput()
     return {
-        "host": row.subject.host.value,
-        "version": row.subject.version.text,
-        "case": row.subject.case,
-        "basis": row.subject.basis.text,
-        "artifact": _artifact_json(row.artifact),
+        **_subject_json(row.subject),
+        "artifact": artifact_json(row.artifact),
         "xchgCommit": row.commit.text,
         "provider": row.provider.value,
         "ranAt": row.ran_at.text,
         "run": row.run.url,
         "prior": _prior_json(row.prior),
-        "outcome": _outcome_json(row.outcome),
-        "evidence": _evidence_json(row.evidence, row.subject),
+        "outcome": _outcome_json(outcome),
+        "evidence": _evidence_json(evidence, row.subject),
     }
 
 
-def _artifact_json(artifact: Artifact) -> JsonObject:
+def artifact_json(artifact: Artifact) -> JsonObject:
     match artifact:
         case Identified(packages, executables):
             return {
@@ -155,36 +175,36 @@ def _prior_json(prior: Prior) -> JsonObject:
             return {"type": _PriorType.NONE.value}
 
 
-def _outcome_json(outcome: Outcome) -> JsonObject:
+def _outcome_json(outcome: Conclusive | Inconclusive) -> JsonObject:
     match outcome:
         case Confirmed():
             return {"type": _OutcomeType.CONFIRMED.value}
         case Regressed(missing, unexpected, scope):
             return {
                 "type": _OutcomeType.REGRESSED.value,
-                "missing": _runs_json(missing),
-                "unexpected": _runs_json(unexpected),
+                "missing": runs_json(missing),
+                "unexpected": runs_json(unexpected),
                 "scope": [feature.value for feature in sorted(scope)],
             }
         case Inconclusive(stop):
             return {"type": _OutcomeType.INCONCLUSIVE.value, "stop": stop.value}
 
 
-def _evidence_json(evidence: Evidence, subject: Subject) -> JsonObject:
+def _evidence_json(evidence: Evidence | _NoOutput, subject: Subject) -> JsonObject:
     match evidence:
         case Ran():
-            return {"type": EvidenceKind.RAN.value, "output": _output_name(subject)}
+            return {"type": _EvidenceType.RAN.value, "output": _output_name(subject)}
         case SameArtifact(version):
-            return {"type": EvidenceKind.SAME_ARTIFACT.value, "version": version.text}
-        case NoOutput():
-            return {"type": EvidenceKind.NO_OUTPUT.value}
+            return {"type": _EvidenceType.SAME_ARTIFACT.value, "version": version.text}
+        case _NoOutput():
+            return {"type": _EvidenceType.NO_OUTPUT.value}
 
 
 def _output_name(subject: Subject) -> str:
-    return output_path(subject.host, subject.version, subject.basis).as_posix()
+    return output_path(subject).as_posix()
 
 
-def _runs_json(runs: Iterable[HookRun]) -> list[Json]:
+def runs_json(runs: Iterable[Run]) -> list[Json]:
     return [{"event": run.event.value, "marker": run.marker} for run in runs]
 
 
@@ -198,21 +218,9 @@ def decode_record(value: Json) -> Record:
 
 
 def decode_output(value: Json) -> StoredOutput:
-    raw = _document(value, {"host", "version", "basis", "cases"}, "output")
-    cases: list[CaseOutput] = []
-    for item in array(raw.get("cases"), "output.cases"):
-        entry = exact(obj(item, "output.cases[]"), {"case", "observed"}, "output.cases[]")
-        cases.append(
-            CaseOutput(
-                text(entry.get("case"), "output.cases[].case"),
-                _runs(entry, "observed", "output.cases[]"),
-            )
-        )
+    raw = _document(value, {*_SUBJECT, "observed"}, "output")
     return StoredOutput(
-        member(HookHost, raw.get("host"), "output.host"),
-        Version(text(raw.get("version"), "output.version")),
-        Basis(text(raw.get("basis"), "output.basis")),
-        tuple(cases),
+        _subject(raw, "output"), Observation(decode_runs(raw, "observed", "output"))
     )
 
 
@@ -234,26 +242,41 @@ def _row(value: Json, where: str) -> Row:
     def word(key: str) -> str:
         return text(raw.get(key), f"{where}.{key}")
 
-    subject = Subject(
-        member(HookHost, raw.get("host"), f"{where}.host"),
-        Version(word("version")),
-        word("case"),
-        Basis(word("basis")),
-    )
+    subject = _subject(raw, where)
     return Row(
         subject,
-        _artifact(*part("artifact")),
+        decode_artifact(*part("artifact")),
         Commit(word("xchgCommit")),
         member(Provider, raw.get("provider"), f"{where}.provider"),
         Instant(word("ranAt")),
         ActionsRun(word("run")),
         _prior(*part("prior")),
-        _outcome(*part("outcome")),
-        _evidence(*part("evidence"), subject),
+        _result(_outcome(*part("outcome")), _evidence(*part("evidence"), subject), where),
     )
 
 
-def _artifact(raw: JsonObject, where: str) -> Artifact:
+def _subject(raw: JsonObject, where: str) -> Subject:
+    return Subject(
+        member(LiveHost, raw.get("host"), f"{where}.host"),
+        Version(text(raw.get("version"), f"{where}.version")),
+        text(raw.get("case"), f"{where}.case"),
+        Basis(text(raw.get("basis"), f"{where}.basis")),
+    )
+
+
+def _result(
+    outcome: Conclusive | Inconclusive, evidence: Evidence | _NoOutput, where: str
+) -> Result:
+    match outcome, evidence:
+        case ((Confirmed() | Regressed()), (Ran() | SameArtifact())):
+            return Concluded(outcome, evidence)
+        case Inconclusive(), _NoOutput():
+            return outcome
+        case (Inconclusive(), Ran() | SameArtifact()) | (Confirmed() | Regressed(), _NoOutput()):
+            raise Rejected("INVALID_ROW", f"{where} has no output exactly when it is inconclusive")
+
+
+def decode_artifact(raw: JsonObject, where: str) -> Artifact:
     match member(_Identity, raw.get("type"), f"{where}.type"):
         case _Identity.IDENTIFIED:
             _ = exact(raw, {"type", "packages", "executables"}, where)
@@ -304,7 +327,7 @@ def _prior(raw: JsonObject, where: str) -> Prior:
             return NoPrior()
 
 
-def _outcome(raw: JsonObject, where: str) -> Outcome:
+def _outcome(raw: JsonObject, where: str) -> Conclusive | Inconclusive:
     match _known(_OutcomeType, raw.get("type"), f"{where}.type", "UNKNOWN_OUTCOME"):
         case _OutcomeType.CONFIRMED:
             _ = exact(raw, {"type"}, where)
@@ -312,15 +335,23 @@ def _outcome(raw: JsonObject, where: str) -> Outcome:
         case _OutcomeType.REGRESSED:
             _ = exact(raw, {"type", "missing", "unexpected", "scope"}, where)
             names = texts(raw.get("scope"), f"{where}.scope")
-            scope = frozenset(
-                _known(Feature, name, f"{where}.scope[]", "UNKNOWN_FEATURE") for name in names
-            )
+            scope = frozenset(_feature(name, f"{where}.scope[]") for name in names)
             if len(scope) != len(names):
                 raise Rejected("REPEATED_FEATURE", f"{where}.scope names a feature twice")
-            return Regressed(_runs(raw, "missing", where), _runs(raw, "unexpected", where), scope)
+            return Regressed(
+                decode_runs(raw, "missing", where), decode_runs(raw, "unexpected", where), scope
+            )
         case _OutcomeType.INCONCLUSIVE:
             _ = exact(raw, {"type", "stop"}, where)
             return Inconclusive(member(StopCode, raw.get("stop"), f"{where}.stop"))
+
+
+def _feature(name: str, where: str) -> Feature:
+    """The two kinds of a feature share one space of names."""
+    for kind in (PlaceFeature, EventFeature):
+        if name in set(kind):
+            return kind(name)
+    raise Rejected("UNKNOWN_FEATURE", f"{where} has {name!r}, which no live case proves")
 
 
 def _known[E: StrEnum](kinds: type[E], value: Json, where: str, code: str) -> E:
@@ -331,28 +362,28 @@ def _known[E: StrEnum](kinds: type[E], value: Json, where: str, code: str) -> E:
     return kinds(name)
 
 
-def _evidence(raw: JsonObject, where: str, subject: Subject) -> Evidence:
-    match member(EvidenceKind, raw.get("type"), f"{where}.type"):
-        case EvidenceKind.RAN:
+def _evidence(raw: JsonObject, where: str, subject: Subject) -> Evidence | _NoOutput:
+    match member(_EvidenceType, raw.get("type"), f"{where}.type"):
+        case _EvidenceType.RAN:
             _ = exact(raw, {"type", "output"}, where)
             if raw.get("output") != _output_name(subject):
                 raise Rejected("OUTPUT_PATH", f"{where}.output is not {_output_name(subject)}")
             return Ran()
-        case EvidenceKind.SAME_ARTIFACT:
+        case _EvidenceType.SAME_ARTIFACT:
             _ = exact(raw, {"type", "version"}, where)
             return SameArtifact(Version(text(raw.get("version"), f"{where}.version")))
-        case EvidenceKind.NO_OUTPUT:
+        case _EvidenceType.NO_OUTPUT:
             _ = exact(raw, {"type"}, where)
-            return NoOutput()
+            return _NoOutput()
 
 
-def _runs(raw: JsonObject, key: str, where: str) -> tuple[HookRun, ...]:
+def decode_runs(raw: JsonObject, key: str, where: str) -> tuple[Run, ...]:
     at = f"{where}.{key}"
-    found: list[HookRun] = []
+    found: list[Run] = []
     for item in array(raw.get(key), at):
         run = exact(obj(item, f"{at}[]"), {"event", "marker"}, f"{at}[]")
         found.append(
-            HookRun(
+            Run(
                 member(Event, run.get("event"), f"{at}[].event"),
                 text(run.get("marker"), f"{at}[].marker"),
             )

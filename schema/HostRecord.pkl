@@ -208,8 +208,8 @@ class NoOutput extends Evidence {
   type: "NO_OUTPUT"
 }
 
-const function outputPath(host: String, version: String, basis: String): String =
-  "v1/runs/\(host)/\(version)/\(basis.replaceFirst("sha256:", "")).json"
+const function outputPath(host: String, version: String, name: String, basis: String): String =
+  "v1/runs/\(host)/\(version)/\(name)/\(basis.replaceFirst("sha256:", "")).json"
 
 class Row {
   host: Host
@@ -229,12 +229,12 @@ class Row {
   /// There is no output exactly when the outcome is inconclusive.
   evidence: Evidence(
     (this is NoOutput) == (outcome is Inconclusive),
-    !(this is Ran) || (this as Ran).output == outputPath(host, version, basis),
+    !(this is Ran) || (this as Ran).output == outputPath(host, version, `case`, basis),
     !(this is SameArtifact) || (this as SameArtifact).version != version,
   )
 }
 
-/// What a record holds once.
+/// What a record holds once for each conclusive row.
 const function subject(row: Row): List =
   List(row.host, row.version, row.`case`, row.basis, row.evidence.type)
 
@@ -254,40 +254,59 @@ const function sameOutcome(one: Outcome, other: Outcome): Boolean =
   else
     one == other
 
+const function isConclusive(row: Row): Boolean = !(row.outcome is Inconclusive)
+
+const function sameBinary(one: Row, other: Row): Boolean =
+  !key(one.artifact).isEmpty && key(one.artifact) == key(other.artifact)
+
+/// Whether two conclusive rows of one case and basis can both be true. One version is one binary, and
+/// one version or one binary has one outcome.
+const function agree(one: Row, other: Row): Boolean =
+  let (sameVersion = one.host == other.host && one.version == other.version)
+    (!sameVersion
+      || key(one.artifact).isEmpty
+      || key(other.artifact).isEmpty
+      || sameBinary(one, other))
+      && (!(sameVersion || sameBinary(one, other)) || sameOutcome(one.outcome, other.outcome))
+
 /// Whether the earlier row is the run that the evidence of `row` refers to.
 const function ranFor(earlier: Row, row: Row): Boolean =
   let (version = (row.evidence as SameArtifact).version)
     subject(earlier) == List(row.host, version, row.`case`, row.basis, "RAN")
-      && !key(row.artifact).isEmpty
-      && key(earlier.artifact) == key(row.artifact)
-      && sameOutcome(earlier.outcome, row.outcome)
+      && sameBinary(earlier, row)
+
+/// Whether a conclusive row fits the conclusive ones before it.
+const function follows(row: Row, conclusive: List<Row>): Boolean =
+  let (
+    earlier =
+      conclusive
+        .takeWhile((other) -> other != row)
+        .filter((other) -> other.`case` == row.`case` && other.basis == row.basis)
+  )
+    earlier.every((other) -> agree(other, row))
+      && (!(row.evidence is SameArtifact) || earlier.any((other) -> ranFor(other, row)))
 
 class HostRecord {
   schemaVersion: Int(this == 1)
   /// Each published record has a higher one than the record before it.
   sequence: Int(isBetween(if (rows.isEmpty) 0 else 1, 9007199254740991))
-  /// In the order in which they came. No row changes or goes away.
+  /// In the order in which they came. No row changes or goes away. The current row of a version, or
+  /// of a binary, is the first conclusive one, else the last inconclusive one.
   rows: Listing<Row>(
-    toList().map((row) -> subject(row)).isDistinct,
-    let (all = toList())
-      all.every((row) ->
-        !(row.evidence is SameArtifact)
-          || all.takeWhile((earlier) -> earlier != row).any((earlier) -> ranFor(earlier, row))
-      ),
+    isDistinct,
+    let (conclusive = toList().filter((row) -> isConclusive(row)))
+      conclusive.map((row) -> subject(row)).isDistinct
+        && conclusive.every((row) -> follows(row, conclusive)),
   )
 }
 
-class CaseOutput {
-  `case`: Ir.Identity
-  /// Every hook that ran. A hook that ran twice is here twice.
-  observed: Listing<HookRun>
-}
-
-/// What one version of a host did on one basis, at `outputPath`.
+/// What one version of a host did in one case, at `outputPath`.
 class StoredOutput {
   schemaVersion: Int(this == 1)
   host: Host
   version: Version
+  `case`: Ir.Identity
   basis: Lock.Digest
-  cases: Listing<CaseOutput>(!isEmpty && isDistinctBy((entry) -> entry.`case`))
+  /// Every hook that ran. A hook that ran twice is here twice.
+  observed: Listing<HookRun>
 }

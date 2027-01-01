@@ -1,10 +1,10 @@
 {
   "basis-path.json": "INVALID_DIGEST",
+  "case-path.json": "INVALID_NAME",
   "empty-marker.json": "INVALID_SHAPE",
   "missing-observed.json": "INVALID_SHAPE",
-  "no-case.json": "INVALID_OUTPUT",
-  "repeated-case.json": "INVALID_OUTPUT",
   "schema-version.json": "SCHEMA_VERSION",
+  "second-case.json": "UNKNOWN_FIELD",
   "unknown-event.json": "INVALID_SHAPE",
   "unknown-field.json": "UNKNOWN_FIELD",
   "unknown-run-field.json": "UNKNOWN_FIELD",

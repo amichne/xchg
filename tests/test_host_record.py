@@ -14,22 +14,25 @@ from xchg.hostrecord import (
     ActionsRun,
     ArtifactKey,
     Basis,
+    Binary,
     Commit,
+    Concluded,
     Confirmed,
+    EventFeature,
     Executable,
-    Feature,
     FileDigest,
     Gap,
     Grown,
-    HookRun,
     Identified,
     Inconclusive,
     Instant,
     Integrity,
+    LiveHost,
     NoIntegrity,
     NoKey,
-    NoOutput,
     NoPrior,
+    NoRow,
+    Observation,
     Package,
     PriorVersion,
     Provider,
@@ -37,27 +40,28 @@ from xchg.hostrecord import (
     Record,
     Regressed,
     Row,
+    Run,
     SameArtifact,
     StopCode,
+    StoredOutput,
     Subject,
     Unchanged,
     Unidentified,
     Version,
     advance,
     append,
+    current_row,
     key_of,
     output_path,
     prior_of,
-    rows_about,
-    rows_of_binary,
+    rows_of,
 )
 from xchg.jsonvalue import Rejected
-from xchg.nativehooks import HookHost
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from xchg.hostrecord import Outcome
+    from xchg.hostrecord import Conclusive
 
 CASE = "codex-default-file"
 BASIS, OTHER_BASIS = (Basis("sha256:" + digit * 64) for digit in "ab")
@@ -73,23 +77,22 @@ def files(*digests: FileDigest, package: str = "A") -> Identified:
 
 
 LOST = Unidentified(Gap.LOCK_UNREADABLE)
-STOP = HookRun(Event.STOP, "stop")
-REGRESSED = Regressed((STOP,), (), frozenset({Feature.HOOK_EVENT_STOP}))
+STOP = Run(Event.STOP, "stop")
+REGRESSED = Regressed((STOP,), (), frozenset({EventFeature.HOOK_EVENT_STOP}))
 TIMED_OUT = Inconclusive(StopCode.TIMED_OUT)
 
 
-def row(version: str, outcome: Outcome | None = None) -> Row:
+def row(version: str, outcome: Conclusive | Inconclusive | None = None) -> Row:
     found = outcome or Confirmed()
     return Row(
-        Subject(HookHost.CODEX, Version(version), CASE, BASIS),
+        Subject(LiveHost.CODEX, Version(version), CASE, BASIS),
         files(ONE, TWO),
         Commit("0" * 40),
         Provider.RESPONSES,
         Instant("2027-01-02T03:04:05Z"),
         ActionsRun("https://github.com/o/r/actions/runs/1"),
         NoPrior(),
-        found,
-        NoOutput() if isinstance(found, Inconclusive) else Ran(),
+        found if isinstance(found, Inconclusive) else Concluded(found, Ran()),
     )
 
 
@@ -116,20 +119,61 @@ def test_versions_have_the_order_of_semantic_versions() -> None:
 
 
 @pytest.mark.parametrize(
-    "text", ["latest", "0.1", "../0.1.0", "0.1.0/..", "0.1.0-linux-x64", "0.1.0-" + "a" * 60]
+    "text",
+    ["0.180.0", "0.181.0-alpha.9", "0.180.0-alpha.5.1", "1.0.130-23", "1.0.122-1.unstable.r4.gb9"],
 )
-def test_only_an_exact_version_is_a_version(text: str) -> None:
+def test_the_released_forms_of_the_three_packages_are_exact(text: str) -> None:
+    assert str(Version(text)) == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("latest", "^1.0.0", "~1.0.0", ">=1.0.0", "1.x", "1.0", "1", "*", "", "1.0.0 || 2.0.0"),
+        *("v1.0.0", "01.0.0", "1.0.0-", "1.0.0-01", "1.0.0-a..b", "1.0.0\n", "1.0.0/../x", "1.0.٣"),
+        *("0.180.0-linux-x64", "1.0.0+build", "../0.1.0", "0.1.0-" + "a" * 60),
+    ],
+)
+def test_a_range_a_tag_or_a_platform_build_is_no_version(text: str) -> None:
     assert code(lambda: Version(text)) == "VERSION_NOT_EXACT"
 
 
 @pytest.mark.parametrize("text", ["a" * 64, "sha256:" + "A" * 64, "sha256:../../x", "sha256:"])
-def test_only_a_whole_digest_is_a_basis(text: str) -> None:
+def test_only_a_whole_digest_is_a_digest(text: str) -> None:
     assert code(lambda: Basis(text)) == "INVALID_DIGEST"
+    assert code(lambda: FileDigest(text)) == "INVALID_DIGEST"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *(
+            "",
+            "sha512-",
+            "sha512-!",
+            "md5-AAAA",
+            "sha1-2jmj7l5rSw0yVb/vlWAYkK/YBwk=",
+            "sha256-AAAA",
+        ),
+        *(f"sha256-{'A' * 42}B=", f"sha512-{'A' * 85}A== sha512-{'B' * 85}A=="),
+    ],
+)
+def test_only_one_digest_in_its_usual_form_is_an_integrity_value(text: str) -> None:
+    assert code(lambda: Integrity(text)) == "INVALID_DIGEST"
 
 
 def test_a_stored_output_has_one_place_below_the_runs() -> None:
-    path = output_path(HookHost.CODEX, Version("0.181.0-alpha.9"), BASIS)
-    assert path == PurePosixPath(f"v1/runs/codex/0.181.0-alpha.9/{'a' * 64}.json")
+    subject = Subject(LiveHost.CODEX, Version("0.181.0-alpha.9"), CASE, BASIS)
+    path = PurePosixPath(f"v1/runs/codex/0.181.0-alpha.9/{CASE}/{'a' * 64}.json")
+    assert output_path(subject) == StoredOutput(subject, Observation(())).path == path
+
+
+def test_a_new_case_with_a_known_basis_gets_a_file_of_its_own() -> None:
+    subject = row("0.180.0").subject
+    others = [replace(subject, case="twin"), replace(subject, version=Version("0.180.1"))]
+    others += [replace(subject, host=LiveHost.CLAUDE), replace(subject, basis=OTHER_BASIS)]
+    assert len({output_path(each) for each in (subject, *others)}) == 5
+    assert code(lambda: replace(subject, case="a/b")) == "INVALID_NAME"
 
 
 def test_the_key_is_the_executable_files_and_not_the_packages() -> None:
@@ -147,10 +191,8 @@ def test_an_unidentified_artifact_is_the_same_as_no_other_one() -> None:
 
 
 def test_new_rows_follow_the_old_ones_under_the_next_sequence() -> None:
-    first = grown(row("0.180.0"))
-    assert append(first, [row("0.181.0", REGRESSED)]) == Grown(
-        Record(2, (row("0.180.0"), row("0.181.0", REGRESSED))), ()
-    )
+    first, second = row("0.180.0"), replace(row("0.181.0", REGRESSED), artifact=files(ONE))
+    assert append(grown(first), [second]) == Grown(Record(2, (first, second)), ())
 
 
 def test_a_repeat_keeps_the_first_row_and_is_named() -> None:
@@ -168,6 +210,11 @@ def test_a_repeat_with_another_outcome_rejects(held: Record) -> None:
     assert code(lambda: append(held, rows)) == "OUTCOME_CONFLICT"
 
 
+def test_one_version_has_one_conclusive_outcome_also_without_a_key() -> None:
+    first, second = (replace(row("0.180.0", o), artifact=LOST) for o in (Confirmed(), REGRESSED))
+    assert code(lambda: grown(first, second)) == "OUTCOME_CONFLICT"
+
+
 def test_a_repeat_with_another_binary_rejects() -> None:
     record = grown(row("0.180.0"))
     other = replace(row("0.180.0"), artifact=files(ONE))
@@ -176,13 +223,54 @@ def test_a_repeat_with_another_binary_rejects() -> None:
     assert append(record, [unknown]) == Unchanged((unknown,))
 
 
-def test_a_second_attempt_can_follow_an_inconclusive_one() -> None:
-    record = grown(row("0.180.0", TIMED_OUT), row("0.180.0"))
-    assert [type(found.outcome) for found in record.rows] == [Inconclusive, Confirmed]
+def attempt(stop: StopCode, day: int) -> Row:
+    return replace(row("0.180.0", Inconclusive(stop)), ran_at=Instant(f"2027-01-0{day}T00:00:00Z"))
+
+
+ATTEMPTS = [
+    attempt(StopCode.TIMED_OUT, 1),
+    attempt(StopCode.TIMED_OUT, 2),
+    attempt(StopCode.UNFINISHED, 3),
+]
+
+
+@pytest.mark.parametrize("conclusive", [[], [row("0.180.0")], [row("0.180.0", REGRESSED)]])
+def test_an_inconclusive_attempt_contradicts_nothing(conclusive: list[Row]) -> None:
+    rows = [*ATTEMPTS[:2], *conclusive, ATTEMPTS[2]]
+    record = EMPTY
+    for each in rows:
+        found = append(record, [each])
+        assert isinstance(found, Grown)
+        record = found.record
+    assert record == Record(len(rows), tuple(rows))
+    assert append(record, [ATTEMPTS[0]]) == Unchanged((ATTEMPTS[0],))
+
+
+def test_one_binary_has_one_conclusive_outcome_at_every_version() -> None:
+    first, second = row("0.180.0"), row("0.181.0", REGRESSED)
+    assert code(lambda: grown(first, second)) == "OUTCOME_CONFLICT"
+    assert len(grown(first, replace(second, artifact=files(ONE))).rows) == 2
+    unknown = (replace(first, artifact=LOST), replace(second, artifact=LOST))
+    assert len(grown(*unknown).rows) == 2
+    twin = replace(second, subject=replace(second.subject, case="twin"))
+    assert len(grown(first, twin).rows) == 2
+
+
+def test_the_current_row_is_the_conclusive_one_else_the_newest_attempt() -> None:
+    subject, done = row("0.180.0").subject, row("0.180.0", REGRESSED)
+    same = replace(row("0.181.0"), result=Concluded(REGRESSED, SameArtifact(Version("0.180.0"))))
+    key = key_of(done.artifact)
+    assert isinstance(key, ArtifactKey)
+    binary = Binary(key, BASIS, CASE)
+    for about in (subject, binary):
+        assert current_row(EMPTY, about) == NoRow()
+        assert current_row(grown(*ATTEMPTS), about) == ATTEMPTS[2]
+        assert current_row(grown(*ATTEMPTS[:2], done, same, ATTEMPTS[2]), about) == done
+    assert current_row(grown(done, same), same.subject) == same
 
 
 def test_the_same_binary_at_another_version_needs_no_run() -> None:
-    same = replace(row("0.181.0"), evidence=SameArtifact(Version("0.180.0")))
+    same = replace(row("0.181.0"), result=Concluded(Confirmed(), SameArtifact(Version("0.180.0"))))
     assert grown(row("0.180.0"), same).rows[1] == same
     assert code(lambda: append(EMPTY, [same])) == "NO_STORED_OUTPUT"
     changed = replace(same, artifact=files(ONE))
@@ -202,13 +290,14 @@ def test_a_newer_document_replaces_the_one_that_is_held() -> None:
 def test_lookup_by_subject_and_by_binary() -> None:
     old, new = row("0.180.0"), row("0.181.0")
     other_basis = replace(old, subject=replace(old.subject, basis=OTHER_BASIS))
+    other_case = replace(old, subject=replace(old.subject, case="twin"))
     other_files = replace(row("0.182.0"), artifact=files(ONE))
     unknown = replace(row("0.183.0"), artifact=LOST)
-    record = grown(old, new, other_basis, other_files, unknown)
-    assert rows_about(record, old.subject) == (old,)
+    record = grown(old, new, other_basis, other_case, other_files, unknown)
+    assert rows_of(record, old.subject) == (old,)
     key = key_of(files(ONE, TWO, package="B"))
     assert isinstance(key, ArtifactKey)
-    assert rows_of_binary(record, key, BASIS) == (old, new)
+    assert rows_of(record, Binary(key, BASIS, CASE)) == (old, new)
 
 
 @pytest.mark.parametrize(
@@ -226,7 +315,12 @@ def test_the_prior_is_the_highest_confirmed_lower_version(below: str, prior: str
     versions = ("0.176.0", "0.177.0", "0.176.1", "0.178.0-alpha.9", "0.178.0-alpha.10")
     confirmed = [row(version) for version in versions]
     other = replace(row("0.178.5"), subject=replace(row("0.178.5").subject, case="other"))
-    claude = replace(row("0.178.6"), subject=replace(row("0.178.6").subject, host=HookHost.CLAUDE))
-    rest = [row("0.178.1", REGRESSED), row("0.178.2", TIMED_OUT), other, claude]
-    found = prior_of(grown(*confirmed, *rest), HookHost.CODEX, CASE, Version(below))
+    claude = replace(row("0.178.6"), subject=replace(row("0.178.6").subject, host=LiveHost.CLAUDE))
+    rest = [
+        replace(row("0.178.1", REGRESSED), artifact=files(ONE)),
+        row("0.178.2", TIMED_OUT),
+        other,
+        claude,
+    ]
+    found = prior_of(grown(*confirmed, *rest), LiveHost.CODEX, CASE, Version(below))
     assert found == (NoPrior() if prior is None else PriorVersion(Version(prior)))

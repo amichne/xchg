@@ -6,38 +6,39 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
+from support import ROOT
 
 from xchg.hookbinding import Event
-from xchg.jsonvalue import JsonObject, Rejected, dumps, load, obj
-from xchglive.artifact import (
-    Algorithm,
+from xchg.hostrecord import (
     Executable,
     FileDigest,
     Gap,
     Identified,
+    Inconclusive,
     Integrity,
+    LiveHost,
     NoIntegrity,
+    Observation,
     Package,
+    Provider,
+    Run,
+    StopCode,
     Unidentified,
+    Version,
 )
+from xchg.jsonvalue import JsonObject, Rejected, dumps, load, obj
 from xchglive.compare import against_expected
-from xchglive.driver import StopCode
-from xchglive.observation import LiveHost, Observation, Run
-from xchglive.provider import Dialect
 from xchglive.report import (
     CaseRun,
     Conclusion,
     Differed,
     HostReport,
-    Inconclusive,
     Matched,
     Report,
     conclude,
     decode,
     encode,
-    same_artifact,
 )
-from xchglive.version import Version
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -47,23 +48,23 @@ START, TOOL, STOP = (
 )
 ARTIFACT = Identified(
     (
-        Package("@openai/codex", Integrity(Algorithm.SHA512, b"1" * 64)),
+        Package("@openai/codex", Integrity("sha512-" + "1" * 85 + "w==")),
         Package("x", NoIntegrity()),
     ),
-    (Executable("@openai/codex/bin/codex.js", FileDigest("a" * 64)),),
+    (Executable("@openai/codex/bin/codex.js", FileDigest("sha256:" + "a" * 64)),),
 )
 DIFFERED = Differed(Observation((START, TOOL)), (STOP,), (TOOL,))
 CODEX = HostReport(
     LiveHost.CODEX,
     Version("0.181.0-alpha.9"),
-    Dialect.RESPONSES,
+    Provider.RESPONSES,
     ARTIFACT,
     (CaseRun("first", Matched(Observation((START,)))), CaseRun("second", DIFFERED)),
 )
 COPILOT = HostReport(
     LiveHost.COPILOT,
     Version("1.0.130-23"),
-    Dialect.CHAT_COMPLETIONS,
+    Provider.CHAT_COMPLETIONS,
     Unidentified(Gap.LOCK_UNREADABLE),
     tuple(CaseRun(code.value, Inconclusive(code)) for code in StopCode),
 )
@@ -72,6 +73,12 @@ REPORT = Report((CODEX, COPILOT))
 
 def test_a_report_reads_back_as_the_same_value() -> None:
     assert decode(load(dumps(encode(REPORT)), "report")) == REPORT
+
+
+def test_the_report_of_a_real_run_keeps_every_byte() -> None:
+    """`bin/live` wrote it with Codex 0.181.0-alpha.34 and Copilot CLI 1.0.130-23."""
+    written = (ROOT / "tests/data/live-report.json").read_bytes()
+    assert dumps(encode(decode(load(written, "report")))) == written
 
 
 def test_a_differing_run_keeps_every_hook_that_ran() -> None:
@@ -152,14 +159,3 @@ def test_an_unknown_name_rejects(before: str, after: str) -> None:
     assert before in text
     with pytest.raises(Rejected):
         _ = decode(load(text.replace(before, after).encode(), "report"))
-
-
-def test_the_same_artifact_is_one_host_with_the_same_digests() -> None:
-    known = replace(
-        ARTIFACT, packages=(Package("@openai/codex", Integrity(Algorithm.SHA512, b"1" * 64)),)
-    )
-    entry = replace(CODEX, artifact=known)
-    assert same_artifact(entry, replace(entry, version=Version("0.182.0"), runs=CODEX.runs[:1]))
-    other = replace(known, executables=(Executable("codex", FileDigest("b" * 64)),))
-    assert not same_artifact(entry, replace(entry, artifact=other))
-    assert not same_artifact(entry, replace(entry, host=LiveHost.CLAUDE))

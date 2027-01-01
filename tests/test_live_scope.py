@@ -6,10 +6,10 @@ import pytest
 from support import ROOT
 
 from xchg.hookbinding import Event
+from xchg.hostrecord import EventFeature, LiveHost, Observation, PlaceFeature, Run
 from xchglive.directory import Directory
-from xchglive.feature import EventFeature, PlaceFeature, Proof
+from xchglive.feature import Proof
 from xchglive.livecase import read_case
-from xchglive.observation import LiveHost, Observation, Run
 from xchglive.scope import scope_of
 
 START = Run(Event.SESSION_START, "start")

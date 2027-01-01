@@ -120,20 +120,12 @@ function hostRecord(raw: Dynamic): HostRecord.HostRecord = (
   rows = new Listing<HostRecord.Row> { for (r in Check.array(raw.rows)) { row(r) } }
 }
 
-function caseOutput(raw: Dynamic): HostRecord.CaseOutput = (
-  Check.checked(raw, List("case", "observed")).toTyped(HostRecord.CaseOutput)
-) {
-  observed = hookRuns(raw.observed)
-}
-
 function storedOutput(raw: Dynamic): HostRecord.StoredOutput = (
   Check
-    .checked(raw, List("schemaVersion", "host", "version", "basis", "cases"))
+    .checked(raw, List("schemaVersion", "host", "version", "case", "basis", "observed"))
     .toTyped(HostRecord.StoredOutput)
 ) {
-  cases = new Listing<HostRecord.CaseOutput> {
-    for (c in Check.array(raw.cases)) { caseOutput(c) }
-  }
+  observed = hookRuns(raw.observed)
 }
 
 output {

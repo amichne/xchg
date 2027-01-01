@@ -2,28 +2,20 @@
   "schemaVersion": 1,
   "host": "codex",
   "version": "0.181.0",
+  "case": "codex-default-file",
   "basis": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  "cases": [
+  "observed": [
     {
-      "case": "codex-default-file",
-      "observed": [
-        {
-          "event": "SESSION_START",
-          "marker": "default-start"
-        },
-        {
-          "event": "STOP",
-          "marker": "default-stop"
-        },
-        {
-          "event": "STOP",
-          "marker": "default-stop"
-        }
-      ]
+      "event": "SESSION_START",
+      "marker": "default-start"
     },
     {
-      "case": "codex-own-file",
-      "observed": []
+      "event": "STOP",
+      "marker": "default-stop"
+    },
+    {
+      "event": "STOP",
+      "marker": "default-stop"
     }
   ],
   "more": 1

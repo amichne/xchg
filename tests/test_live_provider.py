@@ -8,18 +8,19 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from xchg.hostrecord import Provider
 from xchg.jsonvalue import JsonObject, Rejected, array, dumps, load, obj
 from xchglive.livecase import ShellCall, TextAnswer
 from xchglive.provider import (
     KEY,
     CallShell,
-    Dialect,
     FakeProvider,
     Progress,
     Request,
     Say,
     frame,
     parse_request,
+    path_of,
     turn,
 )
 
@@ -27,12 +28,12 @@ if TYPE_CHECKING:
     from xchg.jsonvalue import Json
 
 SHELL = ShellCall("true")
-REQUESTS: dict[Dialect, tuple[JsonObject, JsonObject]] = {
-    Dialect.RESPONSES: (
+REQUESTS: dict[Provider, tuple[JsonObject, JsonObject]] = {
+    Provider.RESPONSES: (
         {"model": "m", "tools": [{"type": "function", "name": "exec_command"}], "input": []},
         {"type": "function_call_output", "call_id": "call_0", "output": ""},
     ),
-    Dialect.CHAT_COMPLETIONS: (
+    Provider.CHAT_COMPLETIONS: (
         {
             "model": "m",
             "tools": [{"type": "function", "function": {"name": "bash"}}],
@@ -40,20 +41,20 @@ REQUESTS: dict[Dialect, tuple[JsonObject, JsonObject]] = {
         },
         {"role": "tool", "tool_call_id": "call_0", "content": ""},
     ),
-    Dialect.MESSAGES: (
+    Provider.MESSAGES: (
         {"model": "m", "tools": [{"name": "Bash"}], "messages": []},
         {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call_0"}]},
     ),
 }
 
 
-def first(dialect: Dialect) -> bytes:
+def first(dialect: Provider) -> bytes:
     return dumps(REQUESTS[dialect][0])
 
 
-def second(dialect: Dialect) -> bytes:
+def second(dialect: Provider) -> bytes:
     body, result = REQUESTS[dialect]
-    items = "input" if dialect is Dialect.RESPONSES else "messages"
+    items = "input" if dialect is Provider.RESPONSES else "messages"
     return dumps({**body, items: [result]})
 
 
@@ -64,14 +65,14 @@ def events(stream: bytes) -> list[Json]:
     return [load(item.encode(), "event") for item in data if item != "[DONE]"]
 
 
-@pytest.mark.parametrize("dialect", Dialect)
-def test_a_request_states_its_shell_tool_and_whether_it_has_a_result(dialect: Dialect) -> None:
+@pytest.mark.parametrize("dialect", Provider)
+def test_a_request_states_its_shell_tool_and_whether_it_has_a_result(dialect: Provider) -> None:
     assert parse_request(dialect, first(dialect)) == Request("m", offers_shell=True, answered=False)
     assert parse_request(dialect, second(dialect)) == Request("m", offers_shell=True, answered=True)
 
 
-@pytest.mark.parametrize("dialect", Dialect)
-def test_a_request_without_a_model_rejects(dialect: Dialect) -> None:
+@pytest.mark.parametrize("dialect", Provider)
+def test_a_request_without_a_model_rejects(dialect: Provider) -> None:
     with pytest.raises(Rejected):
         _ = parse_request(dialect, b"{}")
 
@@ -91,14 +92,14 @@ def test_the_tool_call_comes_once_and_only_when_the_host_offers_the_tool(
 
 
 def test_the_responses_stream_ends_with_the_completed_response() -> None:
-    last = obj(events(frame(Dialect.RESPONSES, "m", CallShell("true")))[-1], "event")
+    last = obj(events(frame(Provider.RESPONSES, "m", CallShell("true")))[-1], "event")
     assert last["type"] == "response.completed"
     item = obj(array(obj(last["response"], "response")["output"], "output")[0], "item")
     assert (item["name"], item["arguments"]) == ("exec_command", '{"cmd": "true"}')
 
 
 def test_the_chat_stream_ends_with_the_reason_and_the_done_mark() -> None:
-    stream = frame(Dialect.CHAT_COMPLETIONS, "m", CallShell("true"))
+    stream = frame(Provider.CHAT_COMPLETIONS, "m", CallShell("true"))
     assert stream.endswith(b"data: [DONE]\n\n")
     choices = [obj(array(obj(e, "e")["choices"], "c")[0], "c") for e in events(stream)]
     assert [choice["finish_reason"] for choice in choices] == [None, "tool_calls"]
@@ -107,7 +108,7 @@ def test_the_chat_stream_ends_with_the_reason_and_the_done_mark() -> None:
 
 
 def test_the_messages_stream_opens_and_closes_one_block() -> None:
-    found = [obj(e, "event") for e in events(frame(Dialect.MESSAGES, "m", CallShell("true")))]
+    found = [obj(e, "event") for e in events(frame(Provider.MESSAGES, "m", CallShell("true")))]
     assert [event["type"] for event in found] == [
         "message_start",
         "content_block_start",
@@ -121,13 +122,15 @@ def test_the_messages_stream_opens_and_closes_one_block() -> None:
     assert obj(found[4]["delta"], "delta")["stop_reason"] == "tool_use"
 
 
-@pytest.mark.parametrize("dialect", Dialect)
-def test_a_text_answer_holds_the_text(dialect: Dialect) -> None:
+@pytest.mark.parametrize("dialect", Provider)
+def test_a_text_answer_holds_the_text(dialect: Provider) -> None:
     assert b'"done"' in frame(dialect, "m", Say("done"))
 
 
 def post(provider: FakeProvider, body: bytes, key: str = KEY) -> int:
-    return send(provider, "POST", provider.dialect.path, {"Authorization": f"Bearer {key}"}, body)
+    return send(
+        provider, "POST", path_of(provider.dialect), {"Authorization": f"Bearer {key}"}, body
+    )
 
 
 def send(
@@ -148,9 +151,9 @@ def send(
         return error.code
 
 
-@pytest.mark.parametrize("dialect", Dialect)
+@pytest.mark.parametrize("dialect", Provider)
 def test_a_script_is_finished_when_the_host_sends_the_result_of_the_tool(
-    dialect: Dialect,
+    dialect: Provider,
 ) -> None:
     with FakeProvider(dialect, SHELL) as provider:
         assert post(provider, first(dialect)) == 200
@@ -160,21 +163,21 @@ def test_a_script_is_finished_when_the_host_sends_the_result_of_the_tool(
 
 
 def test_a_script_of_one_text_is_finished_after_one_answer() -> None:
-    with FakeProvider(Dialect.MESSAGES, TextAnswer()) as provider:
+    with FakeProvider(Provider.MESSAGES, TextAnswer()) as provider:
         assert provider.progress() is Progress.NOT_ASKED
-        assert post(provider, first(Dialect.MESSAGES)) == 200
+        assert post(provider, first(Provider.MESSAGES)) == 200
         assert provider.progress() is Progress.FINISHED
 
 
 def test_a_key_that_the_driver_did_not_make_up_ends_the_script() -> None:
-    with FakeProvider(Dialect.MESSAGES, TextAnswer()) as provider:
-        assert post(provider, first(Dialect.MESSAGES), key="another") == 401
-        assert post(provider, first(Dialect.MESSAGES)) == 200
+    with FakeProvider(Provider.MESSAGES, TextAnswer()) as provider:
+        assert post(provider, first(Provider.MESSAGES), key="another") == 401
+        assert post(provider, first(Provider.MESSAGES)) == 200
         assert provider.progress() is Progress.FOREIGN_KEY
 
 
 def test_a_request_that_the_fake_cannot_read_gets_an_error() -> None:
-    with FakeProvider(Dialect.MESSAGES, TextAnswer()) as provider:
+    with FakeProvider(Provider.MESSAGES, TextAnswer()) as provider:
         assert post(provider, b"not json") == 400
         assert provider.progress() is Progress.NOT_ASKED
 
@@ -195,9 +198,9 @@ METHODS = ("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "ANYTHING")
     ],
     ids=["bearer", "basic", "x-api-key", "both", "cookie", "no key"],
 )
-@pytest.mark.parametrize("dialect", Dialect)
+@pytest.mark.parametrize("dialect", Provider)
 def test_every_method_on_every_path_needs_the_made_up_key(
-    dialect: Dialect, headers: dict[str, str], method: str
+    dialect: Provider, headers: dict[str, str], method: str
 ) -> None:
     with FakeProvider(dialect, TextAnswer()) as provider:
         assert post(provider, first(dialect)) == 200
@@ -206,7 +209,7 @@ def test_every_method_on_every_path_needs_the_made_up_key(
 
 
 def test_the_made_up_key_on_another_page_leaves_the_script_alone() -> None:
-    with FakeProvider(Dialect.MESSAGES, TextAnswer()) as provider:
+    with FakeProvider(Provider.MESSAGES, TextAnswer()) as provider:
         assert send(provider, "GET", "/v1/models", {"x-api-key": KEY}) == 404
         assert send(provider, "POST", "/v1/messages/count_tokens", {"x-api-key": KEY}, b"{}") == 404
         assert provider.progress() is Progress.NOT_ASKED
