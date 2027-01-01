@@ -511,8 +511,9 @@ def test_copilot_reads_no_key_that_denies_tools(tools: Tools, tmp_path: Path) ->
         ]
         for target in HOSTS
     }
-    assert details.pop("claude") == [
-        "The file of agent 'critic' has the key 'disallowedTools', which copilot does not read and "
-        "xchg does not write for claude"
-    ]
+    for target in ("claude", "codex"):  # they get no key of the file
+        assert details.pop(target) == [
+            "The file of agent 'critic' has the key 'disallowedTools', which copilot does not read "
+            f"and xchg does not write for {target}"
+        ]
     assert set(map(tuple, details.values())) == {()}

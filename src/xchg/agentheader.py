@@ -83,7 +83,7 @@ class Unchanged:
 
 @dataclass(frozen=True, slots=True)
 class Untold:
-    """The host reads these facts in the file, which can have keys of another host."""
+    """The file can have keys of another host, and xchg cannot tell them."""
 
     reason: str
 
@@ -155,6 +155,15 @@ def write(
                 _code(fact), f"{where}: no header states exactly this for {fact.value!r}"
             )
     return Written(written, differs, dropped)
+
+
+def other_keys(data: bytes) -> tuple[str, ...] | Untold:
+    """The keys of a file that state no fact, for a host that gets none of its header."""
+    try:
+        keys = _parts(data).keys
+    except Rejected as refusal:
+        return Untold(refusal.message)
+    return tuple(dict.fromkeys(key.name for key in keys if key.name not in set(Fact)))
 
 
 def _has_idle_model(keys: list[_Key], wanted: Model) -> bool:

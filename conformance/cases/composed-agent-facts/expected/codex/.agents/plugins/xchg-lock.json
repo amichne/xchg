@@ -9,10 +9,10 @@
       "path": ".agents/plugins/review-kit",
       "files": {
         ".codex-plugin/plugin.json": "sha256:9f4bc99c0975479f533d740a865ab118d9ca946f008a3aa43ad28701c05283df",
-        "agents/bare.md": "sha256:fcbee121e2a0e9351dbdc345eedfce577a400f33c41a29da7c256aa79b2f0a96",
-        "agents/differs.md": "sha256:14c007b973da6a0b11183f56bceacc044666608a94a612f2211ceff72557dc96",
-        "agents/freed.md": "sha256:8643931decfe9cfd772025dd33f28fbf19d3951ce5f576decd8182df856fc0a7",
-        "agents/native.md": "sha256:13be60f8dee2b108e7063ddbb09be7e164e90df1867f77282981e77f13b8f2fc"
+        "agents/bare.toml": "sha256:65d5feaaf57fd10a780d260e85e24d9282c15362d752d3eec91e96ed416c1669",
+        "agents/differs.toml": "sha256:9c22f8d3b8a937f7c7ec38de15c7298b22b20178cf7ce0756fe7ea42ffbf5d59",
+        "agents/freed.toml": "sha256:2d945177822dad7a9d01eb988aba9e6c653092cd181b57c4196683ee829be87e",
+        "agents/native.toml": "sha256:62f068818f6296cb7a942e4db731ad84f2088d9dd5d32a2445bf684546d381e6"
       },
       "executables": [],
       "sources": {

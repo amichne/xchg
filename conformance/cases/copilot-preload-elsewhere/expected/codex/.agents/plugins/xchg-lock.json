@@ -10,7 +10,7 @@
       "files": {
         ".codex-plugin/plugin.json": "sha256:1492eeb8144b029de063ba2f7cc854715076dd9d360ce878bae5c4aaa7379067",
         "abilities/review/SKILL.md": "sha256:b62ee1b83987fa67bbf94393e8fc876bb9c0b246f1924529e7624d864de04949",
-        "agents/critic.agent.md": "sha256:0931d0a9763c1dcb20b9ce3502615e411d435c601b57952ba3373d822158a4f6"
+        "agents/critic.agent.toml": "sha256:5a48b94aa6373264aec97f35b3b22983425a6f212a0cb684681545a71056c6f0"
       },
       "executables": []
     }
