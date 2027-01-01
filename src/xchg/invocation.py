@@ -9,13 +9,13 @@ that a skill's host-neutral sidecar states with the one that its host reads.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from xchg import blockyaml
+from xchg import blockyaml, frontmatter
 from xchg.blockyaml import Flag, literal, replaced, undecidable
+from xchg.frontmatter import DELIMITER, Framed, Unclear, Unframed
 from xchg.ir import Invocation
 from xchg.jsonvalue import Rejected
 from xchg.paths import File
@@ -30,8 +30,6 @@ DISABLE_MODEL = "disable-model-invocation"
 USER_INVOCABLE = "user-invocable"
 POLICY = "policy"
 ALLOW_IMPLICIT = "allow_implicit_invocation"
-_DELIMITER = "---"
-_NEAR_DELIMITER = re.compile(r"[\ufeff\s]*---(?:[ \t].*)?\r?(?:\n|\Z)")
 
 
 class Encoding(StrEnum):
@@ -132,19 +130,16 @@ def _parse(files: Mapping[str, File], path: str, plugin: str) -> _Skill:
 
 
 def _frontmatter(data: bytes, where: str) -> _Frontmatter:
-    text = blockyaml.decode(data, where)
-    lines = blockyaml.split(text)
-    if not lines or blockyaml.bare(lines[0]) != _DELIMITER:
-        if _NEAR_DELIMITER.match(text):
-            raise undecidable(where, "frontmatter must start with a plain '---' first line")
-        return _Frontmatter(lines, None, None, None, None)
-    end = next((i for i, line in enumerate(lines) if i and blockyaml.bare(line) == _DELIMITER), 0)
-    if not end:
-        raise undecidable(where, "the frontmatter has no closing '---' line")
-    found = blockyaml.entries(["", *lines[1:end]], where)
-    disable = blockyaml.flag(found, DISABLE_MODEL, where)
-    user = blockyaml.flag(found, USER_INVOCABLE, where)
-    return _Frontmatter(lines, end, disable, user, _stated(disable, user, where))
+    match frontmatter.split(blockyaml.decode(data, where)):
+        case Unclear(reason):
+            raise undecidable(where, reason)
+        case Unframed(lines):
+            return _Frontmatter(lines, None, None, None, None)
+        case Framed(lines, end) as framed:
+            found = blockyaml.entries(framed.inner, where)
+            disable = blockyaml.flag(found, DISABLE_MODEL, where)
+            user = blockyaml.flag(found, USER_INVOCABLE, where)
+            return _Frontmatter(lines, end, disable, user, _stated(disable, user, where))
 
 
 def _stated(disable: Flag | None, user: Flag | None, where: str) -> Invocation | None:
@@ -295,7 +290,7 @@ def _with_frontmatter(document: _Frontmatter, wanted: Invocation) -> list[str]:
             lines[key.flag.line] = replaced(lines[key.flag.line], value=key.wanted)
     if document.end is not None:
         return [*lines[: document.end], *added, *lines[document.end :]]
-    return [_DELIMITER + eol, *added, _DELIMITER + eol, *lines] if added else lines
+    return [DELIMITER + eol, *added, DELIMITER + eol, *lines] if added else lines
 
 
 def _with_openai(document: _OpenAi, *, implicit: bool) -> list[str]:
