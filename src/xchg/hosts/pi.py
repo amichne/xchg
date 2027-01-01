@@ -28,7 +28,8 @@ from typing import TYPE_CHECKING, assert_never
 
 from xchg import agentfile, hookformat, pisubagents
 from xchg.agentfile import Instructions, NoInstructions
-from xchg.discovery import Named
+from xchg.discovery import PACKAGE, Named
+from xchg.discovery import PI_ENTRYPOINT as ENTRYPOINT
 from xchg.findings import Code
 from xchg.headervalue import quoted
 from xchg.hookformat import Format
@@ -45,7 +46,6 @@ from xchg.hosts.base import (
     component_file,
     kept_keys,
     locked,
-    not_projected,
     plugin_from,
     redundant_fields,
     section,
@@ -100,8 +100,6 @@ if TYPE_CHECKING:
     from xchg.paths import Root
 
 CATALOG = "marketplace.json"
-PACKAGE = "package.json"
-ENTRYPOINT = "native.ts"
 RUNTIME = "runtime"
 API = "@earendil-works/pi-coding-agent"
 KEYWORD = "pi-package"
@@ -440,6 +438,8 @@ class Pi:
         script = self._native(build, plugin, files, report=market.origin != PI.name)
         if script is not None:
             files[ENTRYPOINT] = File(script, 0o644)
+        for hooks in plugin.of(HookBindings):
+            build.lose_bindings(plugin, hooks, "the Pi extension of xchg does not serve hooks yet")
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:
@@ -791,7 +791,7 @@ def _unregistered_reason(component: Component) -> str | None:
         case Skill() | Agent() | Command() | Hooks() | Instruction():
             return None
         case HookBindings():
-            raise not_projected(component)
+            return None  # `_project_plugin` reports each one
         case Mcp():
             return "Pi packages do not register MCP"
     assert_never(component)

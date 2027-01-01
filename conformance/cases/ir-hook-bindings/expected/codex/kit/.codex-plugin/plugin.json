@@ -1,0 +1,20 @@
+{
+  "name": "kit",
+  "version": "1.0.0",
+  "description": "Hooks of three components, which no file of the source states.",
+  "hooks": [
+    "./hooks/conduct.hooks.json",
+    "./hooks/guard.hooks.json",
+    "./hooks/route.hooks.json"
+  ],
+  "interface": {
+    "displayName": "Kit",
+    "shortDescription": "Hooks of three components, which no file of the source states.",
+    "longDescription": "Hooks of three components, which no file of the source states.",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ]
+  }
+}

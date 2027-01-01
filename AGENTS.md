@@ -45,5 +45,9 @@ Python.
 
 Run `bin/check`. It needs `uv` 0.12.9 or later, and Pkl 0.32 or later on
 `PATH` or in `PKL_BIN`. One test needs Go and is skipped without it; CI always
-runs it. Run one test with `uv run pytest -k NAME`. Report
-format, lint, type checking, and tests as passed, failed, skipped, or not run.
+runs it. CI runs `bin/check` on each exact Python in
+`.github/workflows/ci.yml`. To do the same, set
+`UV_PYTHON_PREFERENCE=only-managed` and `UV_PYTHON=<version>`.
+
+Run one test with `uv run pytest -k NAME`. Report format, lint, type checking,
+and tests as passed, failed, skipped, or not run.

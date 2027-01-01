@@ -1,0 +1,20 @@
+[
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "hooks/conduct.hooks.json",
+    "detail": "amp registers no hook from a bundle, so no file there has these 3 hooks"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "hooks/guard.hooks.json",
+    "detail": "amp registers no hook from a bundle, so no file there has these 2 hooks"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "hooks/route.hooks.json",
+    "detail": "amp registers no hook from a bundle, so no file there has these 2 hooks"
+  }
+]

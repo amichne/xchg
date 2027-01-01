@@ -18,6 +18,23 @@ Each finding has a `code`, the `plugin`, the `subject` that it is about, and a `
 
 Findings do not change the exit status. If a loss must stop your build, test `findings` in the build.
 
+## Ask about one version of the host
+
+`--host-version` says what earlier runs on the real host prove about the result:
+
+```sh
+bin/xchg convert --from claude --to codex --source ./market --out ./market-codex --host-version codex=0.180.0
+```
+
+| Verdict in `hosts` | Meaning | Result |
+| --- | --- | --- |
+| `VALIDATED` | Runs on this version cover the result. | The tree is written. |
+| `UNVERIFIED` | Runs on this version do not cover all of it. | The tree is written, unless you add `--require-validated`. |
+| `REGRESSED` | A run on this version failed. | Nothing is written. |
+
+Runs cover hooks only, so a tree with a skill or an agent is never `VALIDATED`.
+The record has no runs yet. Each version is `UNVERIFIED` today, and `--require-validated` always refuses.
+
 ## Skills
 
 Every host gets every skill. xchg also keeps the rule about who can start a skill:
@@ -85,6 +102,8 @@ The entry stays when you convert to the same host. For another host it is `OMITT
 | `UNINVOCABLE_SKILL` | Neither the user nor the model can start the skill. | Remove one of the two keys. |
 | `UNDECIDABLE_...` | The text at the top of a file has a form that xchg cannot read without a guess. | Use the [plain form](#write-files-that-every-host-reads-the-same-way). |
 | `STORED_HOOKS` | The new host would load a hook file that the source host ignores. | Move or delete the file. |
+| `HOST_REGRESSED` | A run on the host version that you named failed. | Use another version of the host. |
+| `HOST_UNVERIFIED` | You used `--require-validated`, and no runs cover the result. | Remove the option, and test the result in the host. |
 | `UNSUPPORTED_HOOKS` | The plugin registers hooks in a form that xchg does not know. | Name one hook file in the manifest. |
 | `UNSAFE_PATH` | A plugin is outside the marketplace, inside another plugin, or in `.git`. | Give each plugin its own directory in the marketplace. |
 | `MISSING_FILE` | The catalog or a manifest names a file that does not exist. | Add the file or correct the path. |

@@ -37,8 +37,10 @@ The IR has no defaults for facts that change behavior. You must state:
 `pattern` is a [portable regular expression](evaluation.md#portable-regular-expressions). `example` is one line that it must find.
 xchg puts these facts in `skill.json` beside `SKILL.md`, so your own hooks can read them. No host uses that file.
 
-`HOOK_BINDINGS`, which states hooks without a hook file, is in the schema, but each projection refuses it with
-`UNSUPPORTED_COMPONENT`. Use a `HOOKS` component with a file.
+A `HOOK_BINDINGS` component states hooks without a hook file. Claude, Codex, and Copilot each get their own hook
+file for it. Amp and Pi get no file, and a `DROPPED` finding for each component. A finding about one hook names the
+path and the binding, such as `hooks/guard.hooks.json:bindings[0]`.
+[`conformance/cases/ir-hook-bindings`](../conformance/cases/ir-hook-bindings) is an example.
 
 ## Check your file
 

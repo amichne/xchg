@@ -259,7 +259,7 @@ class HookBindings(_Unit):
     """Hooks that no file of the source states, so the component has no `source`.
 
     `path` is the file that a host with one hook file for each component gets. No other component
-    of the plugin has it.
+    and no support file of the plugin has it.
     """
 
     kind: ClassVar[Kind] = Kind.HOOK_BINDINGS
@@ -342,7 +342,9 @@ def admit_preloads(plugin: str, agents: Iterable[Agent], skills: AbstractSet[str
 
 
 def _admit_hook_paths(plugin: Plugin) -> None:
-    """Reject a component at the path of a `HookBindings`, whose file a projection would write.
+    """Reject another use of the path of a `HookBindings`, whose file a projection would write.
+
+    A directory in `files` can also hold a file at the path. Only a projection reads it.
 
     Ingest and `decode` both build a `Plugin`, so neither can go around this check.
     """
@@ -354,6 +356,12 @@ def _admit_hook_paths(plugin: Plugin) -> None:
                 "DUPLICATE_HOOKS",
                 f"{plugin.name}: {kinds} components share the path {hooks.path!r}, which is for "
                 "the hooks of one HOOK_BINDINGS component",
+            )
+        if any(file.path == hooks.path for file in plugin.files):
+            raise Rejected(
+                "OUTPUT_CONFLICT",
+                f"{plugin.name}: 'files' names the path {hooks.path!r}, which is for the hooks of "
+                "one HOOK_BINDINGS component",
             )
 
 

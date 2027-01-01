@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "hooks": {
+    "Stop": [
+      {
+        "type": "command",
+        "bash": "echo native"
+      },
+      {
+        "type": "command",
+        "bash": "echo bound"
+      }
+    ],
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/review.sh\"",
+        "timeoutSec": 10,
+        "matcher": "Edit|Write"
+      }
+    ]
+  }
+}

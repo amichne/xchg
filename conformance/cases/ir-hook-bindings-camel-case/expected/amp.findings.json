@@ -1,0 +1,8 @@
+[
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "hooks/turns.json",
+    "detail": "amp registers no hook from a bundle, so no file there has these 3 hooks"
+  }
+]

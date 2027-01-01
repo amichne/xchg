@@ -1,0 +1,12 @@
+{
+  "name": "tools",
+  "owner": {
+    "name": "tools"
+  },
+  "plugins": [
+    {
+      "name": "kit",
+      "source": "./kit"
+    }
+  ]
+}

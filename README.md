@@ -60,7 +60,8 @@ The host names are `claude`, `codex`, `copilot`, `amp`, and `pi`.
 - **Edit the source, then convert again.** An edit in a converted tree makes the next
   `verify` or conversion from that tree fail with `LOCK_MISMATCH`.
 - **A conversion does not test the host.** Only a session in the new host shows that it finds
-  and uses each part.
+  and uses each part. You can [ask what earlier runs prove](docs/conversion.md#ask-about-one-version-of-the-host)
+  about one version of the host.
 
 ## Keep a converted marketplace correct
 

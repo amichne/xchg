@@ -1,0 +1,26 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "interface.displayName",
+    "detail": "Title-cased marketplace name"
+  },
+  {
+    "plugin": "kit",
+    "code": "DERIVED",
+    "subject": "manifest.interface",
+    "detail": "From shared metadata"
+  },
+  {
+    "plugin": "kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "rules.md",
+    "detail": "Codex plugins do not register INSTRUCTION components"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/turns.json",
+    "detail": "The plugin stores a file here that does not hold the hooks of the IR as codex gets them. The IR decides, so the file is not copied"
+  }
+]

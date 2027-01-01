@@ -1,0 +1,33 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "path": "plugins/kit",
+      "files": {
+        ".claude-plugin/plugin.json": "sha256:f9011841f9e10bb4b8b04ea93bd84b6e14889948c7cb5a690eebbb85decb3cf1",
+        "hooks/context.py": "sha256:bb28dc533290d1ca32e70b523ae85c61440a08f2ec63e91ac7d5726885b08495",
+        "hooks/guard.py": "sha256:953fc6e6260a53229fe8b635352cdf134bd7baa8418fc3107aaef79eebf525e7",
+        "hooks/hooks.json": "sha256:02e653e177acbc02cb066399ff65985fbe82283b0678589316c4c96d52c55ea2",
+        "hooks/route.py": "sha256:81f82ac3d756b4e4f9f1348cd9791a043157d4e98b37666b7c246876b1d2aaf8",
+        "hooks/routes.py": "sha256:ace0d2f97c8bd89e4914310b912e5ce31afe74b5b78b9c6f78ac6ee617244f4e",
+        "hooks/shell.py": "sha256:e9a19fd352a9cb05c5b44739044a51c9bd9d0d69e6cefbfb10e177050c90f373",
+        "hooks/start.py": "sha256:d5d567e83acf4892c5501fa9e2370e1f54b41c3f9cac1b55a56a0b6f3e07d10c",
+        "hooks/stop.py": "sha256:6864dbe8159584fe13c85efd01a7556abd2be159cf99aac88b25763c30ae4ede",
+        "rules.md": "sha256:c90821ff168f3cd90b37a04cb4552752a49434eb1f5ce6f30c918a8b382d8058"
+      },
+      "executables": [
+        "hooks/context.py",
+        "hooks/guard.py",
+        "hooks/route.py",
+        "hooks/routes.py",
+        "hooks/shell.py",
+        "hooks/start.py",
+        "hooks/stop.py"
+      ]
+    }
+  ]
+}

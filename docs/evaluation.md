@@ -190,7 +190,7 @@ eight codes:
 | `DROPPED` | A value has no slot on the target, such as the skills that an agent preloads on Codex or the model of another host, or the target cannot hold a hook |
 | `REFERENCE_ONLY` | The files are in the output, but the target does not register them, such as the agent files that xchg writes for Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
-| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, its `skill.json`, or the header of an agent file; or a hook that the target file holds can do something else there |
+| `REWRITTEN` | Payload bytes changed or gave way to hooks of the IR, such as a root variable, merged hook files, a skill's invocation policy, its `skill.json`, or the header of an agent file; or a hook that the target file holds can do something else there |
 | `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex, or `Grep` without `Glob` for an agent on Copilot; the nearest one was written |
 | `DUPLICATE_NAME` | Two plugins register a skill under the same name, which only `check` reports; or an aggregate package of Pi has the agent or the skill of another plugin under the same name |
 | `UNREAD` | xchg does not model a value of a registered hook file; only `check` reports it |
@@ -219,26 +219,19 @@ A document that breaks one of these rules is rejected, and the Python types refu
 | --- | --- |
 | The component states at least one binding | `EMPTY_HOOKS` |
 | No other component of the plugin has its path | `DUPLICATE_HOOKS` |
+| No entry of `files` in a `COMPOSED` plugin has its path | `OUTPUT_CONFLICT` |
 | The nested document has the type `HOOK_BINDINGS` and version 3 | `UNSUPPORTED_HOOK_BINDINGS` |
 | The component has no `source`, in a `COMPOSED` plugin too, and no other unknown field | `UNKNOWN_FIELD` |
 
-No projection writes the kind yet. Each one, also to the origin host, rejects an IR that has it with
-`UNSUPPORTED_COMPONENT` before it makes a file, so no hook is lost in silence. No ingest gives the
-kind, so `check` does not meet it. It projects too, so it would reject with the same code.
+A projection writes the hooks for its target, as
+[Bindings in a projection](#bindings-in-a-projection) says. No ingest gives the kind, so nothing
+changes for `check` of a tree. An IR document with the kind projects to every host, also to its origin.
 
 The IR does not check that the origin host can state each binding. An IR from Claude can hold the
 payload `CAMEL_CASE`, which no Claude hook gets. `SourceBindings` has that rule
-([Hooks without a hook file](#hooks-without-a-hook-file)), and a projection must take the bindings
+([Hooks without a hook file](#hooks-without-a-hook-file)), and every projection takes the bindings
 through it. The rule reads the table of native names. A schema module reads no file, so a Pkl copy
 of the rule would be a second author, and the two contracts could then disagree on a document.
-
-The projection step has two more cases to decide, which the IR accepts:
-
-- The origin `amp`. `SourceBindings` has no side for Amp, so a projection must reject such an IR
-  with a named code.
-- A `COMPOSED` plugin whose `files` list names the path of a `HOOK_BINDINGS` component.
-  `DUPLICATE_HOOKS` compares components only, so the document decodes, and two writers would then
-  claim one path.
 
 **Invocation policy.** Ingest parses the policy once from the file that the host reads:
 SKILL.md frontmatter, or `agents/openai.yaml` for Codex. Later steps use only the typed
@@ -2298,8 +2291,8 @@ kept bindings. A `case.json` with `rejects` names the code with which the source
 Two functions in `src/xchg/hooktranslate.py` take several sources of hooks. `translate_files` writes
 the file of a host, and `serve` gives bindings for an `Extension`, a target that xchg is to serve
 without a hook file. Its only member is `PI`. Both decide each entry in the same way. A source is a
-`SourceFile`, which a projection uses today, or `SourceBindings`, which states the bindings and their
-origin. No projection calls `serve` or gives `SourceBindings` yet: a projection to Pi still writes
+`SourceFile`, for a `HOOKS` component, or `SourceBindings`, for a `HOOK_BINDINGS` component, which
+states the bindings and their origin. No projection calls `serve` yet: a projection to Pi still writes
 `native.ts`, and its hooks are outside this function.
 
 A `SourceBindings` exists only when its origin can state each of its bindings. For a host that is what
@@ -2475,7 +2468,7 @@ order of the files. So no hook is lost because of another file.
 
 | Target | One hook file | Several hook files |
 | --- | --- | --- |
-| Claude | is translated at its path | become `hooks/hooks.json` |
+| Claude | is translated at its path | become `hooks/hooks.json`. From Claude itself, see [below](#hook-files-of-the-origin) |
 | Codex | is translated at its path | are each translated at their path |
 | Copilot | becomes `hooks.json` | become `hooks.json` |
 
@@ -2528,9 +2521,10 @@ a path. The page about the plugin manifest of each vendor is the evidence:
   `extensions`, `mcpServers`, and `lspServers`.
 
 Claude and Codex want each path to start with `./`. A path without it still keeps its file, and the
-manifest gets the value as the IR spells it. In `hooks` of Codex such a path rejects, because Codex 0.180.0
-ignores it. No page that was read states these fields for Amp and
-Pi, and no projection to them asks for the fields.
+manifest gets the value as the IR spells it. For [bindings](#bindings-in-a-projection) from Claude such a
+path in `hooks` rejects, because no run shows that Claude loads it. In `hooks` of Codex such a path
+rejects, because Codex 0.180.0 ignores it. No page that was read states these fields for Amp and Pi, and
+no projection to them asks for the fields.
 
 The same rewrite applies to an MCP file, and to a source file that stays beside a merged document.
 It changes only the strings that name the variable, and every other byte of the file stays. When
@@ -2551,7 +2545,9 @@ this value on every host other than the origin. A path stays when the projection
 for the target there, or when it is another file of the plugin, because the author of the IR wrote
 that one for the target. Every other path is removed and reported as `DROPPED`. That includes a
 source hook file that only lies beside `hooks.json`, because it has the names of the origin. An
-inline value names no file and stays.
+inline value names no file. When the projection writes its own `hooks` value, that one replaces the
+value, and a `DROPPED` finding for `<host>.manifest.hooks` has the value that is gone. Without one, the
+inline value stays.
 
 Both hooks of `copilot-basic` are dropped for Claude and Codex: one has a PowerShell command, and
 the other reads a camelCase payload.
@@ -2575,11 +2571,116 @@ no hook. Every path that a manifest or a catalog entry names in a path field of 
 When the two hosts have different root variables, no projected hook file or MCP file names the one
 of the source.
 
+### Bindings in a projection
+
+A `HOOK_BINDINGS` component has no file in the source. Each projection, whatever its target, gives its
+bindings to `translate_files` as `SourceBindings`, in the order of the components and beside the files of
+`HOOKS` components. Nothing renders them to the form of the origin first. `Builder` in
+`src/xchg/hosts/base.py` makes this list for every target. The matcher that the origin would write for
+a tool is what a finding compares with the matcher of the target.
+
+| Target | File | Manifest |
+| --- | --- | --- |
+| Claude | one hook component: its path; several: `hooks/hooks.json`; from Claude itself see [below](#hook-files-of-the-origin) | `hooks` for another path than the default |
+| Codex | one file for each component, at its path | `hooks` lists them, or the plugin has the mark of the default place |
+| Copilot | `hooks.json`; from Copilot itself the path of the component | `hooks`, except in an Agent Plugins manifest |
+| Amp, Pi | none | none |
+
+Hook components are those of both kinds, so a plugin can mix them. Every written file has the mode
+0644 and the root variable of the target. A projection to the origin writes what `render` writes for
+that host, with the hooks grouped by event, and has no finding for them.
+
+A component with bindings has a file only on a host that registers it. So nothing stays at its path
+beside `hooks/hooks.json` or `hooks.json`, or on Amp or Pi. A target that can hold none of the
+bindings gets no file either, and its manifest names none.
+
+| Case | Finding or rejection |
+| --- | --- |
+| A hook is kept and can do something else on the target | `REWRITTEN`, `<path>:bindings[<index>]`, each difference |
+| The target cannot hold a hook | `DROPPED`, `<path>:bindings[<index>]`, the reason |
+| The target is Amp or Pi | one `DROPPED` for each component, `<path>`, with the number of its hooks |
+| A `LOCAL` plugin stores a file at the path | The file is not copied. `REWRITTEN`, `<path>`, when it has other bytes than the origin would get for the bindings. For Pi that is every file |
+| A kept `hooks` value names a path at which the projection writes no file | `DROPPED`, also on the origin host |
+| The origin is Amp, or it cannot state a binding | rejects with `UNSUPPORTED_HOOK_ORIGIN`, for every target |
+| A directory in `files` of a `COMPOSED` plugin holds a file at the path | rejects with `OUTPUT_CONFLICT`. The IR sees only the entry of `files`, so a projection decides |
+| The path is a directory of the plugin, or is below one of its files | rejects with `OUTPUT_CONFLICT` |
+| The path is inside `.git` | rejects with `UNSAFE_PATH` |
+| The origin would not load the hooks from there | rejects for every target, see below |
+| The origin or the target finds a component of another kind at the path, such as a skill | rejects with `MISPLACED_HOOKS` |
+| Any host reads a manifest, a generated entrypoint, a marketplace file, `.mcp.json`, `.lsp.json` or `mcp.json` at the path | rejects with `MISPLACED_HOOKS`, for every target |
+
+A target must not run a hook that the origin does not load. So `admit_bindings` in
+`src/xchg/hosts/base.py` asks the rule of the origin, with the manifest that the IR keeps for it, before a
+projection to any host. The code is the one of a projection to the origin:
+
+| Origin | Rejects | Code |
+| --- | --- | --- |
+| Claude | The catalog entry is the manifest, and its inline hooks replace every hook file, or the path of a hook component is not `hooks/hooks.json` | `INVALID_EXTENSION` |
+| Claude, Copilot | The plugin stores a hook file at a place that the origin loads by itself, and no component stands for it | `STORED_HOOKS` |
+| Claude, Codex, Copilot | The kept `hooks` value of the manifest loads other files than the hook components say | `INVALID_EXTENSION` |
+| Codex | The mark of the default place contradicts the path, or xchg does not model the kept `hooks` value | `INVALID_EXTENSION` |
+| Copilot | The Agent Plugins manifest cannot name the path, its version is not supported, or Copilot reads another manifest first | `UNSUPPORTED_MANIFEST` |
+| Copilot | The mark of the default place contradicts the path | `INVALID_EXTENSION` |
+| Copilot | The plugin has a second hook component | `INVALID_SHAPE` |
+| Copilot | The catalog entry has `hooks` beside a file at the default place | `UNDECIDABLE_HOOKS` |
+| Copilot | Copilot also loads a root `hooks.json` in the portable form | `UNSUPPORTED_HOOKS` |
+
+When the extension of the origin keeps a `hooks` value for the manifest, `kept_hooks` in
+`src/xchg/discovery.py` says which files the origin loads because of it. They must be exactly the paths
+of the hook components, of both kinds. An inline value, a path that no component has, and a component
+that the value does not name all reject. So does a spelling that xchg cannot say the origin loads: for
+Claude and Codex a path without `./`. Copilot takes both spellings. Claude also loads `hooks/hooks.json`
+whatever the value is, so the value need not name that one. An Agent Plugins manifest of Copilot has no
+`hooks` field, so a value there says nothing.
+
+Claude's ingest accepts a manifest hook path without `./`, and the admission of bindings rejects it, until
+a run of the real Claude shows which spelling it loads.
+
+The rule asks about the path of each component. So a Claude plugin without a `plugin.json` cannot have
+two of them, although a projection to Claude merges several into the one file that it loads.
+
+A hook file must not become a manifest or a list of servers either. `readers` in the same module has the
+places of all five hosts, also those that only Copilot reads, such as `.plugin/plugin.json`. The rule of
+the origin comes first: from Copilot, bindings at `.plugin/plugin.json` reject with
+`UNSUPPORTED_MANIFEST`, because Copilot would read them in place of its manifest. From another origin
+they are `MISPLACED_HOOKS`.
+
+Pi has no hook file and no manifest value about hooks, so its only rule is the one of `SourceBindings`.
+For the target Claude the rule about the catalog entry holds too. The step does not cover a `HOOKS`
+component: an ingest gives one only for a file that the origin loads, but an IR by hand can state another
+one, and only a projection to the origin then reports or rejects it.
+
+The Claude rule follows [Hooks of a Claude entry](#hooks-of-a-claude-entry). Beside a `plugin.json`
+inline hooks replace single events, which gives the same finding as for a file.
+
+The findings about a changed payload file do not speak of bindings, because there is no such file:
+`Merged`, `Translated`, and the one about a root variable appear for `HOOKS` files only. In a mix their
+number counts the files. A stored hook file that the target would load beside the written one rejects
+with `STORED_HOOKS`, as in every projection.
+
+#### Hook files of the origin
+
+A projection to the origin registers each hook as often as the origin loaded it. This holds for files,
+for bindings, and for a mix:
+
+- Codex gets one file for each component, and its manifest lists each path once.
+- Copilot loads the hooks of one component, which has its file at its path.
+- Claude gets each component at its path when its manifest can register them so. That is when the kept
+  `hooks` value loads exactly the files of the components, and then the value stays as it is. Without
+  such a value it is when one component only is not at `hooks/hooks.json`, and then `hooks` names it. So
+  the default file and a second one that the manifest names come back with their bytes. The
+  `ir-hook-bindings-second-file` case has both.
+- Any other set of several components for Claude becomes `hooks/hooks.json`. A kept value then loses each
+  path whose hooks are in that document, with a `DROPPED` finding, because Claude would run them twice.
+
+No host ran the files of the cases `ir-hook-bindings*`. They come from the same writer as the hook
+files that the runs cover.
+
 ### Hook files in the cases
 
 Amp is outside this model because it registers no hook file, so its hooks stay
 `REFERENCE_ONLY`. Pi is outside it because a generated `native.ts` registers its hooks in
-code. Amp's 12 hook files and Pi's 10 hook files in the cases are therefore not in the table.
+code. Amp's 14 hook files and Pi's 12 hook files in the cases are therefore not in the table.
 
 This is what every other hook file under `conformance/cases` reads as, with the host whose
 tree holds it. A Copilot tree also carries its origin's hook files in the origin's shape.
@@ -2592,9 +2693,9 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 36 | 29 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
-| Codex | 39 | 29 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
-| Copilot | 19 | 17 | `POWERSHELL` 2 |
+| Claude | 55 | 48 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
+| Codex | 56 | 46 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
+| Copilot | 36 | 34 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -2672,6 +2773,34 @@ The files that reject are not in these totals.
 | `ir-entry-hooks/input/source/kept.json` | 1 | 1 | none |
 | `ir-entry-hooks/input/source/stored.json` | 1 | 1 | none |
 | `ir-hidden-hooks/input/source/hooks.json` | 1 | 1 | none |
+| `ir-hook-bindings/expected/claude/plugins/kit/hooks/hooks.json` | 7 | 7 | none |
+| `ir-hook-bindings/expected/codex/kit/hooks/conduct.hooks.json` | 3 | 3 | none |
+| `ir-hook-bindings/expected/codex/kit/hooks/guard.hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings/expected/codex/kit/hooks/route.hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings/expected/copilot/.github/plugin/kit/hooks.json` | 7 | 7 | none |
+| `ir-hook-bindings-beside-file/expected/claude/kit/hooks/hooks.json` | 3 | 3 | none |
+| `ir-hook-bindings-beside-file/expected/claude/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-beside-file/expected/codex/.agents/plugins/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-beside-file/expected/codex/.agents/plugins/kit/hooks/review.hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings-beside-file/expected/copilot/.github/plugin/kit/hooks/native.json` | none | none | rejects with `INVALID_SHAPE` |
+| `ir-hook-bindings-beside-file/expected/copilot/.github/plugin/kit/hooks.json` | 3 | 3 | none |
+| `ir-hook-bindings-beside-file/input/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-camel-case/expected/claude/plugins/kit/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-camel-case/expected/codex/.agents/plugins/kit/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-camel-case/expected/copilot/kit/hooks/turns.json` | 3 | 3 | none |
+| `ir-hook-bindings-in-directory/input/source/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-second-file/expected/claude/kit/hooks/hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings-second-file/expected/claude/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-second-file/expected/codex/.agents/plugins/kit/hooks/hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings-second-file/expected/codex/.agents/plugins/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-second-file/expected/copilot/.github/plugin/kit/hooks/native.json` | none | none | rejects with `INVALID_SHAPE` |
+| `ir-hook-bindings-second-file/expected/copilot/.github/plugin/kit/hooks.json` | 3 | 3 | none |
+| `ir-hook-bindings-second-file/input/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-default/input/kit/hooks/hooks.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-file/expected/claude/plugins/kit/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-file/expected/codex/kit/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-file/expected/copilot/.github/plugin/kit/hooks.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-file/input/kit/hooks/turns.json` | 1 | 1 | none |
 | `ir-shared-hook-file/expected/claude/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file/input/.agents/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file-bare-path/expected/claude/plugins/review-kit/kit.json` | 0 | 0 | none |
@@ -2947,25 +3076,67 @@ pass where the case expects nothing.
 
 The cases passed on 2027-01-01 on Linux, with these versions from `conformance/live/versions.json`:
 Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129. They also passed in a network namespace
-with only the loopback interface, so they need no account and no vendor. The `live` workflow runs them
-in such a namespace, where no host can reach a vendor. The namespace alone does not hold a hostile
-binary that can gain root, so the workflow runs the hosts as a separate user: no sudo, no supplementary
-group, no capability, and no new privileges. Every mount is read-only for that user, with these
-exceptions: its home, a private `/tmp`, a private `/dev/shm`, and `/proc`, where only the permissions of
-the kernel apply. A private `/run` hides the sockets of the system, because a network namespace does not
-separate a socket that has a path.
+with only the loopback interface, so they need no account and no vendor.
 
-Before the first host starts, `src/sandboxprobe.py` runs as that user in the same namespace. It reads the
-identity, the groups, and the interfaces of its process. It tries `sudo`, `docker info`, a route to an
-outside address, and `nsenter` into the namespace of process 1, and accepts only the refusal that it
-expects. It connects to each Unix socket in the kernel's list from outside the namespace, and to each
-socket file that it finds below `/run`, `/var`, `/tmp`, and `/dev`. It tries to write into `.github`, the
-hosts, the directory of `uv`, and each mount that is not read-only. A walk goes eight directories deep and
-ends after 30 seconds. The step fails if something gets out, or if a check gives no clear answer.
+The `live` workflow starts every command that runs code of a host through `src/sandbox.sh`, each in a
+sandbox of its own. The sandbox has only the loopback interface, so no host can reach a vendor. That
+alone does not hold a hostile binary that can gain root, so the command runs as a separate user: no
+sudo, no supplementary group, no capability, also not in the bounding set, and no new privileges. A
+private `/run` hides the sockets of the system, because a network namespace does not separate a socket
+that has a path. Every mount is read-only for that user, except its home, a private `/tmp`, a private
+`/dev/shm`, `/proc`, where only the permissions of the kernel apply, and what the mode adds. The script
+stops with `NOT_READ_ONLY` when a mount does not become read-only. Only the old `/proc` and
+`/proc/sys/fs/binfmt_misc` stay as they are, and the script removes both. The hosts, the home, `/run`,
+`/tmp`, and `/dev/shm` have `nosuid` and `nodev`.
+
+| Mode | Command in the workflow | The hosts directory |
+| --- | --- | --- |
+| `prepare` | `bin/live --install prepare`: the install script of Claude Code, and `--version` of each host | the command can write there |
+| `run` | `bin/live`: the cases | read-only |
+
+- The home is a new, empty file system for each command, and it is gone afterwards. No host can change
+  the Python or the uv cache of a later command. uv makes its cache in that home, and finds the Pythons
+  that it downloaded in a read-only directory that `UV_PYTHON_INSTALL_DIR` names.
+- The command has a PID namespace. It sees no process outside and can signal none. Process 1 in there
+  belongs to root and waits for the command. When it ends, the kernel ends each process that the command
+  left, also a detached one.
+- The command has an IPC namespace. Its System V shared memory, semaphores, and message queues, and its
+  POSIX message queues, are gone with it. The sandbox has no `/dev/mqueue`, because that mount would
+  still show the queues outside. POSIX shared memory and semaphores are files in the private `/dev/shm`.
+- The command has keyrings of its own. `src/sandboxkeys.py` starts it in a user namespace, because the
+  kernel keeps the user keyrings of each user namespace apart, and in a new session keyring, because the
+  one of `sudo` is shared with the steps outside. Only root and the user of the command exist in that
+  namespace. Another user for each mode would not be enough: the keyring of a user stays after its last
+  process, and a key that allows it can be read by every user that knows its serial number. The kernel
+  removes the keys with the namespace, about 0.1 seconds after the command in a local run. That is
+  before the probe of a next command is done.
+
+`bin/live --install download` runs outside, because it needs the registry. It starts no binary of a
+host, and npm runs no script of a package, because `command` in `src/xchglive/install.py` always passes
+`--ignore-scripts`. A restored cache holds the result of both install steps and skips them.
+
+Before the command starts, `src/sandboxprobe.py` runs as that user in the same sandbox, in both modes.
+It reads the identity, the groups, and the interfaces of its process. It tries `sudo`, `docker info`,
+and a route to an outside address, and accepts only the refusal that it expects. For `nsenter` it gets a
+handle on the network namespace outside, and the kernel must refuse to enter it; the script removes the
+handle before the command starts. Process 1 would be no target for that: it is in the sandbox itself.
+The check `processes` lists `/proc`, and accepts only the line from process 1 down to the probe and what
+the probe started. The check `ipc` compares the name of the probe's own IPC namespace with the one that
+the script recorded outside, and accepts only another name. It also accepts no mount that shows message
+queues. The check `keyrings` does the same for the user namespace. It also accepts only a session
+keyring that is empty and does not lead to the key that the script put into the one outside, and no
+other key in `/proc/keys`. The probe connects to each Unix socket in the kernel's list from outside the
+namespace, and to each socket file that it finds below `/run`, `/var`, `/tmp`, and `/dev`. It tries to
+write into `.github`, the hosts, the directory of `uv`, and each mount that is not read-only. The write
+into the hosts must fail in `run` and succeed in `prepare`. A walk goes eight directories deep and ends
+after 30 seconds. The check `mount-flags` reads `nosuid` and `nodev` of those five mounts from the
+kernel. The last line of a probe that holds is `probe: outcome=HELD checks=17`. The step fails if
+something gets out, or if a check gives no clear answer.
 
 The probe shows what the sandbox refuses before a host starts. It does not make a hostile host's result
-true: the hosts run as the same user as `bin/live`, so such a host could change the Python or the uv cache
-in that home and forge `outcome=verified`.
+true: the hosts of one command run as the same user as `bin/live`, so such a host could change that
+process or the files in that home and forge `outcome=verified`. In `prepare` every host can also be
+changed by the install script of Claude Code, and the changed files stay for the run.
 
 A run of `bin/live` on a developer's machine has the network and the user of that machine: there, only the
 switches of each host keep it from its vendor.
@@ -3146,10 +3317,11 @@ observations of the pinned one.
 The record says which exact version of a host ran which live case, and what came out. `HostRecord.pkl` is
 the contract of its two documents, `src/xchg/hostrecord.py` has the types, and
 `src/xchg/hostrecordjson.py` the codec. The report uses the same types for versions, artifacts, features,
-and hook runs. They are in `xchg` because the CLI is to read the record, and `xchg` imports nothing of
+and hook runs. They are in `xchg` because the CLI reads the record, and `xchg` imports nothing of
 `xchglive`, which starts hosts. `src/xchglive/recording.py` makes the rows from a report. No job writes
-the record yet, and no command reads it. `conformance/live/record.json` is the empty record that every
-later one starts from.
+the record yet. `bin/drift choose` reads it, see "The versions to try", and so does
+[`--host-version`](#ask-for-a-host-version). `conformance/live/record.json` is the empty record that
+every later one starts from.
 
 The record has a `schemaVersion`, a `sequence`, and `rows`. A row has:
 
@@ -3225,8 +3397,8 @@ other in both ways above, the order tells which code comes first.
 
 ### New versions of a host
 
-Two modules decide how a new release gets its rows. Both are pure: they take values and give values, and no
-job calls them yet.
+Two modules decide how a new release gets its rows. Both are pure: they take values and give values.
+`bin/drift choose` calls the first one, and no job calls either yet.
 
 **Which versions are tried.** `read_listing` in `src/xchglive/releases.py` parses the document of
 `https://registry.npmjs.org/<package>`. `candidates` selects from it at most five for a
@@ -3261,6 +3433,71 @@ one try more each time that this happens.
 `named` takes exact versions from a person. It applies none of these rules, and rejects with
 `VERSION_NOT_LISTED` what the registry does not list. A hand start runs the cases that are still open. It
 does not judge a settled case again, also not an `UNSTABLE` one: `start` then gives `NothingNew`.
+
+**The versions to try.** `bin/drift choose` prints them as one JSON document. It is the first command of the
+job that is to keep the record. It starts no host and writes no file.
+
+```sh
+bin/drift choose --record record.json                           # what the schedule tries of each host
+bin/drift choose --record record.json --version codex=0.181.0   # what a person asks for
+```
+
+- `--record FILE` is the record that says what ran. Without the file the command rejects with
+  `RECORD_MISSING`. It never takes `conformance/live/record.json` in its place.
+- `--now INSTANT` replays a choice: the age of a release is measured at that time, as
+  `2027-01-31T04:05:06Z`. Without it the command reads the clock. Nothing compares the two, so a time in the
+  future defeats the 24-hour rule. The scheduled job must pass the time of its own start.
+- `--version HOST=X.Y.Z` asks for an exact version, through `named`. Repeat it for another version, also of
+  the same host. Only the named hosts are in the output.
+- `--listing HOST=FILE` reads the registry document of a host from a file, and the command asks the registry
+  nothing about that host. A listing of a host that `--version` leaves out rejects with `LISTING_UNUSED`.
+
+The output has a `schemaVersion`, the `now` that it used, the `sequence` of the record, and `hosts`. Each
+host has:
+
+- `pin`: the package and the version of `versions.json`;
+- `mode`: `SCHEDULED`, or `NAMED` with `--version`;
+- `chosen`: each `version` to try with its `publishedAt`, in the order in which to try them;
+- `excluded`: each other `name` that the registry lists, with its `reason` from the table above. A `NAMED`
+  host has no such field, because the rules did not choose;
+- `contradicted`: the `version`, `case`, and `basis` of each contradiction that the record holds for a
+  current basis, in both modes.
+
+A name that is no version is foreign text from the registry. The output has it for a person to read, as
+ASCII without a line break, and cuts it after 64 characters: `... (12 more characters)` then says how many
+are gone. A later job must take only `host` and the `version` of each `chosen` entry, and nothing from
+`excluded`. A workflow must pass the document as a file or an artifact, and never inside `${{ }}` in a `run`
+line, where the shell would read the text as commands. The document has no
+Pkl contract, like the report of `bin/live`: the next command of the same commit of xchg reads it, and
+nothing publishes it. `src/xchglive/driftcli.py` has its types and its one encoder.
+
+`src/xchglive/registry.py` makes the one request for a host: `GET https://registry.npmjs.org/<package>`. It
+follows no redirect. It sends no credential and no contact detail: besides what HTTP needs, the request has
+`User-Agent: xchg-drift` and `Accept: application/json`. It reads no token, no `.npmrc`, and no proxy
+variable, because a proxy URL can hold a password. So behind a proxy the command needs `--listing`. A
+document has at most 64 MiB. One wait on the network has at most 30 seconds. Everything has at most 120
+seconds together: the lookup of the name, the connection, TLS, the headers, the document, and its trailers.
+Each failure rejects with `REGISTRY_UNAVAILABLE`, the host, and the cause: no connection, no trusted TLS
+connection, another HTTP status than 200, a document over the limit, a step that ran out of time, or an
+answer that broke off. One host that fails leaves the output empty.
+
+An answer that does not say plainly where it ends counts as broken off. The module reads the bytes itself, so
+the rules do not depend on the build of Python:
+
+- A line ends with CR LF and has at most 65536 bytes. A bare LF breaks the answer.
+- A head has a status line of HTTP/1.1, at most 100 header lines, and a blank line. Each header line is a name
+  from the characters of an RFC 9110 token, a colon, and a value without CR, LF, or NUL. A value that goes
+  on in the next line breaks the answer. At most 100 interim answers, such as `100 Continue`, can come first. `101` is no interim
+  answer but a status other than 200.
+- `Transfer-Encoding` is `chunked` or absent. An extension after the size of a chunk is ignored. Trailers
+  follow the rules of header lines, with the blank line, and are ignored too.
+- Without chunks, `Content-Length` is one number of at most 19 digits. Equal repeats of it count as one.
+- An answer without chunks and without a length counts as broken off. The end of the connection does not
+  show whether the document is whole, also over TLS.
+- A length, or a chunk, that does not fit under 64 MiB is refused before its bytes are read.
+
+The tests use a server on `127.0.0.1`. No run has asked the real registry yet, so neither the limits nor these
+rules are measured against its answers.
 
 **One job.** `judge_all` in `src/xchglive/continuity.py` takes the chosen versions and judges one after the
 other, each on the record that the one before it left. A job must use it. With the record from the start of
@@ -3334,8 +3571,8 @@ Its reason is one of these:
 ### The verdict for a host version
 
 `src/xchg/hostverdict.py` says what the record means for one projected tree and one exact version of its
-host. It is a pure function, and no command calls it yet. The caller passes the record and the table of
-the bases as documents: xchg runs from its checkout, and nothing bundles a data file for the runtime.
+host. It is a pure function. The caller passes the record and the table of the bases as documents, and
+`src/xchg/hostcheck.py` is the one that reads the two files for the CLI.
 
 **What a tree uses.** `used_features` reads the projected tree through the ingest of its host and
 `discovery.py`. It gives the place, spelling, and event features of the hooks, in the terms of `proves`.
@@ -3631,6 +3868,66 @@ case proves in doubt, so each plugin with an event name of that spelling is `REG
 default place of Claude or Codex is `UNVERIFIED` with `REGRESSED_ELSEWHERE`, because each case for that
 place has a `Stop` hook. `tests/test_live_bases.py` holds these results.
 
+### Ask for a host version
+
+`project` and `convert` take `--host-version HOST=X.Y.Z`. `HOST` is the host of `--to`, and the version is
+one exact version: no range, no tag, and no `installed`. xchg computes the projection, judges its files
+against the record, and only then writes `--out`. The outcome gets a field `hosts` with one verdict, and
+the findings stay as they are. `--require-validated` also rejects what the record does not verify.
+
+| Verdict | `--host-version` | With `--require-validated` |
+| --- | --- | --- |
+| `VALIDATED` | exit 0, the tree is written | exit 0, the tree is written |
+| `UNVERIFIED` | exit 0, the tree is written | exit 1, `HOST_UNVERIFIED`, nothing is written |
+| `REGRESSED` | exit 1, `HOST_REGRESSED`, nothing is written | exit 1, `HOST_REGRESSED`, nothing is written |
+
+Both rejections have `hosts` too, with each case and feature that regressed, or each reason and unproven
+part. This is the field of a run on 2027-01-01, for the tree of `claude-default-file` without its skill:
+
+```sh
+bin/xchg convert --from claude --to codex --source ./market --out /tmp/codex --host-version codex=0.180.0
+```
+
+```json
+{
+  "hosts": [
+    {
+      "host": "codex",
+      "version": "0.180.0",
+      "type": "UNVERIFIED",
+      "reasons": [
+        "NOT_RUN"
+      ],
+      "unproven": [],
+      "doubts": []
+    }
+  ]
+}
+```
+
+A regression that the record holds only for an older basis of the case, as after a change of what xchg
+writes for it, does not reject: a tree that only this case accounts for is `UNVERIFIED` with `STALE_BASIS`
+and is written, and `--require-validated` rejects it.
+
+Each version gives `NOT_RUN` today, because the shipped record has no rows until the scheduled job publishes
+one. Amp and Pi give `NO_DRIVER`.
+
+**Which record.** xchg reads its record from its own checkout: `conformance/live/record.json`, and
+`bases.json` beside it. It uses no network and no cache, so the answer is as old as the checkout. Each row
+has the time of its run in `ranAt`, and the newest `ranAt` tells how old the record is. An empty record has no
+time. Without `--host-version`, xchg opens neither file.
+
+**What it proves.** Only hooks. A skill, an agent, a command, or any other part is unproven, so a tree with
+one is never `VALIDATED`. "The verdict for a host version" has the whole list.
+
+| Code | Meaning |
+| --- | --- |
+| `INVALID_HOST_VERSION` | The value is not `HOST=X.Y.Z` with a known host and one exact version |
+| `HOST_VERSION_MISMATCH` | The host is not the one of `--to` |
+| `REPEATED_HOST_VERSION` | The option is there more than once |
+| `MISSING_HOST_VERSION` | `--require-validated` is there without `--host-version` |
+| `HOST_RECORD_UNAVAILABLE` | A file of the record is missing or invalid. The message names the file and the reason |
+
 ## Pkl as the IR contract
 
 **Decision:** `schema/Ir.pkl` is the language-neutral IR contract. It replaces a
@@ -3832,9 +4129,7 @@ edited tree on purpose, delete its lock.
 
 1. **Git source mapping.** Map Claude `github` and `url` sources to their Codex
    equivalents where one exists.
-2. **Hook bindings in a projection.** Write a `HOOK_BINDINGS` component for each host. Each projection
-   rejects it now with `UNSUPPORTED_COMPONENT`.
-3. **Go port.** Generate structs from `Ir.pkl` with `pkl-gen-go`. Port `jsonvalue`,
+2. **Go port.** Generate structs from `Ir.pkl` with `pkl-gen-go`. Port `jsonvalue`,
    `ir`, the hosts, and `publish`, in that order. Run the same `conformance/`
    directory. `golang.org/x/sys/unix` exposes the exclusive rename calls on Darwin
    and Linux. The port is done when the Go binary passes every case and the Python
