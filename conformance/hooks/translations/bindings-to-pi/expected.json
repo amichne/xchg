@@ -3,14 +3,6 @@
   "schemaVersion": 3,
   "bindings": [
     {
-      "event": "PRE_TOOL",
-      "payload": "SNAKE_CASE",
-      "tool": "FILE_EDIT",
-      "command": "uv run --locked --script \"$XCHG_PLUGIN_ROOT/hooks/guard.py\"",
-      "timeout": 10,
-      "status": "Checking"
-    },
-    {
       "event": "STOP",
       "payload": "SNAKE_CASE",
       "command": "true"

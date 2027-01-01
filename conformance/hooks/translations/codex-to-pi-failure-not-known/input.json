@@ -38,6 +38,16 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ls $PLUGIN_DATA"
+          }
+        ]
+      }
     ]
   }
 }

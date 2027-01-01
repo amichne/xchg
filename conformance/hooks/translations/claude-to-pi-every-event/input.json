@@ -39,7 +39,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "true"
+            "command": "true",
+            "statusMessage": "Checking"
           }
         ]
       },

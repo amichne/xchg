@@ -15,17 +15,11 @@
     },
     {
       "position": 1,
-      "outcome": "CHANGED",
-      "differences": [
-        {
-          "type": "TOOLS_NOT_PROVEN",
-          "read": "EXACT",
-          "written": "NOT_STATED"
-        },
-        {
-          "type": "FAILURE_ALLOWS"
-        }
-      ]
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "FAILURE_NOT_KNOWN",
+        "side": "codex"
+      }
     },
     {
       "position": 2,

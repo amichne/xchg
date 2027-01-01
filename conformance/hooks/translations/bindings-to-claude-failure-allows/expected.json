@@ -18,6 +18,15 @@
             "command": "ls $CLAUDE_ENV_FILE"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "true"
+          }
+        ]
       }
     ]
   }

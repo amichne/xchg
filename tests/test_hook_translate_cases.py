@@ -33,7 +33,7 @@ from xchg.hooktranslate import (
     translate,
     translate_files,
 )
-from xchg.jsonvalue import array, dumps, load, member, obj, string
+from xchg.jsonvalue import Rejected, array, dumps, load, member, obj, string
 from xchg.nativehooks import (
     Coverage,
     Field,
@@ -58,11 +58,19 @@ if TYPE_CHECKING:
 
 CASES_ROOT = ROOT / "conformance/hooks/translations"
 PROJECT = "claude-to-codex-project-directory"
-CASES = sorted(CASES_ROOT.iterdir())
+ALL_CASES = sorted(CASES_ROOT.iterdir())
+
+
+def rejects(case: Path) -> bool:
+    return "rejects" in stated(case)
 
 
 def stated(case: Path) -> JsonObject:
     return obj(load((case / "case.json").read_bytes(), case.name), case.name)
+
+
+CASES = [case for case in ALL_CASES if not rejects(case)]
+REJECTED = [case for case in ALL_CASES if rejects(case)]
 
 
 def side(case: Path, field: str) -> HookSide:
@@ -73,7 +81,10 @@ def side(case: Path, field: str) -> HookSide:
 
 
 def source(case: Path) -> SourceHooks:
-    """A case has `input.json`, a file of its source, or `bindings.json`, a neutral document."""
+    """The source of a case, which rejects when it is not one that the origin can state.
+
+    A case has `input.json`, a file of its source, or `bindings.json`, a neutral document.
+    """
     at = side(case, "source")
     neutral = case / "bindings.json"
     if neutral.exists():
@@ -143,6 +154,15 @@ def test_a_translation_is_the_one_that_its_case_states(case: Path) -> None:
                 assert [finding.code for finding in found] == [Code.DROPPED]
 
 
+@pytest.mark.parametrize("case", REJECTED, ids=lambda case: case.name)
+def test_a_source_that_its_origin_cannot_state_rejects(case: Path) -> None:
+    with pytest.raises(Rejected) as rejection:
+        _ = source(case)
+    expected = {"source": side(case, "source").value, "target": side(case, "target").value}
+    assert stated(case) == {**expected, "rejects": rejection.value.code}
+    assert {path.name for path in case.iterdir()} == {"case.json", "bindings.json"}
+
+
 def test_the_cases_have_every_source_and_every_target() -> None:
     pairs = {(isinstance(source(case), SourceFile), side(case, "target")) for case in CASES}
     assert pairs >= {(form, at) for form in (True, False) for at in (*HookHost, *Extension)}
@@ -153,8 +173,8 @@ def test_the_cases_have_every_source_and_every_target() -> None:
 def test_the_cases_cover_every_decision() -> None:
     """No source leads to `SPLIT_EVENT`, because a merge puts the entries of an event together.
 
-    None leads to a reason with a row for `SOURCES` either. Such a row alone drops no entry, and
-    only Copilot lacks it, which has the row that a session start needs besides.
+    None leads to a reason with a row for `SOURCES` or `STATUS` either: such a row alone drops no
+    entry, and a source that names a session source or a status has a payload that every side sends.
     """
     outcomes = [outcome for case in CASES for outcome in listed(stated(case), "outcomes")]
     changes = [listed(outcome, "differences") for outcome in outcomes if "differences" in outcome]
@@ -163,7 +183,7 @@ def test_the_cases_cover_every_decision() -> None:
     assert {coded(stated(case), "result") for case in CASES} == set(ResultCode)
     assert {coded(outcome, "outcome") for outcome in outcomes} == set(OutcomeCode)
     assert {coded(reason) for reason in reasons} == set(ReasonCode) - {ReasonCode.SPLIT_EVENT}
-    assert {coded(row) for row in rows} == set(RowCode) - {RowCode.SOURCES}
+    assert {coded(row) for row in rows} == {RowCode.PAYLOAD, RowCode.TOOL}
     assert {coded(each) for change in changes for each in change} == set(DifferenceCode)
     tools, sources, *parts, _, _, _ = DifferenceCode
     variables = list(DifferenceCode)[-3:]

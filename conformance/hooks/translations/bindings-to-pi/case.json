@@ -5,21 +5,11 @@
   "outcomes": [
     {
       "position": 0,
-      "outcome": "CHANGED",
-      "differences": [
-        {
-          "type": "TOOLS_NOT_PROVEN",
-          "read": "NOT_STATED",
-          "written": "EXACT"
-        },
-        {
-          "type": "STATUS_NOT_ALWAYS_SHOWN",
-          "status": "Checking"
-        },
-        {
-          "type": "FAILURE_BLOCKS"
-        }
-      ]
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "FAILURE_NOT_KNOWN",
+        "side": "codex"
+      }
     },
     {
       "position": 1,
@@ -27,23 +17,10 @@
     },
     {
       "position": 2,
-      "outcome": "DROPPED",
-      "reason": {
-        "type": "MISSING_ROWS",
-        "rows": [
-          {
-            "type": "PAYLOAD",
-            "payload": "CAMEL_CASE"
-          }
-        ]
-      }
-    },
-    {
-      "position": 3,
       "outcome": "SAME"
     },
     {
-      "position": 4,
+      "position": 3,
       "outcome": "CHANGED",
       "differences": [
         {

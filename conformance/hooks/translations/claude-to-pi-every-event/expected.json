@@ -31,7 +31,8 @@
       "event": "PRE_TOOL",
       "payload": "SNAKE_CASE",
       "tool": "SHELL",
-      "command": "true"
+      "command": "true",
+      "status": "Checking"
     },
     {
       "event": "PRE_TOOL",

@@ -45,6 +45,10 @@
           "written": "EXACT"
         },
         {
+          "type": "STATUS_NOT_ALWAYS_SHOWN",
+          "status": "Checking"
+        },
+        {
           "type": "FAILURE_BLOCKS"
         }
       ]

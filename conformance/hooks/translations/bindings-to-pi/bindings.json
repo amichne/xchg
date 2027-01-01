@@ -17,14 +17,6 @@
     },
     {
       "event": "SESSION_START",
-      "payload": "CAMEL_CASE",
-      "sources": {
-        "type": "EVERY"
-      },
-      "command": "true"
-    },
-    {
-      "event": "SESSION_START",
       "payload": "SNAKE_CASE",
       "sources": {
         "type": "ONLY",

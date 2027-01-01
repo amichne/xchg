@@ -26,6 +26,20 @@
           "written": "SESSION_START"
         }
       ]
+    },
+    {
+      "position": 2,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "EXACT",
+          "written": "NARROWER"
+        },
+        {
+          "type": "FAILURE_ALLOWS"
+        }
+      ]
     }
   ]
 }

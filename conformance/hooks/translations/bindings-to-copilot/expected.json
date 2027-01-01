@@ -19,13 +19,6 @@
         "bash": "ls $CLAUDE_PROJECT_DIR",
         "matcher": "Edit|Write"
       }
-    ],
-    "preToolUse": [
-      {
-        "type": "command",
-        "bash": "true",
-        "matcher": "bash"
-      }
     ]
   }
 }

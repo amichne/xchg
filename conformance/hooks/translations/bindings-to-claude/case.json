@@ -24,19 +24,6 @@
     },
     {
       "position": 3,
-      "outcome": "DROPPED",
-      "reason": {
-        "type": "MISSING_ROWS",
-        "rows": [
-          {
-            "type": "PAYLOAD",
-            "payload": "CAMEL_CASE"
-          }
-        ]
-      }
-    },
-    {
-      "position": 4,
       "outcome": "CHANGED",
       "differences": [
         {

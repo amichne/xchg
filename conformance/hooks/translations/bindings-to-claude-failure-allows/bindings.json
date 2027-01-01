@@ -13,6 +13,12 @@
       "payload": "SNAKE_CASE",
       "tool": "FILE_EDIT",
       "command": "ls $CLAUDE_ENV_FILE"
+    },
+    {
+      "event": "PRE_TOOL",
+      "payload": "SNAKE_CASE",
+      "tool": "SHELL",
+      "command": "true"
     }
   ]
 }

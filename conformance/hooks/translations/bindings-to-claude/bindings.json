@@ -28,11 +28,6 @@
       "command": "first"
     },
     {
-      "event": "STOP",
-      "payload": "CAMEL_CASE",
-      "command": "true"
-    },
-    {
       "event": "PRE_TOOL",
       "payload": "SNAKE_CASE",
       "tool": "SHELL",

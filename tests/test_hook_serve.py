@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from itertools import product
 from typing import TYPE_CHECKING
 
@@ -11,7 +12,7 @@ from test_hook_translate import FILES, accounted, one, written_file
 from test_native_hooks_render import BINDINGS, KEYS
 
 from xchg.findings import Code, Finding
-from xchg.hookbinding import Event, Payload, PreTool, Scope, Tool
+from xchg.hookbinding import Event, Payload, PreTool, Scope
 from xchg.hooktranslate import (
     Changed,
     Dropped,
@@ -19,17 +20,20 @@ from xchg.hooktranslate import (
     FailedHook,
     FailureAllows,
     FailureBlocks,
+    FailureFact,
+    FailureNotKnown,
     FilesTranslated,
     KeptBinding,
     LostEntry,
     NarrowerScope,
     NotDocumented,
-    NotProven,
+    NotKnown,
     NotWritten,
     Same,
     Served,
     SourceBindings,
     SourceFile,
+    Specified,
     StatusNotAlwaysShown,
     Translated,
     WiderScope,
@@ -41,7 +45,7 @@ from xchg.hooktranslate import (
 )
 from xchg.jsonvalue import Rejected
 from xchg.nativehooks import (
-    Coverage,
+    Documentation,
     Exact,
     Feature,
     HookHost,
@@ -60,7 +64,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from xchg.hookbinding import Binding
-    from xchg.hooktranslate import Difference, HookSide
+    from xchg.hooktranslate import Difference, HookSide, Outcome
     from xchg.jsonvalue import Json
 
 CLAUDE, CODEX, COPILOT = HookHost
@@ -68,6 +72,34 @@ PI = Extension.PI
 SNAKE, CAMEL = Payload
 SIDES: tuple[HookSide, ...] = (*HookHost, PI)
 ALL = [binding for key in KEYS for binding in BINDINGS[key]]
+
+
+def can_state(side: HookSide, binding: Binding) -> bool:
+    """Whether a side has a form for every part of a binding."""
+    match side:
+        case HookHost():
+            return isinstance(render(side, [binding]), Rendered)
+        case Extension.PI:
+            return binding.payload is SNAKE
+
+
+STATED = {side: [binding for binding in ALL if can_state(side, binding)] for side in SIDES}
+
+
+def every(side: HookSide) -> SourceBindings:
+    return SourceBindings(side, "h.json", tuple(STATED[side]))
+
+
+def outcomes(source: HookSide, target: HookSide) -> list[tuple[Binding, Outcome]]:
+    """What becomes of each binding that a source can state."""
+    hooks = every(source)
+    match target:
+        case HookHost():
+            (file,) = translate_files(target, [hooks]).files
+            found = [entry.outcome for entry in file.entries]
+        case Extension.PI:
+            found = [entry.outcome for entry in served(hooks)]
+    return list(zip(hooks.bindings, found, strict=True))
 
 
 def grouped(command: str, matcher: str | None = None) -> Json:
@@ -89,9 +121,36 @@ def differences(entry: KeptBinding | LostEntry) -> tuple[Difference, ...]:
 
 
 @pytest.mark.parametrize("side", SIDES)
-def test_pi_keeps_each_part_of_a_binding_and_drops_only_the_other_payload(side: HookSide) -> None:
-    entries = served(SourceBindings(side, "h.json", tuple(ALL)))
-    for i, (binding, entry) in enumerate(zip(ALL, entries, strict=True)):
+def test_a_source_holds_only_bindings_that_its_side_can_state(side: HookSide) -> None:
+    """Nothing else makes a `SourceBindings`, and its `read` is all that the translator sees."""
+    for binding in ALL:
+        if can_state(side, binding):
+            (read,) = SourceBindings(side, "h.json", (binding,)).read
+            assert read.binding == binding
+            continue
+        good = STATED[side][0]
+        for start in ((good, binding), (good,)):
+            with pytest.raises(Rejected, match=r"^h\.json:bindings\[1\]: ") as rejection:
+                _ = replace(SourceBindings(side, "h.json", start), bindings=(good, binding))
+            assert rejection.value.code == "UNSUPPORTED_HOOK_ORIGIN"
+    assert STATED[side]
+    assert len(STATED[side]) < len(ALL)
+
+
+def test_a_rejection_names_the_origin_and_what_it_lacks() -> None:
+    camel = next(each for each in BINDINGS[Event.STOP, CAMEL] if each.status is None)
+    with pytest.raises(Rejected) as rejection:
+        _ = SourceBindings(CLAUDE, "h.json", (camel,))
+    assert rejection.value.message == (
+        "h.json:bindings[0]: claude cannot load this hook: "
+        "MISSING_ROWS PAYLOAD CAMEL_CASE: xchg knows no claude form for this"
+    )
+
+
+@pytest.mark.parametrize("side", SIDES)
+def test_pi_keeps_each_part_of_a_binding(side: HookSide) -> None:
+    for i, entry in enumerate(served(every(side))):
+        binding = STATED[side][i]
         assert entry.subject == f"h.json:bindings[{i}]"
         match entry:
             case KeptBinding():
@@ -106,49 +165,82 @@ def test_pi_keeps_each_part_of_a_binding_and_drops_only_the_other_payload(side: 
                     else [StatusNotAlwaysShown(binding.status)]
                 )
             case LostEntry(outcome=Dropped(reason=reason)):
-                assert binding.payload is CAMEL
                 assert isinstance(reason, NotWritten)
-                tool = (
-                    (ToolWithPayload(binding.tool, CAMEL),) if isinstance(binding, PreTool) else ()
-                )
-                assert reason.refused == MissingRows(PI, (CAMEL, *tool))
+                before_tool = isinstance(binding, PreTool)
+                if binding.payload is CAMEL:
+                    tool = (ToolWithPayload(binding.tool, CAMEL),) if before_tool else ()
+                    assert reason.refused == MissingRows(PI, (CAMEL, *tool))
+                else:
+                    assert before_tool
+                    assert reason.refused == FailureNotKnown(side)
 
 
 @pytest.mark.parametrize(("source", "target"), tuple(product(SIDES, SIDES)))
-def test_a_failure_is_a_difference_exactly_when_one_side_blocks_and_the_other_allows(
+def test_a_hook_before_a_tool_goes_to_or_from_pi_only_when_both_failures_are_known(
     source: HookSide, target: HookSide
 ) -> None:
-    hooks = SourceBindings(source, "h.json", tuple(ALL))
-    match target:
-        case HookHost():
-            (file,) = translate_files(target, [hooks]).files
-            outcomes = [entry.outcome for entry in file.entries]
-        case Extension.PI:
-            outcomes = [entry.outcome for entry in served(hooks)]
-    facts = (failed_hook(source), failed_hook(target))
-    expected = {
-        (FailedHook.ALLOWS, FailedHook.BLOCKS): [FailureBlocks()],
-        (FailedHook.BLOCKS, FailedHook.ALLOWS): [FailureAllows()],
-    }.get(facts, [])
-    kept = 0
-    for binding, outcome in zip(ALL, outcomes, strict=True):
+    read, written = failed_hook(source), failed_hook(target)
+    known = isinstance(read, FailureFact) and isinstance(written, FailureFact)
+    expected: list[FailureBlocks | FailureAllows] = []
+    if isinstance(read, FailureFact) and isinstance(written, FailureFact):
+        match read.call, written.call:
+            case FailedHook.ALLOWS, FailedHook.BLOCKS:
+                expected = [FailureBlocks()]
+            case FailedHook.BLOCKS, FailedHook.ALLOWS:
+                expected = [FailureAllows()]
+            case (FailedHook.ALLOWS, FailedHook.ALLOWS) | (FailedHook.BLOCKS, FailedHook.BLOCKS):
+                pass
+    seen = 0
+    for binding, outcome in outcomes(source, target):
+        before_tool = isinstance(binding, PreTool)
+        if before_tool and binding.payload is SNAKE:
+            held = known or PI not in (source, target)
+            assert isinstance(outcome, Dropped) is not held
+            seen += 1
         if isinstance(outcome, Dropped):
             continue
         found = outcome.differences if isinstance(outcome, Changed) else ()
         failures = [each for each in found if isinstance(each, FailureBlocks | FailureAllows)]
-        before_tool = isinstance(binding, PreTool)
         assert failures == (expected if before_tool else [])
-        kept += before_tool
-    assert kept
+    assert seen
 
 
-def test_each_side_has_one_fact_about_a_failed_hook() -> None:
-    assert {side: failed_hook(side) for side in SIDES} == {
-        CLAUDE: FailedHook.ALLOWS,
-        CODEX: FailedHook.ALLOWS,
-        COPILOT: FailedHook.NOT_STATED,
-        PI: FailedHook.BLOCKS,
-    }
+def test_a_lost_guard_is_in_no_file_and_names_the_side_without_a_fact() -> None:
+    (guard, *_), (stop, *_) = (
+        [each for each in BINDINGS[event, SNAKE] if each.status is None]
+        for event in (Event.PRE_TOOL, Event.STOP)
+    )
+    result = translate_files(COPILOT, [SourceBindings(PI, "h.json", (guard, stop))])
+    assert isinstance(result, FilesTranslated)
+    assert [each.binding for each in parse(COPILOT, result.data) if isinstance(each, Exact)] == [
+        stop
+    ]
+    (finding,) = findings("kit", result.files[0].entries[0])
+    assert finding == Finding(
+        "kit",
+        Code.DROPPED,
+        "h.json:bindings[0]",
+        "FAILURE_NOT_KNOWN copilot: xchg cannot say whether a hook that fails blocks the tool call "
+        "on copilot, so the target file has no such entry",
+    )
+    for side in (CODEX, COPILOT):
+        (entry,) = served(SourceBindings(side, "h.json", (guard,)))
+        assert isinstance(entry, LostEntry)
+        assert isinstance(entry.outcome.reason, NotWritten)
+        assert entry.outcome.reason.refused == FailureNotKnown(side)
+
+
+def test_only_a_side_with_evidence_has_a_fact_about_a_failed_hook() -> None:
+    facts = {side: failed_hook(side) for side in SIDES}
+    assert facts[CODEX] is facts[COPILOT] is NotKnown.NOT_KNOWN
+    claude, pi = facts[CLAUDE], facts[PI]
+    assert isinstance(claude, FailureFact)
+    assert isinstance(pi, FailureFact)
+    assert (claude.call, pi.call) == (FailedHook.ALLOWS, FailedHook.BLOCKS)
+    assert isinstance(claude.evidence, Documentation)
+    assert isinstance(pi.evidence, Specified)
+    page = (ROOT / "docs/evaluation.md").read_text(encoding="utf-8")
+    assert f"#### {pi.evidence.section}\n" in page
 
 
 @pytest.mark.parametrize("host", HookHost)
@@ -169,7 +261,9 @@ def test_pi_gets_from_a_file_what_it_gets_from_the_bindings_that_the_file_states
         assert kept == [
             entry.binding
             for entry in entries
-            if not isinstance(entry, Unmodeled) and entry.binding.payload is SNAKE
+            if not isinstance(entry, Unmodeled)
+            and entry.binding.payload is SNAKE
+            and (host is CLAUDE or not isinstance(entry.binding, PreTool))
         ]
 
 
@@ -214,21 +308,6 @@ def test_pi_gives_bindings_the_outcomes_of_the_file_that_their_side_has_for_them
             assert found.binding == expected.binding == binding
         compared += 1
     assert compared
-
-
-def test_a_tool_without_a_matcher_on_its_own_side_counts_as_exact() -> None:
-    edit = BINDINGS[Event.PRE_TOOL, CAMEL]
-    claude = SourceBindings(CLAUDE, "h", tuple(edit))
-    (file,) = translate_files(COPILOT, [claude]).files
-    shells = [
-        entry.outcome
-        for entry, binding in zip(file.entries, edit, strict=True)
-        if isinstance(binding, PreTool) and binding.tool is Tool.SHELL and binding.status is None
-    ]
-    assert shells
-    for outcome in shells:
-        assert isinstance(outcome, Changed)
-        assert outcome.differences[0] == NotProven(Coverage.EXACT, Coverage.NARROWER)
 
 
 def test_one_file_holds_the_hooks_of_files_and_bindings_of_several_sides() -> None:
@@ -283,10 +362,11 @@ def test_a_binding_from_pi_has_the_environment_of_pi() -> None:
 
 def test_a_finding_for_pi_names_the_failure_and_the_missing_rows() -> None:
     shell = BINDINGS[Event.PRE_TOOL, CAMEL]
-    lost = next(binding for binding in shell if binding.status is None)
-    assert isinstance(lost, PreTool)
-    data = written_file(CODEX, [("PreToolUse", grouped("true", "^Bash$"))])
-    (blocks,) = served(SourceFile(CODEX, "h.json", data))
+    lost = next(
+        binding for binding in shell if isinstance(binding, PreTool) and can_state(COPILOT, binding)
+    )
+    data = written_file(CLAUDE, [("PreToolUse", grouped("true", "Edit|Write|NotebookEdit"))])
+    (blocks,) = served(SourceFile(CLAUDE, "h.json", data))
     assert findings("kit", blocks) == (
         Finding(
             "kit",

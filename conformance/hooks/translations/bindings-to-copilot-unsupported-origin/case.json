@@ -1,0 +1,5 @@
+{
+  "source": "claude",
+  "target": "copilot",
+  "rejects": "UNSUPPORTED_HOOK_ORIGIN"
+}
