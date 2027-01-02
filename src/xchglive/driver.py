@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import os
-import re
 import signal
 import subprocess
 import tempfile
@@ -16,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Protocol, override
 
 from xchg.hostrecord import Observation, StopCode
+from xchg.installedhost import versions_in
 from xchg.jsonvalue import Rejected
 from xchglive.livecase import WRITTEN_FILE, FileWrite, ShellCall, TextAnswer
 from xchglive.observation import LOG_VARIABLE, parse_log
@@ -33,8 +33,6 @@ if TYPE_CHECKING:
     from xchglive.toolhook import ToolObservation, Trial
 
 PROMPT = "Run the scripted step."
-_VERSION = re.compile(r"\d+\.\d+\.\d+(?:[-+.0-9A-Za-z]*[0-9A-Za-z])?")
-"""The whole word that starts as a version, without the full stop of a sentence after it."""
 _SHOWN = 2000
 """How many characters of a host's output a message keeps. The end names the error."""
 
@@ -372,7 +370,7 @@ def _checked(pin: Pin, bench: Bench) -> WrongVersion | Failed | None:
     ended = bench.call("--version")
     if ended.code:
         return Failed(f"{bench.binary.name} --version", _shown(ended))
-    if _VERSION.findall(ended.output) == [pin.version.text]:
+    if versions_in(ended.output) == (pin.version.text,):
         return None
     return WrongVersion(pin.version, ended.output)
 

@@ -32,7 +32,13 @@ bin/xchg convert --from claude --to codex --source ./market --out ./market-codex
 | `UNVERIFIED` | Runs on this version do not cover all of it. | The tree is written, unless you add `--require-validated`. |
 | `REGRESSED` | A run on this version failed. | Nothing is written. |
 
+To ask about the version on your machine, use `codex=installed`. xchg then runs `codex --version`.
+Claude and Copilot have the same form.
+
 Runs cover hooks only, so a tree with a skill or an agent is never `VALIDATED`.
+xchg gets the record of these runs from GitHub at most once a day, or once an hour for a version that it does not
+know. It asks each time while a copy on your machine is unreadable. Without a network it takes the last copy, and the next command tries again. `hostRecord` in the output says which record answered and how old it is.
+
 The record has no runs yet. Each version is `UNVERIFIED` today, and `--require-validated` always refuses.
 
 ## Skills

@@ -16,8 +16,8 @@ from xchg.hostcheck import (
     Need,
     NoQuestion,
     Question,
-    bundled,
     hosts_json,
+    newest,
     question,
     verified,
 )
@@ -121,7 +121,8 @@ def _add_host_version(command: argparse.ArgumentParser) -> None:
         action="append",
         default=[],
         metavar="HOST=X.Y.Z",
-        help="Say what the record of live runs proves for this version of the target host",
+        help="Say what the record of live runs proves for this version of the target host. "
+        "HOST=installed runs `HOST --version` to find it",
     )
     _ = command.add_argument(
         "--require-validated",
@@ -215,7 +216,7 @@ def run(argv: Sequence[str], record: Callable[[], RecordSource]) -> bytes:
     return dumps(outcome)
 
 
-def main(argv: Sequence[str] | None = None, record: Callable[[], RecordSource] = bundled) -> int:
+def main(argv: Sequence[str] | None = None, record: Callable[[], RecordSource] = newest) -> int:
     try:
         output = run(sys.argv[1:] if argv is None else argv, record)
     except Rejected as rejection:

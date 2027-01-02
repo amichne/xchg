@@ -19,6 +19,12 @@
   },
   {
     "plugin": "guard-kit",
+    "code": "DROPPED",
+    "subject": "hooks/hooks.json:SessionStart[1].hooks[0].command",
+    "detail": "UNMODELED REPEATED_COMMAND: the source runs equal commands for one event only once, and this one does not convert"
+  },
+  {
+    "plugin": "guard-kit",
     "code": "REWRITTEN",
     "subject": "hooks/hooks.json",
     "detail": "Pi gets the hooks of this file as bindings in xchg/plugin.json"

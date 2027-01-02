@@ -2,7 +2,7 @@
 
 Everything here is a value, and this module is the one author of each shape that a run of a host and
 the record share. `xchglive` starts the hosts and uses these types. This module imports nothing of
-`xchglive`, because the CLI reads the record too and must not reach the code that starts a host.
+`xchglive`, because the CLI reads the record too and must not reach the code that runs a session of a host.
 `hostrecordjson.py` holds the codec, and `HostRecord.pkl` the contract.
 """
 

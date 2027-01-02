@@ -5,10 +5,6 @@
       {
         "type": "command",
         "bash": "sh \"${PLUGIN_ROOT}/hooks/context.sh\""
-      },
-      {
-        "type": "command",
-        "bash": "sh \"${PLUGIN_ROOT}/hooks/context.sh\""
       }
     ],
     "UserPromptSubmit": [

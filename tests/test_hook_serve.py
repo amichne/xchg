@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 from support import ROOT
 from test_hook_translate import FILES, accounted, one, written_file
-from test_native_hooks_render import BINDINGS, KEYS
+from test_native_hooks_render import BINDINGS, KEYS, apart
 
 from xchg.findings import Code, Finding
 from xchg.hookbinding import Event, Payload, PreTool, Scope, decode
@@ -53,6 +53,7 @@ from xchg.nativehooks import (
     NoRow,
     NotNormal,
     Rendered,
+    RepeatedCommand,
     ToolWithPayload,
     Unmodeled,
     normal_form,
@@ -72,7 +73,7 @@ PI = Extension.PI
 SNAKE, CAMEL = Payload
 LIVE = ROOT / "conformance/live"
 SIDES: tuple[HookSide, ...] = (*HookHost, PI)
-ALL = [binding for key in KEYS for binding in BINDINGS[key]]
+ALL = [apart(binding, i) for key in KEYS for i, binding in enumerate(BINDINGS[key])]
 
 
 def can_state(side: HookSide, binding: Binding) -> bool:
@@ -458,18 +459,31 @@ def test_pi_gives_bindings_the_outcomes_of_the_file_that_their_side_has_for_them
 
 def test_one_file_holds_the_hooks_of_files_and_bindings_of_several_sides() -> None:
     (stop, *_), (start, *_) = BINDINGS[Event.STOP, SNAKE], BINDINGS[Event.SESSION_START, SNAKE]
-    bindings = SourceBindings(PI, "b.json", (stop, start, stop))
+    last = apart(stop, 2)
+    bindings = SourceBindings(PI, "b.json", (stop, start, last, stop))
     file = SourceFile(COPILOT, "a.json", one(COPILOT, "a"))
     result = translate_files(CLAUDE, [file, bindings])
     assert isinstance(result, FilesTranslated)
     (a,) = parse(COPILOT, file.data)
     assert not isinstance(a, Unmodeled)
     read = [entry.binding for entry in parse(CLAUDE, result.data) if isinstance(entry, Exact)]
-    assert read == [a.binding, stop, stop, start]
+    assert read == [a.binding, stop, last, start]
     assert [[entry.subject for entry in each.entries] for each in result.files] == [
         ["a.json:Stop[0]"],
-        ["b.json:bindings[0]", "b.json:bindings[1]", "b.json:bindings[2]"],
+        ["b.json:bindings[0]", "b.json:bindings[1]", "b.json:bindings[2]", "b.json:bindings[3]"],
     ]
+
+
+def test_an_equal_command_of_another_source_is_lost_on_claude_with_the_reason() -> None:
+    sources = [
+        SourceBindings(PI, f"{name}.json", (BINDINGS[Event.STOP, SNAKE][0],)) for name in "ab"
+    ]
+    result = translate_files(CLAUDE, sources)
+    (kept,), (lost,) = (each.entries for each in result.files)
+    assert not isinstance(kept.outcome, Dropped)
+    assert isinstance(lost.outcome, Dropped)
+    assert isinstance(lost.outcome.reason, NotWritten)
+    assert lost.outcome.reason.refused == RepeatedCommand(CLAUDE, Event.STOP)
 
 
 PROJECT = "CLAUDE_PROJECT_DIR"

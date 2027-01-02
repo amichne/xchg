@@ -1,6 +1,6 @@
 """Holds a projected tree against the record of live runs, for the version that the caller names.
 
-This is the boundary of `hostverdict.py`: it reads the option and the two files of the record, asks
+This is the boundary of `hostverdict.py`: it reads the option, the record and its bases, asks
 `judge`, and says whether the tree may be published. Without a question it opens nothing.
 """
 
@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from xchg.discovery import HostName
-from xchg.hostrecord import Version
+from xchg.hostrecord import LiveHost, Version
 from xchg.hostrecordjson import decode_record
 from xchg.hostverdict import (
     HostRegressed,
@@ -23,7 +23,9 @@ from xchg.hostverdict import (
     judge,
     used_features,
 )
+from xchg.installedhost import WORD, installed_version
 from xchg.jsonvalue import Rejected, load
+from xchg.publishedrecord import Current, Library, NotChecked, Origin, library
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -48,13 +50,25 @@ class Bundled:
     folder: Path
 
 
-type RecordSource = Bundled
+@dataclass(frozen=True, slots=True)
+class Newest:
+    """The published record, or the copy or the bundled one where that is all there is."""
+
+    bundled: Bundled
+    library: Library
+
+
+type RecordSource = Bundled | Newest
 """Where the record to judge with comes from. The bases are always the ones of this checkout."""
 
 
 def bundled() -> Bundled:
     """The files of the checkout that this module is in, whatever the working directory is."""
     return Bundled(Path(__file__).resolve().parents[2] / "conformance/live")
+
+
+def newest() -> Newest:
+    return Newest(bundled(), library())
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,9 +89,9 @@ class Question:
 def question(
     asked: Sequence[str], need: Need, target: str, record: Callable[[], RecordSource]
 ) -> Question | NoQuestion:
-    """Read each `HOST=X.Y.Z` that the caller gave for a projection to `target`.
+    """Read each `HOST=X.Y.Z` or `HOST=installed` that the caller gave for a projection to `target`.
 
-    Only a question calls `record`.
+    Only a question calls `record`, and only the word `installed` starts the command of the host.
     """
     match asked:
         case []:
@@ -87,11 +101,12 @@ def question(
                 case Need.VALIDATED:
                     raise Rejected("MISSING_HOST_VERSION", "--require-validated needs a version")
         case [value]:
-            host, version = _host_version(value)
+            host, named = _host_version(value)
             if host.value != target:
                 raise Rejected(
                     "HOST_VERSION_MISMATCH", f"--host-version is about {host}, and --to is {target}"
                 )
+            version = named if isinstance(named, Version) else installed_version(named.host)
             return Question(host, version, need, record())
         case _:
             raise Rejected(
@@ -100,14 +115,23 @@ def question(
             )
 
 
-def _host_version(value: str) -> tuple[HostName, Version]:
+@dataclass(frozen=True, slots=True)
+class Installed:
+    """The version of the command that the caller has."""
+
+    host: LiveHost
+
+
+def _host_version(value: str) -> tuple[HostName, Version | Installed]:
     name, _, number = value.partition("=")
     try:
-        return HostName(name), Version(number)
+        host = HostName(name)
+        return host, Installed(LiveHost(name)) if number == WORD else Version(number)
     except (ValueError, Rejected) as error:
         raise Rejected(
             "INVALID_HOST_VERSION",
-            f"{value!r} is not a host and one exact version, such as codex=0.180.0",
+            f"{value!r} is not a host and one exact version, such as codex=0.180.0. "
+            f"For {', '.join(LiveHost)} it can also be {WORD!r}",
         ) from error
 
 
@@ -130,17 +154,15 @@ class Invalid:
     reason: str
 
 
-def read(source: RecordSource) -> Loaded | Missing | Invalid:
+def read(source: Bundled) -> Loaded | Missing | Invalid:
     """Read the record and the bases. Nothing else opens them for the CLI."""
-    match source:
-        case Bundled(folder):
-            record = _document(folder / "record.json", decode_record)
-            if isinstance(record, Missing | Invalid):
-                return record
-            bases = _document(folder / "bases.json", decode_bases)
-            if isinstance(bases, Missing | Invalid):
-                return bases
-            return Loaded(record, bases)
+    record = _document(source.folder / "record.json", decode_record)
+    if isinstance(record, Missing | Invalid):
+        return record
+    bases = _document(source.folder / "bases.json", decode_bases)
+    if isinstance(bases, Missing | Invalid):
+        return bases
+    return Loaded(record, bases)
 
 
 def _document[T](path: Path, decode: Callable[[Json], T]) -> T | Missing | Invalid:
@@ -154,30 +176,58 @@ def _document[T](path: Path, decode: Callable[[Json], T]) -> T | Missing | Inval
         return Invalid(path, f"{error.code}: {error.message}")
 
 
+@dataclass(frozen=True, slots=True)
+class Answer:
+    verdict: HostVerdict
+    current: Current
+    """The record that the verdict comes from."""
+
+
 class HostRefused(Rejected):
     """The record says something about the host that stops the projection."""
 
-    def __init__(self, code: str, message: str, answer: HostVerdict) -> None:
+    def __init__(self, code: str, message: str, answer: Answer) -> None:
         super().__init__(code, message)
         self.answer = answer
 
 
-def hosts_json(answer: HostVerdict) -> JsonObject:
-    """The `hosts` field of an outcome, whether it is a projection or a rejection."""
-    return {"hosts": [encode_verdict(answer)]}
+def hosts_json(answer: Answer) -> JsonObject:
+    """What an outcome says of the host, whether it is a projection or a rejection."""
+    return {"hosts": [encode_verdict(answer.verdict)], "hostRecord": answer.current.to_json()}
 
 
-def verified(asked: Question, files: Mapping[str, File]) -> HostVerdict:
+def _current(asked: Question, floor: Record) -> Current:
+    match asked.record:
+        case Bundled():
+            return Current(floor, Origin.BUNDLED, NotChecked())
+        case Newest(library=library):
+            if asked.host.value not in set(LiveHost):
+                # No record can have a row of it, so there is nothing to ask for.
+                return Current(floor, Origin.BUNDLED, NotChecked())
+            return library.current(floor, asked.host, asked.version)
+
+
+def _files(source: RecordSource) -> Bundled:
+    match source:
+        case Bundled():
+            return source
+        case Newest(bundled=files):
+            return files
+
+
+def verified(asked: Question, files: Mapping[str, File]) -> Answer:
     """What the record proves for the files. An answer that the caller cannot accept rejects."""
-    match read(asked.record):
-        case Loaded(record, bases):
-            answer = judge(record, bases, asked.version, used_features(asked.host, files))
+    match read(_files(asked.record)):
+        case Loaded(floor, bases):
+            current = _current(asked, floor)
+            used = used_features(asked.host, files)
+            answer = Answer(judge(current.record, bases, asked.version, used), current)
         case Missing(path):
             raise Rejected("HOST_RECORD_UNAVAILABLE", f"{path} does not exist")
         case Invalid(path, reason):
             raise Rejected("HOST_RECORD_UNAVAILABLE", f"{path} is unreadable: {reason}")
     about = f"{asked.host} {asked.version}"
-    match answer.verdict:
+    match answer.verdict.verdict:
         case Validated():
             return answer
         case HostRegressed(hits):

@@ -21,13 +21,13 @@
             "event": "PRE_TOOL",
             "payload": "SNAKE_CASE",
             "tool": "FILE_EDIT",
-            "command": "${XCHG_PLUGIN_ROOT}/hooks/guard.sh"
+            "command": "${XCHG_PLUGIN_ROOT}/hooks/guard.sh 2"
           },
           {
             "event": "PRE_TOOL",
             "payload": "SNAKE_CASE",
             "tool": "FILE_EDIT",
-            "command": "${XCHG_PLUGIN_ROOT}/hooks/guard.sh"
+            "command": "${XCHG_PLUGIN_ROOT}/hooks/guard.sh 3"
           }
         ]
       }

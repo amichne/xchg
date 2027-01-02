@@ -31,6 +31,8 @@ from threading import Thread
 from time import monotonic
 from typing import TYPE_CHECKING, override
 
+from xchg.jsonvalue import Rejected
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
@@ -50,6 +52,25 @@ _HEADER = re.compile(rb"([!#$%&'*+.^_`|~0-9A-Za-z-]+):([^\r\n\0]*)")
 _CHUNK_LINE = re.compile(rb"([0-9a-fA-F]{1,16})[ \t]*(?:;[^\r\n\0]*)?")
 """The size, and an extension that does not count."""
 _LENGTH = re.compile(rb"[0-9]{1,19}")
+_TARGET = re.compile(r"/[!-~]*")
+_VALUE = re.compile(r"[!-~]+(?: [!-~]+)*")
+_ETAG = re.compile(r'(?:W/)?"[!#-~]{0,256}"')
+
+
+@dataclass(frozen=True, slots=True)
+class Etag:
+    """What a server calls one state of a document. It is foreign text that goes into a later request."""
+
+    text: str
+
+    def __post_init__(self) -> None:
+        if not _ETAG.fullmatch(self.text):
+            raise Rejected("INVALID_ETAG", f"{self.text!r} is not an entity tag")
+
+
+@dataclass(frozen=True, slots=True)
+class NoEtag:
+    """The server named no state, or nobody has the document."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +90,15 @@ class Request:
     accept: str
     agent: str
     """The name of the program. It says nothing of who asks."""
+    known: Etag | NoEtag = NoEtag()
+    """The state that the caller has. The server answers 304 if the document is still in it."""
+
+    def __post_init__(self) -> None:
+        """A character that ends a line would add a header or a second request."""
+        texts = ((_TARGET, self.target), (_VALUE, self.accept), (_VALUE, self.agent))
+        for form, value in texts:
+            if not form.fullmatch(value):
+                raise Rejected("INVALID_REQUEST", f"{value!r} cannot be a part of a request")
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +128,7 @@ class Phase(StrEnum):
 @dataclass(frozen=True, slots=True)
 class Fetched:
     data: bytes
+    etag: Etag | NoEtag = NoEtag()
 
 
 @dataclass(frozen=True, slots=True)
@@ -320,6 +351,7 @@ def _ask(
         f"Accept: {request.accept}",
         "Accept-Encoding: identity",
         f"User-Agent: {request.agent}",
+        *((f"If-None-Match: {request.known.text}",) if isinstance(request.known, Etag) else ()),
         "Connection: close",
     )
     with BufferedReader(_Timed(peer, deadline), _PART) as answer:
@@ -330,7 +362,8 @@ def _ask(
         if status != _OK:
             return HttpStatus(status)
         with deadline.step(Phase.BODY, BrokenOff):
-            return _body(answer, _framing(headers), deadline.limits.size)
+            data = _body(answer, _framing(headers), deadline.limits.size)
+        return Fetched(data, _etag(headers))
 
 
 def _line(answer: _Answer) -> bytes:
@@ -416,7 +449,18 @@ def _framing(headers: _Headers) -> _Framing:
     return _Length(int(length))
 
 
-def _body(answer: _Answer, framing: _Framing, size: int) -> Fetched:
+def _etag(headers: _Headers) -> Etag | NoEtag:
+    """A tag that is not plain, or that comes twice, only costs the next request its short answer."""
+    stated = [header.value for header in headers if header.name == b"etag"]
+    if len(stated) != 1:
+        return NoEtag()
+    try:
+        return Etag(stated[0].decode("latin-1"))
+    except Rejected:
+        return NoEtag()
+
+
+def _body(answer: _Answer, framing: _Framing, size: int) -> bytes:
     data = bytearray()
     match framing:
         case _Length(count):
@@ -428,7 +472,7 @@ def _body(answer: _Answer, framing: _Framing, size: int) -> Fetched:
                     raise _broken("a chunk does not end where its size says")
             # Nobody reads the trailers.
             _ = _headers(answer)
-    return Fetched(bytes(data))
+    return bytes(data)
 
 
 def _take(answer: _Answer, count: int, data: bytearray, size: int) -> None:
