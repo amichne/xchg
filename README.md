@@ -77,6 +77,34 @@ bin/xchg verify --from codex --source ./market-codex
 `verify` fails when a file of a plugin was added, removed, or changed after the conversion.
 For Pi it can also fail after an update of xchg, with `PI_RUNTIME_CHANGED`. Then convert again from the source.
 
+### Convert in GitHub Actions
+
+This repository is also an action. It runs `convert`, and the step fails when xchg refuses:
+
+```yaml
+- uses: actions/checkout@v7
+- id: xchg
+  uses: amichne/xchg@COMMIT
+  with:
+    from: claude
+    to: codex
+    source: market
+    out: market-codex
+    host-version: codex=0.180.0
+- run: jq --exit-status '.findings == []' "$OUTCOME"
+  env:
+    OUTCOME: ${{ steps.xchg.outputs.outcome }}
+```
+
+- Write the full hash of a commit of xchg for `COMMIT`. xchg has no releases.
+- `host-version` is optional, and it [asks the published record](docs/conversion.md#ask-about-one-version-of-the-host).
+  So the step can fail later, without a change of yours, when a live run finds that the version lost a hook.
+  The action keeps the last record in the cache of your repository, as `xchg-host-record-*`.
+- With `require-validated: true`, the step also fails unless live runs validate the result for that version. No
+  version has such a run yet, so this always fails today.
+- The last step is optional too. It fails on each finding.
+- The action puts uv 0.14.0 on the `PATH` of the later steps and sets `UV_PYTHON_INSTALL_DIR`. It runs on Linux runners; no check covers others.
+
 ## When xchg refuses
 
 xchg refuses an input when it would have to guess. It prints a JSON object on stderr, exits with status 1,

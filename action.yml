@@ -1,0 +1,61 @@
+name: Convert a plugin marketplace
+description: Convert the plugin marketplace of one coding agent into one for another, with xchg
+inputs:
+  from:
+    description: "Host of the source: claude, codex, copilot, amp, or pi"
+    required: true
+  to:
+    description: "Host of the result: claude, codex, copilot, amp, or pi"
+    required: true
+  source:
+    description: Directory of the marketplace, from the root of the workspace
+    required: true
+  out:
+    description: New directory for the result, outside the source. It must not exist
+    required: true
+  host-version:
+    description: "One version of the host of `to`, such as codex=0.180.0, to ask what live runs prove for it"
+    default: ""
+  require-validated:
+    description: "`true` fails the step unless the record validates the result for host-version"
+    default: "false"
+outputs:
+  outcome:
+    description: File with the JSON outcome, which has `findings`, and `hosts` with host-version
+    value: ${{ steps.convert.outputs.outcome }}
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      with:
+        version: 0.14.0
+        enable-cache: false
+    # Without a network the last record answers.
+    - id: record
+      if: inputs.host-version != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/xchg-record/xchg
+        key: xchg-host-record-none
+        restore-keys: xchg-host-record-
+    - id: convert
+      shell: bash
+      env:
+        FROM: ${{ inputs.from }}
+        TO: ${{ inputs.to }}
+        SOURCE: ${{ inputs.source }}
+        OUT: ${{ inputs.out }}
+        HOST_VERSION: ${{ inputs.host-version }}
+        REQUIRE_VALIDATED: ${{ inputs.require-validated }}
+        RESTORED: ${{ steps.record.outputs.cache-matched-key }}
+        XDG_CACHE_HOME: ${{ runner.temp }}/xchg-record
+        # The settings of the caller's repository are for its own tools.
+        UV_NO_CONFIG: "1"
+        UV_PYTHON: 3.13.18
+        UV_PYTHON_PREFERENCE: only-managed
+      run: bash "$GITHUB_ACTION_PATH/src/convertaction.sh"
+    - if: always() && steps.convert.outputs.record != ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/xchg-record/xchg
+        key: ${{ steps.convert.outputs.record }}
