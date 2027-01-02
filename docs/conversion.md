@@ -113,6 +113,8 @@ Among Claude, Codex, and Copilot, xchg writes each server in the form that the n
 - **The environment.** Codex passes a server only a few variables, such as `HOME` and `PATH`. If your server needs
   another one, name it: `"env": {"TOKEN": "${TOKEN}"}`. xchg then tells Codex to pass it.
 - **A variable in an argument or a URL.** Codex replaces none, so a server with `${HOME}/notes` as an argument is not in the output.
+  Copilot needs a complete URL before it replaces a variable. It gets `https://${HOST}/mcp`, and it does not get `${BASE}/mcp`,
+  `https://a.example:${PORT}/mcp`, or `https://${HOST:-a.example}/mcp`.
 - **A server that is off.** Claude has no field for it, so the server is not in the output for Claude.
 - **Other fields**, such as a timeout or a list of permitted tools, are lost.
 

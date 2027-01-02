@@ -9,7 +9,7 @@
       "path": "plugins/kit",
       "files": {
         ".claude-plugin/plugin.json": "sha256:c8d396ce8533c0f580b230be179ef4520570fae16d8ab4cdb0064dfdaa4336a4",
-        ".mcp.json": "sha256:f9b3dfb2c1bfd76b887fe4574da19013f98a5ea2c7a77c25e6d50ea3ef65537a"
+        ".mcp.json": "sha256:e4fed37cc5e2da55d23d3ff356cbe5bf64b97ade153b3954ca065f9b59e39108"
       },
       "executables": []
     }

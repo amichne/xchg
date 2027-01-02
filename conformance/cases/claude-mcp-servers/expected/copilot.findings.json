@@ -2,6 +2,12 @@
   {
     "plugin": "kit",
     "code": "DROPPED",
+    "subject": ".mcp.json:based",
+    "detail": "The server is not in the output: its url is no URL before Copilot replaces its variables, and it then reads no server of the file"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
     "subject": ".mcp.json:no type",
     "detail": "The server is not in the output: no type has a URL without a type, which Claude does not open"
   },

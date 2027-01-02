@@ -339,8 +339,18 @@ def test_a_mark_for_a_component_that_is_a_directory_rejects(tmp_path: Path) -> N
         components=(ir.Mcp("mcp", DEFAULT),),
         extensions={"codex": {"mcpServers": "DEFAULT"}},
     )
-    with pytest.raises(Rejected):
+    with pytest.raises(Rejected) as outcome:
         _ = HOSTS["codex"].project(ir.Marketplace("codex", "tools", (each,)), tmp_path)
+    assert outcome.value.code == "INVALID_EXTENSION"
+
+
+def test_pi_gets_no_server_beside_an_address_that_xchg_cannot_read(tmp_path: Path) -> None:
+    servers = json.dumps({"mcpServers": {"a": {"command": "x"}}})
+    fields: JsonObject = {"mcpServers": "https://a.example/b/../c.mcpb"}
+    source = plugin(tmp_path, CLAUDE, fields, {DEFAULT: servers})
+    projection = HOSTS["pi"].project(source, tmp_path)
+    (data,) = (f.data for path, f in projection.files.items() if path.endswith(DEFAULT))
+    assert json.loads(data)["mcpServers"] == {}
 
 
 def test_pi_gets_the_servers_beside_a_path_that_claude_passes_over(tmp_path: Path) -> None:
@@ -349,3 +359,18 @@ def test_pi_gets_the_servers_beside_a_path_that_claude_passes_over(tmp_path: Pat
     projection = HOSTS["pi"].project(source, tmp_path)
     (data,) = (f.data for path, f in projection.files.items() if path.endswith(DEFAULT))
     assert set(json.loads(data)["mcpServers"]) == {"a"}
+
+
+def test_pi_gets_no_server_beside_a_path_of_the_catalog_entry_that_had_no_run(
+    tmp_path: Path,
+) -> None:
+    servers = json.dumps({"mcpServers": {"a": {"command": "x"}}})
+    source = plugin(tmp_path, CLAUDE, {}, {DEFAULT: servers})
+    (each,) = source.plugins
+    extensions: JsonObject = {
+        "claude": {"manifestless": True, "entry": {"mcpServers": f"./a/../{OTHER}"}}
+    }
+    source = replace(source, plugins=(replace(each, extensions=extensions),))
+    projection = HOSTS["pi"].project(source, tmp_path)
+    (data,) = (f.data for path, f in projection.files.items() if path.endswith(DEFAULT))
+    assert json.loads(data)["mcpServers"] == {}

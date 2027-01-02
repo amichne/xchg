@@ -66,6 +66,14 @@
       "type": "sse",
       "url": "https://mcp.example.com/sse"
     },
+    "based": {
+      "type": "http",
+      "url": "${BASE}/mcp"
+    },
+    "hosted": {
+      "type": "http",
+      "url": "https://${HOST}/mcp"
+    },
     "no type": {
       "url": "https://mcp.example.com/mcp"
     }

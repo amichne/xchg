@@ -61,6 +61,10 @@
     "events": {
       "type": "sse",
       "url": "https://mcp.example.com/sse"
+    },
+    "hosted": {
+      "type": "http",
+      "url": "https://${HOST}/mcp"
     }
   }
 }

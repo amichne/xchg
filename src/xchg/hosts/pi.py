@@ -775,12 +775,19 @@ def _beside_manifest(
         case dict():
             source = manifest
     stated = source.get("mcpServers")
+    # A run covers such a path in plugin.json. Claude then starts no server of the file.
+    passed_over = (
+        isinstance(manifest, dict)
+        and isinstance(stated, str)
+        and stated.startswith("./")
+        and steps_back(stated)
+    )
     for item in stated if isinstance(stated, list) else [stated]:
         match item:
             case dict():
                 inline |= item.keys()
-            case str() if item is stated and steps_back(item):
-                pass  # Claude starts no server of such a file
+            case str() if passed_over:
+                pass
             case str() if (named := item.removeprefix("./")) != path:
                 file = payload.files.get(named)
                 data = None if file is None else file.data

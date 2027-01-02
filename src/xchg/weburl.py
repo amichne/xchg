@@ -20,6 +20,7 @@ _EDGES: Final = "".join(map(chr, range(0x21)))
 _NOT_IN_A_HOST: Final = re.compile(r"[\x00\t\n\r #/:<>?@\[\\\]^|]")
 _NOT_IN_A_DOMAIN: Final = re.compile(r"[\x00-\x20\x7f#%/:<>?@\[\\\]^|]")
 _NUMBER: Final = re.compile(r"[0-9]+|0x[0-9a-f]*", re.ASCII)
+_DRIVE: Final = re.compile(r"[a-z][:|]", re.ASCII | re.IGNORECASE)
 _LAST_PORT: Final = 2**16 - 1
 _BYTE: Final = 2**8
 _BYTES: Final = 4
@@ -37,7 +38,11 @@ def is_url(text: str) -> bool:
     if scheme in _WITH_HOST:
         authority = re.split(r"[/\\?#]", rest.lstrip("/\\"), maxsplit=1)[0]
         return _is_authority(authority, _is_domain)
-    if scheme == "file" or not rest.startswith("//"):
+    if scheme == "file":
+        slashes = re.fullmatch(r"[/\\]{2}([^/\\?#]*).*", rest, re.DOTALL)
+        host = "" if slashes is None else slashes[1]
+        return not host or _DRIVE.fullmatch(host) is not None or _is_name(host, _is_domain)
+    if not rest.startswith("//"):
         return True
     authority = re.split(r"[/?#]", rest[2:], maxsplit=1)[0]
     return not authority or _is_authority(authority, _is_opaque)
@@ -49,7 +54,13 @@ def _is_authority(text: str, is_name: Callable[[str], bool]) -> bool:
     found = re.fullmatch(r"(\[[^\]]*\]|[^:\[]*[^:]*)(?::([0-9]*))?", place, re.ASCII | re.DOTALL)
     if found is None or not found[1]:
         return False
-    return int(found[2] or 0) <= _LAST_PORT and (_is_ipv6(found[1]) or is_name(found[1]))
+    port = (found[2] or "").lstrip("0")
+    in_range = len(port) <= len(str(_LAST_PORT)) and int(port or 0) <= _LAST_PORT
+    return in_range and _is_name(found[1], is_name)
+
+
+def _is_name(host: str, is_name: Callable[[str], bool]) -> bool:
+    return _is_ipv6(host) or is_name(host)
 
 
 def _is_ipv6(host: str) -> bool:
@@ -69,7 +80,7 @@ def _is_opaque(host: str) -> bool:
 def _is_domain(host: str) -> bool:
     try:
         name = unquote_to_bytes(host).decode().lower()
-    except UnicodeDecodeError:
+    except UnicodeError:
         return False
     if not name or _NOT_IN_A_DOMAIN.search(name):
         return False

@@ -1,4 +1,4 @@
-"""What is a URL for Copilot. Each text here had a run of Copilot 1.0.129 or of `new URL`."""
+"""What is a URL for Copilot. `new URL` of Node 22 gave the same answer for each text here."""
 
 from __future__ import annotations
 
@@ -29,7 +29,14 @@ URLS = [
     "foo:bar",
     "foo:",
     "foo://a%20b",
-    "file://a b",
+    "http://a:" + "0" * 5000 + "80/x",
+    "file:a b",
+    "file:///a b",
+    "file://a.example/x",
+    "file://C:/x",
+    "file://c|/x",
+    "file:/x",
+    "file:",
 ]
 OTHERS = [
     "",
@@ -58,6 +65,12 @@ OTHERS = [
     "http://[::1%eth0]/x",
     "foo://a b",
     "é:x",
+    "http://a:" + "9" * 5000,
+    "http://[::1]a/x",
+    "file://a b",
+    "file://a:1/x",
+    "file://u@a/x",
+    "file://${HOST:-a}/x",
 ]
 
 

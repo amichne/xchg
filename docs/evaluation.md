@@ -1654,7 +1654,7 @@ whole number above 0, `tools` that are no list of texts, and null for one of the
 A `url` is wrong when it is no URL by the rules of the web, as `new URL` of JavaScript has them. 33 forms had a run. Copilot checks
 the text before it replaces a variable. So `http://${HOST}:8080/x` is fine, and `${BASE}/x`, `http://a:${PORT}/x`, and
 `http://${HOST:-localhost}:8080/x` are wrong. Copilot gets no server with such a URL, and the finding `DROPPED` names it.
-`src/xchg/weburl.py` has the rules. It gave the answer of `new URL` in Node 22 for 41,000 random texts, except for international
+`src/xchg/weburl.py` has the rules. It gave the answer of `new URL` in Node 22 for 41,767 random texts, except for international
 domain names, whose letters it does not check.
 
 Three forms do not spoil the file: an entry with an empty command starts nothing and the others

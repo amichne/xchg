@@ -32,6 +32,12 @@
   {
     "plugin": "kit",
     "code": "DROPPED",
+    "subject": ".mcp.json:based",
+    "detail": "The server is not in the output: Codex does not expand ${BASE}"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
     "subject": ".mcp.json:events",
     "detail": "The server is not in the output: Codex does not open an sse server"
   },
@@ -40,6 +46,12 @@
     "code": "DROPPED",
     "subject": ".mcp.json:home",
     "detail": "The server is not in the output: Codex does not expand ${HOME}"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:hosted",
+    "detail": "The server is not in the output: Codex does not expand ${HOST}"
   },
   {
     "plugin": "kit",
