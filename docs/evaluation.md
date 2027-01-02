@@ -1491,12 +1491,13 @@ This was measured on 2027-01-02 with Claude Code 2.1.358 through `bin/live`. Eac
 | `null`, a number, a boolean, `""`, `"extra.json"`, a path that does not end in `.json` as written here, or a list with such an item or with a list | Refuses to install the plugin: `has an invalid manifest file`, `Validation errors: hooks` |
 
 In the catalog entry Claude refuses the same values: `This plugin's marketplace entry is invalid`. It was run
-there with most of them, with and without a `plugin.json`. The items of a list were run only beside one, except `[5]`. There Claude also reads the shape of inline hooks, alone and in a list:
+there with most of them, with and without a `plugin.json`. The items of a list were run only beside one, except `[5]`. There Claude also reads the shape of inline hooks, alone and in a list. These
+ran beside a `plugin.json`:
 
 | Inline hooks in the entry | Claude Code 2.1.358 |
 | --- | --- |
-| `{"Stop": 5}`, `{"Stop": null}`, `{"Stop": [5]}`, `{"Stop": [{}]}`, `{"Stop": [{"hooks": [{}]}]}`, `[{"Stop": 5}]` | Refuses to install the plugin |
-| An event that Claude does not know, also `{"hooks": {"Stop": [...]}}`, or a hook with the `type` `other` | Refuses to install the plugin. xchg accepts it, because it does not know each event and type of Claude |
+| `{"Stop": 5}`, `{"Stop": null}`, `{"Stop": [5]}`, `{"Stop": [{}]}`, `{"Stop": [{"hooks": [{}]}]}`, `[{"Stop": 5}]`, `{"hooks": {"Stop": [...]}}` | Refuses to install the plugin |
+| An event that Claude does not know, or a hook with the `type` `other` | Refuses to install the plugin. xchg accepts it, because it does not know each event and type of Claude |
 | `{}`, `[]`, `[{}]`, `{"Stop": []}`, `[{"Stop": [...]}]`, `"./extra.json"`, `["./extra.json"]` | Installs the plugin. What runs is in [Hooks of a Claude entry](#hooks-of-a-claude-entry) |
 
 No hook of a refused plugin runs. So for a plugin whose files are in the marketplace, an ingest rejects what Claude refuses with `UNSUPPORTED_HOOKS`, and so does
@@ -1506,9 +1507,10 @@ hand keeps such a value, or has a hook file whose path does not end in `.json`, 
 Pi rejects with `INVALID_EXTENSION`, and so does one of hook bindings to any host. Codex and Copilot as targets
 do not ask this for hook files yet.
 
-xchg rejects some values with which Claude installs the plugin. A path that leaves the plugin is
-`UNSAFE_PATH`. A projection needs the named file, so without it rejects with `MISSING_COMPONENT`, and one that is
-not JSON rejects when a projection or `check` reads it.
+xchg rejects some values with which Claude installs the plugin. They are about a single path in
+`plugin.json`, which an ingest gives as a component. A path that leaves the plugin is `UNSAFE_PATH`. Without the
+named file a projection rejects with `MISSING_COMPONENT`, and a file that is not JSON rejects when a projection
+or `check` reads it. A list stays as it is.
 
 ### Default places of hook files
 

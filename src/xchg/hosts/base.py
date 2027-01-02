@@ -2295,8 +2295,8 @@ def _admit_files(plugin: Plugin, origin: Convention, files: Mapping[str, File]) 
             _claude_installs(plugin)
             _claude_loads(plugin, sorted(hook_paths(plugin)))
             _claude_names(plugin)
-            _claude_takes(plugin)
             _admit_stored(plugin, origin, files)
+            _claude_takes(plugin)
         case HostName.CODEX | HostName.COPILOT:
             _admit_exact(plugin, origin, files)
         case HostName.AMP | HostName.PI:
