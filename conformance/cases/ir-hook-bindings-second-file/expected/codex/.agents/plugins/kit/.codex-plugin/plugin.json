@@ -1,0 +1,19 @@
+{
+  "name": "kit",
+  "version": "1.0.0",
+  "description": "The default file of Claude beside one that its manifest names.",
+  "hooks": [
+    "./hooks/hooks.json",
+    "./hooks/native.json"
+  ],
+  "interface": {
+    "displayName": "Kit",
+    "shortDescription": "The default file of Claude beside one that its manifest names.",
+    "longDescription": "The default file of Claude beside one that its manifest names.",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ]
+  }
+}

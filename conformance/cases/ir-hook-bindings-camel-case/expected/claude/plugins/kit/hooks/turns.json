@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo stop",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

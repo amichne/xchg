@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Claude requires an owner; used the name"
+  },
+  {
+    "plugin": "kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "rules.md",
+    "detail": "Claude plugins do not register INSTRUCTION components"
+  }
+]

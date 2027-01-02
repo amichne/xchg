@@ -1,0 +1,13 @@
+{
+  "name": "tools",
+  "owner": {
+    "name": "tools"
+  },
+  "plugins": [
+    {
+      "name": "kit",
+      "source": "./plugins/kit",
+      "description": "A stored file at the path of the hooks."
+    }
+  ]
+}

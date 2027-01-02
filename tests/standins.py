@@ -113,6 +113,7 @@ def without_report(act: str, folder: Path, seconds: float, plan: dict[str, list[
         return 137
     if act == "the sandbox is gone":
         _ = (folder / "plan.json").write_text(json.dumps({**plan, "no sandbox": []}))
+        return 1  # As the probe does.
     return 2
 
 

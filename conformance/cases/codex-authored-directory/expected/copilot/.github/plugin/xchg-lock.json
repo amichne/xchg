@@ -10,7 +10,6 @@
       "files": {
         "README.md": "sha256:cebc51ad12320c74b91f4d1c2fb67517455a2596b21b1bb95f7a9e27968c9be4",
         "hooks.json": "sha256:1eebb8e96c02046dbbebb24ee6022a22cd7be0f09bbbec3194f324b2019461a9",
-        "hooks/hooks.json": "sha256:1c4d2812fd0171900670f4d90f765bc22c9db3390b95943ef91bb44432d7b38d",
         "hooks/start.sh": "sha256:3fbebb33dab5797781d9ef39479cc228327681049e332a0f1813d4ed8d60f625",
         "plugin.json": "sha256:6f60eeb8f0ac6cd116d202e006d27729d613e7538db2b10296f62971b495f17d",
         "skills/navigate/SKILL.md": "sha256:c56979d9f40d94814cf31885662365e9f8bdb9d2b3d89f8445d01a9ea9025d28",

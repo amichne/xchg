@@ -11,6 +11,10 @@ the connection.
 This module reads the bytes of the answer itself, and calls no parser of the library on them. `HTTPResponse`
 of one Python build refuses a length or a chunk size that the one of another build accepts. And `email`,
 which `http.client` gives the header lines to, can end the head before the line with the length.
+
+An answer has to state where its document ends. The end of the connection does not count as one, because
+Python does not tell a cut connection from a closed one, also over TLS. A length can come more than once
+if each one is the same.
 """
 
 from __future__ import annotations
@@ -43,7 +47,7 @@ _LONGEST_LINE = 65536
 _MOST_HEADERS = 100
 """The most header lines of one head, and the most trailers."""
 _MOST_INTERIM = 100
-_STATUS_LINE = re.compile(rb"HTTP/1\.[0-9] ([0-9]{3})(?: [^\r\n\0]*)?")
+_STATUS_LINE = re.compile(rb"HTTP/1\.1 ([0-9]{3})(?: [^\r\n\0]*)?")
 _HEADER = re.compile(rb"([!#$%&'*+.^_`|~0-9A-Za-z-]+):([^\r\n\0]*)")
 """The name is a token of RFC 9110. So a line that goes on with the value of the last one is no header."""
 _CHUNK_LINE = re.compile(rb"([0-9a-fA-F]{1,16})[ \t]*(?:;[^\r\n\0]*)?")
@@ -368,13 +372,16 @@ def _headers(answer: _Answer) -> _Headers:
 
 
 def _head(answer: _Answer) -> tuple[int, _Headers]:
-    """The status and the headers of the final answer, after each interim one, such as `100`."""
+    """The status and the headers of the final answer, after each interim one, such as `100`.
+
+    `101` is a final one: what follows it is another protocol, which the request did not ask for.
+    """
     for _ in range(_MOST_INTERIM + 1):
         line = _STATUS_LINE.fullmatch(_line(answer))
         if line is None:
-            raise _broken("it does not start with a status line of HTTP/1")
+            raise _broken("it does not start with a status line of HTTP/1.1")
         headers = _headers(answer)
-        if not line[1].startswith(b"1"):
+        if line[1] == b"101" or not line[1].startswith(b"1"):
             return int(line[1]), headers
     raise _broken(f"it has over {_MOST_INTERIM} interim answers")
 
@@ -391,13 +398,7 @@ class _Chunks:
     """Each part of the document states its own size."""
 
 
-@dataclass(frozen=True, slots=True)
-class _ToTheEnd:
-    """Nothing states a length, so the document ends with the connection. A cut one looks whole here,
-    and is no JSON."""
-
-
-type _Framing = _Length | _Chunks | _ToTheEnd
+type _Framing = _Length | _Chunks
 
 
 def _framing(headers: _Headers) -> _Framing:
@@ -409,7 +410,7 @@ def _framing(headers: _Headers) -> _Framing:
         return _Chunks()
     stated = [header.value for header in headers if header.name == b"content-length"]
     if not stated:
-        return _ToTheEnd()
+        raise _broken("it has neither a Content-Length nor chunks")
     lengths = {length.strip(b" \t") for value in stated for length in value.split(b",")}
     length = lengths.pop()
     if lengths or not _LENGTH.fullmatch(length):
@@ -422,11 +423,6 @@ def _body(answer: _Answer, framing: _Framing, size: int) -> Fetched:
     match framing:
         case _Length(count):
             _take(answer, count, data, size)
-        case _ToTheEnd():
-            while part := answer.read1(_PART):
-                data += part
-                if len(data) > size:
-                    raise _Stopped(TooLarge(size))
         case _Chunks():
             while count := _chunk_size(answer):
                 _take(answer, count, data, size)

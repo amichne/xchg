@@ -32,13 +32,7 @@
   {
     "plugin": "guard-kit",
     "code": "REWRITTEN",
-    "subject": "hooks/edits.hooks.json",
-    "detail": "${PLUGIN_ROOT} -> ${CLAUDE_PLUGIN_ROOT}; target expansion is unverified"
-  },
-  {
-    "plugin": "guard-kit",
-    "code": "REWRITTEN",
-    "subject": "hooks/edits.hooks.json:PreToolUse[0]",
+    "subject": "hooks/edits.hooks.json:bindings[0]",
     "detail": "TOOLS_NOT_PROVEN NOT_STATED to EXACT: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent does the same to the tool call on both sides, and no run covers a timeout or a signal"
   }
 ]

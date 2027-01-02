@@ -1,0 +1,910 @@
+{
+  "event": "SESSION_START",
+  "cases": [
+    {
+      "name": "exit 0 and no output",
+      "row": "Exit 0 without output",
+      "rule": {
+        "page": [
+          884
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": []
+      }
+    },
+    {
+      "name": "exit 0 and a text",
+      "row": "Exit 0 with a text",
+      "rule": {
+        "page": [
+          884,
+          908
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "note\n",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "note",
+        "notified": []
+      }
+    },
+    {
+      "name": "exit 0 and stderr",
+      "row": "Exit 0 without output",
+      "rule": {
+        "page": [
+          910
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "",
+          "stderr": "broken\n"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": []
+      }
+    },
+    {
+      "name": "a JSON array",
+      "row": "Exit 0 with a text",
+      "rule": {
+        "page": [
+          902
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "[1]",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "[1]",
+        "notified": []
+      }
+    },
+    {
+      "name": "exit 2",
+      "row": "Exit 2",
+      "rule": {
+        "page": [
+          884,
+          1128,
+          1130,
+          1147,
+          1133
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "",
+          "stderr": "broken\n"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "broken"
+        ]
+      }
+    },
+    {
+      "name": "exit 2 and a text",
+      "row": "Exit 2",
+      "rule": {
+        "page": [
+          884,
+          917
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "note",
+          "stderr": "broken\n"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "broken"
+        ]
+      }
+    },
+    {
+      "name": "exit 2 and no stderr",
+      "row": "Exit 2",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "Hook \"hook-0\" of plugin \"craft\" gave no reason."
+        ]
+      }
+    },
+    {
+      "name": "exit 2 of an interpreter without its script",
+      "row": "Exit 2",
+      "rule": {
+        "page": [
+          890
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "",
+          "stderr": "python3: can't open file 'a.py'\n"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "python3: can't open file 'a.py'"
+        ]
+      }
+    },
+    {
+      "name": "another exit code",
+      "row": "FAILED_EXIT",
+      "rule": {
+        "page": [
+          884
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 1,
+          "stdout": "",
+          "stderr": "broken\n"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: it ended with the exit code 1: broken"
+        ]
+      }
+    },
+    {
+      "name": "another exit code and a text",
+      "row": "FAILED_EXIT",
+      "rule": {
+        "page": [
+          884,
+          1680
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 1,
+          "stdout": "note",
+          "stderr": "broken\n"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: it ended with the exit code 1: broken"
+        ]
+      }
+    },
+    {
+      "name": "a signal",
+      "row": "SIGNALLED",
+      "rule": {
+        "page": [
+          874
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "SIGNALLED",
+          "signal": "SIGTERM"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: the signal SIGTERM ended it"
+        ]
+      }
+    },
+    {
+      "name": "a command that the system cannot start",
+      "row": "SYSTEM_ERROR",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "SYSTEM_ERROR"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          [
+            "Hook \"hook-0\" of plugin \"craft\" failed: the system could not run it (",
+            {
+              "type": "SYSTEM_TEXT"
+            },
+            ")"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "the end of the time",
+      "row": "TIMED_OUT",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "TIMED_OUT",
+          "seconds": 1
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: it did not end within 1 s"
+        ]
+      }
+    },
+    {
+      "name": "the end of the session",
+      "row": "SESSION_ENDED",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "SESSION_ENDED"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: the session ended while it ran"
+        ]
+      }
+    },
+    {
+      "name": "an interrupt while the command runs",
+      "row": "ABORTED",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "ABORTED"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: an interrupt came before it ended"
+        ]
+      }
+    },
+    {
+      "name": "more than 1 MiB of output",
+      "row": "TOO_MUCH_OUTPUT",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": [
+            {
+              "type": "FILL",
+              "text": "a",
+              "times": 1048577
+            }
+          ],
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: it wrote more than 1048576 bytes"
+        ]
+      }
+    },
+    {
+      "name": "invalid JSON",
+      "row": "NOT_ONE_OBJECT",
+      "rule": {
+        "page": [
+          883,
+          904
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"a\": }",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          [
+            "Hook \"hook-0\" of plugin \"craft\" failed: its output starts as JSON and is not one JSON object (",
+            {
+              "type": "SYSTEM_TEXT"
+            },
+            ")"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "invalid JSON with exit 2",
+      "row": "Exit 2",
+      "rule": {
+        "page": [
+          883,
+          923
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "{\"a\": }",
+          "stderr": "broken\n"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "broken"
+        ]
+      }
+    },
+    {
+      "name": "JSON that does not end",
+      "row": "Exit 0 with a text",
+      "rule": {
+        "page": [
+          902
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"decision\":",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "{\"decision\":",
+        "notified": []
+      }
+    },
+    {
+      "name": "lines of JSON that are a log",
+      "row": "Exit 0 with a text",
+      "rule": {
+        "page": [
+          903
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"level\":1}\n{\"level\":2}",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "{\"level\":1}\n{\"level\":2}",
+        "notified": []
+      }
+    },
+    {
+      "name": "an answer after a line of JSON",
+      "row": "NOT_ONE_OBJECT",
+      "rule": {
+        "page": [
+          903
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"level\":1}\n{\"decision\":\"block\"}",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          [
+            "Hook \"hook-0\" of plugin \"craft\" failed: its output starts as JSON and is not one JSON object (",
+            {
+              "type": "SYSTEM_TEXT"
+            },
+            ")"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a field of a wrong type",
+      "row": "WRONG_FIELD",
+      "rule": {
+        "page": [
+          883,
+          1199
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"continue\":\"no\",\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: its output has no legal value in continue"
+        ]
+      }
+    },
+    {
+      "name": "the fields of another event",
+      "row": "WRONG_FIELD",
+      "rule": {
+        "page": [
+          883,
+          1199
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"Setup\"}}",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: its output has no legal value in hookSpecificOutput.hookEventName"
+        ]
+      }
+    },
+    {
+      "name": "an empty object",
+      "row": "Exit 0 with {} or only unknown fields",
+      "rule": {
+        "page": [
+          882
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{}",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": []
+      }
+    },
+    {
+      "name": "an unknown field",
+      "row": "Exit 0 with {} or only unknown fields",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"a\":1}",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": []
+      }
+    },
+    {
+      "name": "additionalContext",
+      "row": "additionalContext",
+      "rule": {
+        "page": [
+          1294,
+          1693,
+          1460,
+          3201
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"fact\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "fact",
+        "notified": []
+      }
+    },
+    {
+      "name": "additionalContext with another exit code",
+      "row": "additionalContext",
+      "rule": {
+        "page": [
+          882
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 1,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"fact\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "fact",
+        "notified": []
+      }
+    },
+    {
+      "name": "additionalContext with exit 2",
+      "row": "additionalContext",
+      "rule": {
+        "page": [
+          922
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"fact\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "fact",
+        "notified": [
+          "broken"
+        ]
+      }
+    },
+    {
+      "name": "systemMessage",
+      "row": "systemMessage",
+      "rule": {
+        "page": [
+          1206
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"systemMessage\":\"look\",\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "look"
+        ]
+      }
+    },
+    {
+      "name": "decision block",
+      "row": "decision: \"block\"",
+      "rule": {
+        "page": [
+          2253,
+          1691,
+          1334,
+          3199
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"decision\":\"block\",\"reason\":\"why\",\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": []
+      }
+    },
+    {
+      "name": "decision block with another exit code",
+      "row": "decision: \"block\"",
+      "rule": {
+        "page": [
+          882
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 1,
+          "stdout": "{\"decision\":\"block\",\"reason\":\"why\",\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": []
+      }
+    },
+    {
+      "name": "decision block with exit 2",
+      "row": "decision: \"block\"",
+      "rule": {
+        "page": [
+          917
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "{\"decision\":\"block\",\"reason\":\"why\",\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "broken"
+        ]
+      }
+    },
+    {
+      "name": "continue false",
+      "row": "continue: false",
+      "rule": {
+        "page": [
+          1203,
+          1204,
+          1334,
+          921
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"continue\":false,\"stopReason\":\"enough\",\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "enough"
+        ]
+      }
+    },
+    {
+      "name": "continue false with exit 2",
+      "row": "continue: false",
+      "rule": {
+        "page": [
+          921
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "{\"continue\":false,\"stopReason\":\"enough\",\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "broken",
+          "enough"
+        ]
+      }
+    },
+    {
+      "name": "continue false without a reason",
+      "row": "continue: false",
+      "rule": {
+        "page": [
+          1204
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"continue\":false,\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": "",
+        "notified": [
+          "Hook \"hook-0\" of plugin \"craft\" ended the turn."
+        ]
+      }
+    },
+    {
+      "name": "a plain text over 10000 characters is cut",
+      "row": "Exit 0 with a text",
+      "rule": {
+        "page": [
+          1189
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": [
+            {
+              "type": "FILL",
+              "text": "é",
+              "times": 10001
+            }
+          ],
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "START",
+        "context": [
+          {
+            "type": "FILL",
+            "text": "é",
+            "times": 10000
+          },
+          "\n[xchg cut this text. Hook \"hook-0\" of plugin \"craft\" gave 10001 characters, and the limit is 10000.]"
+        ],
+        "notified": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+[
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "claude.manifest.hooks",
+    "detail": "No pi field holds this claude value"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "hooks/hooks.json",
+    "detail": "the Pi extension of xchg does not serve hooks yet, so no file there has these 2 hooks"
+  },
+  {
+    "plugin": "kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "hooks/native.json",
+    "detail": "Pi registers hooks only through a runtime named in extensions.pi.entrypoint"
+  }
+]

@@ -1,0 +1,292 @@
+{
+  "note": [
+    "Recorded from the real Pi 1.12.0 on 2027-01-01, with a fake model provider. Each `run` names the lab run and its file.",
+    "The directory of the lab is written as /lab, also in the name of a session directory. Nothing else in a value is changed.",
+    "A recorded message is not in the form of a session entry: that an entry holds it as {type: \"message\", message} is from session-manager.d.ts of that version."
+  ],
+  "events": {
+    "tool_call write": {
+      "run": "ev1 log.jsonl",
+      "event": {
+        "type": "tool_call",
+        "toolName": "write",
+        "toolCallId": "call_5",
+        "input": {
+          "path": "b.txt",
+          "content": "new\n"
+        }
+      }
+    },
+    "tool_call edit": {
+      "run": "ev1 log.jsonl",
+      "event": {
+        "type": "tool_call",
+        "toolName": "edit",
+        "toolCallId": "call_4",
+        "input": {
+          "path": "a.txt",
+          "edits": [
+            {
+              "oldText": "beta",
+              "newText": "gamma"
+            }
+          ]
+        }
+      }
+    },
+    "tool_call bash": {
+      "run": "ev1 log.jsonl",
+      "event": {
+        "type": "tool_call",
+        "toolName": "bash",
+        "toolCallId": "call_6",
+        "input": {
+          "command": "echo hi; exit 3",
+          "timeout": 10
+        }
+      }
+    },
+    "tool_call read": {
+      "run": "ev1 log.jsonl",
+      "event": {
+        "type": "tool_call",
+        "toolName": "read",
+        "toolCallId": "call_0",
+        "input": {
+          "path": "a.txt",
+          "offset": 1,
+          "limit": 5
+        }
+      }
+    },
+    "tool_result write": {
+      "run": "ev1 log.jsonl",
+      "event": {
+        "type": "tool_result",
+        "toolName": "write",
+        "toolCallId": "call_5",
+        "input": {
+          "path": "b.txt",
+          "content": "new\n"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Successfully wrote to b.txt"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "tool_result bash": {
+      "run": "ev1 log.jsonl",
+      "event": {
+        "type": "tool_result",
+        "toolName": "bash",
+        "toolCallId": "call_6",
+        "input": {
+          "command": "echo hi; exit 3",
+          "timeout": 10
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hi\n\n\nCommand exited with code 3"
+          }
+        ],
+        "structuredContent": {
+          "output": "hi\n",
+          "truncated": false,
+          "exit_code": 3,
+          "wall_time_seconds": 0
+        },
+        "isError": true
+      }
+    },
+    "session_start startup": {
+      "run": "ev1 log.jsonl",
+      "event": {
+        "type": "session_start",
+        "reason": "startup"
+      }
+    },
+    "session_start new": {
+      "run": "ss1 log.jsonl, which holds only the reason",
+      "event": {
+        "type": "session_start",
+        "reason": "new"
+      }
+    },
+    "session_start resume": {
+      "run": "ss1 log.jsonl, which holds only the reason",
+      "event": {
+        "type": "session_start",
+        "reason": "resume"
+      }
+    },
+    "session_start fork": {
+      "run": "ss1 log.jsonl, which holds only the reason",
+      "event": {
+        "type": "session_start",
+        "reason": "fork"
+      }
+    },
+    "session_start reload": {
+      "run": "ss1 log.jsonl, which holds only the reason",
+      "event": {
+        "type": "session_start",
+        "reason": "reload"
+      }
+    },
+    "session_compact": {
+      "run": "ss1 log.jsonl, which holds only the reason",
+      "event": {
+        "type": "session_compact",
+        "reason": "manual"
+      }
+    },
+    "input": {
+      "run": "ev1 log.jsonl",
+      "event": {
+        "type": "input",
+        "text": "do the steps",
+        "source": "interactive"
+      }
+    },
+    "before_agent_start": {
+      "run": "ev1 log.jsonl, without the system prompt",
+      "event": {
+        "messageType": "user",
+        "prompt": "do the steps",
+        "type": "before_agent_start"
+      }
+    },
+    "agent_before_settle": {
+      "run": "ev1 log.jsonl, without the context",
+      "event": {
+        "type": "agent_before_settle",
+        "outcome": "completed",
+        "entries": [],
+        "continue": false
+      }
+    },
+    "session_shutdown": {
+      "run": "ev1 log.jsonl",
+      "event": {
+        "type": "session_shutdown",
+        "reason": "quit"
+      }
+    }
+  },
+  "sessions": {
+    "parent": {
+      "run": "kd1 log.jsonl",
+      "file": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+      "header": {
+        "type": "session",
+        "version": 3,
+        "id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+        "timestamp": "2027-01-01T18:26:03.568Z",
+        "cwd": "/lab/run/kd1-work"
+      },
+      "env": []
+    },
+    "foreground child": {
+      "run": "kd1 log.jsonl",
+      "file": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425/65cb6c6a-d0f7-44e7-b4b7-d9a95c765d4f/run-0/session.jsonl",
+      "header": {
+        "type": "session",
+        "version": 3,
+        "id": "01a2d280-793a-70ca-bb9f-15f941b30685",
+        "timestamp": "2027-01-01T18:26:04.730Z",
+        "cwd": "/lab/run/kd1-work",
+        "parentSession": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl"
+      },
+      "env": []
+    },
+    "background child": {
+      "run": "kd1 log.jsonl",
+      "file": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425/0b0ac5f6-749d-4e27-b804-82d57c26fe7b/run-0/session.jsonl",
+      "header": {
+        "type": "session",
+        "version": 3,
+        "id": "01a2d280-7e01-73b2-aa60-b3de79242499",
+        "timestamp": "2027-01-01T18:26:05.954Z",
+        "cwd": "/lab/run/kd1-work",
+        "parentSession": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl"
+      },
+      "env": [
+        "PI_SUBAGENT_CHILD=1"
+      ]
+    }
+  },
+  "history": {
+    "custom_message entry": {
+      "run": "bh1 stdout.txt",
+      "entry": {
+        "type": "custom_message",
+        "customType": "p",
+        "content": "STOP-REASON-1",
+        "display": false,
+        "id": "1421f7a0",
+        "parentId": "09b88c5e",
+        "timestamp": "2027-01-01T18:24:54.811Z"
+      }
+    },
+    "user": {
+      "run": "bh1 stdout.txt, message_end",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "go"
+          }
+        ]
+      }
+    },
+    "assistant": {
+      "run": "bh1 stdout.txt, message_end",
+      "message": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "first stop"
+          }
+        ]
+      }
+    },
+    "assistant with a tool call": {
+      "run": "bh1 stdout.txt, message_end",
+      "message": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "toolCall",
+            "id": "call_0",
+            "name": "bash",
+            "arguments": {
+              "command": "echo deny"
+            }
+          }
+        ]
+      }
+    },
+    "toolResult": {
+      "run": "bh1 stdout.txt, message_end",
+      "message": {
+        "role": "toolResult",
+        "content": [
+          {
+            "type": "text",
+            "text": "HOOK-DENY-JSON"
+          }
+        ],
+        "toolCallId": "call_0",
+        "toolName": "bash",
+        "isError": true
+      }
+    }
+  }
+}

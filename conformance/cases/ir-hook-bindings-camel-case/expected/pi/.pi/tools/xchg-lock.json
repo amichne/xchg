@@ -1,0 +1,18 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "path": ".pi/tools/kit",
+      "files": {
+        "native.ts": "sha256:a5eda73e6e4ec1fd7357f65a878e741c8f3df123135e4fd1e0733bf3b3930dd5",
+        "package.json": "sha256:4dcb52c0b901d3ae8fbd9d07ca540862498079444ae6c594e5a6824e98307e32",
+        "rules.md": "sha256:f32bf5e09516390e83144b4a66afea2f104e1b229bc809baed4f8efb0f3a1d39"
+      },
+      "executables": []
+    }
+  ]
+}

@@ -64,8 +64,14 @@ from xchg.hosts import HOSTS
 from xchg.hosts import claude as claude_host
 from xchg.hosts import codex as codex_host
 from xchg.hosts import copilot as copilot_host
-from xchg.hosts.base import claude_manifest, component_file, section
-from xchg.ir import ComposedSource, Hooks, Kind, LocalSource, Plugin, RemoteSource
+from xchg.hosts.base import (
+    claude_manifest,
+    component_file,
+    hook_components,
+    hook_paths,
+    section,
+)
+from xchg.ir import ComposedSource, HookBindings, Hooks, Kind, LocalSource, Plugin, RemoteSource
 from xchg.jsonvalue import Rejected, array, exact, identity, load, member, obj, text, texts, without
 from xchg.layout import LAYOUTS
 from xchg.nativehooks import HookHost, Unmodeled, names, parse
@@ -96,11 +102,7 @@ class Unproven(StrEnum):
     HOOKS = "HOOKS"
     """The hooks of a host without a driver. On another host, features stand for them."""
     HOOK_BINDINGS = "HOOK_BINDINGS"
-    """Hooks that the IR states as bindings. No live case has a tree whose IR has them.
-
-    No ingest gives the kind yet. The change that makes one give it replaces this member by the features
-    of the hooks.
-    """
+    """The same, where the ingest gives the hooks as bindings. None of such a host does that yet."""
     HOOK_PART = "HOOK_PART"
     """A part of a hook file that xchg does not model, such as another event or a prompt hook."""
     HOOKS_VALUE = "HOOKS_VALUE"
@@ -353,7 +355,7 @@ def _of_each_file(
 
 def _classes(host: LiveHost, plugin: Plugin, files: Mapping[str, File]) -> dict[str, FileClass]:
     """The class of each file below a plugin that is not `OTHER`."""
-    documents = _hook_documents(host, _loaded_paths(plugin), files)
+    documents = _hook_documents(host, hook_paths(plugin), files)
     found = {
         path: FileClass.PAYLOAD
         for path in _payload(plugin, files)
@@ -387,10 +389,6 @@ def _by_place(path: str) -> Unproven:
     return Unproven.UNKNOWN_FILE
 
 
-def _loaded_paths(plugin: Plugin) -> frozenset[str]:
-    return frozenset(each.path for each in plugin.components if isinstance(each, Hooks))
-
-
 def _hook_documents(
     host: LiveHost, loaded: frozenset[str], files: Mapping[str, File]
 ) -> dict[str, File]:
@@ -400,7 +398,7 @@ def _hook_documents(
 
 
 def _payload(plugin: Plugin, files: Mapping[str, File]) -> Iterator[str]:
-    for path in _loaded_paths(plugin):
+    for path in hook_paths(plugin):
         for _, ran in _runs_in(files[path].data, files):
             if ran is not None:
                 yield ran
@@ -654,7 +652,7 @@ def _framed(
         return _Masker(below, plugin.name).masked(value)
 
     tops: JsonObject = {}
-    for each, file in _hook_documents(host, _loaded_paths(plugin), files).items():
+    for each, file in _hook_documents(host, hook_paths(plugin), files).items():
         try:
             tops[each] = {"top": without(obj(load(file.data, each), each), {"hooks"})}
         except Rejected:
@@ -720,8 +718,8 @@ def _of_kind(kind: Kind) -> Unproven:  # noqa: PLR0911 - one return for each kin
 def _of_files(host: LiveHost, plugin: Plugin, files: Mapping[str, File]) -> Iterator[_Part]:
     manifest = _manifest(host, plugin, files)
     entry = section(plugin.extensions, host.value, "entry") or {}
-    hooks = [component for component in plugin.components if isinstance(component, Hooks)]
-    others = (component for component in plugin.components if not isinstance(component, Hooks))
+    hooks = hook_components(plugin)  # The tree has the file of each, also of one with bindings.
+    others = (each for each in plugin.components if not isinstance(each, Hooks | HookBindings))
     yield from (_of_kind(component.kind) for component in others)
     if not _says_nothing(entry.get("hooks")):
         yield Unproven.HOOKS_VALUE  # Also a value that Claude refuses: no live case has one.
@@ -733,7 +731,7 @@ def _of_files(host: LiveHost, plugin: Plugin, files: Mapping[str, File]) -> Iter
     stored = _hook_files(host, {hook.path for hook in hooks}, files)
     if stored:
         layout = Layout(_manifest_hooks(host, plugin, manifest), stored)
-        documents = _hook_documents(host, _loaded_paths(plugin), files)
+        documents = _hook_documents(host, hook_paths(plugin), files)
         forms = _event_forms(documents, files)
         ran: set[Event] = set()
         for hook in hooks:

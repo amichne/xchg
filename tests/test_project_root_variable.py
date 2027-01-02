@@ -12,7 +12,7 @@ from test_project_hooks import PLUGIN, document, files, grouped, kit, with_compo
 
 from xchg import ir
 from xchg.hosts import HOSTS
-from xchg.hosts.base import CONVENTIONS, HookRoute, hook_route
+from xchg.hosts.base import CONVENTIONS, HookRoute, hook_components, hook_route
 from xchg.jsonvalue import Rejected
 from xchg.nativehooks import HookHost
 from xchg.paths import Memory
@@ -210,7 +210,7 @@ def copies(case: Path, target: str) -> dict[str, tuple[bytes, bytes, Convention]
         return {}
     translated = isinstance(hook_route(origin, written), HookRoute)
     registered = {
-        plugin.name: {hooks.path for hooks in plugin.of(ir.Hooks)}
+        plugin.name: {hooks.path for hooks in hook_components(plugin)}
         for plugin in HOSTS[target].ingest(Memory(projection.files)).plugins
     }
     return {

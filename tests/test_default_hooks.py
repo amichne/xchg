@@ -14,6 +14,7 @@ import pytest
 
 from xchg.findings import Code
 from xchg.hosts import HOSTS
+from xchg.hosts.base import hook_components
 from xchg.ir import ComposedSource, FileRef, Hooks, Marketplace, Plugin
 from xchg.jsonvalue import Rejected, dumps
 from xchg.normal import check
@@ -104,7 +105,7 @@ def tree(root: Path, host: str, manifest: JsonObject, entry: JsonObject, *files:
 
 
 def hook_paths(market: Marketplace) -> list[str]:
-    return [hooks.path for hooks in market.plugins[0].of(Hooks)]
+    return [hooks.path for hooks in hook_components(market.plugins[0])]
 
 
 @pytest.mark.parametrize(("target", "path"), DEFAULTS)

@@ -6,7 +6,8 @@ decides which parts of a hook can be left out for a host that has no row for the
 calls `translate_files` for the hook files of a plugin, and `findings` for each outcome.
 
 `serve` does the same for a target that gets bindings in place of a hook file. No projection calls
-it yet, and none gives `SourceBindings` to `translate_files`.
+it yet. A projection gives `SourceBindings` to `translate_files` for the hooks that the IR states as
+bindings.
 """
 
 from __future__ import annotations
@@ -1036,7 +1037,7 @@ class SourceFile:
 
 @dataclass(frozen=True, slots=True)
 class SourceBindings:
-    """Hooks of a plugin that no file states, each of which its side can state.
+    """Hooks of a plugin that the IR states itself, each of which its side can state.
 
     A binding that the side cannot state rejects with `UNSUPPORTED_HOOK_ORIGIN`, because a target
     would run a hook that the origin never loads. So no other code sees such a binding.

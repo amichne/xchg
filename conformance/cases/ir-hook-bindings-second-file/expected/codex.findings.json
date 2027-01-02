@@ -1,0 +1,44 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "interface.displayName",
+    "detail": "Title-cased marketplace name"
+  },
+  {
+    "plugin": "kit",
+    "code": "DERIVED",
+    "subject": "entry.category",
+    "detail": "Productivity"
+  },
+  {
+    "plugin": "kit",
+    "code": "DERIVED",
+    "subject": "entry.policy",
+    "detail": "Codex default policy"
+  },
+  {
+    "plugin": "kit",
+    "code": "DERIVED",
+    "subject": "manifest.interface",
+    "detail": "From shared metadata"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "claude.manifest.hooks",
+    "detail": "No codex field holds this claude value"
+  },
+  {
+    "plugin": "kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "rules.md",
+    "detail": "Codex plugins do not register INSTRUCTION components"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json:bindings[1]",
+    "detail": "TOOLS_NOT_PROVEN EXACT to NOT_STATED: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent does the same to the tool call on both sides, and no run covers a timeout or a signal"
+  }
+]

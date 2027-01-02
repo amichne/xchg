@@ -8,18 +8,20 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import product
 from typing import TYPE_CHECKING
 
 import pytest
 from support import ROOT
+from test_ingest_hook_bindings import as_files
 from test_live_bases import CASES, all_confirmed
 
 from xchg.discovery import HostName
-from xchg.hookbinding import Command, Event, Payload, Stop
+from xchg.hookbinding import Event
 from xchg.hostrecord import LiveHost, Version
 from xchg.hosts import HOSTS
+from xchg.hosts.base import hook_components
 from xchg.hostverdict import (
     Mask,
     Presence,
@@ -32,7 +34,6 @@ from xchg.hostverdict import (
     masks,
     used_features,
 )
-from xchg.ir import HookBindings, Hooks
 from xchg.jsonvalue import Rejected, dumps, load, obj
 from xchg.nativehooks import HookHost, names
 from xchg.paths import File, Memory
@@ -876,41 +877,31 @@ def test_the_parts_that_only_a_whole_tree_shows_have_a_name() -> None:
     assert unproven(bare) == {"TREE_SHAPE"}
 
 
-@pytest.mark.parametrize("in_place", [False, True], ids=["beside", "in-place"])
 @pytest.mark.parametrize("name", SHIPPED)
-def test_hooks_that_the_ir_states_as_bindings_are_never_validated(
-    name: str,
-    in_place: bool,  # noqa: FBT001
-    monkeypatch: pytest.MonkeyPatch,
+def test_hooks_that_the_ir_states_as_bindings_count_like_their_file(
+    name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """No ingest gives the kind, so the IR of a validated tree gets one: beside its hook files, or in
-    place of them and at the path of one, where only the kind says that no file is to be read."""
+    """The kind of the component changes no feature on a host with a driver, and hides no hook on one
+    without."""
     shipped = SHIPPED[name]
     assert validated(shipped) is True
-    market = HOSTS[shipped.host].ingest(Memory(shipped.tree))
-    (plugin,) = market.plugins
-    files = [each.path for each in plugin.components if isinstance(each, Hooks)]
-    others = tuple(each for each in plugin.components if not isinstance(each, Hooks))
-    stop = Stop(
-        payload=Payload.SNAKE_CASE, command=Command("true", "test"), timeout=None, status=None
-    )
-    path, kept = (files[0], others) if in_place else ("stated.json", plugin.components)
-    components = (*kept, HookBindings("stated", path, (stop,)))
-    stating = replace(market, plugins=(replace(plugin, components=components),))
+    host = HostName(shipped.host.value)
+    market = HOSTS[host].ingest(Memory(shipped.tree))
+    used = used_features(host, shipped.tree)
+    given = market
 
-    def given(_host: Host, _root: Root) -> Marketplace:
-        return stating
+    def ingest(_host: Host, _root: Root) -> Marketplace:
+        return given
 
-    for host in (HostName(shipped.host.value), HostName.AMP, HostName.PI):
-        monkeypatch.setattr(type(HOSTS[host]), "ingest", given)
-        used = used_features(host, shipped.tree)
-        verdict = judge(RECORDS[shipped.host], TABLE, VERSION, used).verdict
-        assert isinstance(verdict, Unverified), host
-        assert Unproven.HOOK_BINDINGS in verdict.unproven, host
-        if in_place:
-            assert not used.hooks, host
-        elif host is HostName(shipped.host.value):
-            assert verdict.unproven == {Unproven.HOOK_BINDINGS}
+    for each in (host, HostName.AMP, HostName.PI):
+        monkeypatch.setattr(type(HOSTS[each]), "ingest", ingest)
+    for bare in (HostName.AMP, HostName.PI):
+        unproven = used_features(bare, shipped.tree).unproven
+        for kind in {hooks.kind for plugin in market.plugins for hooks in hook_components(plugin)}:
+            assert Unproven(kind.value) in unproven
+    given = as_files(market)
+    assert used_features(host, shipped.tree) == used
+    assert used.hooks
 
 
 def test_the_docs_list_each_way_to_give_hooks_that_can_be_validated() -> None:

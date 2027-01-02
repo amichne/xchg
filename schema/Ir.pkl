@@ -276,8 +276,9 @@ class HookFile extends Placed {
   kind: "HOOKS"
 }
 
-/// Hooks without a host. No file of the source states them, so there is no `source`. `path` is
-/// the file that a host with one hook file for each component gets.
+/// Hooks without a host. The IR states them itself, so there is no `source` and no file is read.
+/// An ingest gives them for a hook file that xchg writes back with the same bytes. `path` is the
+/// file that a host with one hook file for each component gets.
 class HookBindings extends Unit {
   kind: "HOOK_BINDINGS"
   bindings: Hooks.HookBindings(!this.bindings.isEmpty)
@@ -311,6 +312,12 @@ const function ownHookPaths(components: List<Component>): Boolean =
     .filterIsInstance(HookBindings)
     .every((hooks) -> components.count((c) -> c.path == hooks.path) == 1)
 
+/// Whether no support file has the path of a `HookBindings`.
+const function freeHookPaths(components: List<Component>, files: List<FileRef>): Boolean =
+  components
+    .filterIsInstance(HookBindings)
+    .every((hooks) -> files.every((file) -> file.path != hooks.path))
+
 class Plugin {
   name: Identity
   source: Source
@@ -335,7 +342,11 @@ class Plugin {
     preloadsOwnSkills(toList()),
     ownHookPaths(toList())
   )
-  files: Listing<FileRef>(isEmpty || source is ComposedSource)
+  /// No file has the path of a `HookBindings`.
+  files: Listing<FileRef>(
+    isEmpty || source is ComposedSource,
+    freeHookPaths(components.toList(), toList())
+  )
   /// Host-owned values keyed by host, then by section, kept for lossless return. Pkl code writes
   /// each key as an entry: `extensions { ["claude"] { … } }`.
   extensions: Mapping<String, Any>

@@ -1497,7 +1497,7 @@ class NotNormal(Enum):
 def normal_form(host: HookHost, data: bytes) -> tuple[Binding, *tuple[Binding, ...]] | NotNormal:
     """The bindings of a file that `render` gives back with the same bytes, or why there are none.
 
-    No ingest calls this yet.
+    An ingest asks it for each hook file that its host registers.
     """
     try:
         entries = parse(host, data)

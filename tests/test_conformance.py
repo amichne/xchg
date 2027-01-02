@@ -26,6 +26,7 @@ from support import (
 )
 
 from xchg import invocation, ir
+from xchg.discovery import CLAUDE_HOOKS, COPILOT_HOOKS
 from xchg.findings import Code, Finding
 from xchg.hosts import HOSTS, amp, claude, codex, copilot, pi
 from xchg.hosts.base import skill_at
@@ -340,11 +341,34 @@ no longer rejects fails the test.
 
 def names(finding: Finding, component: ir.Component, *, stored: bool) -> bool:
     """Whether a finding tells the reader that the target registers this component."""
-    kind, path = component.kind, component.path
+    kind, path = registers(component)
     if finding.code is Code.DERIVED:
         return finding.subject == (path if kind is ir.Kind.SKILL else f"{kind.value} {path}")
     written = finding.code is Code.REWRITTEN and finding.subject == path and not stored
     return written and kind in WRITTEN and WRITTEN[kind] in finding.detail
+
+
+ONE_DOCUMENT = {"claude": CLAUDE_HOOKS, "copilot": COPILOT_HOOKS}
+"""Where a host gets one hook file for several components, or for each component of another host."""
+
+
+def states_bindings(origin: ir.Plugin, component: ir.Component, target: str) -> bool:
+    """Whether a hook file of the target holds only bindings of the source.
+
+    A document that also has the hooks of a file is no such one, so a finding must name it.
+    `test_project_hook_bindings.py` accounts for every hook in such a file.
+    """
+    bindings = {hooks.path for hooks in origin.of(ir.HookBindings)}
+    if not isinstance(component, ir.Hooks | ir.HookBindings) or not bindings:
+        return False
+    merged = component.path == ONE_DOCUMENT.get(target) and not origin.of(ir.Hooks)
+    return merged or component.path in bindings
+
+
+def registers(component: ir.Component) -> tuple[ir.Kind, str]:
+    """What a host registers for a component. An ingest reads a hook file as one of two kinds."""
+    hooks = component.kind is ir.Kind.HOOK_BINDINGS
+    return ir.Kind.HOOKS if hooks else component.kind, component.path
 
 
 def silent_activations(case: Path, target: str) -> set[str] | None:
@@ -360,13 +384,14 @@ def silent_activations(case: Path, target: str) -> set[str] | None:
     origins = {plugin.name: plugin for plugin in source.plugins}
     silent: set[str] = set()
     for plugin in HOSTS[target].ingest(Memory(projection.files)).plugins:
-        known = {(component.kind, component.path) for component in origins[plugin.name].components}
+        known = {registers(component) for component in origins[plugin.name].components}
         files = stored(case / "input", origins[plugin.name])
         findings = [f for f in projection.findings if f.plugin == plugin.name]
         silent |= {
             f"{plugin.name}: {component.kind.value} {component.path}"
             for component in plugin.components
-            if (component.kind, component.path) not in known
+            if registers(component) not in known
+            and not states_bindings(origins[plugin.name], component, target)
             and not any(names(f, component, stored=component.path in files) for f in findings)
         }
     return silent

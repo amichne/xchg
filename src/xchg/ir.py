@@ -256,10 +256,11 @@ type SomeBindings = tuple[Binding, *tuple[Binding, ...]]
 
 @dataclass(frozen=True, slots=True)
 class HookBindings(_Unit):
-    """Hooks that no file of the source states, so the component has no `source`.
+    """Hooks that the IR states itself, so the component has no `source` and no file is read for it.
 
-    `path` is the file that a host with one hook file for each component gets. No other component
-    of the plugin has it.
+    An ingest gives them for a hook file that xchg writes back with the same bytes. `path` is the file
+    that a host with one hook file for each component gets. No other component and no support file of
+    the plugin has it.
     """
 
     kind: ClassVar[Kind] = Kind.HOOK_BINDINGS
@@ -342,7 +343,9 @@ def admit_preloads(plugin: str, agents: Iterable[Agent], skills: AbstractSet[str
 
 
 def _admit_hook_paths(plugin: Plugin) -> None:
-    """Reject a component at the path of a `HookBindings`, whose file a projection would write.
+    """Reject another use of the path of a `HookBindings`, whose file a projection would write.
+
+    A directory in `files` can also hold a file at the path. Only a projection reads it.
 
     Ingest and `decode` both build a `Plugin`, so neither can go around this check.
     """
@@ -354,6 +357,12 @@ def _admit_hook_paths(plugin: Plugin) -> None:
                 "DUPLICATE_HOOKS",
                 f"{plugin.name}: {kinds} components share the path {hooks.path!r}, which is for "
                 "the hooks of one HOOK_BINDINGS component",
+            )
+        if any(file.path == hooks.path for file in plugin.files):
+            raise Rejected(
+                "OUTPUT_CONFLICT",
+                f"{plugin.name}: 'files' names the path {hooks.path!r}, which is for the hooks of "
+                "one HOOK_BINDINGS component",
             )
 
 

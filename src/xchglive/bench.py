@@ -74,7 +74,7 @@ class NoReport(StrEnum):
     DOWNLOAD_FAILED = "DOWNLOAD_FAILED"
     """npm did not get the version. Its publisher can cause that too, so it counts as a run."""
     INSTALL_UNREADABLE = "INSTALL_UNREADABLE"
-    """Nobody could say which files the version has, so nothing of it starts."""
+    """Nobody could say which files the version has, so no case of it runs."""
     NO_REPORT = "NO_REPORT"
     """The command ended in another way than `bin/live` does after its last case."""
     TIMED_OUT = "TIMED_OUT"
@@ -102,7 +102,7 @@ class Expired:
 
 @dataclass(frozen=True, slots=True)
 class NoInstall:
-    """Nothing of the version may start."""
+    """No case of the version may run."""
 
     gap: Gap
     code: NoReport
@@ -142,6 +142,10 @@ class Places:
     user: str
     record: Path
     """The checkout of the record branch."""
+
+
+def _unwritable(folder: Path, error: OSError) -> Rejected:
+    return Rejected("HOSTS_UNWRITABLE", f"{folder}: {error.strerror}")
 
 
 def _identified(output: bytes) -> Artifact | NoInstall:
@@ -188,7 +192,10 @@ class HostBench:
     def check_sandbox(self) -> None:
         """Start a command without a host, where no file of a host is. So no version is at fault."""
         empty = self._places.hosts / "empty"
-        empty.mkdir(parents=True, exist_ok=True)
+        try:
+            empty.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            raise _unwritable(empty, error) from error
         ended = self._sandboxed(_Mode.RUN, empty, "--help")
         if not isinstance(ended, Ended) or ended.code:
             raise Rejected("SANDBOX_UNUSABLE", "The log says which check of the sandbox failed")
@@ -200,7 +207,7 @@ class HostBench:
         """Run every case. A run without a report that fits counts as one that gave no result."""
         ready = self._installed(host, version)
         if isinstance(ready.files, NoInstall):
-            return self._without(ready, ready.files.code, StopCode.FAILED)
+            return self._inconclusive(ready, StopCode.FAILED)
         named = ("--host", f"{host}={version}")
         ended = self._sandboxed(
             _Mode.RUN, ready.folder, "--skip-tool-hooks", *named, "--report", "-"
@@ -212,6 +219,7 @@ class HostBench:
                 try:
                     return self._report(ready, output)
                 except Rejected as error:
+                    self.check_sandbox()  # Its probe ends with 1 too.
                     return self._without(ready, error.code, StopCode.FAILED)
             case Ended():
                 self.check_sandbox()
@@ -233,9 +241,10 @@ class HostBench:
             except FileExistsError as error:
                 raise Rejected("HOSTS_NOT_EMPTY", f"{folder} is there already") from error
             except OSError as error:
-                raise Rejected("HOSTS_UNWRITABLE", f"{folder}: {error.strerror}") from error
+                raise _unwritable(folder, error) from error
             files = self._install(folder, f"{host}={version}")
             if isinstance(files, NoInstall):
+                self.lost.append(Lost(version, files.code))
                 self._remove(folder)
             self._ready[version] = Ready(host, version, folder, files)
         return self._ready[version]
@@ -292,6 +301,9 @@ class HostBench:
 
     def _without(self, ready: Ready, code: str, stop: StopCode) -> report.HostReport:
         self.lost.append(Lost(ready.version, code))
+        return self._inconclusive(ready, stop)
+
+    def _inconclusive(self, ready: Ready, stop: StopCode) -> report.HostReport:
         runs = tuple(
             report.CaseRun(side.case, Inconclusive(stop)) for side in self._own(ready.host)
         )

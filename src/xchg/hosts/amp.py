@@ -2,9 +2,9 @@
 
 The entrypoint registers every skill and returns every instruction file as hidden
 context when an agent starts, read directly or through a producer-supplied loader
-module (`extensions.amp.entrypoint.instructionLoader`). Agents, commands, hooks, and MCP files are copied as
-reference material. The shapes follow Slopsentral's published `harness/amp` output;
-native Amp discovery is unverified here.
+module (`extensions.amp.entrypoint.instructionLoader`). Agents, commands, `HOOKS` files, and MCP files
+are copied as reference material. Hooks that the IR states as bindings are dropped. The shapes follow
+Slopsentral's published `harness/amp` output; native Amp discovery is unverified here.
 
 Ingest accepts only an `index.js` that this module would generate: it parses the
 registered lists, regenerates the file, and requires identical bytes.
@@ -17,7 +17,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from xchg.discovery import Named
+from xchg.discovery import AMP_ENTRYPOINT as ENTRYPOINT
+from xchg.discovery import PACKAGE, Named
 from xchg.findings import Code
 from xchg.hosts.base import (
     AMP,
@@ -30,7 +31,6 @@ from xchg.hosts.base import (
     component_file,
     kept_keys,
     locked,
-    not_projected,
     plugin_from,
     redundant_fields,
     section,
@@ -71,8 +71,6 @@ if TYPE_CHECKING:
     from xchg.paths import Root
 
 CATALOG = AMP.layout.catalog
-ENTRYPOINT = "index.js"
-PACKAGE = "package.json"
 DESCRIPTION_LIMIT = 300
 GUIDANCE = "skillResultGuidance"
 LOADER = "instructionLoader"
@@ -329,7 +327,7 @@ class Amp:
                 case Skill() | Instruction():
                     pass
                 case HookBindings():
-                    raise not_projected(component)
+                    build.lose_bindings(plugin, component, "amp registers no hook from a bundle")
                 case Agent() | Command() | Hooks() | Mcp():
                     build.note(
                         plugin.name,

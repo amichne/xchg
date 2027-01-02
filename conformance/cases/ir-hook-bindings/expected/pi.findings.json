@@ -1,0 +1,20 @@
+[
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "hooks/conduct.hooks.json",
+    "detail": "the Pi extension of xchg does not serve hooks yet, so no file there has these 3 hooks"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "hooks/guard.hooks.json",
+    "detail": "the Pi extension of xchg does not serve hooks yet, so no file there has these 2 hooks"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "hooks/route.hooks.json",
+    "detail": "the Pi extension of xchg does not serve hooks yet, so no file there has these 2 hooks"
+  }
+]
