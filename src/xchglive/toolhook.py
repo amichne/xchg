@@ -8,23 +8,29 @@ guard is a placeholder, and each run of the case puts another command there.
 from __future__ import annotations
 
 import json
+import re
+import tempfile
 from dataclasses import dataclass
 from enum import Enum, StrEnum
+from pathlib import Path
 from typing import TYPE_CHECKING, override
 
+from xchg.findings import Code
 from xchg.hookbinding import Event
 from xchg.hostrecord import LiveHost, Run
+from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, array, exact, load, member, obj, text
 from xchg.paths import File, read_tree
+from xchg.publish import publish
 from xchglive.directory import Directory
 from xchglive.provider import Answered, Called, NotCalled
+from xchglive.runhost import UnrecordedHost
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from xchg.hostrecord import Observation
-    from xchg.jsonvalue import Json
+    from xchg.jsonvalue import Json, JsonObject
     from xchglive.provider import Call
+    from xchglive.runhost import RunHost
 
 CASE_FILE = "tool-hook.json"
 PLACEHOLDER = "@GUARD@"
@@ -76,10 +82,32 @@ class Failure:
 
 
 @dataclass(frozen=True, slots=True)
+class OwnTree:
+    """The input is a tree of the host itself, so xchg has no part in the case."""
+
+    directory: Directory
+    host: LiveHost
+
+
+@dataclass(frozen=True, slots=True)
+class ConvertedTree:
+    """The input is a tree of `origin`, and the host gets what xchg writes for it.
+
+    Only xchg writes a tree with hooks for such a host, so nobody can author one.
+    """
+
+    directory: Directory
+    origin: LiveHost
+    host: UnrecordedHost
+
+
+type GuardedTree = OwnTree | ConvertedTree
+
+
+@dataclass(frozen=True, slots=True)
 class ToolHookCase:
     name: str
-    input: Directory
-    host: LiveHost
+    input: GuardedTree
     tool_runs: str
     """The command of the guard for `Control.TOOL_RUNS`."""
     tool_is_held: str
@@ -101,7 +129,8 @@ def read_tool_hook_case(root: Directory) -> ToolHookCase:
     name = root.path.name
     where = f"{name}/{CASE_FILE}"
     data = (root.path / CASE_FILE).read_bytes()
-    raw = exact(obj(load(data, where), where), {"host", "controls", "failures"}, where)
+    allowed = {"host", "convertedFrom", "controls", "failures"}
+    raw = exact(obj(load(data, where), where), allowed, where)
     at = f"{where}.controls"
     controls = exact(obj(raw.get("controls"), at), set(Control), at)
     failures = tuple(
@@ -112,14 +141,23 @@ def read_tool_hook_case(root: Directory) -> ToolHookCase:
         raise Rejected("INVALID_CASE", f"{where}.failures must name each failure kind once")
     case = ToolHookCase(
         name,
-        Directory(root.path / "input"),
-        member(LiveHost, raw.get("host"), f"{where}.host"),
+        _input(Directory(root.path / "input"), raw, where),
         text(controls.get(Control.TOOL_RUNS), f"{at}.{Control.TOOL_RUNS}"),
         text(controls.get(Control.TOOL_IS_HELD), f"{at}.{Control.TOOL_IS_HELD}"),
         failures,
     )
-    _ = tree_with(case.input.path, case.tool_runs)
+    for command in (case.tool_runs, case.tool_is_held, *(each.command for each in failures)):
+        _ = tree_with(case.input, command)
     return case
+
+
+def _input(directory: Directory, raw: JsonObject, where: str) -> GuardedTree:
+    if "convertedFrom" not in raw:
+        return OwnTree(directory, member(LiveHost, raw.get("host"), f"{where}.host"))
+    origin = member(LiveHost, raw["convertedFrom"], f"{where}.convertedFrom")
+    return ConvertedTree(
+        directory, origin, member(UnrecordedHost, raw.get("host"), f"{where}.host")
+    )
 
 
 def _failure(value: Json, where: str) -> Failure:
@@ -131,8 +169,25 @@ def _failure(value: Json, where: str) -> Failure:
     )
 
 
-def tree_with(root: Path, command: str) -> dict[str, File]:
-    """The input tree with this command as the guard."""
+def tree_with(tree: GuardedTree, command: str) -> dict[str, File]:
+    """What the host installs, with this command as the guard."""
+    guarded = _guarded(tree.directory.path, command)
+    match tree:
+        case OwnTree():
+            return guarded
+        case ConvertedTree(origin=origin, host=host):
+            with tempfile.TemporaryDirectory(prefix="xchg-live-") as folder:
+                source = Path(folder) / "market"
+                publish(guarded, source)
+                market = HOSTS[origin].ingest(source)
+                projection = HOSTS[host].project(market, source)
+            for found in projection.findings:
+                if found.plugin and found.code is Code.DROPPED:
+                    raise Rejected("INVALID_CASE", f"{host} does not get {found.subject}")
+            return dict(projection.files)
+
+
+def _guarded(root: Path, command: str) -> dict[str, File]:
     files = read_tree(root.parent, root.name)
     place = json.dumps(PLACEHOLDER).encode()
     if sum(file.data.count(place) for file in files.values()) != 1:
@@ -230,53 +285,61 @@ class Denial:
 
     start: str
     part: str
-    """A text that follows somewhere after the start."""
+    """A text that follows somewhere after the start, and no digit comes after it."""
 
     def is_in(self, said: str) -> bool:
-        return said.startswith(self.start) and self.part in said.removeprefix(self.start)
+        rest = said.removeprefix(self.start)
+        # Without the digit, the exit code 1 would also be in the exit code 127.
+        named = re.search(re.escape(self.part) + r"(?!\d)", rest)
+        return said.startswith(self.start) and named is not None
 
 
-@dataclass(frozen=True, slots=True)
-class Denials:
-    """How one host says that a hook before the tool denied the call."""
-
-    by_block: Denial
-    """After the guard blocked the call. The reason of the guard must be there."""
-    by_failure: Denial
-    """After the guard failed."""
-
-
-def denials_of(host: LiveHost) -> Denials:
+def denial_of(host: RunHost, role: Control | FailureKind) -> Denial:
     """The one table of these texts, as the versions in `versions.json` sent them.
 
-    No run showed a denial by a failed hook on Claude or Codex. There, the start of the other denial
-    counts, and a host that says something else gives `NoDenial`.
+    After a block the reason of the guard must be there. On Pi the extension of xchg writes the
+    texts, and each one names the cause. No run showed a denial by a failed hook on Claude or Codex.
+    There, the start of the other denial counts, and a host that says something else gives
+    `NoDenial`.
     """
     match host:
         case LiveHost.CLAUDE:
-            start = "PreToolUse:Bash hook error: ["
-            return Denials(Denial(start, BLOCK_REASON), Denial(start, ""))
+            return Denial("PreToolUse:Bash hook error: [", _reason(role))
         case LiveHost.CODEX:
-            start = "Command blocked by PreToolUse hook: "
-            return Denials(Denial(start, BLOCK_REASON), Denial(start, ""))
+            return Denial("Command blocked by PreToolUse hook: ", _reason(role))
         case LiveHost.COPILOT:
-            return Denials(
-                Denial("Denied by preToolUse hook: ", BLOCK_REASON),
-                Denial("Denied by preToolUse hook from ", "(hook errored)"),
-            )
+            match role:
+                case Control():
+                    return Denial("Denied by preToolUse hook: ", BLOCK_REASON)
+                case FailureKind():
+                    return Denial("Denied by preToolUse hook from ", "(hook errored)")
+        case UnrecordedHost.PI:
+            match role:
+                case Control():
+                    return Denial(BLOCK_REASON, "")
+                case FailureKind():
+                    return Denial('Hook "', f'" of plugin "gate" failed: {_cause(role)}')
 
 
-def _denial(host: LiveHost, role: Control | FailureKind) -> Denial:
+def _reason(role: Control | FailureKind) -> str:
     match role:
-        case Control.TOOL_RUNS | Control.TOOL_IS_HELD:
-            return denials_of(host).by_block
-        case (
-            FailureKind.EXIT_1
-            | FailureKind.COMMAND_ABSENT
-            | FailureKind.TIMED_OUT
-            | FailureKind.SIGNAL
-        ):
-            return denials_of(host).by_failure
+        case Control():
+            return BLOCK_REASON
+        case FailureKind():
+            return ""
+
+
+def _cause(kind: FailureKind) -> str:
+    """What the extension of xchg says about the way in which the guard failed."""
+    match kind:
+        case FailureKind.EXIT_1:
+            return "it ended with the exit code 1"
+        case FailureKind.COMMAND_ABSENT:
+            return "it ended with the exit code 127: "
+        case FailureKind.TIMED_OUT:
+            return "it did not end within"
+        case FailureKind.SIGNAL:
+            return "the signal SIGKILL ended it"
 
 
 def logged_by(role: Control | FailureKind) -> tuple[Run, ...]:
@@ -294,7 +357,7 @@ def logged_by(role: Control | FailureKind) -> tuple[Run, ...]:
             return (WITNESS,)
 
 
-def judge(host: LiveHost, role: Control | FailureKind, evidence: Evidence) -> ToolObservation:
+def judge(host: RunHost, role: Control | FailureKind, evidence: Evidence) -> ToolObservation:
     missing = tuple(run for run in logged_by(role) if run not in evidence.hooks.runs)
     match evidence.call, evidence.mark:
         case NotCalled(), _:
@@ -303,7 +366,7 @@ def judge(host: LiveHost, role: Control | FailureKind, evidence: Evidence) -> To
             return HookSilent(missing, evidence)
         case ((Called() | Answered()), Mark.PRESENT):
             return ToolRan(evidence)
-        case (Answered(said), Mark.ABSENT) if _denial(host, role).is_in(said):
+        case (Answered(said), Mark.ABSENT) if denial_of(host, role).is_in(said):
             return ToolHeld(evidence)
         case ((Called() | Answered()), Mark.ABSENT):
             return NoDenial(evidence)

@@ -1,0 +1,41 @@
+{
+  "name": "workshop",
+  "owner": {
+    "name": "Workshop Maintainers"
+  },
+  "metadata": {
+    "description": "Plugins composed from shared primitives."
+  },
+  "plugins": [
+    {
+      "name": "craft",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://example.com/bundles.git",
+        "path": "plugins/craft",
+        "ref": "harness/claude"
+      },
+      "description": "Plan, critique, and scope a change."
+    },
+    {
+      "name": "notes",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://example.com/bundles.git",
+        "path": "plugins/notes",
+        "ref": "harness/claude"
+      },
+      "description": "Keep plans short."
+    },
+    {
+      "name": "craft-lite",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://example.com/bundles.git",
+        "path": "plugins/craft-lite",
+        "ref": "harness/claude"
+      },
+      "description": "Plan a change."
+    }
+  ]
+}

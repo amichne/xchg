@@ -1,0 +1,17 @@
+{
+  "name": "tools",
+  "owner": {
+    "name": "tools"
+  },
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://example.com/bundles.git",
+        "path": "kit",
+        "ref": "harness/claude"
+      }
+    }
+  ]
+}

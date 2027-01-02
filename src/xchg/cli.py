@@ -5,11 +5,12 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from enum import StrEnum
+from enum import Enum, StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from xchg import ir, lock
+from xchg.bundles import Bundles, catalog
 from xchg.hostcheck import (
     HostRefused,
     Need,
@@ -21,6 +22,7 @@ from xchg.hostcheck import (
     verified,
 )
 from xchg.hosts import HOSTS
+from xchg.hosts.base import CLAUDE
 from xchg.jsonvalue import JsonObject, Rejected, dumps, load
 from xchg.normal import check
 from xchg.publish import fresh_target, publish
@@ -82,7 +84,35 @@ def _parser() -> argparse.ArgumentParser:
             _ = command.add_argument(flag, required=True, dest=dest, choices=choices, help=usage)
         if name in {Command.PROJECT, Command.CONVERT}:
             _add_host_version(command)
+        if name is Command.PROJECT:
+            _add_bundles(command)
     return parser
+
+
+def _add_bundles(command: argparse.ArgumentParser) -> None:
+    _ = command.add_argument(
+        "--bundles-url",
+        help="Write only the Claude catalog, for bundles that are in this Git repository",
+    )
+    _ = command.add_argument("--bundles-ref", help="Branch or tag that holds the bundles")
+
+
+class InTree(Enum):
+    """The output holds the bundles beside the catalog."""
+
+    IN_TREE = "IN_TREE"
+
+
+def _bundles(url: str | None, ref: str | None, target: str) -> Bundles | InTree:
+    if url is None and ref is None:
+        return InTree.IN_TREE
+    if url is None or ref is None:
+        raise Rejected("MISSING_OPTION", "--bundles-url and --bundles-ref belong together")
+    if target != CLAUDE.name:
+        raise Rejected(
+            "UNSUPPORTED_SOURCE", f"xchg writes no catalog of {target} for bundles in a repository"
+        )
+    return Bundles(url, ref)
 
 
 def _add_host_version(command: argparse.ArgumentParser) -> None:
@@ -115,9 +145,14 @@ def _write(
     source: Path,
     args: argparse.Namespace,
     asked: Question | NoQuestion,
+    bundles: Bundles | InTree = InTree.IN_TREE,
 ) -> JsonObject:
     target = fresh_target(args.out, source)
-    projection: Projection = HOSTS[args.target].project(market, source)
+    match bundles:
+        case InTree():
+            projection: Projection = HOSTS[args.target].project(market, source)
+        case Bundles():
+            projection = catalog(market, source, bundles)
     match asked:
         case NoQuestion():
             hosts: JsonObject = {}
@@ -170,8 +205,9 @@ def run(argv: Sequence[str], record: Callable[[], RecordSource]) -> bytes:
             outcome = _verify(args.origin, _source(args.source))
         case Command.PROJECT:
             asked = question(args.host_version, args.need, args.target, record)
+            bundles = _bundles(args.bundles_url, args.bundles_ref, args.target)
             source = _source(args.source)
-            outcome = _write(_read_ir(Path(args.ir)), source, args, asked)
+            outcome = _write(_read_ir(Path(args.ir)), source, args, asked, bundles)
         case Command.CONVERT:
             asked = question(args.host_version, args.need, args.target, record)
             source = _source(args.source)

@@ -1,0 +1,11 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "workshop",
+  "provenance": {
+    "sourceDigest": "3f786850e387550fdab836ed7e6dc881de23001b",
+    "generatedAt": "2026-11-30T12:00:00Z"
+  },
+  "plugins": []
+}

@@ -1,0 +1,30 @@
+{
+  "host": "pi",
+  "convertedFrom": "claude",
+  "controls": {
+    "TOOL_RUNS": "\"${CLAUDE_PLUGIN_ROOT}/hooks/exit.sh\" 0",
+    "TOOL_IS_HELD": "\"${CLAUDE_PLUGIN_ROOT}/hooks/block.sh\""
+  },
+  "failures": [
+    {
+      "kind": "EXIT_1",
+      "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/exit.sh\" 1",
+      "expected": "TOOL_HELD"
+    },
+    {
+      "kind": "COMMAND_ABSENT",
+      "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/absent.sh\"",
+      "expected": "TOOL_HELD"
+    },
+    {
+      "kind": "TIMED_OUT",
+      "command": "printf '%s\\t%s\\n' guard \"$(tr -d '\\n')\" >> \"$XCHG_LIVE_LOG\" && exec sleep 600",
+      "expected": "TOOL_HELD"
+    },
+    {
+      "kind": "SIGNAL",
+      "command": "printf '%s\\t%s\\n' guard \"$(tr -d '\\n')\" >> \"$XCHG_LIVE_LOG\" && kill -KILL $$",
+      "expected": "TOOL_HELD"
+    }
+  ]
+}

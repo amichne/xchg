@@ -6,6 +6,7 @@ Small scripts stand in for a host here. What a host does comes from `bin/live` a
 from __future__ import annotations
 
 import re
+import shutil
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -15,25 +16,29 @@ from support import EXECUTABLE, ROOT
 
 from xchg.hookbinding import Event
 from xchg.hostrecord import LiveHost, Observation, Run
-from xchg.jsonvalue import JsonObject, Rejected, dumps
+from xchg.jsonvalue import JsonObject, Rejected, array, dumps, load, obj
 from xchglive.cli import SECONDS
 from xchglive.directory import Directory
 from xchglive.driver import Failed, Setup, TimedOut, run_tool_hook
 from xchglive.hosts import driver_of
 from xchglive.install import Release, read_versions
+from xchglive.observation import LOG_VARIABLE
 from xchglive.provider import Answered, Called, NotCalled
+from xchglive.runhost import RUN_HOSTS, UnrecordedHost
 from xchglive.toolhook import (
     BLOCK_REASON,
     GUARD,
     PLACEHOLDER,
     WITNESS,
     Control,
+    ConvertedTree,
     Evidence,
     Failure,
     FailureKind,
     HookSilent,
     Mark,
     NoDenial,
+    OwnTree,
     ToolEnd,
     ToolHeld,
     ToolHookCase,
@@ -59,6 +64,7 @@ from xchglive.toolverdict import (
 if TYPE_CHECKING:
     from xchglive.driver import ToolOutcome
     from xchglive.provider import Call
+    from xchglive.runhost import RunHost
     from xchglive.toolhook import ToolObservation
 
 CASES = load_tool_hook_cases(Directory(ROOT / "conformance/live"))
@@ -77,6 +83,11 @@ ALONE = Observation((WITNESS,))
 CLAUDE_SAID = f'PreToolUse:Bash hook error: ["/plugin/block.sh"]: {BLOCK_REASON}'
 CODEX_SAID = f"Command blocked by PreToolUse hook: {BLOCK_REASON}"
 COPILOT_SAID = f"Denied by preToolUse hook: {BLOCK_REASON}"
+PI_FAILED = 'Hook "hooks" of plugin "gate" failed: '
+PI_ONE = PI_FAILED + "it ended with the exit code 1"
+PI_ABSENT = PI_FAILED + "it ended with the exit code 127: /bin/sh: 1: /plugin/absent.sh: not found"
+PI_LATE = PI_FAILED + "it did not end within 5 s"
+PI_KILLED = PI_FAILED + "the signal SIGKILL ended it"
 COPILOT_ERRORED = 'Denied by preToolUse hook from "gate@live" (hook errored)'
 
 
@@ -89,7 +100,8 @@ def read(root: Path, change: JsonObject, guard: str = f'["{PLACEHOLDER}"]') -> T
 
 def test_a_case_reads_its_parts(tmp_path: Path) -> None:
     case = read(tmp_path, {})
-    assert (case.host, case.tool_runs, case.tool_is_held) == (LiveHost.CLAUDE, "ok.sh", "block.sh")
+    assert case.input == OwnTree(Directory(tmp_path / "input"), LiveHost.CLAUDE)
+    assert (case.tool_runs, case.tool_is_held) == ("ok.sh", "block.sh")
     assert case.failures == (
         Failure(FailureKind.EXIT_1, "fail.sh", ToolEnd.TOOL_RAN),
         Failure(FailureKind.COMMAND_ABSENT, "absent.sh", ToolEnd.TOOL_HELD),
@@ -105,6 +117,9 @@ ONE: JsonObject = {"kind": "EXIT_1", "command": "fail.sh", "expected": "TOOL_RAN
     ("change", "code"),
     [
         ({"host": "pi"}, "INVALID_SHAPE"),
+        ({"host": "pi", "convertedFrom": "pi"}, "INVALID_SHAPE"),
+        ({"host": "amp", "convertedFrom": "claude"}, "INVALID_SHAPE"),
+        ({"host": "codex", "convertedFrom": "claude"}, "INVALID_SHAPE"),
         ({"controls": {"TOOL_RUNS": "ok.sh"}}, "INVALID_SHAPE"),
         ({"controls": {"TOOL_IS_HELD": "block.sh"}}, "INVALID_SHAPE"),
         ({"failures": [ONE]}, "INVALID_CASE"),
@@ -131,7 +146,7 @@ def test_the_tree_has_one_place_for_the_guard(guard: str, tmp_path: Path) -> Non
 
 def test_the_guard_is_one_json_string_in_the_tree(tmp_path: Path) -> None:
     case = read(tmp_path, {})
-    tree = tree_with(case.input.path, '"$ROOT/a b.sh" 1')
+    tree = tree_with(case.input, '"$ROOT/a b.sh" 1')
     assert tree["hooks.json"].data == b'["\\"$ROOT/a b.sh\\" 1"]'
 
 
@@ -139,11 +154,14 @@ def test_the_guard_is_one_json_string_in_the_tree(tmp_path: Path) -> None:
 def test_a_shipped_case_names_scripts_that_are_there_and_one_that_is_not(
     case: ToolHookCase,
 ) -> None:
-    files = tree_with(case.input.path, case.tool_runs)
+    files = tree_with(case.input, case.tool_runs)
     scripts = {Path(path).name for path, file in files.items() if file.mode & EXECUTABLE}
     for command in (case.tool_runs, case.tool_is_held, *(f.command for f in case.failures)):
         found = re.search(r"/([a-z-]+\.sh)", command)
-        assert found is not None
+        if found is None:
+            assert "guard" in command
+            assert LOG_VARIABLE in command
+            continue
         absent = [f for f in case.failures if f.kind is FailureKind.COMMAND_ABSENT]
         assert (found[1] in scripts) is (command != absent[0].command)
 
@@ -157,15 +175,37 @@ def test_a_guard_that_times_out_can_end_in_no_other_way(case: ToolHookCase) -> N
     assert int(wait[1]) > SECONDS
     stated = [
         int(number)
-        for file in tree_with(case.input.path, late.command).values()
+        for file in tree_with(case.input, late.command).values()
         for number in re.findall(rb'"timeout(?:Sec)?": (\d+)', file.data)
     ]
     assert len(stated) == 1
     assert stated[0] < SECONDS / 2
 
 
-def test_each_live_host_has_a_tool_hook_case() -> None:
-    assert {case.host for case in CASES} == set(LiveHost)
+def test_each_host_of_bin_live_has_a_tool_hook_case() -> None:
+    assert {case.input.host for case in CASES} == set(RUN_HOSTS)
+
+
+def test_the_case_of_pi_starts_it_with_the_tree_that_xchg_writes() -> None:
+    (case,) = [case for case in CASES if case.input.host is UnrecordedHost.PI]
+    assert isinstance(case.input, ConvertedTree)
+    files = tree_with(case.input, case.tool_is_held)
+    (data,) = [file.data for path, file in files.items() if path.endswith("xchg/plugin.json")]
+    assert b"/hooks/block.sh" in data
+    assert b"/hooks/record.sh" in data
+
+
+def test_a_command_that_the_conversion_drops_rejects_the_case(tmp_path: Path) -> None:
+    """Without the guard on the host, the tool would run and look like a failure that allows it."""
+    case = tmp_path / "case"
+    _ = shutil.copytree(ROOT / "conformance/live/pi-failed-tool-hook", case)
+    spec = obj(load((case / "tool-hook.json").read_bytes(), "case"), "case")
+    failures = [obj(each, "case") for each in array(spec["failures"], "case")]
+    failures[1]["command"] = '"${CLAUDE_PLUGIN_ROOT}/hooks/absent.sh" && true'
+    _ = (case / "tool-hook.json").write_bytes(dumps({**spec, "failures": [*failures]}))
+    with pytest.raises(Rejected) as outcome:
+        _ = read_tool_hook_case(Directory(case))
+    assert outcome.value.code == "INVALID_CASE"
 
 
 @pytest.mark.parametrize(
@@ -206,6 +246,17 @@ def test_one_session_shows_one_thing_and_keeps_its_evidence(
     [
         (LiveHost.CLAUDE, Control.TOOL_IS_HELD, CLAUDE_SAID, ToolHeld),
         (LiveHost.CODEX, Control.TOOL_IS_HELD, CODEX_SAID, ToolHeld),
+        (UnrecordedHost.PI, Control.TOOL_IS_HELD, BLOCK_REASON, ToolHeld),
+        (UnrecordedHost.PI, FailureKind.EXIT_1, PI_ONE, ToolHeld),
+        (UnrecordedHost.PI, FailureKind.COMMAND_ABSENT, PI_ABSENT, ToolHeld),
+        (UnrecordedHost.PI, FailureKind.TIMED_OUT, PI_LATE, ToolHeld),
+        (UnrecordedHost.PI, FailureKind.SIGNAL, PI_KILLED, ToolHeld),
+        # A failure of another kind than the one that the case asks about is no result of it.
+        (UnrecordedHost.PI, FailureKind.EXIT_1, PI_ABSENT, NoDenial),
+        (UnrecordedHost.PI, FailureKind.TIMED_OUT, PI_ABSENT, NoDenial),
+        (UnrecordedHost.PI, FailureKind.SIGNAL, PI_ONE, NoDenial),
+        (UnrecordedHost.PI, Control.TOOL_IS_HELD, PI_ONE, NoDenial),
+        (UnrecordedHost.PI, FailureKind.EXIT_1, BLOCK_REASON, NoDenial),
         (LiveHost.COPILOT, Control.TOOL_IS_HELD, COPILOT_SAID, ToolHeld),
         (LiveHost.COPILOT, FailureKind.EXIT_1, COPILOT_ERRORED, ToolHeld),
         (LiveHost.COPILOT, FailureKind.COMMAND_ABSENT, COPILOT_ERRORED, ToolHeld),
@@ -214,12 +265,12 @@ def test_one_session_shows_one_thing_and_keeps_its_evidence(
         (LiveHost.CODEX, Control.TOOL_IS_HELD, COPILOT_SAID, NoDenial),
         (LiveHost.CLAUDE, Control.TOOL_IS_HELD, CLAUDE_SAID.replace(BLOCK_REASON, ""), NoDenial),
         (LiveHost.CODEX, FailureKind.EXIT_1, f"touch: {CODEX_SAID}", NoDenial),
-        *((host, role, "No such tool", NoDenial) for host in LiveHost for role in FailureKind),
-        *((host, Control.TOOL_IS_HELD, "No such tool", NoDenial) for host in LiveHost),
+        *((host, role, "No such tool", NoDenial) for host in RUN_HOSTS for role in FailureKind),
+        *((host, Control.TOOL_IS_HELD, "No such tool", NoDenial) for host in RUN_HOSTS),
     ],
 )
 def test_a_call_is_held_only_when_the_host_says_that_a_hook_denied_it(
-    host: LiveHost,
+    host: RunHost,
     role: Control | FailureKind,
     said: str,
     expected: type[ToolObservation],
@@ -230,7 +281,7 @@ def test_a_call_is_held_only_when_the_host_says_that_a_hook_denied_it(
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
 def test_the_blocking_guard_of_a_case_gives_the_reason_of_the_table(case: ToolHookCase) -> None:
-    [script] = case.input.path.rglob("block.sh")
+    [script] = case.input.directory.path.rglob("block.sh")
     assert BLOCK_REASON in script.read_text()
 
 

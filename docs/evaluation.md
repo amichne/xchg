@@ -1732,6 +1732,23 @@ tree for a fact that its host cannot express, and `UNSUPPORTED` reports the loss
 | MODEL_ONLY | true | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
 | MODEL_ONLY | true | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
 
+### A catalog for bundles on a branch
+
+`project --to claude` with `--bundles-url` and `--bundles-ref` writes the catalog and its lock, and no
+bundle. `bundles.py` first makes the whole projection, so the findings are the same and each entry has the
+same keys. It then replaces the place of each bundle with a `git-subdir` source that has the URL, the ref, and
+the same directory. A plugin that has a remote source already keeps it. `conformance/bundles/` holds the cases:
+`case.json` names a case of `conformance/cases/`, the URL, and the ref.
+
+The place of the bundles is an option and no value of the IR, because it says where one run publishes its
+output, and the IR says what the plugins are. Only Claude has the option. Every other target rejects with
+`UNSUPPORTED_SOURCE`. Without one of the two options, xchg rejects with `MISSING_OPTION`.
+
+No run of `bin/live` installs a plugin from a `git-subdir` source, because a live case has no network. That
+Claude takes the four keys `source`, `url`, `path`, and `ref` comes from
+<https://code.claude.com/docs/en/plugins/marketplace-reference>, read on 2027-01-02. It is unverified here.
+With `--host-version`, xchg judges the catalog alone, and not the hooks and agents of the bundles.
+
 ### How a plugin looks in a list
 
 `presentation` of a plugin holds six optional values. It is absent when the plugin states none. No value
@@ -2412,7 +2429,7 @@ one evidence, and an assumption is none. So a new side needs evidence before the
 | Claude | `ALLOWS` | `Documentation`: its [hook reference](https://code.claude.com/docs/en/hooks), read on 2027-01-01; `Measured`: `claude-failed-tool-hook` |
 | Codex | `ALLOWS` | `Measured`: `codex-failed-tool-hook` |
 | Copilot | `BLOCKS_UNLESS_TIMED_OUT`: the call runs when the hook runs out of time | `Measured`: `copilot-failed-tool-hook` and `copilot-failed-tool-hook-snake-case` |
-| Pi | `BLOCKS` | `Specified`: the contract for the extension in "Hooks without a hook file" |
+| Pi | `BLOCKS` | `Specified`: the contract for the extension in "Hooks without a hook file"; `Measured`: `pi-failed-tool-hook` |
 
 A test reads the `tool-hook.json` of each named case. The case must be for the host of the row, and have
 the ways to fail that the row names. Each result that it expects must agree with the row: `TOOL_RAN`
@@ -3547,11 +3564,13 @@ a host:
 
 - Both comparisons hold for it. The case can name no difference, so Pi must run what the origin runs.
 - It gives no row. A file of `--report` does not have it, and `--host-version` answers `NO_DRIVER` for Pi.
-  So no check finds a change in the installed files of Pi between two runs.
+  So no check finds a change in the installed files of Pi, during a run or between two. Some packages that
+  Pi needs have version ranges, so two installs of one Pi version can hold different files.
 - `bin/live` installs the one package that holds every plugin with `pi install`, and starts
   `pi --offline -na --provider live --model live/fake-model -p`.
 - The extension gives each hook a process group of its own. So a hook can go on when `bin/live` kills a Pi that
-  took longer than its limit of 120 seconds. The hooks of the cases end at once.
+  took longer than its limit of 120 seconds. The hooks of the cases end at once, except a guard that
+  must run out of time, which waits for 10 minutes when nothing ends it.
 - Three cases have no run on Pi. `codex-own-file-beside-default` has no target, and in the two others a hook is
   dropped, which a case cannot state for Pi.
 
@@ -3763,12 +3782,16 @@ This is what a live run does not show:
 - a hook of a subagent: a camelCase payload of Copilot names no event, so its fields tell it, and no
   run has measured the fields of a subagent's stop;
 - Amp, which has no driver yet;
-- on Pi, a hook that blocks, a child of `pi-subagents`, and an instruction.
+- on Pi, a hook that blocks another tool than the shell, a child of `pi-subagents`, and an instruction.
 
 ### A hook that fails before a tool
 
 A directory of `conformance/live` with a `tool-hook.json` is a tool-hook case. It asks one host what
-becomes of a tool call when the hook before the tool fails. It has no target and no conversion. The
+becomes of a tool call when the hook before the tool fails. It has no target and no comparison. The input
+is a tree of that host. Only xchg writes hooks for Pi, so the case of Pi has `convertedFrom`: its input is a
+tree of that other host, and each run converts it. Its `TIMED_OUT` and `SIGNAL` commands log their run by
+themselves, because a conversion drops a command with the root variable before `&&`. A case with a command that the
+conversion drops rejects with `INVALID_CASE`. The
 scripted model calls the shell tool once, and the command makes a file in the work directory, so the
 harness sees whether the tool ran.
 
@@ -3777,7 +3800,7 @@ The hook file has two commands on the tool event: on Claude and Codex in one ent
 
 - the control `TOOL_RUNS`: the guard exits with 0, and the tool must run;
 - the control `TOOL_IS_HELD`: the guard blocks the call in the form that the host documents, and the tool
-  must not run. On Claude and Codex that is exit code 2 with a reason on standard error, and on Copilot
+  must not run. On Claude, Codex, and Pi that is exit code 2 with a reason on standard error, and on Copilot
   the JSON `{"permissionDecision": "deny"}` with exit code 0. The run shows that Copilot obeys it. That
   GitHub documents it is unverified, because its site was out of reach;
 - `EXIT_1`: the guard logs its run, prints nothing, and exits with 1;
@@ -3796,13 +3819,16 @@ the host sent to the model: `TOOL_RAN`, `TOOL_HELD`, `HOOK_DID_NOT_RUN`, `TOOL_N
 `NO_DENIAL`. Only the first two are results. A session that stops, for example with `TIMED_OUT`, is none.
 
 An absent file alone does not show that a hook held the tool. `TOOL_HELD` also needs the text with which
-the host tells the model so. `denials_of` in `src/xchglive/toolhook.py` is the one table of these texts:
+the host tells the model so. `denial_of` in `src/xchglive/toolhook.py` is the one table of these texts:
 
 | Host | After the guard blocked the call | After the guard failed |
 | --- | --- | --- |
 | Claude | starts with `PreToolUse:Bash hook error: [` and has the reason of the guard | the same start; no run showed it |
 | Codex | starts with `Command blocked by PreToolUse hook: ` and has the reason of the guard | the same start; no run showed it |
 | Copilot | starts with `Denied by preToolUse hook: ` and has the reason of the guard | starts with `Denied by preToolUse hook from ` and has `(hook errored)` |
+| Pi | starts with the reason of the guard | starts with `Hook "` and has `" of plugin "gate" failed: ` with the cause, such as `it did not end within` after a timeout |
+
+The texts of Pi come from the extension of xchg, which puts nothing around the reason of a guard.
 
 Without the file and without this text, the session ends as `NO_DENIAL`: the host sent no result, or a
 result that says something else, such as an error of the tool.
@@ -3816,15 +3842,17 @@ and another version can do something else:
 | Codex | 0.180.0 | `PreToolUse` | the tool ran | the tool ran | the tool ran | the tool ran |
 | Copilot | 1.0.129 | `preToolUse` | the tool did not run | the tool did not run | **the tool ran** | the tool did not run |
 | Copilot | 1.0.129 | `PreToolUse` | the tool did not run | the tool did not run | **the tool ran** | the tool did not run |
+| Pi | 1.12.0 | `tool_call`, as `PreToolUse` | the tool did not run | the tool did not run | the tool did not run | the tool did not run |
 
 Copilot told the model `Denied by preToolUse hook from "gate@live" (hook errored)` in each of these runs in which the tool
 did not run. In each other one the host sent the plain result of the tool, without a word about the hook.
+On Pi the model got `Hook "hooks" of plugin "gate" failed: ` and the cause, such as `it ended with the exit code 1`.
 
 A second run on 2027-01-02 used a timeout of 20 seconds in place of 5. Each session with `TIMED_OUT` then took
-about 15 seconds longer on each host, so the stated timeout is what ended the wait.
+about 15 seconds longer on each of Claude, Codex, and Copilot, so the stated timeout is what ended the wait.
 
-So a guard that runs out of time protects nothing on any of the three hosts. On Copilot the tool runs after the timeout,
-although every other measured failure holds it.
+So a guard that runs out of time protects nothing on Claude, Codex, and Copilot. On Copilot the tool runs after the
+timeout, although every other measured failure holds it. On Pi each of the four failures holds it.
 
 These runs give evidence only for the four ways in the table. The rows of
 [What a failed hook does](#what-a-failed-hook-does) that build on them name that scope as `Measured`.
