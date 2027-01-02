@@ -44,6 +44,12 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
+    "subject": ".mcp.json:review-index",
+    "detail": "codex does not get this server: Codex does not put the directory of the plugin into a text of a server"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
     "subject": "agents/reviewer.md",
     "detail": "Agent 'reviewer' runs on the claude model 'sonnet': xchg knows no codex field for the model, so codex chooses it"
   },
@@ -75,6 +81,6 @@
     "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": ".mcp.json",
-    "detail": "${CLAUDE_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified"
+    "detail": "Written with the fields and the root variable that codex reads"
   }
 ]

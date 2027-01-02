@@ -31,8 +31,44 @@
   },
   {
     "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json.note",
+    "detail": "no host reads a name beside 'mcpServers' as a server"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:events",
+    "detail": "codex does not get this server: its `type`, `command` and `url` state no server that xchg knows"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:in.house",
+    "detail": "codex does not get this server: INVALID_NAME at $.name: 'in.house' is no ServerName"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:review-index",
+    "detail": "codex does not get this server: Codex does not put the directory of the plugin into a text of a server"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:signed",
+    "detail": "codex does not get this server: xchg does not know what the field 'headersHelper' does to it"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:with-token",
+    "detail": "codex does not get this server: 'headers' has a ${…} that Codex would not replace as the origin does"
+  },
+  {
+    "plugin": "index-kit",
     "code": "REWRITTEN",
     "subject": ".mcp.json",
-    "detail": "${CLAUDE_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified"
+    "detail": "Written with the fields and the root variable that codex reads"
   }
 ]

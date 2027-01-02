@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
+    from xchg.hosts.base import Projection
     from xchg.ir import Marketplace
     from xchg.jsonvalue import Json, JsonObject
 
@@ -61,7 +62,7 @@ def test_the_data_file_has_each_mcp_file_by_its_path_and_gives_it_back() -> None
     [
         None,
         dumps({"mcpServers": {}}),
-        dumps({"mcpServers": {"x": {**RUN, "args": ["a"], "env": {}}}}),
+        dumps({"mcpServers": {"x": {**RUN, "args": ["a"]}}}),
         dumps({"x": RUN}),
     ],
     ids=["absent", "no server", "another server", "another layout"],
@@ -257,6 +258,58 @@ def test_a_server_that_pi_does_not_get_starts_on_no_later_host(
     found = HOSTS[target].project(HOSTS["pi"].ingest(package), package)
     (path,) = (path for path in found.files if path.endswith("/.mcp.json"))
     assert json.loads(found.files[path].data) == {"mcpServers": {}}
+
+
+def servers_of(found: Projection) -> tuple[JsonObject, list[str]]:
+    """The servers in the one MCP file of a projection, and the places of the values it lost."""
+    (path,) = (path for path in found.files if path.endswith("/.mcp.json"))
+    lost = [f.subject for f in found.findings if f.subject.startswith(".mcp.json:")]
+    return json.loads(found.files[path].data)["mcpServers"], lost
+
+
+def test_claude_gets_only_the_servers_that_codex_starts_there_alike(tmp_path: Path) -> None:
+    """Codex obeys `cwd` and `enabled`, and sends only `http_headers`."""
+    web: JsonObject = {"url": "https://h/mcp", "http_headers": {"A": "1"}, "headers": {"B": "2"}}
+    servers: JsonObject = {
+        "plain": {"command": "x", "args": ["a"]},
+        "off": {**RUN, "enabled": False},
+        "inside": {"command": "./x", "cwd": "."},
+        "web": web,
+    }
+    market = codex_market(tmp_path, {}, {".mcp": servers})
+    written, lost = servers_of(HOSTS["claude"].project(market, tmp_path))
+    assert written == {
+        "plain": {"command": "x", "args": ["a"]},
+        "web": {"type": "http", "url": "https://h/mcp", "headers": {"A": "1"}},
+    }
+    assert sorted(lost) == [".mcp.json:inside", ".mcp.json:off", ".mcp.json:web.headers"]
+
+
+def test_codex_gets_only_the_servers_that_claude_starts_there_alike(tmp_path: Path) -> None:
+    """Codex expands nothing, and Claude passes over `cwd`."""
+    root = claude_market(
+        tmp_path,
+        (
+            "a",
+            {
+                "plain": {"command": "x", "cwd": "bin", "enabled": False},
+                "rooted": {"command": "${CLAUDE_PLUGIN_ROOT}/x"},
+                "token": {"command": "x", "args": ["${API_TOKEN}"]},
+                "shell": {"command": "sh", "args": ["-c", "x $API_TOKEN"]},
+                "web": {"type": "http", "url": "https://h/mcp", "headers": {"A": "1"}},
+                "stream": {"type": "sse", "url": "https://h/sse"},
+            },
+        ),
+    )
+    written, lost = servers_of(HOSTS["codex"].project(HOSTS["claude"].ingest(root), root))
+    assert written == {
+        "plain": {"command": "x"},
+        "web": {"url": "https://h/mcp", "http_headers": {"A": "1"}},
+    }
+    assert sorted(lost) == [
+        f".mcp.json:{name}"
+        for name in ("plain.cwd", "plain.enabled", "rooted", "shell", "stream", "token")
+    ]
 
 
 def test_an_mcp_file_that_codex_does_not_start_reaches_no_claude(tmp_path: Path) -> None:

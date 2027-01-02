@@ -1,8 +1,11 @@
-"""The one reading and writing of a host's MCP file: which servers the host starts, what Pi can have
-of each, and what another host can have of a server of Pi.
+"""The one reading and writing of a host's MCP file: which servers the host starts, and what another
+host can have of each.
 
-docs/evaluation.md has the runs behind each rule, under "MCP servers in a Pi package". A server that
-xchg cannot give to Pi as the origin starts it is lost, with the reason, and the others stay.
+docs/evaluation.md has the runs behind each rule, under "MCP servers between Claude, Codex,
+and Pi". A server that
+xchg cannot give to the target as the origin starts it is lost, with the reason, and the others stay.
+Between the two hosts it has the form in which Pi gets it, so a limit of that form holds for each
+target.
 """
 
 from __future__ import annotations
@@ -45,12 +48,18 @@ type Writable = Literal[HostName.CLAUDE, HostName.CODEX]
 type Started = Literal[HostName.CLAUDE, HostName.CODEX, HostName.PI]
 """The hosts on which a server of a plugin runs, from a file or from the extension."""
 
+_SHOWN: Mapping[Started, str] = {
+    HostName.CLAUDE: "Claude",
+    HostName.CODEX: "Codex",
+    HostName.PI: "Pi",
+}
+
 _VARIABLE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 
 
 @dataclass(frozen=True, slots=True)
 class Left:
-    """A value that Pi does not get. The server starts without it, as on the origin."""
+    """A value that the target does not get. The server starts without it, as on the origin."""
 
     subject: str
     """Where in the file it is, such as `:index.cwd`."""
@@ -59,7 +68,7 @@ class Left:
 
 @dataclass(frozen=True, slots=True)
 class Lost:
-    """A server that Pi does not get."""
+    """A server that the target does not get."""
 
     subject: str
     detail: str
@@ -75,7 +84,7 @@ class Replaced:
 
 @dataclass(frozen=True, slots=True)
 class Read:
-    """The servers for Pi in the order of the file, and what is not among them."""
+    """The servers for the target in the order of the file, and what is not among them."""
 
     servers: tuple[McpServer, ...]
     losses: tuple[Left | Lost | Replaced, ...]
@@ -140,15 +149,15 @@ _PI = _Dialect(
 )
 
 
-def read(host: HostName, data: bytes) -> Read | NoServers:
-    """The servers that a host starts from its file, as far as Pi can have them."""
+def read(host: HostName, data: bytes, target: Started = HostName.PI) -> Read | NoServers:
+    """The servers that a host starts from its file, as far as the target can have them."""
     match host:
         case HostName.CLAUDE:
-            return _file(_CLAUDE, data, _claude)
+            return _file(_CLAUDE, data, _claude, target)
         case HostName.CODEX:
-            return _file(_CODEX, data, _codex)
+            return _file(_CODEX, data, _codex, target)
         case HostName.PI:
-            return _file(_PI, data, _pi)
+            return _file(_PI, data, _pi, target)
         case HostName.COPILOT | HostName.AMP:
             return NoServers(f"xchg reads no MCP file of {host}")
 
@@ -277,18 +286,34 @@ def _native(server: McpServer) -> JsonObject:
 
 @dataclass(frozen=True, slots=True)
 class Written:
-    """The MCP file of a host for servers of a Pi package, and the servers that it cannot state."""
+    """The MCP file of a host for servers of another one, and the servers that it cannot state."""
 
     data: bytes
-    losses: tuple[Lost, ...]
+    losses: tuple[Left | Lost | Replaced, ...]
 
 
-def write(host: Writable, servers: tuple[McpServer, ...]) -> Written:
-    """The file with which the host starts each server as Pi does."""
+def translate(origin: Started, host: Writable, data: bytes) -> Written | NoServers:
+    """The file of the origin in the form of another host.
+
+    A file that already has this form keeps the bytes of its author.
+    """
+    match read(origin, data, host):
+        case NoServers() as none:
+            return none
+        case Read(servers=servers) as found:
+            written = write(host, servers, origin)
+    gone = {loss.subject for loss in written.losses}
+    lefts = _beside(found, [s for s in servers if f":{s.name.text}" in gone])
+    same = not lefts and not gone and load(written.data, "it") == load(data, "the file")
+    return Written(data if same else written.data, (*lefts, *written.losses))
+
+
+def write(host: Writable, servers: tuple[McpServer, ...], origin: Started = HostName.PI) -> Written:
+    """The file with which the host starts each server as the origin does."""
     native: JsonObject = {}
     losses: list[Lost] = []
     for server in servers:
-        match _server_of(host, server):
+        match _server_of(host, server, origin):
             case _Why(detail=detail):
                 losses.append(Lost(f":{server.name.text}", detail))
             case stated:
@@ -296,13 +321,16 @@ def write(host: Writable, servers: tuple[McpServer, ...]) -> Written:
     return Written(dumps({OUTER: native}), tuple(losses))
 
 
-def _server_of(host: Writable, server: McpServer) -> JsonObject | _Why:
+def _server_of(host: Writable, server: McpServer, origin: Started) -> JsonObject | _Why:
     match host:
         case HostName.CLAUDE:
             stated = _claude_server(server)
         case HostName.CODEX:
             stated = _codex_server(server)
-    return stated if isinstance(stated, _Why) else _unlike(HostName.PI, host, stated) or stated
+    if isinstance(stated, _Why):
+        return stated
+    short: JsonObject = {key: value for key, value in stated.items() if value not in ([], {})}
+    return _unlike(origin, host, stated) or short
 
 
 def _claude_server(server: McpServer) -> JsonObject | _Why:
@@ -413,17 +441,17 @@ def _rooted(text: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class _Why:
-    """Why Pi cannot have a server."""
+    """Why the target cannot have a server."""
 
     detail: str
 
 
-type _Change = Callable[[str, JsonObject], JsonObject | _Why]
-"""What one host alone does with a server, by its name: the fields that remain to read, or why it is
-lost."""
+type _Change = Callable[[JsonObject, Started], JsonObject | _Why]
+"""What one host alone does with a server: the fields that remain to read, or why the target cannot
+have it."""
 
 
-def _file(dialect: _Dialect, data: bytes, change: _Change) -> Read | NoServers:
+def _file(dialect: _Dialect, data: bytes, change: _Change, target: Started) -> Read | NoServers:
     try:
         document = load(data, "the file")
     except Rejected as refused:
@@ -446,7 +474,7 @@ def _file(dialect: _Dialect, data: bytes, change: _Change) -> Read | NoServers:
     servers: list[McpServer] = []
     losses: list[Left | Lost] = [*others]
     for name, raw in stated.items():
-        match _server(dialect, name, raw, change):
+        match _server(dialect, name, raw, change, target):
             case _Why(detail=detail):
                 losses.append(Lost(f":{name}", detail))
             case (server, left):
@@ -456,20 +484,20 @@ def _file(dialect: _Dialect, data: bytes, change: _Change) -> Read | NoServers:
 
 
 def _server(
-    dialect: _Dialect, name: str, raw: Json, change: _Change
+    dialect: _Dialect, name: str, raw: Json, change: _Change, target: Started
 ) -> tuple[McpServer, list[Left]] | _Why:
-    changed = change(name, raw) if isinstance(raw, dict) else _Why("it is no object")
+    changed = change(raw, target) if isinstance(raw, dict) else _Why("it is no object")
     if isinstance(changed, _Why):
         return changed
     match _transport(dialect, changed):
         case _Why() as why:
             return why
         case Transport.STDIO as transport:
-            stated = _stated(name, changed, dialect.stdio, dialect.root)
+            stated = _stated(name, changed, dialect.stdio, dialect.root, target)
             base: JsonObject = {"args": [], "env": {}}
         case Transport.HTTP as transport:
-            # Pi does not put the directory of the plugin into a URL or a header.
-            stated = _stated(name, changed, dialect.http, None)
+            # Pi and Codex do not put the directory of the plugin into a URL or a header.
+            stated = _stated(name, changed, dialect.http, None, target)
             base = {"headers": {}}
     if isinstance(stated, _Why):
         return stated
@@ -490,20 +518,22 @@ def _transport(dialect: _Dialect, raw: JsonObject) -> Transport | _Why:
 
 
 def _stated(
-    name: str, raw: JsonObject, fields: _Fields, root: str | None
+    name: str, raw: JsonObject, fields: _Fields, root: str | None, target: Started
 ) -> tuple[JsonObject, list[Left]] | _Why:
-    """The fields in the names of the data file, and those that Pi does not get."""
+    """The fields in the names of the data file, and those that the target does not get."""
     result: JsonObject = {}
     left: list[Left] = []
     for key, value in raw.items():
         if key in fields.taken:
             if _has_template(value, root):
                 return _Why(
-                    f"{key!r} has a {_TEMPLATE}…}} that Pi would not replace as the origin does"
+                    f"{key!r} has a {_TEMPLATE}…}} that {_SHOWN[target]} would not replace as the origin does"
                 )
             result[fields.taken[key]] = _neutral(value, root)
         elif key in fields.left:
-            left.append(Left(f":{name}.{key}", "Pi gets the server without this field"))
+            left.append(
+                Left(f":{name}.{key}", f"{_SHOWN[target]} gets the server without this field")
+            )
         elif key != "type":
             return _Why(f"xchg does not know what the field {key!r} does to it")
     return result, left
@@ -539,12 +569,12 @@ def _around(text: str, root: str | None) -> list[str]:
     return [text] if root is None else text.split(root)
 
 
-def _claude(_name: str, raw: JsonObject) -> JsonObject | _Why:
-    return _unlike(HostName.CLAUDE, HostName.PI, raw) or raw
+def _claude(raw: JsonObject, target: Started) -> JsonObject | _Why:
+    return _unlike(HostName.CLAUDE, target, raw) or raw
 
 
-def _codex(_name: str, raw: JsonObject) -> JsonObject | _Why:
-    return _unlike(HostName.CODEX, HostName.PI, raw) or _enabled(raw)
+def _codex(raw: JsonObject, target: Started) -> JsonObject | _Why:
+    return _unlike(HostName.CODEX, target, raw) or _enabled(raw)
 
 
 def _enabled(raw: JsonObject) -> JsonObject | _Why:
@@ -566,7 +596,7 @@ def _enabled(raw: JsonObject) -> JsonObject | _Why:
             return _Why("its `cwd` is no text")
 
 
-def _pi(_name: str, raw: JsonObject) -> JsonObject | _Why:
+def _pi(raw: JsonObject, _target: Started) -> JsonObject | _Why:
     match raw.get("cwd", Unstated()):
         case Unstated():
             return raw

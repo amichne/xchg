@@ -2758,7 +2758,8 @@ path in `hooks` rejects, because Claude [refuses the plugin](#hooks-of-a-claude-
 rejects, because Codex 0.180.0 ignores it. No page that was read states these fields for Amp and Pi, and
 no projection to them asks for the fields.
 
-The same rewrite applies to an MCP file, and to a source file that stays beside a merged document.
+The same rewrite applies to a source file that stays beside a merged document, and to an MCP file that xchg does not
+[write for the target](#mcp-servers-between-claude-codex-and-pi).
 It changes only the strings that name the variable, and every other byte of the file stays. When
 the rewrite makes two names of one object equal in any of these files, at any depth, the projection
 rejects with `OUTPUT_CONFLICT` and names both, because the file can hold only one of the two values.
@@ -3117,9 +3118,18 @@ which calls that runtime. It has no file of xchg, and its hook files stay. The r
 file that the origin does not load does not hold here. Slopsentral has this form until
 it takes the extension of xchg.
 
-#### MCP servers in a Pi package
+#### MCP servers between Claude, Codex, and Pi
 
-Pi reads no MCP file of a package. So the extension registers the servers of each `MCP` component, and
+Claude and Codex read different fields of a server, as the last table of this section says. So xchg writes an `MCP` component
+of one of them, or of Pi, in the form of the other. `src/xchg/mcpservers.py` does this for each pair. A server that the target
+cannot start as the origin does is `DROPPED` with the reason, and the other servers stay. A file that already has the form of
+the target keeps its bytes. In these cases Claude and Codex get a copy with the root variable of the target:
+
+- The component is a file that xchg cannot read, or a directory.
+- The component is also a hook file.
+
+
+Pi reads no MCP file of a package. So for Pi the extension registers the servers of each `MCP` component, and
 `src/xchg/mcpservers.py` decides which ones. Pi gets a server only when it then starts as the origin starts it.
 Each other server, and each field without an effect, is `DROPPED` with its place in the file, such as
 `.mcp.json:index.cwd`.
@@ -3129,10 +3139,10 @@ when that changes it, or when it was executable. When Pi gets none of them, the 
 conversion starts none either. Ingest compares it with the data file. The root variable in it is
 `${PLUGIN_ROOT}`.
 
-A conversion from the package writes the file again with the fields that the target reads, and a server that the target
-cannot start in the same way is `DROPPED`:
+A conversion for Claude or Codex writes the fields that the target reads, and a server that the target cannot start in the
+same way is `DROPPED`. The first column has the form in a Pi package. Each origin states the same meaning in its own fields:
 
-| In the package | For Claude | For Codex |
+| Meaning | For Claude | For Codex |
 | --- | --- | --- |
 | `${PLUGIN_ROOT}` in a text | `${CLAUDE_PLUGIN_ROOT}` | the server is dropped, because Codex expands nothing there |
 | `cwd` | the server is dropped, because Claude ignores the field | relative to the plugin, such as `.` or `./bin` |
@@ -3143,8 +3153,9 @@ A server of Codex 0.180.0 had only `HOME`, `PATH`, `PWD` and `TMPDIR` in its env
 the plugin in its own code does not say so in the file, so xchg cannot report it. A name that `env` of the server states is
 the same on each host.
 
-The table below has the facts for each row. Copilot and Amp start no server of a plugin that xchg converts, so for
-them the file only gets the root variable of the target.
+The table below has the facts for each row. For Copilot and Amp the file only gets the root variable of the target.
+Copilot starts a `.mcp.json` by itself, as [Default places of MCP files](#default-places-of-mcp-files) says, and xchg does not
+model that. Then a server can start in another way than on the origin.
 
 A file stays `REFERENCE_ONLY` with a reason in these cases, and Pi starts none of its servers:
 

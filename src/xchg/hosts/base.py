@@ -1952,22 +1952,31 @@ class Builder:
         servers: Iterable[Mcp],
         result: dict[str, File],
     ) -> list[Mcp]:
-        """Write the MCP files of a Pi package in the form of the target, and give the other ones.
+        """Write the MCP files of a plugin in the form of the target, and give the other ones.
 
-        A host does not start a server from the text of another host, so a copy is not enough. Only
-        the file of a Pi package has a known set of servers.
+        A host does not start a server from the text of another host as that host does, so a copy is
+        not enough. xchg knows the form of Claude, Codex, and Pi. Pi has no file to write here.
         """
-        match HostName(self.target.name):
-            case (HostName.CLAUDE | HostName.CODEX) as host if origin.name == HostName.PI.value:
+        match HostName(origin.name), HostName(self.target.name):
+            case (
+                (HostName.CLAUDE | HostName.CODEX | HostName.PI) as first,
+                (HostName.CLAUDE | HostName.CODEX) as host,
+            ) if first is not host:
                 return [
-                    mcp for mcp in servers if not self._wrote_servers(plugin, host, mcp, result)
+                    mcp
+                    for mcp in servers
+                    if not self._wrote_servers(plugin, first, host, mcp, result)
                 ]
-            case HostName.CLAUDE | HostName.CODEX | HostName.COPILOT | HostName.AMP | HostName.PI:
+            case (
+                HostName.CLAUDE | HostName.CODEX | HostName.COPILOT | HostName.AMP | HostName.PI,
+                HostName.CLAUDE | HostName.CODEX | HostName.COPILOT | HostName.AMP | HostName.PI,
+            ):
                 return [*servers]
 
     def _wrote_servers(
         self,
         plugin: Plugin,
+        origin: mcpservers.Started,
         host: mcpservers.Writable,
         mcp: Mcp,
         result: dict[str, File],
@@ -1975,13 +1984,17 @@ class Builder:
         file = result.get(mcp.path)
         if file is None:
             return False
-        match mcpservers.read(HostName.PI, file.data):
-            case mcpservers.Read(servers=servers, losses=()):
-                written = mcpservers.write(host, servers)
-            case mcpservers.Read() | mcpservers.NoServers():
+        match mcpservers.translate(origin, host, file.data):
+            case mcpservers.Written() as written:
+                pass
+            case mcpservers.NoServers():
                 return False
         for loss in written.losses:
-            detail = f"{host} does not get this server: {loss.detail}"
+            match loss:
+                case mcpservers.Left():
+                    detail = loss.detail
+                case mcpservers.Lost() | mcpservers.Replaced():
+                    detail = f"{host} does not get this server: {loss.detail}"
             self.note(plugin.name, Code.DROPPED, mcp.path + loss.subject, detail)
         result[mcp.path] = File(written.data, 0o644)
         if written.data != file.data or file.mode & EXECUTABLE:

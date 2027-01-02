@@ -300,7 +300,6 @@ def test_claude_gets_the_servers_of_pi_that_need_no_directory() -> None:
             "plain": SERVERS["plain"],
             "rooted": {
                 "command": "${CLAUDE_PLUGIN_ROOT}/bin/x",
-                "args": [],
                 "env": {"A": "${CLAUDE_PLUGIN_ROOT}"},
             },
             "web": SERVERS["web"],
@@ -311,7 +310,7 @@ def test_claude_gets_the_servers_of_pi_that_need_no_directory() -> None:
 
 def test_codex_gets_the_servers_of_pi_that_need_no_root_in_a_text() -> None:
     written = write(HostName.CODEX, of_pi().servers)
-    base: JsonObject = {"command": "./x", "args": [], "env": {}}
+    base: JsonObject = {"command": "./x"}
     assert load(written.data, "x") == {
         "mcpServers": {
             "plain": SERVERS["plain"],

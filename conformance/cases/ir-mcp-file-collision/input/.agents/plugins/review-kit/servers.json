@@ -3,8 +3,8 @@
     "files": {
       "command": "true",
       "env": {
-        "$PLUGIN_ROOT/a": "1",
-        "${PLUGIN_ROOT}/a": "2"
+        "$CLAUDE_PLUGIN_ROOT/a": "1",
+        "${CLAUDE_PLUGIN_ROOT}/a": "2"
       }
     }
   }

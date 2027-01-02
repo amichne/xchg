@@ -14,6 +14,42 @@
   {
     "plugin": "index-kit",
     "code": "DROPPED",
+    "subject": ".mcp.json:here",
+    "detail": "claude does not get this server: Claude starts each server in the directory of the session, not in its `cwd`"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:off",
+    "detail": "claude does not get this server: Codex does not start it, because it is not enabled"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:outside",
+    "detail": "claude does not get this server: its `cwd` '/srv' is no directory of the plugin"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:review-index",
+    "detail": "claude does not get this server: Claude starts each server in the directory of the session, not in its `cwd`"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:rooted",
+    "detail": "claude does not get this server: 'command' has a ${…} that Claude would not replace as the origin does"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:tracker.headers",
+    "detail": "Claude gets the server without this field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
     "subject": "codex.entry.policy",
     "detail": "No claude field holds this codex value"
   },
@@ -21,6 +57,6 @@
     "plugin": "index-kit",
     "code": "REWRITTEN",
     "subject": ".mcp.json",
-    "detail": "${PLUGIN_ROOT} -> ${CLAUDE_PLUGIN_ROOT}; target expansion is unverified"
+    "detail": "Written with the fields and the root variable that claude reads"
   }
 ]
