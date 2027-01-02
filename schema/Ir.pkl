@@ -1,4 +1,4 @@
-/// The host-neutral marketplace IR, schema version 8.
+/// The host-neutral marketplace IR, schema version 9.
 ///
 /// This module is the language-neutral contract. Implementations decode IR JSON
 /// into their own types; the conformance suite checks that each one accepts and
@@ -200,6 +200,29 @@ class Skill extends Placed {
   /// The edits and commands that the skill has the procedure for. A `List` has no default,
   /// so a document must state an empty one.
   governs: List<GovernedAction>
+  /// How the skill looks in a list. It is absent when the skill states no value.
+  presentation: SkillPresentation(statesOne)?
+}
+
+/// One line with one space between words. It has no control character, and no character that
+/// YAML refuses.
+const local lookWord: String =
+  #"[^\t-\r \x{0085}\x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{0000}-\x{001F}\x{007F}-\x{009F}\x{FFFE}\x{FFFF}]+"#
+
+typealias Look = String(matches(Regex("\(lookWord)(?: \(lookWord))*")))
+
+/// How a skill looks in the list of a host. No value changes who can start it or what it does.
+/// Only Codex shows one, and it shows none that is longer than its limit here. A projection to
+/// another host reports each value.
+class SkillPresentation {
+  /// The name that a user reads. `Skill.name` stays the identity.
+  displayName: Look(matches(Regex(".{1,64}")))?
+  shortDescription: Look(matches(Regex(".{1,1024}")))?
+  /// What a user can send to start the skill.
+  defaultPrompt: Look(matches(Regex(".{1,1024}")))?
+
+  hidden statesOne: Boolean =
+    displayName != null || shortDescription != null || defaultPrompt != null
 }
 
 /// One thing that an agent can do with tools: read a file, find files and text in them,
@@ -393,7 +416,7 @@ class Provenance {
 
 class Marketplace {
   type: "XCHG_MARKETPLACE"
-  schemaVersion: Int(this == 8)
+  schemaVersion: Int(this == 9)
   /// The host whose conventions the referenced payload bytes follow.
   origin: Identity
   name: Identity

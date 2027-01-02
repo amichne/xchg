@@ -37,6 +37,12 @@
   },
   {
     "plugin": "release-kit",
+    "code": "DERIVED",
+    "subject": "skills/review/agents/openai.yaml",
+    "detail": "For Codex, this file states display_name, short_description, which the IR does not"
+  },
+  {
+    "plugin": "release-kit",
     "code": "REWRITTEN",
     "subject": "skills/deploy/agents/openai.yaml",
     "detail": "States the skill's invocation policy as EXPLICIT_ONLY"

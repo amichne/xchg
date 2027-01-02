@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 8,
+  "schemaVersion": 9,
   "origin": "codex",
   "name": "example-tools",
   "extensions": {
@@ -30,7 +30,11 @@
           "name": "deploy",
           "path": "skills/deploy",
           "invocation": "EXPLICIT_ONLY",
-          "governs": []
+          "governs": [],
+          "presentation": {
+            "displayName": "Deploy",
+            "shortDescription": "Deploy the release"
+          }
         },
         {
           "kind": "SKILL",
@@ -44,7 +48,11 @@
           "name": "review",
           "path": "skills/review",
           "invocation": "IMPLICIT",
-          "governs": []
+          "governs": [],
+          "presentation": {
+            "displayName": "Review",
+            "shortDescription": "Review the current change"
+          }
         },
         {
           "kind": "SKILL",

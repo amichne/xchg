@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 8,
+  "schemaVersion": 9,
   "origin": "codex",
   "name": "tools",
   "plugins": [
