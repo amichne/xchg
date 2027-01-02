@@ -161,18 +161,26 @@ def places_in(host: LiveHost, files: Mapping[str, bytes]) -> set[PlaceFeature]:
     value = obj(load(files[root + end], "manifest"), "manifest").get("hooks")
     defaults = {path for path in DEFAULTS[host] if f"{root}/{path}" in files}
     if value is None:
-        [hooks] = defaults
+        [default] = defaults
+        loaded = [default]
         found = {PlaceFeature.HOOKS_DEFAULT_PLACE}
     else:
-        [named] = [value] if isinstance(value, str) else texts(value, "hooks")
-        hooks = named.removeprefix("./")
-        if hooks in defaults:
-            found = {PlaceFeature.HOOKS_DEFAULT_PLACE_NAMED}
-        else:
-            found = {PlaceFeature.HOOKS_MANIFEST_FILE}
-            if defaults:
-                found.add(PlaceFeature.HOOKS_DEFAULT_PLACE_REPLACED)
+        listed = [value] if isinstance(value, str) else texts(value, "hooks")
+        loaded = [named.removeprefix("./") for named in listed]
+        found = {
+            PlaceFeature.HOOKS_DEFAULT_PLACE_NAMED
+            if hooks in defaults
+            else PlaceFeature.HOOKS_MANIFEST_FILE
+            for hooks in loaded
+        }
+        assert loaded, "an empty list is in no case"
+        assert len(loaded) == len(set(loaded)), "a file that is named twice is in no case"
+        # Copilot loads the first file of its order, and its root file wins with no help of the value.
+        replaces = host is not LiveHost.COPILOT or loaded != ["hooks.json"]
+        if replaces and defaults - set(loaded):
+            found.add(PlaceFeature.HOOKS_DEFAULT_PLACE_REPLACED)
     if host is LiveHost.COPILOT:
+        [hooks] = loaded
         document = obj(load(files[f"{root}/{hooks}"], "hooks"), "hooks")
         for name in obj(document.get("hooks"), "hooks"):
             found.add(

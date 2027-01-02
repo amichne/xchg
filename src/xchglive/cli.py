@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import argparse
 import os
-import shutil
+import resource
 import sys
 import tempfile
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from xchg.hostrecord import Inconclusive, LiveHost, StopCode
+from xchg.hostrecordjson import artifact_json
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, dumps
 from xchg.publish import publish
@@ -20,7 +21,16 @@ from xchglive.compare import against_expected, against_origin
 from xchglive.directory import Directory
 from xchglive.driver import Installed, Ran, Setup, check_binary, run_host, run_tool_hook
 from xchglive.hosts import driver_of
-from xchglive.install import Step, download, find_download, installs, prepare, read_versions, select
+from xchglive.install import (
+    Step,
+    download,
+    find_download,
+    installs,
+    prepare,
+    read_versions,
+    select,
+    tool,
+)
 from xchglive.livecase import load_cases
 from xchglive.report import CaseRun, HostReport, Report, conclude, encode
 from xchglive.runhost import UnrecordedHost
@@ -33,7 +43,7 @@ from xchglive.toolverdict import AsExpected, ControlFailed, check_control, check
 from xchglive.version import EveryPin, Named, parse_hosts
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
 
     from xchg.findings import Finding
     from xchg.hostrecord import Artifact
@@ -45,9 +55,12 @@ if TYPE_CHECKING:
     from xchglive.toolhook import FailureKind, ToolHookCase
     from xchglive.version import Asked
 
+    type Keep = Callable[[bytes], int]
+
 LIVE = Path(__file__).resolve().parents[2] / "conformance/live"
 HOSTS_VARIABLE = "XCHG_LIVE_HOSTS"
 SECONDS = 120.0
+_IDENTIFY_BYTES = 1024**3
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -76,16 +89,23 @@ def _parser() -> argparse.ArgumentParser:
         "`prepare` does the rest without a network (default: all, which is both)",
     )
     _ = parser.add_argument(
-        "--report", metavar="FILE", help="Write what ran and what each host did as JSON"
+        "--report",
+        metavar="FILE",
+        help="Write what ran and what each host did as JSON. With `-` the report is alone on "
+        "standard output, and everything else goes to standard error",
+    )
+    _ = parser.add_argument(
+        "--skip-tool-hooks",
+        action="store_true",
+        help="Leave out the cases of a failed hook, which no report holds",
+    )
+    _ = parser.add_argument(
+        "--identify",
+        action="store_true",
+        help="Print which files the one named host consists of, as `artifact` of a report has them. "
+        "No host starts",
     )
     return parser
-
-
-def _tool(name: str) -> str:
-    found = shutil.which(name)
-    if found is None:
-        raise Rejected("TOOL_MISSING", f"{name} is not on PATH; install Node.js, which has it")
-    return found
 
 
 def _hosts(argument: str | None) -> Path:
@@ -98,7 +118,7 @@ def _hosts(argument: str | None) -> Path:
 @contextmanager
 def make_setup() -> Iterator[Setup]:
     """The directory with Node on `PATH` has nothing else, so no host finds npm beside it."""
-    node = _tool("node")
+    node = tool("node")
     with tempfile.TemporaryDirectory(prefix="xchg-live-") as folder:
         scratch = Path(folder).resolve()
         tools = scratch / "node-only"
@@ -232,7 +252,7 @@ def _compare(
 
 
 def _install(step: Step, releases: Mapping[RunHost, Release], hosts: Path) -> None:
-    npm = _tool("npm")
+    npm = tool("npm")
     wanted = installs(releases)
     match step:
         case Step.ALL | Step.DOWNLOAD:
@@ -253,12 +273,15 @@ def _install(step: Step, releases: Mapping[RunHost, Release], hosts: Path) -> No
     print(f"live: outcome=installed hosts={hosts}")
 
 
-def _cases(root: Directory, asked: Asked) -> tuple[tuple[Case, ...], tuple[ToolHookCase, ...]]:
+def _cases(
+    root: Directory, asked: Asked, *, skip: bool
+) -> tuple[tuple[Case, ...], tuple[ToolHookCase, ...]]:
     """Every case, or the ones with a side of a named host. Each named host needs one.
 
     One kind of case is enough. A directory with neither kind rejects, or a run of nothing passes.
+    With `skip` there is no tool-hook case.
     """
-    cases, tool_hooks = load_cases(root), load_tool_hook_cases(root)
+    cases, tool_hooks = load_cases(root), () if skip else load_tool_hook_cases(root)
     if not cases and not tool_hooks:
         raise Rejected(
             "NO_CASES", f"{root.path} holds no directory with a case.json or a tool-hook.json"
@@ -303,6 +326,29 @@ def _artifacts(releases: Mapping[LiveHost, Release]) -> dict[LiveHost, Artifact]
     return {host: read_artifact(driver_of(host), item) for host, item in releases.items()}
 
 
+@contextmanager
+def _little_memory() -> Iterator[None]:
+    """The install script of a host can link its lock file to a device that never ends."""
+    if sys.platform != "linux":  # The sandbox needs Linux too, and other systems refuse this limit.
+        yield
+        return
+    soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+    resource.setrlimit(resource.RLIMIT_AS, (_IDENTIFY_BYTES, hard))
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_AS, (soft, hard))
+
+
+def _identify(releases: Mapping[RunHost, Release]) -> None:
+    recorded = {host: releases[host] for host in LiveHost if host in releases}
+    if len(releases) != 1 or len(recorded) != 1:
+        raise Rejected("ONE_HOST_NEEDED", "--identify needs exactly one --host, of the host record")
+    with _little_memory():
+        for artifact in _artifacts(recorded).values():
+            _ = sys.stdout.buffer.write(dumps(artifact_json(artifact)))
+
+
 def _unchanged(
     before: Mapping[LiveHost, Artifact], after: Mapping[LiveHost, Artifact]
 ) -> Mapping[LiveHost, Artifact]:
@@ -334,30 +380,45 @@ def _report(
 
 def run(argv: Sequence[str]) -> int:
     args = _parser().parse_args(argv)
-    file = None if args.report is None else _claim(args.report)
+    match args.report:
+        case None:
+            return _run(args, None)
+        case "-":
+            output = sys.stdout.buffer
+            with redirect_stdout(sys.stderr):
+                return _run(args, output.write)
+        case name:
+            return _run(args, _claim(name).write_bytes)
+
+
+def _run(args: argparse.Namespace, keep: Keep | None) -> int:
+    """`keep` takes the bytes of the report, when every case ran."""
     hosts = _hosts(args.hosts)
     asked = parse_hosts(args.host)
     releases = select(read_versions(LIVE / "versions.json"), asked, hosts)
+    if args.identify:
+        _identify(releases)
+        return 0
     if args.install is not None:
-        if file is not None:
+        if keep is not None:
             raise Rejected("REPORT_WITHOUT_RUN", "--install runs no case, so it has no report")
         _install(Step(args.install), releases, hosts)
         return 0
-    cases, tool_hooks = _cases(Directory.parse(args.cases), asked)
+    cases, tool_hooks = _cases(Directory.parse(args.cases), asked, skip=args.skip_tool_hooks)
     reported = _reported(cases, releases)
-    if file is not None and not reported:
+    if keep is not None and not reported:
         raise Rejected("REPORT_WITHOUT_RUN", "No selected case has a side that a report holds")
     results = Results()
     with make_setup() as setup:
-        before = {} if file is None else _artifacts(reported)
+        before = {} if keep is None else _artifacts(reported)
         for case in cases:
             _run_case(case, releases, setup, results)
         for case in tool_hooks:
             _run_tool_hook_case(case, releases[case.host], setup, results)
-    if file is not None:
+    if keep is not None:
         # A host can write to its own files, and then nobody knows which ones ran.
         artifacts = _unchanged(before, _artifacts(reported))
-        _ = file.write_bytes(dumps(encode(_report(reported, artifacts, results))))
+        _ = keep(dumps(encode(_report(reported, artifacts, results))))
     outcome = "failed" if results.failures else "verified"
     print(f"tool hooks: cases={len(tool_hooks)} runs={results.tool_runs}")
     print(

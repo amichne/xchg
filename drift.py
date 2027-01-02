@@ -10,7 +10,7 @@
 # url = "https://pypi.org/simple"
 # default = true
 # ///
-"""Keep the record of validated host versions: `choose` prints the ones to try."""
+"""Keep the record of validated host versions: `choose` them, `run` them, and `publish` what came out."""
 
 from __future__ import annotations
 

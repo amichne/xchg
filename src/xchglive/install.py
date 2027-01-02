@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import tempfile
 from contextlib import contextmanager
@@ -34,6 +35,9 @@ _PASSED = (
 """What npm gets from the caller: how to reach the registry. A proxy URL can hold a password."""
 _NEEDS_SCRIPT = LiveHost.CLAUDE
 """The one host that needs the install script of a package. It puts the binary of the platform in its place."""
+
+_LEAST_NPM = Version("11.21.3")
+"""It refuses a Git dependency when asked. A setting is no proof: an old npm shows one that it ignores."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,6 +133,8 @@ def installs(releases: Mapping[RunHost, Release]) -> tuple[Install, ...]:
 def command(npm: str, pins: Mapping[RunHost, Pin], target: Path) -> list[str]:
     options = [
         "--ignore-scripts",
+        # npm prepares a Git dependency in its repository, and a file there can name a program to run.
+        "--allow-git=none",
         "--save-exact",
         "--no-audit",
         "--no-fund",
@@ -149,11 +155,40 @@ def script_environment(caller: Mapping[str, str], home: Path) -> dict[str, str]:
 
 
 def download(npm: str, install: Install, caller: Mapping[str, str]) -> Downloaded:
+    check_npm(npm, caller)
     install.folder.mkdir(parents=True, exist_ok=True)
     with _home() as home:
-        arguments = command(npm, install.pins, install.folder)
-        _npm(arguments, registry_environment(caller, home), install.folder)
+        environment = registry_environment(caller, home)
+        _npm(command(npm, install.pins, install.folder), environment, install.folder)
     return Downloaded(install)
+
+
+def tool(name: str) -> str:
+    found = shutil.which(name)
+    if found is None:
+        raise Rejected("TOOL_MISSING", f"{name} is not on PATH; install Node.js, which has it")
+    return found
+
+
+def check_npm(npm: str, caller: Mapping[str, str]) -> None:
+    """An older npm takes an option that it does not know, and goes on without it."""
+    with _home() as home:
+        ended = subprocess.run(
+            [npm, "--version"],
+            env=registry_environment(caller, home),
+            cwd=home,
+            stdout=subprocess.PIPE,
+            check=False,
+        )
+    shown = ended.stdout.decode(errors="replace").strip()
+    try:
+        old = ended.returncode != 0 or Version(shown) < _LEAST_NPM
+    except Rejected:
+        old = True
+    if old:
+        raise Rejected(
+            "NPM_TOO_OLD", f"npm must refuse a Git dependency; use npm {_LEAST_NPM} or later"
+        )
 
 
 def find_download(install: Install) -> Downloaded:

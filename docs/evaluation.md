@@ -2706,13 +2706,33 @@ the origin comes first: from Copilot, bindings at `.plugin/plugin.json` reject w
 they are `MISPLACED_HOOKS`.
 
 Pi has no hook file and no manifest value about hooks, so its only rule is the one of `SourceBindings`.
-For the target Claude the rule about the catalog entry holds too. An ingest gives a
-`HOOKS` component only for a file that the origin loads, but an IR by hand can state another one. For that
-component a projection to Pi rejects too, as the case `ir-entry-hooks-to-pi` shows. A Claude plugin can
-also have hooks in a kept `hooks` value beside its default file. Claude runs that file beside each
-[value with which it installs the plugin](#hooks-of-a-claude-manifest), so Pi gets the file, and a `DROPPED`
-finding names the key. The targets Codex and Copilot do not reject a component that the origin does not load
-yet, and only a projection to the origin then reports or rejects it.
+For the target Claude the rule about the catalog entry holds too.
+
+A plugin without bindings has these rules, also for every target: the one of the kept `hooks` value, the
+one of the mark of the default place, and the one of a stored file that the origin loads by itself.
+Without the first one, a file that the value names and no component has would lose its hooks when xchg
+writes another value, and a component that the value does not name would run on the target and not on
+the origin. Without the last one, a target that does not load the stored file would lose its hooks with
+no finding. The first rule has one exception. Claude's ingest models no list and no inline hooks, and
+keeps them beside the component at `hooks/hooks.json`. Claude loads that file whatever the value is. So
+the value comes back as it was, and another target reports it as `DROPPED`.
+
+These rules do not find every `HOOKS` component or stored file that an IR by hand can state wrongly. Each
+of these still projects to hosts other than the origin:
+
+- A component at a place that the origin does not load, without a kept value.
+- A component at `hooks/hooks.json` of a plugin without a `plugin.json`, whose catalog entry has inline
+  hooks. Claude runs only the inline ones. The projection to Claude reports the file as
+  `REFERENCE_ONLY`, and Codex and Copilot get its hooks.
+- A stored `hooks.json` of Copilot beside a kept value that names an absent file. Copilot runs the
+  stored file, and the other hosts report only the value as `DROPPED`.
+- A stored root `hooks.json` beside an Agent Plugins manifest of version 1.1.0. Copilot loads it, and
+  the other hosts report only `$schema` as `DROPPED`.
+
+Bindings in the place of the component reject in the first two. So does a projection to Pi, which also asks
+whether the origin loads each component, as the case `ir-entry-hooks-to-pi` shows. With a list or inline
+hooks of a Claude manifest, Pi gets the file at the default place, because Claude runs that file beside each
+[value with which it installs the plugin](#hooks-of-a-claude-manifest).
 
 The Claude rule follows [Hooks of a Claude entry](#hooks-of-a-claude-entry). Beside a `plugin.json`
 inline hooks replace single events, which gives the same finding as for a file.
@@ -2734,8 +2754,8 @@ for bindings, and for a mix:
   such a value it is when one component only is not at `hooks/hooks.json`, and then `hooks` names it. So
   the default file and a second one that the manifest names come back with their bytes. The
   `ir-hook-bindings-second-file` case has both.
-- Any other set of several components for Claude becomes `hooks/hooks.json`. A kept value then loses each
-  path whose hooks are in that document, with a `DROPPED` finding, because Claude would run them twice.
+- Any other set of several components for Claude becomes `hooks/hooks.json`. The manifest then names no
+  hook file, because Claude would run the hooks twice.
 
 No host ran the files of the cases `ir-hook-bindings*`. They come from the same writer as the hook
 files that the runs cover.
@@ -2834,7 +2854,7 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 77 | 68 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 3 |
+| Claude | 84 | 75 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 3 |
 | Codex | 62 | 52 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
 | Copilot | 42 | 40 | `POWERSHELL` 2 |
 
@@ -2942,6 +2962,13 @@ The files that reject are not in these totals.
 | `ir-hook-bindings-stored-file/expected/codex/kit/hooks/turns.json` | 1 | 1 | none |
 | `ir-hook-bindings-stored-file/expected/copilot/.github/plugin/kit/hooks.json` | 1 | 1 | none |
 | `ir-hook-bindings-stored-file/input/kit/hooks/turns.json` | 1 | 1 | none |
+| `ir-hooks-kept-value-names-a-part/input/kit/hooks/a.json` | 1 | 1 | none |
+| `ir-hooks-kept-value-names-a-part/input/kit/hooks/b.json` | 1 | 1 | none |
+| `ir-hooks-kept-value-names-a-part/input/kit/hooks/hooks.json` | 1 | 1 | none |
+| `ir-hooks-kept-value-names-another-file/input/kit/hooks/a.json` | 1 | 1 | none |
+| `ir-hooks-kept-value-names-another-file/input/kit/hooks/x.json` | 1 | 1 | none |
+| `ir-hooks-stored-default-file/input/kit/hooks/a.json` | 1 | 1 | none |
+| `ir-hooks-stored-default-file/input/kit/hooks/hooks.json` | 1 | 1 | none |
 | `ir-shared-hook-file/expected/claude/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file/input/.agents/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file-bare-path/expected/claude/plugins/review-kit/kit.json` | 0 | 0 | none |
@@ -3438,6 +3465,7 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 | `codex-default-file` | Codex | Claude, Copilot, Pi | `hooks/hooks.json` runs on Codex when the manifest names no hook file, and on each target |
 | `codex-own-file` | Codex | Claude, Copilot, Pi | the one file that the manifest names runs, and another stored file does not |
 | `codex-own-file-beside-default` | Codex | none, so no peer comparison | a file that the manifest names replaces `hooks/hooks.json` on Codex |
+| `codex-two-files` | Codex | Claude, Copilot, Pi | both files of a manifest list run on Codex, and their one document on each target runs each hook once. Pi has the hooks of both in one data file. Two hooks share `SessionStart`, and two share `PreToolUse` |
 | `copilot-basic` | Copilot | Claude, Codex | both hooks of the conformance case of this name are dropped, each with its finding, and an added `Stop` hook runs on all three |
 | `copilot-camel-case-event` | Copilot | Claude, Codex | `SessionStart` runs everywhere, and a `DROPPED` finding announces that `preToolUse` does not |
 | `copilot-snake-case-events` | Copilot | Claude, Codex, Pi | all four modeled events run on all four |
@@ -3464,10 +3492,10 @@ stands for its run on the host of the column:
 
 | Feature | The host | Claude | Codex | Copilot |
 | --- | --- | --- | --- | --- |
-| `HOOKS_DEFAULT_PLACE` | runs the file at its default place when the manifest names none | `claude-default-file`, `codex-default-file` | `codex-default-file` | no case |
+| `HOOKS_DEFAULT_PLACE` | runs the file at its default place when the manifest names none | `claude-default-file`, `codex-default-file`, `codex-two-files` | `codex-default-file` | no case |
 | `HOOKS_DEFAULT_PLACE_NAMED` | runs the file at a default place once when the manifest names it | no case | `claude-default-file` | every case with Copilot |
 | `HOOKS_DEFAULT_PLACE_REPLACED` | does not run the file at the default place when the manifest names another one | not a rule of Claude | `codex-own-file-beside-default` | no case |
-| `HOOKS_MANIFEST_FILE` | runs a file that only the manifest leads to | `codex-own-file`, each `copilot-*` case | `codex-own-file`, `codex-own-file-beside-default`, each `copilot-*` case | no case |
+| `HOOKS_MANIFEST_FILE` | runs a file that only the manifest leads to | `codex-own-file`, each `copilot-*` case | `codex-own-file`, `codex-own-file-beside-default`, `codex-two-files`, each `copilot-*` case | no case |
 | `HOOKS_SNAKE_CASE_EVENTS` | runs an entry with the event name of its snake_case payloads, as `PreToolUse` | no second name | no second name | every case with Copilot |
 | `HOOKS_CAMEL_CASE_EVENTS` | runs an entry with the event name of its camelCase payloads, as `preToolUse` | no second name | no second name | `copilot-basic`, `copilot-camel-case-event` |
 
@@ -3483,10 +3511,10 @@ hook ran, or an unexpected one did, every feature that `proves` lists for the ho
 Every host of a case must run at least one hook. Without that rule, a plugin that did not load would
 pass where the case expects nothing.
 
-The cases passed on 2027-01-01 on Linux, with these versions from `conformance/live/versions.json`:
-Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129. They also passed in a network namespace
-with only the loopback interface, so they need no account and no vendor. The four cases with Pi passed on
-2027-01-02 on Linux with Pi 1.12.0.
+The cases passed on 2027-01-01 on Linux, and `codex-two-files` and the five cases with Pi on 2027-01-02, with these
+versions from `conformance/live/versions.json`: Claude Code 2.1.358, Codex 0.180.0, Copilot CLI 1.0.129, and
+Pi 1.12.0. They also passed in a network namespace with only the loopback interface, so they need no account
+and no vendor.
 
 The `live` workflow starts every command that runs code of a host through `src/sandbox.sh`, each in a
 sandbox of its own. The sandbox has only the loopback interface, so no host can reach a vendor. That
@@ -3523,7 +3551,12 @@ stops with `NOT_READ_ONLY` when a mount does not become read-only. Only the old 
 
 `bin/live --install download` runs outside, because it needs the registry. It starts no binary of a
 host, and npm runs no script of a package, because `command` in `src/xchglive/install.py` always passes
-`--ignore-scripts`. A restored cache holds the result of both install steps and skips them.
+`--ignore-scripts` and `--allow-git=none`. The first option is not enough. When a dependency from a Git
+repository has a script such as `prepare`, npm starts a second npm in a copy of that repository. The setting
+`git` in its `.npmrc` names the program that fetches the next Git dependency. On 2027-01-02 npm 10.9.9 ran such
+a program with `--ignore-scripts`, and npm 11.21.3 refused the install with `EALLOWGIT`. An older npm can ignore
+the second option without an error, so the download rejects each one before 11.21.3 with `NPM_TOO_OLD`, and the
+workflow installs that version. A restored cache holds the result of both install steps and skips them.
 
 Before the command starts, `src/sandboxprobe.py` runs as that user in the same sandbox, in both modes.
 It reads the identity, the groups, and the interfaces of its process. It tries `sudo`, `docker info`,
@@ -3541,7 +3574,8 @@ write into `.github`, the hosts, the directory of `uv`, and each mount that is n
 into the hosts must fail in `run` and succeed in `prepare`. A walk goes eight directories deep and ends
 after 30 seconds. The check `mount-flags` reads `nosuid` and `nodev` of those five mounts from the
 kernel. The last line of a probe that holds is `probe: outcome=HELD checks=17`. The step fails if
-something gets out, or if a check gives no clear answer.
+something gets out, or if a check gives no clear answer. The script and the probe write to standard error,
+so standard output has only what the command says.
 
 The probe shows what the sandbox refuses before a host starts. It does not make a hostile host's result
 true: the hosts of one command run as the same user as `bin/live`, so such a host could change that
@@ -3557,9 +3591,9 @@ must hold exactly one version: the one that the run asks for. On 2027-01-01 the 
 says that offline mode is on and names no version. Codex 0.181.0-alpha.34 and Copilot CLI 1.0.130-23
 print the same forms. Pi prints `1.12.0` alone.
 
-`bin/live --install` downloads the packages with `npm --ignore-scripts`, and only npm itself gets the
-proxy variables of the caller. Codex and Copilot have no install script, and the one of `protobufjs`, a dependency
-of Pi, does not run. Claude Code needs its own, which
+`bin/live --install` downloads the packages with `npm --ignore-scripts --allow-git=none`, and only npm itself gets the
+proxy variables of the caller. Codex and Copilot have no install script, and the one of `protobufjs`, a
+dependency of Pi, does not run. Claude Code needs its own, which
 puts the binary for the platform in place. npm runs that one script in a second step, and gives it
 `PATH`, a new empty `HOME`, and npm's own variables, without a proxy or a token. The script still runs
 as the user, so it can read each file that the user can read. Then each binary must report its exact
@@ -3613,12 +3647,20 @@ it again from the installed files, so a later change of a file that is not hashe
 can run such files: on Codex `codex-code-mode-host`, `rg`, `bwrap`, and the voice libraries, and on Copilot
 the JavaScript of `detect-libc`. Node itself is not in the report either.
 
+With `--report -` the report is alone on standard output, and every other line goes to standard error. A
+run that stops leaves standard output empty. The sandbox has no directory that the caller can read after the
+command, so this is how a report gets out of it.
+
 The report does not hold the peer comparison or a message of a host. Both are in the output. So a run
 can fail while every entry of its report is `MATCHED`.
 
 The tool-hook cases below are not in the report either. With no other case to run, `--report` rejects
 with `REPORT_WITHOUT_RUN` before a host starts. Also, no row of the host record comes from them. So
-a run with such a failure can also fail while every entry of its report is `MATCHED`.
+a run with such a failure can also fail while every entry of its report is `MATCHED`. `--skip-tool-hooks`
+leaves these cases out.
+
+`--identify` with one `--host` of the host record prints the `artifact` that a report would have, and starts no host. It does
+not change what a caller may believe: the files are what the install left.
 
 The first run of `codex-default-file` found a defect. Claude completed no hook of the converted tree:
 xchg took the file for a stored file, so the commands still named `$PLUGIN_ROOT`, which Claude does not
@@ -3810,7 +3852,8 @@ other in both ways above, the order tells which code comes first.
 ### New versions of a host
 
 Two modules decide how a new release gets its rows. Both are pure: they take values and give values.
-`bin/drift choose` calls the first one, `bin/drift publish` the second one, and no job calls either yet.
+`bin/drift choose` calls the first one, `bin/drift run` and `bin/drift publish` the second one, and no job
+calls any of them yet.
 
 **Which versions are tried.** `read_listing` in `src/xchglive/releases.py` parses the document of
 `https://registry.npmjs.org/<package>`. `candidates` selects from it at most five for a
@@ -3917,6 +3960,67 @@ the job, a version could copy an outcome that an earlier one of the same job con
 does not refuse that. The job gives it a `Bench`, which installs a version, runs a host, and reads a
 published output. It has a limit: when it refuses one version, as with `WRONG_REPORT` for files that changed
 after the install, the job loses the rows of the versions before it, and the refused one gets no try.
+
+**Running them.** `bin/drift run` judges the chosen versions of one host on the real host, and writes the
+transcript that the next section describes:
+
+```sh
+bin/drift run --choice choice.json --host codex --record host-record --hosts hosts --python python \
+  --user xchg-live --transcript codex.json --log codex.log --commit "$GITHUB_SHA" --run "$RUN_URL"
+```
+
+- `--choice FILE` is the output of `choose`. The command takes from it the `now`, and the `version` and
+  `publishedAt` of each `chosen` entry of the host. A host that it leaves out gets an empty transcript.
+- `--record DIR` is the checkout of the record branch, as for `publish`.
+- `--hosts DIR` gets one directory for each version, as `codex/0.181.0`. One that is there already stops the
+  command with `HOSTS_NOT_EMPTY`.
+- `--python DIR` and `--user USER` are the arguments `PYTHON` and `USER` of `src/sandbox.sh`.
+- `--transcript FILE` is written again after each version, as a whole. So a job that is killed leaves the
+  versions before the last one.
+- `--log FILE` must be new. It gets everything that the commands below say. That is foreign text, so it is not in the output.
+- `--minutes N` is a limit for the start of another version, and 60 without the option. A version that started is finished, with its control and its repeat. Each of their commands can take 600 seconds, so a job needs a limit well above N: one that is killed first costs no try, and the version comes first again.
+
+The bench in `src/xchglive/bench.py` starts only `bin/live`, and each command is killed after 600 seconds:
+
+1. `--install download` runs outside of the sandbox, because it needs the registry. npm starts no script.
+2. `--install prepare` runs in a sandbox that can write to the directory of this version, and to no other one.
+3. `--identify` prints which files the version has, as the `artifact` of a report. The install script can
+   have written anything there, so a sandbox reads it too, with at most 1 GiB of memory. No host starts.
+4. Each run of the cases has `--skip-tool-hooks`, because no row comes from those cases, and `--report -`.
+
+`sudo` starts a new sandbox for each command of 2 to 4. A host there cannot write to another version, but it can
+read one: the directory of the versions is on the same disk, and its path is no secret.
+
+What can go wrong, and what follows:
+
+| What | The version | The command |
+| --- | --- | --- |
+| npm is older than 11.21.3, or a sandbox with `bin/live --help` fails, or a file cannot be written, before the first version | nothing is tried | `NPM_TOO_OLD`, `SANDBOX_UNUSABLE`, `HOSTS_UNWRITABLE`, or `TRANSCRIPT_UNWRITABLE`, exit code 2 and no JSON document |
+| a sandbox fails later, which `bin/live --help` shows after a command that ends in a wrong way. That sandbox has no file of a host. A sandbox that fails once and then holds costs a try | has no try, and no later version starts | `STOPPED` with `SANDBOX_UNUSABLE`, exit code 1 |
+| `npm` does not get a version in 600 seconds | runs no case, and each one counts as `INCONCLUSIVE` with `FAILED`. That is a try | goes on with `DOWNLOAD_FAILED` in `lost`, and ends as `INCOMPLETE`, exit code 1 |
+| `--identify` gives no artifact, or the version took more than half of the free bytes or files of the disk | as above | goes on with `INSTALL_UNREADABLE` in `lost`, and ends as `INCOMPLETE`, exit code 1 |
+| one of these two happens to a control | has a difference that means nothing without its control, so the case is withheld | the same, and `lost` names the control |
+| the transcript or a directory cannot be written, or a directory cannot be removed | has no try, and no later version starts | `STOPPED` with `TRANSCRIPT_UNWRITABLE`, `HOSTS_UNWRITABLE`, or `HOSTS_NOT_REMOVED`, exit code 1 |
+| `--install prepare` fails | runs all the same, and the run says why it gives no result | goes on |
+| `bin/live` exits with 1 and its report is valid | is judged, because a difference is a result | goes on |
+| a run gives no valid report | each case counts as `INCONCLUSIVE`, with `TIMED_OUT` after 600 seconds and else with `FAILED`. That is a try | goes on, and ends as `INCOMPLETE`, exit code 1 |
+
+A report is valid when it is about this host, version, protocol, and files, has each case once, and has at
+most 48 KiB. Anything else counts as no report. If such a version had no try, it would come first again every
+day, and the versions after it would never run. The same holds for a version that npm does not get: its publisher
+can name a dependency that does not exist. So a registry that fails costs a try too, and after three of them only
+a person can start the version again. The bench removes the files of a version that never runs.
+
+Standard output has one JSON document: the `outcome` (`COMPLETE`, `INCOMPLETE`, or `STOPPED`), the versions in
+`judged` and in `postponed`, each run without a report in `lost` with its code, and for `STOPPED` the version and the code in `stopped`.
+
+What a host can use up is limited: the log takes 1 MiB of each command, and each of the three places in memory
+where a host can write has at most a quarter of it. The memory and the number of its processes have no limit.
+A host that takes all memory can end the job, which then leaves the versions before it.
+
+The command ran on 2027-01-01 on Linux with real binaries: Codex 0.179.0 and 0.180.0, Claude Code 2.1.358, and
+Copilot CLI 1.0.129. `bin/drift publish` confirmed every case of them from the three transcripts. No version has
+differed yet, so a control and a repeat have run only with stand-ins for `sudo` and `npm`.
 
 **From a run to the record.** The job that runs the hosts runs hostile code, so it must not write a row. It
 hands over a transcript, and `bin/drift publish` judges that again through the same `judge_all`, in a job
@@ -4168,10 +4272,10 @@ variable, as `$X`, `${X}`, or `{{x}}`, and whether the file behind it is there a
 `$schema` are in no case, so a plugin with one of them is `UNVERIFIED`.
 
 **What can be validated today.** A tree with one plugin, with hooks in one of these forms, with the files
-that they run, and with nothing else. It can have fewer events than the row. The matcher of a tool event is
-the one of the case. A plugin with a skill, an agent, a README, or another file is always `UNVERIFIED`, and
-the live cases themselves have skills. So no ordinary plugin gets `VALIDATED` before a live case observes a
-skill. A test holds this table to the cases:
+that they run, and with nothing else. It can have fewer events than the row, with each left out in every
+file. The matcher of a tool event is the one of the case. A plugin with a skill, an agent, a README, or
+another file is always `UNVERIFIED`, and the live cases themselves have skills. So no ordinary plugin gets
+`VALIDATED` before a live case observes a skill. A test holds this table to the cases:
 
 | Host | `hooks` in the manifest | Hook files | Events | Variables of the commands |
 | --- | --- | --- | --- | --- |
@@ -4179,6 +4283,7 @@ skill. A test holds this table to the cases:
 | claude | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
 | claude | `"./hooks.json"` | `hooks.json` | Stop | `$CLAUDE_PLUGIN_ROOT` |
 | claude | `"./hooks/own.json"` | `hooks/own.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
+| claude | none | `hooks/hooks.json` | SessionStart, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
 | claude | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
 | claude | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${CLAUDE_PLUGIN_ROOT}` |
 | codex | `"./hooks/own.json"` | `hooks/hooks.json`, `hooks/own.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
@@ -4186,8 +4291,10 @@ skill. A test holds this table to the cases:
 | codex | `["./hooks.json"]` | `hooks.json` | SessionStart | `$PLUGIN_ROOT` |
 | codex | `["./hooks.json"]` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | codex | `["./hooks.json"]` | `hooks.json` | Stop | `$PLUGIN_ROOT` |
+| codex | `["./hooks/first.hooks.json", "./hooks/second.hooks.json"]` | `hooks/first.hooks.json`, `hooks/second.hooks.json` | SessionStart, PreToolUse, SessionStart, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | codex | `["./hooks/hooks.json"]` | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 | codex | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
+| copilot | `"./hooks.json"` | `hooks.json` | SessionStart, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, preToolUse | `$PLUGIN_ROOT` |

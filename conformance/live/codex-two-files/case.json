@@ -1,0 +1,116 @@
+{
+  "origin": "codex",
+  "targets": [
+    "claude",
+    "copilot"
+  ],
+  "session": {
+    "type": "SHELL",
+    "command": "true"
+  },
+  "expected": {
+    "codex": [
+      {
+        "event": "SESSION_START",
+        "marker": "first-start"
+      },
+      {
+        "event": "SESSION_START",
+        "marker": "second-start"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "first-tool"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "second-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "second-stop"
+      }
+    ],
+    "claude": [
+      {
+        "event": "SESSION_START",
+        "marker": "first-start"
+      },
+      {
+        "event": "SESSION_START",
+        "marker": "second-start"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "first-tool"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "second-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "second-stop"
+      }
+    ],
+    "copilot": [
+      {
+        "event": "SESSION_START",
+        "marker": "first-start"
+      },
+      {
+        "event": "SESSION_START",
+        "marker": "second-start"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "first-tool"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "second-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "second-stop"
+      }
+    ]
+  },
+  "unrecorded": {
+    "pi": [
+      {
+        "event": "SESSION_START",
+        "marker": "first-start"
+      },
+      {
+        "event": "SESSION_START",
+        "marker": "second-start"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "first-tool"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "second-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "second-stop"
+      }
+    ]
+  },
+  "differences": [],
+  "proves": {
+    "codex": [
+      "HOOKS_MANIFEST_FILE"
+    ],
+    "claude": [
+      "HOOKS_DEFAULT_PLACE"
+    ],
+    "copilot": [
+      "HOOKS_DEFAULT_PLACE_NAMED",
+      "HOOKS_SNAKE_CASE_EVENTS"
+    ]
+  }
+}

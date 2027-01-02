@@ -42,7 +42,7 @@ inside() {
     outer=$1 checkout=$2 hosts=$3 python=$4 path=$5 user=$6 mode=$7
     shift 7
     ip link set lo up
-    ip -o link
+    ip -o link >&2
     if ip route get 192.0.2.1; then stop "WAY_OUT there is a route to the outside"; fi
 
     # A mount of this type still shows the message queues outside. A new queue needs no mount.
@@ -73,14 +73,14 @@ inside() {
         run) mount -o remount,bind,ro,nosuid,nodev "$PLACE/hosts" ;;
         prepare) mount -o remount,bind,rw,nosuid,nodev "$PLACE/hosts" ;;
     esac
-    mount -t tmpfs -o "mode=700,uid=$(id -u "$user"),gid=$(id -g "$user"),nosuid,nodev" \
+    mount -t tmpfs -o "mode=700,uid=$(id -u "$user"),gid=$(id -g "$user"),size=25%,nosuid,nodev" \
         tmpfs "$PLACE/home"
     mount -o remount,bind,ro,nosuid,nodev /run
-    mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
-    mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /dev/shm
+    mount -t tmpfs -o mode=1777,size=25%,nosuid,nodev tmpfs /tmp
+    mount -t tmpfs -o mode=1777,size=25%,nosuid,nodev tmpfs /dev/shm
     cd "$PLACE/checkout"
 
-    as_user /usr/bin/python3 -I src/sandboxprobe.py "$mode"
+    as_user /usr/bin/python3 -I src/sandboxprobe.py "$mode" >&2
     umount "$PLACE/outside/net"
     status=0
     as_user "$@" || status=$?
