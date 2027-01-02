@@ -1,0 +1,5 @@
+{
+  "case": "claude-basic",
+  "url": "https://example.com/bundles.git",
+  "ref": "harness/claude"
+}

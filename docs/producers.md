@@ -42,6 +42,22 @@ file for it. Pi gets them in the extension that xchg writes. Amp gets no file, a
 component. A finding about one hook names the path and the binding, such as `hooks/guard.hooks.json:bindings[0]`.
 [`conformance/cases/ir-hook-bindings`](../conformance/cases/ir-hook-bindings) is an example.
 
+## Put the Claude bundles on another branch
+
+To keep the catalog on your default branch and the bundles out of it, publish the projected tree on a branch of
+its own, and write a second catalog that points to it:
+
+```sh
+bin/xchg project --to claude --ir market.ir.json --source ./market --out ./bundles
+bin/xchg project --to claude --ir market.ir.json --source ./market --out ./catalog \
+  --bundles-url https://github.com/example/market.git --bundles-ref bundles
+```
+
+1. Commit all of `./bundles` at the root of the branch `bundles`.
+2. Copy `./catalog/.claude-plugin/` to the default branch.
+
+Write both from the same IR. An entry names the directory of its bundle, so a new plugin needs both.
+
 ## Say how a plugin looks in a list
 
 `presentation` is optional. State only the values that you want to choose yourself:
