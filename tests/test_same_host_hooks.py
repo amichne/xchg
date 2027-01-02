@@ -17,6 +17,7 @@ from test_project_hook_bindings import (
     manifest,
     project,
     read,
+    refusal,
     rendered,
     stop,
 )
@@ -154,21 +155,123 @@ def test_claude_gets_a_second_file_back_as_it_was(
     } == {path: file.data for path, file in projection.files.items()}
 
 
-def test_a_value_that_does_not_fit_the_files_names_none_that_was_merged(tmp_path: Path) -> None:
-    """No admission covers a plugin with files only, so its value can name a part of them."""
-    paths = (DEFAULT, GUARD, OTHER)
+INLINE: JsonObject = {"Stop": [{"hooks": [{"type": "command", "command": "echo inline"}]}]}
+X = "hooks/x.json"
+MISFITS: dict[str, tuple[HookHost, tuple[str, ...], Json]] = {
+    "claude names a stored file too": (HookHost.CLAUDE, (GUARD,), [f"./{GUARD}", f"./{X}"]),
+    "claude names one of three": (HookHost.CLAUDE, (DEFAULT, GUARD, OTHER), f"./{GUARD}"),
+    "claude names one of two": (HookHost.CLAUDE, (GUARD, OTHER), f"./{GUARD}"),
+    "claude names only a stored file": (HookHost.CLAUDE, (GUARD,), f"./{X}"),
+    "claude names no file": (HookHost.CLAUDE, (GUARD,), []),
+    "claude has inline hooks": (HookHost.CLAUDE, (GUARD,), INLINE),
+    "codex names a stored file too": (HookHost.CODEX, (GUARD,), [f"./{GUARD}", f"./{X}"]),
+    "codex names one of two": (HookHost.CODEX, (GUARD, OTHER), [f"./{GUARD}"]),
+    "copilot names a stored file": (HookHost.COPILOT, (GUARD,), f"./{X}"),
+}
+"""The hook files of an IR, and a kept value with which the origin loads other hooks."""
+
+
+@pytest.mark.parametrize("target", HOSTS)
+@pytest.mark.parametrize("why", MISFITS)
+def test_a_value_with_which_the_origin_loads_other_files_rejects(
+    why: str, target: str, tmp_path: Path
+) -> None:
+    """Else a hook that the origin runs goes away, or one that it does not run starts."""
+    host, paths, value = MISFITS[why]
     stored: dict[str, Json] = {
-        path: json.loads(rendered(HookHost.CLAUDE, stop(f"echo {path}"))) for path in paths
+        path: json.loads(rendered(host, stop(f"echo {path}"))) for path in (*paths, X)
     }
-    extensions: JsonObject = {"claude": {"manifest": {"hooks": "./" + GUARD}}}
+    extensions: JsonObject = {host.value: {"manifest": {"hooks": value}}}
     components = [Hooks(path, path) for path in paths]
-    source = kit(tmp_path, "claude", *components, stored=stored, extensions=extensions)
-    projection = project(source, "claude", tmp_path)
-    fields = manifest(projection, "claude")
-    assert "hooks" not in fields
-    assert loaded(HookHost.CLAUDE, files(projection, "claude"), fields) == Counter(
-        f"echo {path}" for path in paths
-    )
-    assert (Code.DROPPED, "claude.manifest.hooks") in {
-        (f.code, f.subject) for f in projection.findings
+    source = kit(tmp_path, host, *components, stored=stored, extensions=extensions)
+    assert refusal(source, target, tmp_path).code == "INVALID_EXTENSION"
+
+
+@pytest.mark.parametrize("target", HOSTS)
+@pytest.mark.parametrize("state", [{}, {"manifest": {"hooks": f"./{GUARD}"}}])
+def test_a_default_file_of_claude_without_a_component_rejects(
+    state: JsonObject, target: str, tmp_path: Path
+) -> None:
+    """Claude loads it beside each named file, and every other target would leave its hooks out."""
+    stored: dict[str, Json] = {
+        path: json.loads(rendered(HookHost.CLAUDE, stop(f"echo {path}")))
+        for path in (DEFAULT, GUARD)
     }
+    extensions: JsonObject = {"claude": state}
+    source = kit(tmp_path, "claude", Hooks("g", GUARD), stored=stored, extensions=extensions)
+    assert refusal(source, target, tmp_path).code == "STORED_HOOKS"
+
+
+@pytest.mark.parametrize("target", HOSTS)
+@pytest.mark.parametrize("host", HookHost)
+def test_a_default_file_beside_no_hook_component_rejects(
+    host: HookHost, target: str, tmp_path: Path
+) -> None:
+    """No manifest names another file then, so the origin loads this one."""
+    stored: dict[str, Json] = {DEFAULT: json.loads(rendered(host, stop("echo default")))}
+    source = kit(tmp_path, host, stored=stored)
+    assert refusal(source, target, tmp_path).code == "STORED_HOOKS"
+
+
+@pytest.mark.parametrize("target", HOSTS)
+def test_a_codex_value_without_a_meaning_rejects_for_every_target(
+    target: str, tmp_path: Path
+) -> None:
+    extensions: JsonObject = {"codex": {"manifest": {"hooks": ["./../own.json"]}}}
+    source = kit(tmp_path, "codex", stored={}, extensions=extensions)
+    assert refusal(source, target, tmp_path).code == "INVALID_EXTENSION"
+
+
+REFUSED: list[Json] = [None, [GUARD]]
+"""Values with which Claude installs no plugin, so no host gets a hook of it."""
+LISTS: list[Json] = [
+    [f"./{GUARD}"],
+    [f"./{DEFAULT}", f"./{GUARD}"],
+    [INLINE],
+    INLINE,
+    [],
+    {},
+    *REFUSED,
+]
+
+
+@pytest.mark.parametrize("value", LISTS)
+@pytest.mark.parametrize("target", HOSTS)
+def test_a_value_beside_the_default_file_of_claude_is_kept_or_reported(
+    value: Json, target: str, tmp_path: Path
+) -> None:
+    """An ingest gives this IR, because it does not model a list. No path of xchg replaces it."""
+    stored: dict[str, Json] = {
+        path: json.loads(rendered(HookHost.CLAUDE, stop(f"echo {path}")))
+        for path in (DEFAULT, GUARD)
+    }
+    extensions: JsonObject = {"claude": {"manifest": {"hooks": value}}}
+    source = kit(tmp_path, "claude", Hooks("d", DEFAULT), stored=stored, extensions=extensions)
+    if value in REFUSED:
+        assert refusal(source, target, tmp_path).code == "INVALID_EXTENSION"
+        return
+    projection = project(source, target, tmp_path)
+    if target == "claude":
+        assert manifest(projection, "claude")["hooks"] == value
+    else:
+        assert (Code.DROPPED, "claude.manifest.hooks") in {
+            (f.code, f.subject) for f in projection.findings
+        }
+
+
+@pytest.mark.parametrize("other", ["hooks", "hooks/hooks.json/notes.json"])
+@pytest.mark.parametrize("kind", [Hooks, HookBindings])
+def test_the_one_document_cannot_share_a_path_with_a_directory(
+    kind: type[Component], other: str, tmp_path: Path
+) -> None:
+    hooks = {path: stop(f"echo {path}") for path in ("a.json", "b.json")}
+    stored: dict[str, Json] = {other: {}}
+    if kind is Hooks:
+        stored |= {
+            path: json.loads(rendered(HookHost.CLAUDE, hook)) for path, hook in hooks.items()
+        }
+    components = [
+        Hooks(path, path) if kind is Hooks else bound(path, hook) for path, hook in hooks.items()
+    ]
+    source = kit(tmp_path, "claude", *components, stored=stored)
+    assert refusal(source, "claude", tmp_path).code == "OUTPUT_CONFLICT"

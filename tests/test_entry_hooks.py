@@ -269,7 +269,7 @@ def test_a_document_that_claude_loads_is_not_reported(
 
 
 def test_an_entry_says_nothing_between_two_other_hosts(tmp_path: Path) -> None:
-    source = composed(tmp_path, {"hooks": event("Stop")}, origin="codex", stored=(FILE,))
+    source = composed(tmp_path, {"hooks": event("Stop")}, KEPT, origin="codex", stored=(FILE,))
     assert about(HOSTS["pi"].project(source, tmp_path).findings, FILE) == []
 
 
@@ -278,7 +278,7 @@ def test_a_stored_plugin_json_rejects_when_the_entry_is_the_manifest(
     entry: JsonObject, tmp_path: Path
 ) -> None:
     """Only the directory of the origin is left out of a projection, so this file got through."""
-    source = composed(tmp_path, entry, origin="codex", stored=(FILE, MANIFEST))
+    source = composed(tmp_path, entry, KEPT, origin="codex", stored=(FILE, MANIFEST))
     with pytest.raises(Rejected) as outcome:
         _ = claude(source, tmp_path)
     assert outcome.value.code == "OUTPUT_CONFLICT"

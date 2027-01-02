@@ -12,7 +12,14 @@
       "source": {
         "type": "COMPOSED"
       },
-      "components": [],
+      "components": [
+        {
+          "kind": "HOOKS",
+          "name": "session",
+          "path": "hooks/session.json",
+          "source": "source/stored.json"
+        }
+      ],
       "files": [
         {
           "path": ".claude-plugin/plugin.json",

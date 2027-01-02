@@ -104,44 +104,41 @@ def stated(root: Path, origin: str, path: str, extensions: JsonObject) -> Market
     return Marketplace(origin=origin, name="tools", plugins=(plugin,))
 
 
-@pytest.mark.parametrize("origin", ["claude", "codex"])
-def test_no_projection_to_claude_names_a_hook_file_that_claude_refuses(
-    origin: str, tmp_path: Path
-) -> None:
-    market = stated(tmp_path, origin, "hooks/guard", {})
+def refusal(market: Marketplace, target: str, root: Path) -> str:
     with pytest.raises(Rejected) as outcome:
-        _ = HOSTS["claude"].project(market, tmp_path)
-    assert outcome.value.code == "UNSUPPORTED_HOOKS"
+        _ = HOSTS[target].project(market, root)
+    return outcome.value.code
 
 
-def test_no_projection_to_claude_names_a_directory_of_hooks(tmp_path: Path) -> None:
-    """Claude refuses `./hooks` as it refuses each path without `.json`."""
+def test_no_projection_to_claude_names_a_hook_file_that_claude_refuses(tmp_path: Path) -> None:
+    market = stated(tmp_path, "codex", "hooks/guard", {})
+    assert refusal(market, "claude", tmp_path) == "UNSUPPORTED_HOOKS"
+
+
+@pytest.mark.parametrize("target", HOSTS)
+@pytest.mark.parametrize("path", ["notes.txt", "parts/x"])
+def test_no_host_gets_hooks_from_a_path_that_claude_refuses(
+    path: str, target: str, tmp_path: Path
+) -> None:
+    """Claude refuses `./parts` as it refuses each path without `.json`."""
     market = stated(tmp_path, "claude", "parts/x/a.json", {})
     (plugin,) = market.plugins
-    directory = replace(market, plugins=(replace(plugin, components=(Hooks("x", "parts/x"),)),))
-    with pytest.raises(Rejected) as outcome:
-        _ = HOSTS["claude"].project(directory, tmp_path)
-    assert outcome.value.code == "UNSUPPORTED_HOOKS"
+    hooks = Hooks("x", path)
+    if path == "notes.txt":
+        market = stated(tmp_path, "claude", path, {})
+    named = replace(market, plugins=(replace(plugin, components=(hooks,)),))
+    assert refusal(named, target, tmp_path) == "INVALID_EXTENSION"
 
 
-def test_pi_gets_no_hook_from_a_path_that_claude_refuses(tmp_path: Path) -> None:
-    market = stated(tmp_path, "claude", "notes.txt", {})
-    with pytest.raises(Rejected) as outcome:
-        _ = HOSTS["pi"].project(market, tmp_path)
-    assert outcome.value.code == "INVALID_EXTENSION"
-
-
+@pytest.mark.parametrize("target", HOSTS)
 @pytest.mark.parametrize("value", REFUSED, ids=json.dumps)
-def test_a_projection_to_claude_keeps_no_value_that_claude_refuses(
-    value: Json, tmp_path: Path
+def test_no_host_gets_a_plugin_with_a_kept_value_that_claude_refuses(
+    value: Json, target: str, tmp_path: Path
 ) -> None:
-    extensions: JsonObject = {"claude": {"manifest": {"hooks": value}}}
-    market = stated(tmp_path, "claude", "spare.json", extensions)
-    (plugin,) = market.plugins
-    bare = replace(market, plugins=(replace(plugin, components=()),))
-    with pytest.raises(Rejected) as outcome:
-        _ = HOSTS["claude"].project(bare, tmp_path)
-    assert outcome.value.code == "UNSUPPORTED_HOOKS"
+    for part in ("manifest", "entry"):
+        extensions: JsonObject = {"claude": {part: {"hooks": value}}}
+        market = stated(tmp_path, "claude", "hooks/hooks.json", extensions)
+        assert refusal(market, target, tmp_path) == "INVALID_EXTENSION"
 
 
 def test_what_a_projection_to_claude_writes_is_what_an_ingest_reads(tmp_path: Path) -> None:
@@ -149,15 +146,6 @@ def test_what_a_projection_to_claude_writes_is_what_an_ingest_reads(tmp_path: Pa
     written = HOSTS["claude"].project(market, tmp_path).files
     (plugin,) = HOSTS["claude"].ingest(Memory(written)).plugins
     assert [each.path for each in hook_components(plugin)] == ["hooks/guard.json"]
-
-
-@pytest.mark.parametrize("target", ["pi", "claude"])
-def test_an_ir_that_keeps_a_refused_entry_reaches_no_host(target: str, tmp_path: Path) -> None:
-    extensions: JsonObject = {"claude": {"entry": {"hooks": {"Stop": 5}}}}
-    market = stated(tmp_path, "claude", "hooks/hooks.json", extensions)
-    with pytest.raises(Rejected) as outcome:
-        _ = HOSTS[target].project(market, tmp_path)
-    assert outcome.value.code == {"pi": "INVALID_EXTENSION", "claude": "UNSUPPORTED_HOOKS"}[target]
 
 
 @pytest.mark.parametrize("target", HOSTS)
@@ -168,15 +156,12 @@ def test_bindings_of_claude_at_a_path_that_it_refuses_reach_no_host(
     (plugin,) = market.plugins
     hooks = HookBindings("guard", "hooks/guard", (stop("true"),))
     bound = replace(market, plugins=(replace(plugin, components=(hooks,)),))
-    with pytest.raises(Rejected) as outcome:
-        _ = HOSTS[target].project(bound, tmp_path)
-    assert outcome.value.code == "INVALID_EXTENSION"
+    assert refusal(bound, target, tmp_path) == "INVALID_EXTENSION"
 
 
-def test_a_stored_default_file_keeps_its_own_code(tmp_path: Path) -> None:
+@pytest.mark.parametrize("target", HOSTS)
+def test_a_stored_default_file_keeps_its_own_code(target: str, tmp_path: Path) -> None:
     """Claude loads it beside the component, and the plugin does not say so."""
     market = stated(tmp_path, "claude", "notes.txt", {})
     _ = stated(tmp_path, "claude", "hooks/hooks.json", {})
-    with pytest.raises(Rejected) as outcome:
-        _ = HOSTS["pi"].project(market, tmp_path)
-    assert outcome.value.code == "STORED_HOOKS"
+    assert refusal(market, target, tmp_path) == "STORED_HOOKS"

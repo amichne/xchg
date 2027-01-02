@@ -40,7 +40,7 @@ from xchg.hostrecord import (
 )
 from xchg.hostrecordjson import encode_output
 from xchg.jsonvalue import JsonObject, array, dumps, load, obj
-from xchglive.continuity import Candidate, judge_all
+from xchglive.continuity import judge_all
 from xchglive.transcript import (
     MOST_BYTES,
     MOST_CANDIDATES,
@@ -48,6 +48,7 @@ from xchglive.transcript import (
     HostRan,
     OutputAbsent,
     OutputRead,
+    Recorder,
     Transcript,
     Tried,
     decode,
@@ -61,41 +62,12 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from xchg.hostrecord import Artifact, Record, Subject
-    from xchglive.continuity import Bench, Job, Judged
+    from xchglive.continuity import Judged
     from xchglive.releases import Published
     from xchglive.report import Conclusion, HostReport
     from xchglive.transcript import Answer
 
 CODEX = LiveHost.CODEX
-
-
-@dataclass
-class Recorder:
-    """Writes down what another bench answers, as the job that runs the hosts has to."""
-
-    bench: Bench
-    tried: list[tuple[Candidate, list[Answer]]] = field(
-        default_factory=list[tuple[Candidate, "list[Answer]"]]
-    )
-
-    def install(self, release: Published) -> Artifact:
-        artifact = self.bench.install(release)
-        self.tried.append((Candidate(release, artifact), []))
-        return artifact
-
-    def run(self, host: LiveHost, version: Version) -> HostReport:
-        found = self.bench.run(host, version)
-        self.tried[-1][1].append(HostRan(found))
-        return found
-
-    def read(self, subject: Subject) -> tuple[StoredOutput, ...]:
-        found = self.bench.read(subject)
-        answers = [OutputRead(each) for each in found] or [OutputAbsent(subject)]
-        self.tried[-1][1].extend(answers)
-        return found
-
-    def transcript(self, job: Job, host: LiveHost = CODEX) -> Transcript:
-        return Transcript(host, job, tuple(Tried(c, tuple(answers)) for c, answers in self.tried))
 
 
 @dataclass
@@ -147,7 +119,7 @@ def judged(
 ) -> tuple[Judged, Transcript]:
     recorder = Recorder(bench)
     direct = judge_all(record, releases, (SIDE, TWIN), JOB, recorder)
-    return direct, recorder.transcript(JOB)
+    return direct, recorder.transcript(JOB, CODEX)
 
 
 def again(transcript: Transcript, bench: Scripted, record: Record = PRIOR) -> Judged:
