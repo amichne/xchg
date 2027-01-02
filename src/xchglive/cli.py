@@ -97,7 +97,7 @@ def _hosts(argument: str | None) -> Path:
 
 @contextmanager
 def make_setup() -> Iterator[Setup]:
-    """The directory with Node on `PATH` has nothing else, so no host finds npm or another host."""
+    """The directory with Node on `PATH` has nothing else, so no host finds npm beside it."""
     node = _tool("node")
     with tempfile.TemporaryDirectory(prefix="xchg-live-") as folder:
         scratch = Path(folder).resolve()

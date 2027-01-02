@@ -206,7 +206,11 @@ class Bench:
     seconds: float
 
     def call(self, *arguments: str) -> Exited:
-        """Run the host once. Nothing that it starts outlives the call."""
+        """Run the host once. Nothing in its process group outlives the call.
+
+        The extension for Pi gives each hook a group of its own, and ends it when Pi exits. So only a
+        hook of a Pi that was killed after `seconds` can go on.
+        """
         shown = f"{self.binary.name} {' '.join(arguments)}"
         with subprocess.Popen(
             [str(self.binary), *arguments],

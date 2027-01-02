@@ -48,7 +48,7 @@ _ACTIONS_RUN = re.compile(
 
 
 class LiveHost(StrEnum):
-    """A host with a driver, so one that can have a row. Amp and Pi have none yet."""
+    """A host that can have a row. `bin/live` also runs Pi, which has none, and Amp has no driver."""
 
     CLAUDE = "claude"
     CODEX = "codex"

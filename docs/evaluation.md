@@ -47,7 +47,7 @@ provenance slice, the same tree (now 545 files) also passed `verify`, and
 reprojecting the locked output was byte-identical.
 
 None of this shows that a host loads the output. `bin/live` shows it for the hooks of Claude,
-Codex, and Copilot: see [Live runs](#live-runs). `claude plugin validate` and the discovery of
+Codex, Copilot, and Pi: see [Live runs](#live-runs). `claude plugin validate` and the discovery of
 skills, agents, and MCP servers remain separate evidence.
 
 ## Design
@@ -3448,9 +3448,14 @@ beside `expected`, and has no `proves` entry for it. `UnrecordedHost` in `src/xc
 a host:
 
 - Both comparisons hold for it. The case can name no difference, so Pi must run what the origin runs.
-- It gives no row. A file of `--report` does not have it, and `--host-version` has no verdict about Pi.
+- It gives no row. A file of `--report` does not have it, and `--host-version` answers `NO_DRIVER` for Pi.
+  So no check finds a change in the installed files of Pi between two runs.
 - `bin/live` installs the one package that holds every plugin with `pi install`, and starts
-  `pi --offline -na --mode json -p`.
+  `pi --offline -na --provider live --model live/fake-model -p`.
+- The extension gives each hook a process group of its own. So a hook can go on when `bin/live` kills a Pi that
+  took longer than its limit of 120 seconds. The hooks of the cases end at once.
+- Three cases have no run on Pi. `codex-own-file-beside-default` has no target, and in the two others a hook is
+  dropped, which a case cannot state for Pi.
 
 Each `case.json` also lists, in `proves`, the features that the case proves on each of its hosts. The set
 is closed: `PlaceFeature` in `src/xchg/hostrecord.py` has each name, and a test fails for one that no
@@ -3550,10 +3555,11 @@ Before each run, a driver calls the binary with `--version`. The call must exit 
 must hold exactly one version: the one that the run asks for. On 2027-01-01 the outputs were
 `2.1.358 (Claude Code)`, `codex-cli 0.180.0`, and `GitHub Copilot CLI 1.0.129.` with a second line that
 says that offline mode is on and names no version. Codex 0.181.0-alpha.34 and Copilot CLI 1.0.130-23
-print the same forms.
+print the same forms. Pi prints `1.12.0` alone.
 
 `bin/live --install` downloads the packages with `npm --ignore-scripts`, and only npm itself gets the
-proxy variables of the caller. Codex and Copilot have no install script. Claude Code needs its own, which
+proxy variables of the caller. Codex and Copilot have no install script, and the one of `protobufjs`, a dependency
+of Pi, does not run. Claude Code needs its own, which
 puts the binary for the platform in place. npm runs that one script in a second step, and gives it
 `PATH`, a new empty `HOME`, and npm's own variables, without a proxy or a token. The script still runs
 as the user, so it can read each file that the user can read. Then each binary must report its exact
@@ -3588,7 +3594,7 @@ The pinned versions share the hosts directory. Another version has its own direc
 **The report.** `--report FILE` writes one JSON document after the last case. It empties the file as soon
 as it has read the options, so a run that stops leaves an empty file and no older report.
 `src/xchglive/report.py` holds its codec. The document has a `schemaVersion` and one entry for each host
-that ran:
+of the record that ran:
 
 - the host, its exact version, and the protocol of the fake provider;
 - `artifact`: the npm integrity value of each installed package that the host needs, and the SHA-256 of

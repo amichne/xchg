@@ -33,7 +33,7 @@ _PASSED = (
 )
 """What npm gets from the caller: how to reach the registry. A proxy URL can hold a password."""
 _NEEDS_SCRIPT = LiveHost.CLAUDE
-"""The one package with an install script. It puts the binary of the platform in its place."""
+"""The one host that needs the install script of a package. It puts the binary of the platform in its place."""
 
 
 @dataclass(frozen=True, slots=True)

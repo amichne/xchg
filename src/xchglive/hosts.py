@@ -293,7 +293,8 @@ class Pi:
     def session(self, prompt: str) -> tuple[str, ...]:
         # `-na` ignores the files of the project, so Pi asks for no trust in the directory.
         model = ("--provider", "live", "--model", "live/fake-model")
-        return ("--offline", "-na", *model, "--mode", "json", "-p", prompt)
+        # Only the text mode exits with 1 when the last answer of the model fails.
+        return ("--offline", "-na", *model, "-p", prompt)
 
 
 @overload
