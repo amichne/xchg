@@ -1,0 +1,13 @@
+{
+  "name": "live",
+  "owner": {
+    "name": "Example Maintainers"
+  },
+  "plugins": [
+    {
+      "name": "gate",
+      "source": "./plugins/gate",
+      "description": "Guard each call of a file tool."
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/record.sh\" witness",
+        "matcher": "Edit|Write"
+      },
+      {
+        "type": "command",
+        "bash": "@GUARD@",
+        "timeoutSec": 5,
+        "matcher": "Edit|Write"
+      }
+    ]
+  }
+}

@@ -2470,10 +2470,10 @@ one evidence, and an assumption is none. So a new side needs evidence before the
 
 | Side | The call | Evidence |
 | --- | --- | --- |
-| Claude | `ALLOWS` | `Documentation`: its [hook reference](https://code.claude.com/docs/en/hooks), read on 2027-01-01; `Measured`: `claude-failed-tool-hook` |
-| Codex | `ALLOWS` | `Measured`: `codex-failed-tool-hook` |
-| Copilot | `BLOCKS_UNLESS_TIMED_OUT`: the call runs when the hook runs out of time | `Measured`: `copilot-failed-tool-hook` and `copilot-failed-tool-hook-snake-case` |
-| Pi | `BLOCKS` | `Specified`: the contract for the extension in "Hooks without a hook file"; `Measured`: `pi-failed-tool-hook` |
+| Claude | `ALLOWS` | `Documentation`: its [hook reference](https://code.claude.com/docs/en/hooks), read on 2027-01-01; `Measured`: `claude-failed-tool-hook` and `claude-failed-file-hook` |
+| Codex | `ALLOWS` | `Measured`: `codex-failed-tool-hook` and `codex-failed-file-hook` |
+| Copilot | `BLOCKS_UNLESS_TIMED_OUT`: the call runs when the hook runs out of time | `Measured`: `copilot-failed-tool-hook`, `copilot-failed-tool-hook-snake-case`, and `copilot-failed-file-hook` |
+| Pi | `BLOCKS` | `Specified`: the contract for the extension in "Hooks without a hook file"; `Measured`: `pi-failed-tool-hook` and `pi-failed-file-hook` |
 
 A test reads the `tool-hook.json` of each named case. The case must be for the host of the row, and have
 the ways to fail that the row names. Each result that it expects must agree with the row: `TOOL_RAN`
@@ -2504,8 +2504,8 @@ and the finding says so.
 
 When one side has only `Measured`, the finding names the measured ways that it speaks of, and
 says that no run covers another exit code or too much output. Copilot differs from Claude and Codex in
-each measured way but a timeout, and from Pi only at a timeout. The tool-hook cases behind it call only
-the shell tool, and the table takes their result for every tool. Each guard of these cases has a stated timeout. For a
+each measured way but a timeout, and from Pi only at a timeout. The tool-hook cases behind it call
+the shell tool and the tool that makes a file, and the table takes their result for every tool. Each guard of these cases has a stated timeout. For a
 binding without one, the default of each host decides, and no run compared the defaults.
 
 Nothing is reported in two cases: the source and the target are the same side, which is one program, or
@@ -3794,7 +3794,8 @@ tool of the host and then a text. A run counts only if the host went through the
 
 The tool is the shell, or the one that makes a file: `Write` on Claude, `apply_patch` on Codex,
 `create` on Copilot, and `write` on Pi. With a file, a run also counts only if the file is there after
-the session. So a host that refused the call cannot pass.
+the session. So a host that refused the call cannot pass. The tool-hook cases below are different: some
+of them expect that the host refuses the call, and they read its words for that.
 
 **No credential reaches a host.** The environment of a run is built from nothing: a `PATH`, a new
 `HOME`, a made-up key, and the switches against updates and telemetry. Claude can find a login
@@ -3818,7 +3819,7 @@ This is what a live run does not show:
 - a hook of a subagent: a camelCase payload of Copilot names no event, so its fields tell it, and no
   run has measured the fields of a subagent's stop;
 - Amp, which has no driver yet;
-- on Pi, a hook that blocks another tool than the shell, a child of `pi-subagents`, and an instruction.
+- on Pi, a hook that blocks another tool than the shell and the one that makes a file, a child of `pi-subagents`, and an instruction.
 
 ### A hook that fails before a tool
 
@@ -3828,8 +3829,9 @@ is a tree of that host. Only xchg writes hooks for Pi, so the case of Pi has `co
 tree of that other host, and each run converts it. Its `TIMED_OUT` and `SIGNAL` commands log their run by
 themselves, because a conversion drops a command with the root variable before `&&`. A case with a command that the
 conversion drops rejects with `INVALID_CASE`. The
-scripted model calls the shell tool once, and the command makes a file in the work directory, so the
-harness sees whether the tool ran.
+`tool` of the case says which tool the scripted model calls once: `SHELL`, with a command that makes a file,
+or `FILE_WRITE`, the tool of the host that makes a file. So the file in the work directory tells the harness
+whether the tool ran.
 
 The hook file has two entries on the tool event. The first one, the witness, logs its run and exits with
 0. The second one, the guard, gets another command for each run:
@@ -3859,7 +3861,7 @@ the host tells the model so. `denial_of` in `src/xchglive/toolhook.py` is the on
 
 | Host | After the guard blocked the call | After the guard failed |
 | --- | --- | --- |
-| Claude | starts with `PreToolUse:Bash hook error: [` and has the reason of the guard | the same start; no run showed it |
+| Claude | starts with `PreToolUse:Bash hook error: [`, or with `Write` in place of `Bash` for a file, and has the reason of the guard | the same start; no run showed it |
 | Codex | starts with `Command blocked by PreToolUse hook: ` and has the reason of the guard | the same start; no run showed it |
 | Copilot | starts with `Denied by preToolUse hook: ` and has the reason of the guard | starts with `Denied by preToolUse hook from ` and has `(hook errored)` |
 | Pi | starts with the reason of the guard | starts with `Hook "` and has `" of plugin "gate" failed: ` with the cause, such as `it did not end within` after a timeout |
@@ -3872,19 +3874,19 @@ result that says something else, such as an error of the tool.
 These are the results of 2027-01-02 on Linux. They are observations of these exact versions on that date,
 and another version can do something else:
 
-| Host | Version | Tool event | The guard exits with 1 | The command of the guard is absent | The guard runs out of time | `SIGKILL` ends the guard |
-| --- | --- | --- | --- | --- | --- | --- |
-| Claude | 2.1.358 | `PreToolUse` | the tool ran | the tool ran | the tool ran | the tool ran |
-| Codex | 0.180.0 | `PreToolUse` | the tool ran | the tool ran | the tool ran | the tool ran |
-| Copilot | 1.0.129 | `preToolUse` | the tool did not run | the tool did not run | **the tool ran** | the tool did not run |
-| Copilot | 1.0.129 | `PreToolUse` | the tool did not run | the tool did not run | **the tool ran** | the tool did not run |
-| Pi | 1.12.0 | `tool_call`, as `PreToolUse` | the tool did not run | the tool did not run | the tool did not run | the tool did not run |
+| Host | Version | Tool event | The tool | The guard exits with 1 | The command of the guard is absent | The guard runs out of time | `SIGKILL` ends the guard |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Claude | 2.1.358 | `PreToolUse` | the shell, `Write` | the tool ran | the tool ran | the tool ran | the tool ran |
+| Codex | 0.180.0 | `PreToolUse` | the shell, `apply_patch` | the tool ran | the tool ran | the tool ran | the tool ran |
+| Copilot | 1.0.129 | `preToolUse` | the shell | the tool did not run | the tool did not run | **the tool ran** | the tool did not run |
+| Copilot | 1.0.129 | `PreToolUse` | the shell, `create` | the tool did not run | the tool did not run | **the tool ran** | the tool did not run |
+| Pi | 1.12.0 | `tool_call`, as `PreToolUse` | the shell, `write` | the tool did not run | the tool did not run | the tool did not run | the tool did not run |
 
 Copilot told the model `Denied by preToolUse hook from "gate@live" (hook errored)` in each of these runs in which the tool
 did not run. In each other one the host sent the plain result of the tool, without a word about the hook.
 On Pi the model got `Hook "hooks" of plugin "gate" failed: ` and the cause, such as `it ended with the exit code 1`.
 
-A second run on 2027-01-02 used a timeout of 20 seconds in place of 5. Each session with `TIMED_OUT` then took
+A second run on 2027-01-02, with the shell tool, used a timeout of 20 seconds in place of 5. Each session with `TIMED_OUT` then took
 about 15 seconds longer on each of Claude, Codex, and Copilot, so the stated timeout is what ended the wait.
 
 So a guard that runs out of time protects nothing on Claude, Codex, and Copilot. On Copilot the tool runs after the
@@ -3906,7 +3908,8 @@ the host starts the second entry of the same file. On Claude and Codex nothing s
 absent command itself.
 
 The cases do not cover output over a limit, another signal than `SIGKILL`, a signal that ends a child of the guard's shell, an exit code other than 0, 1, and
-2, exit code 2 on Copilot, a failing guard without the witness beside it, or another tool than the shell.
+2, exit code 2 on Copilot, a failing guard without the witness beside it, a tool that
+changes a file that exists, or any other tool.
 
 With `--host`, a case of a named host runs at the version of the option, and its expected results stay the
 observations of the pinned one.

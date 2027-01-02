@@ -1,0 +1,30 @@
+{
+  "host": "copilot",
+  "tool": "FILE_WRITE",
+  "controls": {
+    "TOOL_RUNS": "\"$PLUGIN_ROOT/hooks/exit.sh\" 0",
+    "TOOL_IS_HELD": "\"$PLUGIN_ROOT/hooks/block.sh\""
+  },
+  "failures": [
+    {
+      "kind": "EXIT_1",
+      "command": "\"$PLUGIN_ROOT/hooks/exit.sh\" 1",
+      "expected": "TOOL_HELD"
+    },
+    {
+      "kind": "COMMAND_ABSENT",
+      "command": "\"$PLUGIN_ROOT/hooks/absent.sh\"",
+      "expected": "TOOL_HELD"
+    },
+    {
+      "kind": "TIMED_OUT",
+      "command": "\"$PLUGIN_ROOT/hooks/exit.sh\" 0 && exec sleep 600",
+      "expected": "TOOL_RAN"
+    },
+    {
+      "kind": "SIGNAL",
+      "command": "\"$PLUGIN_ROOT/hooks/exit.sh\" 0 && kill -KILL $$",
+      "expected": "TOOL_HELD"
+    }
+  ]
+}
