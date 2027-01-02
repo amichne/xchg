@@ -94,7 +94,7 @@ function component(raw: Mapping): Ir.Component =
     else throw("Unknown IR component kind: \(kind)")
 
 function file(raw: Mapping): Ir.FileRef =
-  Document.checked(raw, List("path", "source")).toTyped(Ir.FileRef)
+  Document.checked(raw, List("path", "source", "host")).toTyped(Ir.FileRef)
 
 function presentation(raw: Mapping): Ir.Presentation = (
   Document

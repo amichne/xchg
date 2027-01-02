@@ -1,0 +1,41 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 8,
+  "origin": "codex",
+  "name": "workshop",
+  "owner": {
+    "name": "Workshop Maintainers"
+  },
+  "plugins": [
+    {
+      "name": "craft",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "description": "Keep each plan short.",
+      "components": [
+        {
+          "kind": "INSTRUCTION",
+          "name": "style",
+          "path": "instructions/style.md",
+          "source": "source/instructions/style.md"
+        }
+      ],
+      "files": [
+        {
+          "path": "hooks/load.mjs",
+          "source": "source/amp/load.mjs",
+          "host": "amp"
+        }
+      ],
+      "extensions": {
+        "amp": {
+          "entrypoint": {
+            "instructionLoader": "hooks/load.mjs"
+          }
+        }
+      }
+    }
+  ]
+}

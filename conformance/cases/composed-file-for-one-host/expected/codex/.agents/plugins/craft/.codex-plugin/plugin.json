@@ -1,0 +1,15 @@
+{
+  "name": "craft",
+  "version": "1.0.0",
+  "description": "Keep each plan short.",
+  "interface": {
+    "displayName": "Craft",
+    "shortDescription": "Keep each plan short.",
+    "longDescription": "Keep each plan short.",
+    "developerName": "Workshop Maintainers",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive"
+    ]
+  }
+}

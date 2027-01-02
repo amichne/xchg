@@ -157,5 +157,9 @@
   "fourth-default-prompt.json": "INVALID_SHAPE",
   "empty-default-prompt.json": "INVALID_SHAPE",
   "empty-display-name.json": "INVALID_SHAPE",
-  "remote-plugin-with-presentation.json": "INVALID_SHAPE"
+  "remote-plugin-with-presentation.json": "INVALID_SHAPE",
+  "file-for-a-list-of-hosts.json": "INVALID_SHAPE",
+  "file-for-a-host-with-a-slash.json": "INVALID_NAME",
+  "version-6.json": "UNSUPPORTED_IR",
+  "version-7.json": "UNSUPPORTED_IR"
 }

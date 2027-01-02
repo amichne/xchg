@@ -21,6 +21,9 @@ bin/xchg project --to codex --ir market.ir.json --source ./market --out ./market
 
 [`conformance/cases/composed-basic`](../conformance/cases/composed-basic) is a small complete example of `COMPOSED`.
 
+A file in `files` of a `COMPOSED` plugin goes to every host. To give it to one host, add `"host": "amp"`, for example.
+The other hosts do not get it, and a `DROPPED` finding says so.
+
 ## State each fact
 
 The IR has no defaults for facts that change behavior. You must state:

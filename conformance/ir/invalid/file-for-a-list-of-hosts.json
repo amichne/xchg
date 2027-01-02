@@ -1,0 +1,24 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 8,
+  "origin": "codex",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "files": [
+        {
+          "path": "load.mjs",
+          "source": "load.mjs",
+          "host": [
+            "amp",
+            "pi"
+          ]
+        }
+      ]
+    }
+  ]
+}

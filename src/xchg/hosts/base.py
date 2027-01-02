@@ -758,7 +758,8 @@ class Builder:
         if isinstance(plugin.source, LocalSource):
             tree = read_tree(root, plugin.source.path)
         elif isinstance(plugin.source, ComposedSource):
-            tree = _compose(plugin, root)
+            tree = _compose(plugin, root, self.target.name)
+            self._note_other_files(plugin)
         else:
             raise Rejected("INVALID_SHAPE", "A remote plugin has no payload")
         origin = CONVENTIONS.get(market.origin)
@@ -777,11 +778,13 @@ class Builder:
         result = {
             key: file for key, file in tree.items() if not origin.owns(PluginPath.of_key(key))
         }
-        for component in plugin.components:
-            if origin.owns(PluginPath.of_key(component.path)):
+        # The tree of a local plugin has the files of its origin. A composed one has what it states.
+        composed = tree if isinstance(plugin.source, ComposedSource) else ()
+        for path in (*(component.path for component in plugin.components), *composed):
+            if origin.owns(PluginPath.of_key(path)):
                 raise Rejected(
                     "INVALID_SHAPE",
-                    f"{plugin.name}: {component.path} is in a path that {origin.name} owns, "
+                    f"{plugin.name}: {path} is in a path that {origin.name} owns, "
                     "which projection does not copy",
                 )
         marked = self._read_agents(plugin, origin, result)
@@ -800,6 +803,13 @@ class Builder:
         self._note_hidden_hooks(plugin, result)
         self._note_events_of_origin(plugin, tree, bound)
         return result, hooks, agents
+
+    def _note_other_files(self, plugin: Plugin) -> None:
+        """Report each support file that the IR gives to another host."""
+        for file in plugin.files:
+            if file.host not in (None, self.target.name):
+                detail = f"The IR gives {file.source} at this path only to {file.host}"
+                self.note(plugin.name, Code.DROPPED, file.path, detail)
 
     def _without_stored(
         self, plugin: Plugin, tree: dict[str, File], bound: Sequence[SourceBindings]
@@ -1004,7 +1014,18 @@ class Builder:
             for path in found(result, self.target.name, Kind.SKILL, named)
             if path not in registered
         ]
+        scoped = [file for file in plugin.files if file.host is not None]
         for skill in stored:
+            place = PluginPath.of_key(skill.path)
+            for file in scoped:
+                path = PluginPath.of_key(file.path)
+                if path.within(place) or place.within(path):
+                    raise Rejected(
+                        "INVALID_SHAPE",
+                        f"{plugin.name}: {file.path} is only for {file.host}, but it can be in "
+                        f"the skill {skill.path}, which no component states, so its policy is not "
+                        "known",
+                    )
             self.note(
                 plugin.name,
                 Code.DERIVED,
@@ -1879,11 +1900,11 @@ class Builder:
                 return plain
 
 
-def _compose(plugin: Plugin, root: Path) -> dict[str, File]:
-    """Assemble a composed plugin's tree; identical bytes may arrive from two sources."""
+def _compose(plugin: Plugin, root: Path, host: str) -> dict[str, File]:
+    """Assemble a composed plugin's tree for a host; identical bytes may arrive from two sources."""
     tree: dict[str, File] = {}
     placements = [(c.path, c.source) for c in plugin.placed]
-    placements += [(f.path, f.source) for f in plugin.files]
+    placements += [(f.path, f.source) for f in plugin.files_for(host)]
     for path, source in placements:
         if source is None:
             raise Rejected("INVALID_SHAPE", f"{plugin.name}: {path} names no source")

@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from xchg.presentation import Presentation
 
 TYPE = "XCHG_MARKETPLACE"
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 MAX_IR_DEPTH = MAX_DEPTH + 5
 """The depth of the deepest IR that ingest prints.
 
@@ -113,6 +113,9 @@ class FileRef:
 
     path: str
     source: str
+    host: str | None = None
+    """The one host that gets the file, such as a module that only its runtime loads. None is
+    every host."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -323,6 +326,10 @@ class Plugin:
 
     def of[C: Component](self, kind: type[C]) -> tuple[C, ...]:
         return tuple(c for c in self.components if isinstance(c, kind))
+
+    def files_for(self, host: str) -> tuple[FileRef, ...]:
+        """The support files that this host gets."""
+        return tuple(file for file in self.files if file.host in (None, host))
 
     @property
     def placed(self) -> tuple[PlacedComponent, ...]:
@@ -581,8 +588,14 @@ def _plugin_json(plugin: Plugin) -> JsonObject:
     stated = plugin.presentation
     _optional(result, "presentation", None if stated is None else presented.encode(stated))
     _optional(result, "components", [_component_json(c) for c in plugin.components])
-    _optional(result, "files", [{"path": f.path, "source": f.source} for f in plugin.files])
+    _optional(result, "files", [_file_json(file) for file in plugin.files])
     _optional(result, "extensions", plugin.extensions)
+    return result
+
+
+def _file_json(file: FileRef) -> JsonObject:
+    result: JsonObject = {"path": file.path, "source": file.source}
+    _optional(result, "host", file.host)
     return result
 
 
@@ -775,10 +788,12 @@ def _unit(raw: JsonObject, where: str) -> tuple[str, str]:
 
 
 def _file(value: Json, where: str) -> FileRef:
-    raw = exact(obj(value, where), {"path", "source"}, where)
+    raw = exact(obj(value, where), {"path", "source", "host"}, where)
+    host = raw.get("host")
     return FileRef(
         canonical(text(raw.get("path"), where + ".path")),
         canonical(text(raw.get("source"), where + ".source")),
+        None if host is None else identity(host, where + ".host"),
     )
 
 
