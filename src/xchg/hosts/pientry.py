@@ -97,7 +97,7 @@ def write(
     """Both files. A value that the data file cannot state rejects with the code of its rule.
 
     The IR has components in the order of their paths, and a hook of the data file has none. So the
-    instructions come by path, and the hooks by the file that `read` gives them. A package that Pi
+    instructions come by path, and the hooks by `hooks/<name>.json`, without a number of `read`. A package that Pi
     gets back then has equal bytes.
     """
     texts, stated = sorted(instructions, key=lambda text: text.path), tuple(hooks)

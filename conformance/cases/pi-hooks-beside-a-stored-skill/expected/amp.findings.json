@@ -1,0 +1,8 @@
+[
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "hooks/skill-2.json",
+    "detail": "amp registers no hook from a bundle, so no file there has this hook"
+  }
+]

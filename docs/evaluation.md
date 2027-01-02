@@ -2806,8 +2806,9 @@ package new, so an extension that someone added there is lost without a finding.
 `subagentOnlyExtensions` stays as it is, so the guard does not run in that child.
 
 Each hook of the data file becomes a `HOOK_BINDINGS` component with the path `hooks/<name>.json`, or with a
-number after the name when the package has a file there, or stores a skill whose facts xchg would read there. The data file has the components in the order of
-these paths, so a projection back to Pi gives equal bytes. A change of the extension in a later version of
+number after the name when the package has a file there, or stores a skill whose
+facts xchg would read there, as the case `pi-hooks-beside-a-stored-skill` shows. The data file has the components
+in the order of `hooks/<name>.json`, without the number, so a projection back to Pi gives equal bytes. A change of the extension in a later version of
 xchg makes older packages reject. Convert them again from their origin.
 
 **A runtime of the producer.** With `extensions.pi.entrypoint.runtime` the package keeps its `native.ts`,
@@ -2834,9 +2835,9 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 77 | 68 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 3 |
-| Codex | 62 | 52 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
-| Copilot | 42 | 40 | `POWERSHELL` 2 |
+| Claude | 78 | 69 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 3 |
+| Codex | 63 | 53 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
+| Copilot | 43 | 41 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -2958,6 +2959,9 @@ The files that reject are not in these totals.
 | `pi-extension-basic/expected/codex/.agents/plugins/guard-kit/hooks/context.json` | 4 | 4 | none |
 | `pi-extension-basic/expected/codex/.agents/plugins/guard-kit/hooks/guard.json` | 2 | 2 | none |
 | `pi-extension-basic/expected/copilot/.github/plugin/guard-kit/hooks.json` | 6 | 6 | none |
+| `pi-hooks-beside-a-stored-skill/expected/claude/plugins/kit/hooks/skill-2.json` | 1 | 1 | none |
+| `pi-hooks-beside-a-stored-skill/expected/codex/.agents/plugins/kit/hooks/skill-2.json` | 1 | 1 | none |
+| `pi-hooks-beside-a-stored-skill/expected/copilot/.github/plugin/kit/hooks.json` | 1 | 1 | none |
 
 ### Parts that a translation can leave out
 
@@ -4565,7 +4569,8 @@ edited tree on purpose, delete its lock.
   already uses the name `skill.json` for another format conflicts: ingest rejects the file.
 - **Hook semantics.** Between Claude, Codex, and Copilot a projection writes the
   target's names; see [Projected hook files](#projected-hook-files). So does one from or to Pi,
-  except with a runtime of the producer. There, and for Amp, event names and matchers pass through without validation. The `${PLUGIN_ROOT}`
+  except with a runtime of the producer. There, and for Amp, a
+  copied hook file keeps its event names and matchers without validation. The `${PLUGIN_ROOT}`
   variable for Codex and Copilot is taken from Slopsentral's current output, and native
   expansion is unverified, especially inside `.mcp.json`.
 - **Claude custom paths.** Custom `commands`, `agents`, and `skills` paths, and

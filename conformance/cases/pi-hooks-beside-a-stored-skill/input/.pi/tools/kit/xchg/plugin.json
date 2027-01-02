@@ -1,0 +1,24 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "kit",
+  "instructions": [],
+  "hooks": [
+    {
+      "name": "skill",
+      "bindings": {
+        "type": "HOOK_BINDINGS",
+        "schemaVersion": 3,
+        "bindings": [
+          {
+            "event": "STOP",
+            "payload": "SNAKE_CASE",
+            "command": "echo stop"
+          }
+        ]
+      }
+    }
+  ],
+  "mcp": []
+}

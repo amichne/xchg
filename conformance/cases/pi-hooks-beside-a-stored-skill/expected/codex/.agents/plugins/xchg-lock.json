@@ -1,0 +1,18 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "path": ".agents/plugins/kit",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:278c674e374ec4479a4ea92c5141a93d70a938db5e2e2bccb1d95d41349a535f",
+        "hooks/SKILL.md": "sha256:e1f8f858e768828e72493dd0405f73b885bcc3be989eabc1ef1f22262c55a8f1",
+        "hooks/skill-2.json": "sha256:ba8c9b5a566b8d48e045e094b6883b1dec4217f785a9cd68b7f760ff989f5d6e"
+      },
+      "executables": []
+    }
+  ]
+}
