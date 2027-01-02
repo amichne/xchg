@@ -37,6 +37,7 @@ from xchg.hostrecord import (
     output_path,
 )
 from xchg.hostrecordjson import encode_output, encode_record
+from xchg.https import Fetched, HttpStatus, Unreachable
 from xchg.jsonvalue import Json, JsonObject, array, dumps, load, obj
 from xchglive.compare import against_expected
 from xchglive.continuity import Job as Work
@@ -46,7 +47,6 @@ from xchglive.driftcli import main
 from xchglive.install import read_versions
 from xchglive.livecase import load_cases
 from xchglive.recording import read_sides
-from xchglive.registry import Fetched, HttpStatus, Unreachable
 from xchglive.releases import Exclusion, Published
 from xchglive.report import CaseRun, HostReport, conclude
 from xchglive.transcript import MOST_BYTES, HostRan, Recorder, Transcript, encode
