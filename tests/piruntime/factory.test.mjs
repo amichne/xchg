@@ -20,8 +20,8 @@ function host() {
 
 const document = (name) => readFileSync(new URL(name, DOCUMENTS));
 
-for (const name of ["valid/instruction-only.json", "valid/mcp-only.json"]) {
-  test(`the factory registers nothing for ${name}, which has no hook`, async (t) => {
+for (const name of ["valid/mcp-only.json"]) {
+  test(`the factory registers nothing for ${name}, which has no hook and no instruction`, async (t) => {
     const data = document(name);
     const { root, module } = await installed(t, { "plugin.json": data });
     const { uses, pi } = host();
