@@ -3258,6 +3258,10 @@ From Codex the value is `${NAME:-}`, so an absent variable gives an empty text a
 leaves out the header, or does not start the server, Claude and Pi send an empty value. In the other direction Claude sends the
 literal `${NAME}`. A server that needs the variable works on no host without it.
 
+A plugin and its conversion ran on both hosts on 2027-01-02, from Claude to Codex and back. The variable came to the process,
+the header, and the bearer token with the same value on each host. The same day the real Pi 1.12.0 ran a package that xchg
+converted from Claude. Each form above came to the process server and to the server at a URL as in the table for Claude.
+
 The extension takes the values from the environment of Pi when a session starts. `${CLAUDE_PROJECT_DIR}` is the directory of the
 session there. When a value makes a text illegal, such as a command that starts with `~/` or a URL of another scheme, the
 server does not start, and the message names the field without the value. Another variable of a plugin, such as
