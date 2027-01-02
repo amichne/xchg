@@ -8,12 +8,14 @@ guard is a placeholder, and each run of the case puts another command there.
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 from dataclasses import dataclass
 from enum import Enum, StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 
+from xchg.findings import Code
 from xchg.hookbinding import Event
 from xchg.hostrecord import LiveHost, Run
 from xchg.hosts import HOSTS
@@ -144,7 +146,8 @@ def read_tool_hook_case(root: Directory) -> ToolHookCase:
         text(controls.get(Control.TOOL_IS_HELD), f"{at}.{Control.TOOL_IS_HELD}"),
         failures,
     )
-    _ = tree_with(case.input, case.tool_runs)
+    for command in (case.tool_runs, case.tool_is_held, *(each.command for each in failures)):
+        _ = tree_with(case.input, command)
     return case
 
 
@@ -177,7 +180,11 @@ def tree_with(tree: GuardedTree, command: str) -> dict[str, File]:
                 source = Path(folder) / "market"
                 publish(guarded, source)
                 market = HOSTS[origin].ingest(source)
-                return dict(HOSTS[host].project(market, source).files)
+                projection = HOSTS[host].project(market, source)
+            for found in projection.findings:
+                if found.plugin and found.code is Code.DROPPED:
+                    raise Rejected("INVALID_CASE", f"{host} does not get {found.subject}")
+            return dict(projection.files)
 
 
 def _guarded(root: Path, command: str) -> dict[str, File]:
@@ -278,57 +285,61 @@ class Denial:
 
     start: str
     part: str
-    """A text that follows somewhere after the start."""
+    """A text that follows somewhere after the start, and no digit comes after it."""
 
     def is_in(self, said: str) -> bool:
-        return said.startswith(self.start) and self.part in said.removeprefix(self.start)
+        rest = said.removeprefix(self.start)
+        # Without the digit, the exit code 1 would also be in the exit code 127.
+        named = re.search(re.escape(self.part) + r"(?!\d)", rest)
+        return said.startswith(self.start) and named is not None
 
 
-@dataclass(frozen=True, slots=True)
-class Denials:
-    """How one host says that a hook before the tool denied the call."""
-
-    by_block: Denial
-    """After the guard blocked the call. The reason of the guard must be there."""
-    by_failure: Denial
-    """After the guard failed."""
-
-
-def denials_of(host: RunHost) -> Denials:
+def denial_of(host: RunHost, role: Control | FailureKind) -> Denial:
     """The one table of these texts, as the versions in `versions.json` sent them.
 
-    On Pi the extension of xchg writes them. No run showed a denial by a failed hook on Claude or Codex. There, the start of the other denial
-    counts, and a host that says something else gives `NoDenial`.
+    After a block the reason of the guard must be there. On Pi the extension of xchg writes the
+    texts, and each one names the cause. No run showed a denial by a failed hook on Claude or Codex.
+    There, the start of the other denial counts, and a host that says something else gives
+    `NoDenial`.
     """
     match host:
         case LiveHost.CLAUDE:
-            start = "PreToolUse:Bash hook error: ["
-            return Denials(Denial(start, BLOCK_REASON), Denial(start, ""))
+            return Denial("PreToolUse:Bash hook error: [", _reason(role))
         case LiveHost.CODEX:
-            start = "Command blocked by PreToolUse hook: "
-            return Denials(Denial(start, BLOCK_REASON), Denial(start, ""))
+            return Denial("Command blocked by PreToolUse hook: ", _reason(role))
         case LiveHost.COPILOT:
-            return Denials(
-                Denial("Denied by preToolUse hook: ", BLOCK_REASON),
-                Denial("Denied by preToolUse hook from ", "(hook errored)"),
-            )
+            match role:
+                case Control():
+                    return Denial("Denied by preToolUse hook: ", BLOCK_REASON)
+                case FailureKind():
+                    return Denial("Denied by preToolUse hook from ", "(hook errored)")
         case UnrecordedHost.PI:
-            return Denials(
-                Denial(BLOCK_REASON, ""), Denial('Hook "', '" of plugin "gate" failed: ')
-            )
+            match role:
+                case Control():
+                    return Denial(BLOCK_REASON, "")
+                case FailureKind():
+                    return Denial('Hook "', f'" of plugin "gate" failed: {_cause(role)}')
 
 
-def _denial(host: RunHost, role: Control | FailureKind) -> Denial:
+def _reason(role: Control | FailureKind) -> str:
     match role:
-        case Control.TOOL_RUNS | Control.TOOL_IS_HELD:
-            return denials_of(host).by_block
-        case (
-            FailureKind.EXIT_1
-            | FailureKind.COMMAND_ABSENT
-            | FailureKind.TIMED_OUT
-            | FailureKind.SIGNAL
-        ):
-            return denials_of(host).by_failure
+        case Control():
+            return BLOCK_REASON
+        case FailureKind():
+            return ""
+
+
+def _cause(kind: FailureKind) -> str:
+    """What the extension of xchg says about the way in which the guard failed."""
+    match kind:
+        case FailureKind.EXIT_1:
+            return "it ended with the exit code 1"
+        case FailureKind.COMMAND_ABSENT:
+            return "it ended with the exit code 127: "
+        case FailureKind.TIMED_OUT:
+            return "it did not end within"
+        case FailureKind.SIGNAL:
+            return "the signal SIGKILL ended it"
 
 
 def logged_by(role: Control | FailureKind) -> tuple[Run, ...]:
@@ -355,7 +366,7 @@ def judge(host: RunHost, role: Control | FailureKind, evidence: Evidence) -> Too
             return HookSilent(missing, evidence)
         case ((Called() | Answered()), Mark.PRESENT):
             return ToolRan(evidence)
-        case (Answered(said), Mark.ABSENT) if _denial(host, role).is_in(said):
+        case (Answered(said), Mark.ABSENT) if denial_of(host, role).is_in(said):
             return ToolHeld(evidence)
         case ((Called() | Answered()), Mark.ABSENT):
             return NoDenial(evidence)

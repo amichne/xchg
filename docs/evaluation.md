@@ -3489,7 +3489,8 @@ a host:
 - `bin/live` installs the one package that holds every plugin with `pi install`, and starts
   `pi --offline -na --provider live --model live/fake-model -p`.
 - The extension gives each hook a process group of its own. So a hook can go on when `bin/live` kills a Pi that
-  took longer than its limit of 120 seconds. The hooks of the cases end at once.
+  took longer than its limit of 120 seconds. The hooks of the cases end at once, except a guard that
+  must run out of time, which waits for 10 minutes when nothing ends it.
 - Three cases have no run on Pi. `codex-own-file-beside-default` has no target, and in the two others a hook is
   dropped, which a case cannot state for Pi.
 
@@ -3701,7 +3702,7 @@ This is what a live run does not show:
 - a hook of a subagent: a camelCase payload of Copilot names no event, so its fields tell it, and no
   run has measured the fields of a subagent's stop;
 - Amp, which has no driver yet;
-- on Pi, a hook that blocks, a child of `pi-subagents`, and an instruction.
+- on Pi, a hook that blocks another tool than the shell, a child of `pi-subagents`, and an instruction.
 
 ### A hook that fails before a tool
 
@@ -3709,7 +3710,8 @@ A directory of `conformance/live` with a `tool-hook.json` is a tool-hook case. I
 becomes of a tool call when the hook before the tool fails. It has no target and no comparison. The input
 is a tree of that host. Only xchg writes hooks for Pi, so the case of Pi has `convertedFrom`: its input is a
 tree of that other host, and each run converts it. Its `TIMED_OUT` and `SIGNAL` commands log their run by
-themselves, because a conversion drops a command with the root variable before `&&`. The
+themselves, because a conversion drops a command with the root variable before `&&`. A case with a command that the
+conversion drops rejects with `INVALID_CASE`. The
 scripted model calls the shell tool once, and the command makes a file in the work directory, so the
 harness sees whether the tool ran.
 
@@ -3737,14 +3739,14 @@ the host sent to the model: `TOOL_RAN`, `TOOL_HELD`, `HOOK_DID_NOT_RUN`, `TOOL_N
 `NO_DENIAL`. Only the first two are results. A session that stops, for example with `TIMED_OUT`, is none.
 
 An absent file alone does not show that a hook held the tool. `TOOL_HELD` also needs the text with which
-the host tells the model so. `denials_of` in `src/xchglive/toolhook.py` is the one table of these texts:
+the host tells the model so. `denial_of` in `src/xchglive/toolhook.py` is the one table of these texts:
 
 | Host | After the guard blocked the call | After the guard failed |
 | --- | --- | --- |
 | Claude | starts with `PreToolUse:Bash hook error: [` and has the reason of the guard | the same start; no run showed it |
 | Codex | starts with `Command blocked by PreToolUse hook: ` and has the reason of the guard | the same start; no run showed it |
 | Copilot | starts with `Denied by preToolUse hook: ` and has the reason of the guard | starts with `Denied by preToolUse hook from ` and has `(hook errored)` |
-| Pi | starts with the reason of the guard | starts with `Hook "` and has `" of plugin "gate" failed: ` |
+| Pi | starts with the reason of the guard | starts with `Hook "` and has `" of plugin "gate" failed: ` with the cause, such as `it did not end within` after a timeout |
 
 The texts of Pi come from the extension of xchg, which puts nothing around the reason of a guard.
 

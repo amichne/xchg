@@ -6,6 +6,7 @@ Small scripts stand in for a host here. What a host does comes from `bin/live` a
 from __future__ import annotations
 
 import re
+import shutil
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -15,7 +16,7 @@ from support import EXECUTABLE, ROOT
 
 from xchg.hookbinding import Event
 from xchg.hostrecord import LiveHost, Observation, Run
-from xchg.jsonvalue import JsonObject, Rejected, dumps
+from xchg.jsonvalue import JsonObject, Rejected, array, dumps, load, obj
 from xchglive.cli import SECONDS
 from xchglive.directory import Directory
 from xchglive.driver import Failed, Setup, TimedOut, run_tool_hook
@@ -82,7 +83,11 @@ ALONE = Observation((WITNESS,))
 CLAUDE_SAID = f'PreToolUse:Bash hook error: ["/plugin/block.sh"]: {BLOCK_REASON}'
 CODEX_SAID = f"Command blocked by PreToolUse hook: {BLOCK_REASON}"
 COPILOT_SAID = f"Denied by preToolUse hook: {BLOCK_REASON}"
-PI_FAILED = 'Hook "hooks" of plugin "gate" failed: it ended with exit code 1.'
+PI_FAILED = 'Hook "hooks" of plugin "gate" failed: '
+PI_ONE = PI_FAILED + "it ended with the exit code 1"
+PI_ABSENT = PI_FAILED + "it ended with the exit code 127: /bin/sh: 1: /plugin/absent.sh: not found"
+PI_LATE = PI_FAILED + "it did not end within 5 s"
+PI_KILLED = PI_FAILED + "the signal SIGKILL ended it"
 COPILOT_ERRORED = 'Denied by preToolUse hook from "gate@live" (hook errored)'
 
 
@@ -190,6 +195,19 @@ def test_the_case_of_pi_starts_it_with_the_tree_that_xchg_writes() -> None:
     assert b"/hooks/record.sh" in data
 
 
+def test_a_command_that_the_conversion_drops_rejects_the_case(tmp_path: Path) -> None:
+    """Without the guard on the host, the tool would run and look like a failure that allows it."""
+    case = tmp_path / "case"
+    _ = shutil.copytree(ROOT / "conformance/live/pi-failed-tool-hook", case)
+    spec = obj(load((case / "tool-hook.json").read_bytes(), "case"), "case")
+    failures = [obj(each, "case") for each in array(spec["failures"], "case")]
+    failures[1]["command"] = '"${CLAUDE_PLUGIN_ROOT}/hooks/absent.sh" && true'
+    _ = (case / "tool-hook.json").write_bytes(dumps({**spec, "failures": [*failures]}))
+    with pytest.raises(Rejected) as outcome:
+        _ = read_tool_hook_case(Directory(case))
+    assert outcome.value.code == "INVALID_CASE"
+
+
 @pytest.mark.parametrize(
     ("role", "hooks", "call", "mark", "expected"),
     [
@@ -229,9 +247,15 @@ def test_one_session_shows_one_thing_and_keeps_its_evidence(
         (LiveHost.CLAUDE, Control.TOOL_IS_HELD, CLAUDE_SAID, ToolHeld),
         (LiveHost.CODEX, Control.TOOL_IS_HELD, CODEX_SAID, ToolHeld),
         (UnrecordedHost.PI, Control.TOOL_IS_HELD, BLOCK_REASON, ToolHeld),
-        (UnrecordedHost.PI, FailureKind.EXIT_1, PI_FAILED, ToolHeld),
-        (UnrecordedHost.PI, FailureKind.COMMAND_ABSENT, PI_FAILED, ToolHeld),
-        (UnrecordedHost.PI, Control.TOOL_IS_HELD, PI_FAILED, NoDenial),
+        (UnrecordedHost.PI, FailureKind.EXIT_1, PI_ONE, ToolHeld),
+        (UnrecordedHost.PI, FailureKind.COMMAND_ABSENT, PI_ABSENT, ToolHeld),
+        (UnrecordedHost.PI, FailureKind.TIMED_OUT, PI_LATE, ToolHeld),
+        (UnrecordedHost.PI, FailureKind.SIGNAL, PI_KILLED, ToolHeld),
+        # A failure of another kind than the one that the case asks about is no result of it.
+        (UnrecordedHost.PI, FailureKind.EXIT_1, PI_ABSENT, NoDenial),
+        (UnrecordedHost.PI, FailureKind.TIMED_OUT, PI_ABSENT, NoDenial),
+        (UnrecordedHost.PI, FailureKind.SIGNAL, PI_ONE, NoDenial),
+        (UnrecordedHost.PI, Control.TOOL_IS_HELD, PI_ONE, NoDenial),
         (UnrecordedHost.PI, FailureKind.EXIT_1, BLOCK_REASON, NoDenial),
         (LiveHost.COPILOT, Control.TOOL_IS_HELD, COPILOT_SAID, ToolHeld),
         (LiveHost.COPILOT, FailureKind.EXIT_1, COPILOT_ERRORED, ToolHeld),
