@@ -2681,7 +2681,7 @@ bindings gets no file either, and its manifest names none.
 | The origin is Amp, or it cannot state a binding | rejects with `UNSUPPORTED_HOOK_ORIGIN`, for every target |
 | A directory in `files` of a `COMPOSED` plugin holds a file at the path | rejects with `OUTPUT_CONFLICT`. The IR sees only the entry of `files`, so a projection decides |
 | The path is a directory of the plugin, or is below one of its files | rejects with `OUTPUT_CONFLICT` |
-| The path is inside `.git` | rejects with `UNSAFE_PATH` |
+| The path is inside `.git` | rejects with `UNSAFE_PATH` when the `Marketplace` is built, as for a component or file of every kind |
 | The origin would not load the hooks from there | rejects for every target, see below |
 | The origin or the target finds a component of another kind at the path, such as a skill | rejects with `MISPLACED_HOOKS` |
 | Any host reads a manifest, a generated entrypoint, a marketplace file, `.mcp.json`, `.lsp.json` or `mcp.json` at the path | rejects with `MISPLACED_HOOKS`, for every target |

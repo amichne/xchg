@@ -119,7 +119,7 @@ The entry stays when you convert to the same host. For another host it is `OMITT
 | `HOST_REGRESSED` | A run on the host version that you named failed. | Use another version of the host. |
 | `HOST_UNVERIFIED` | You used `--require-validated`, and no runs cover the result. | Remove the option, and test the result in the host. |
 | `UNSUPPORTED_HOOKS` | The plugin registers hooks in a form that xchg does not know, or that Claude refuses. | Name one hook file in the manifest. For Claude, start the path with `./` and end it with `.json`, and give each event of inline hooks a list. |
-| `UNSAFE_PATH` | A plugin is outside the marketplace, inside another plugin, or in `.git`. | Give each plugin its own directory in the marketplace. |
+| `UNSAFE_PATH` | A plugin is outside the marketplace, inside another plugin, or in `.git`. Or an IR or a manifest puts a part of a plugin in `.git`. | Give each plugin its own directory in the marketplace, and give each file a place outside `.git`. |
 | `MISSING_FILE` | The catalog or a manifest names a file that does not exist. | Add the file or correct the path. |
 | `OUTPUT_CONFLICT` | Two parts need the same output file with different content. | Give each part its own file. |
 | `NON_FINITE_NUMBER`, `LONE_SURROGATE`, `DUPLICATE_FIELD`, `NESTING_TOO_DEEP`, `NOT_UTF_8` | The file is not clean JSON or text. | Correct the file that the message names. |
