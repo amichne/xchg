@@ -39,6 +39,10 @@ Runs cover hooks only, so a tree with a skill or an agent is never `VALIDATED`.
 xchg gets the record of these runs from GitHub at most once a day, or once an hour for a version that it does not
 know. It asks each time while a copy on your machine is unreadable. Without a network it takes the last copy, and the next command tries again. `hostRecord` in the output says which record answered and how old it is.
 
+`bin/xchg hosts` lists each version in that record, with the result of each test case. It says nothing
+about your result: only `--host-version` compares it with the cases. "Ask for a host version" in
+[evaluation.md](evaluation.md) explains each result.
+
 The record has no runs yet. Each version is `UNVERIFIED` today, and `--require-validated` always refuses.
 
 ## Skills
@@ -106,7 +110,7 @@ Claude, Codex, and Pi read different fields of a server. Each one gets the field
 that it cannot start as the first host does. A `DROPPED` finding then names the server and the reason. The usual reasons are:
 
 - The server of a Claude plugin uses a variable such as `${API_TOKEN}`, and the new host is Codex. Codex takes only a whole
-  header, a bearer token, or a variable of the same name in `env`. Pi takes each variable.
+  header, a bearer token, or a variable of the same name in `env`. Pi takes each variable of the user.
 - The server of a Claude plugin names the directory of the plugin, and the new host is Codex, which puts no such directory
   into a text.
 - The server has a `cwd`, and the new host is Claude, which ignores it.

@@ -3186,7 +3186,7 @@ rules:
 | `cwd` | no effect: the server runs in the directory of the session | inside the directory of the plugin; absent, the directory of the session | dropped from Claude, kept from Codex. Outside the plugin, or with a `~`, the server is dropped |
 | `${CLAUDE_PLUGIN_ROOT}` | expands | stays literal | written as the root of the plugin from Claude, also in a URL and a header |
 | `${NAME}` and `${NAME:-text}` | expand in `command`, `args`, `env`, `headers`, and `url` | stay literal | the extension expands them from Claude. From Codex the server is dropped |
-| `env_vars`, `env_http_headers`, `bearer_token_env_var` | not run | the server gets the variable of the user | a value with `${NAME:-}` |
+| `env_vars`, `env_http_headers`, `bearer_token_env_var` | not run | the server gets the variable of the user | a value with `${NAME:-}`, or with a text after `:-` |
 | `$NAME`, a leading `!` | literal | literal | literal |
 | `$NAME` in `command` or `args` | a shell there gets the variable | as Claude | the server is dropped when only one of the two hosts sets the variable |
 | A leading `~` or `~/` in `command` or `args` | literal | not run | the server is dropped, because Pi puts the home directory there |
@@ -3256,7 +3256,9 @@ So xchg converts between these forms:
 | `"headers": {"Authorization": "Bearer ${NAME}"}` | `"bearer_token_env_var": "NAME"` |
 | A variable at any other place, or with another text after `:-` | the server is dropped |
 
-From Codex the value is `${NAME:-}`, so an absent variable gives an empty text and not the name itself. Where Codex then
+From Codex the value is `${NAME:-}`, or `${NAME:-text}` with the text of `http_headers`. So an absent variable gives no name
+as the value. A static `Authorization` beside `bearer_token_env_var`, and a name of `env_vars` that `env` has too, never have an
+effect on Codex, and go without a finding. Where Codex then
 leaves out the header, or does not start the server, Claude and Pi send an empty value. In the other direction Claude sends the
 literal `${NAME}`. For an empty variable with a text after `:-`, Codex sends the text, and Claude and Pi send an empty header. A
 URL that still has a `${NAME}` starts no server on Pi, and Claude sends it. A server that needs the variable works on no host
@@ -3268,7 +3270,7 @@ converted from Claude. The process server got each
 form as in the table for Claude, and the server at a URL got a set variable in the URL and in a header, and an absent one in a header.
 
 The extension takes the values from the environment of Pi when a session starts. `${CLAUDE_PROJECT_DIR}` is the directory of the
-session there. When a value makes a text illegal, such as a command that starts with `~/` or a URL of another scheme, the
+session there. When a value makes a text illegal, such as a command that starts with `~/`, a URL of another scheme, or a URL with a directory that has a space, the
 server does not start, and the message names the field without the value. From the source of Pi 1.12.0 and without a run: its
 command `/mcp` shows the command with its arguments, or the URL, and so a secret that a variable puts there. A header and a
 value in `env` are safer places. Another variable of a plugin, such as
@@ -3544,8 +3546,8 @@ An MCP server has one of two forms, and only these fields:
 | `STDIO` | `name`, `command`, `args`, `env` | `cwd` |
 | `HTTP` | `name`, `url`, `headers` | none |
 
-Pi runs the command and opens the URL of a server, and the JavaScript file checks nothing again after
-`read`. So each text has a closed set of legal values, a type in `piextension.py`, and the same
+Pi runs the command and opens the URL of a server, and after `read` the JavaScript file checks only a text in which it
+replaced a variable. So each text has a closed set of legal values, a type in `piextension.py`, and the same
 pattern in all three readers:
 
 | Text | Type | Legal | Longest | Refused with | Expanded by the runtime |
@@ -5104,8 +5106,8 @@ The tests use scripts that print the lines under "Live runs". No test asks an in
 **Which record.** The workflow "Host drift" publishes the record on the branch `host-record`. With
 `--host-version`, xchg gets `https://raw.githubusercontent.com/amichne/xchg/host-record/v1/record.json` and keeps
 a copy in `$XDG_CACHE_HOME/xchg`, or in `~/.cache/xchg` without that variable. The request names no host, no
-version, and nothing of the tree. `bases.json` always comes from the checkout. Without `--host-version`, xchg makes
-no request and opens none of these files.
+version, and nothing of the tree. `bases.json` always comes from the checkout. Only `xchg hosts` and a
+command with `--host-version` make the request or open these files.
 
 - The copy answers for 24 hours. For a version that it has no row of, it answers for one hour. After that xchg
   asks again, with the `ETag` of the copy, so GitHub sends the record only if it changed.
@@ -5131,6 +5133,30 @@ The outcome has a field `hostRecord` beside `hosts`:
 
 A problem does not change the exit status. On 2027-01-02 a run got the record from GitHub, and the next run
 took the copy. A request with the `ETag` got the status 304.
+
+**All versions.** `xchg hosts` lists each version that has a row, with each live case of the checkout for that
+host. A case that the checkout does not have is not shown. `says` has the kind of each fact that the verdict takes
+from the record for that case:
+
+| `says` | Meaning |
+| --- | --- |
+| `CONFIRMED` | This version, or a copy with the same files, ran the hooks that the case expects |
+| `REGRESSED` | The host did something else than the case expects |
+| `UNSTABLE` | Of two runs, one matched and one differed |
+| `CONTRADICTED` | A run disagreed with the record, so the outcome is in doubt. A `REGRESSED` or `UNSTABLE` outcome stays beside it |
+| `WITHHELD` | A result does not count, because the runner or the record was in doubt |
+| `INCONCLUSIVE` | No run of this version gave a result |
+| `STALE_BASIS` | This version has only rows for another form of the case. If the checkout is old, update xchg |
+| `NOT_RUN` | Nobody tried this case on this version |
+
+A case can say two things. `REGRESSED`, `UNSTABLE`, `CONTRADICTED`, and `WITHHELD` are about the files of the host, so
+they also come from another version with the same files. And a version that was published again has the results of
+both. The list leaves out the features that a regression is about and the reason of a withheld row.
+
+- The list says nothing about a tree. A version with `CONFIRMED` for each case is still `UNVERIFIED` for a tree
+  with a skill. Only `--host-version` compares the tree with the cases.
+- The list takes a copy of the record that is up to 24 hours old. So a new version can be missing, and
+  `--host-version` with that version asks again after one hour.
 
 **What it proves.** Only hooks. A skill, an agent, a command, or any other part is unproven, so a tree with
 one is never `VALIDATED`. "The verdict for a host version" has the whole list.

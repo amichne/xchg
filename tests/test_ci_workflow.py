@@ -71,15 +71,18 @@ def test_the_check_run_needs_every_other_job() -> None:
     assert "continue-on-error" not in WORKFLOW
 
 
-@pytest.mark.parametrize(
-    ("result", "passes"),
-    [("success", True), ("failure", False), ("cancelled", False), ("skipped", False), ("", False)],
-)
-def test_the_check_run_passes_only_when_every_python_passed(result: str, *, passes: bool) -> None:
+@pytest.mark.parametrize("other", ["failure", "cancelled", "skipped", ""])
+def test_the_check_run_passes_only_when_every_job_passed(other: str) -> None:
     jobs = _jobs()
     check = jobs.pop("check")
-    assert list(jobs) == ["python"]
-    assert _only(r"^          RESULT: (.*)$", check) == "${{ needs.python.result }}"
+    assert _only(r"^          RESULTS: (.*)$", check) == "${{ join(needs.*.result, ' ') }}"
     command = _only(r"^        run: (.*)$", check)
-    ended = subprocess.run(["sh", "-c", command], env={"RESULT": result}, check=False)
-    assert (ended.returncode == 0) is passes
+
+    def passes(results: list[str]) -> bool:
+        environment = {"RESULTS": " ".join(results)}
+        return not subprocess.run(["sh", "-c", command], env=environment, check=False).returncode
+
+    passed = ["success"] * len(jobs)
+    assert passes(passed)
+    for at in range(len(jobs)):
+        assert not passes([*passed[:at], other, *passed[at + 1 :]])

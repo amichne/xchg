@@ -8,7 +8,8 @@ are the only codec. `decode` gives a `Refusal` for bad input and raises nothing.
 inside go through the codec of `hookbinding`.
 
 The JavaScript file runs the commands and opens the URLs of this document. So each text has a
-type of its own that admits only what is safe to act on, and the reader checks nothing again.
+type of its own that admits only what is safe to act on, and after
+the read the file checks only a text in which it replaced a variable.
 Each text and each list also has a bound, and a longer one is refused before a pattern reads it.
 `conformance/pi-extension/bounds.json` lists the bounds for a third reader.
 """

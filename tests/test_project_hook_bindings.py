@@ -680,9 +680,9 @@ def test_claude_keeps_each_file_that_its_own_manifest_names(tmp_path: Path) -> N
 
 
 def test_an_mcp_file_stays_beside_the_bindings(tmp_path: Path) -> None:
-    servers: dict[str, Json] = {".mcp.json": {"mcpServers": {"a": {"cwd": "${PLUGIN_ROOT}"}}}}
+    servers: dict[str, Json] = {".mcp.json": {"mcpServers": {"a": {"command": "a"}}}}
     source = kit(
         tmp_path, "codex", Mcp("mcp", ".mcp.json"), bound(GUARD, stop("a")), stored=servers
     )
     written = files(project(source, "claude", tmp_path), "claude")
-    assert b"${CLAUDE_PLUGIN_ROOT}" in written[".mcp.json"]
+    assert json.loads(written[".mcp.json"]) == servers[".mcp.json"]

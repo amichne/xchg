@@ -743,7 +743,7 @@ def _has_dollar_brace(value: Json) -> bool:
 
 
 def _with_named(raw: JsonObject) -> JsonObject | _Why:
-    """The server of Codex with `${NAME:-}` for each variable that it takes by its name.
+    """The server of Codex with `${NAME:-text}` for each variable that it takes by its name.
 
     For a header without a value, Codex sends the one in `http_headers`, or none.
     """
