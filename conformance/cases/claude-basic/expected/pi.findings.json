@@ -43,12 +43,6 @@
   },
   {
     "plugin": "review-kit",
-    "code": "DROPPED",
-    "subject": "hooks/hooks.json",
-    "detail": "the Pi extension of xchg does not serve hooks yet, so no file there has this hook"
-  },
-  {
-    "plugin": "review-kit",
     "code": "REFERENCE_ONLY",
     "subject": ".mcp.json",
     "detail": "Pi packages do not register MCP"

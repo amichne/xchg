@@ -70,9 +70,11 @@ from xchg.hooktranslate import (
     Extension,
     FilesTranslated,
     NoFileKept,
+    Served,
     SourceBindings,
     SourceFile,
     findings,
+    serve,
     translate_files,
 )
 from xchg.invocation import Encoding
@@ -376,6 +378,25 @@ class DirectHooks:
 
     documents: tuple[HookDocument, ...]
     """Those of the bindings, in the form of the target. They are not in the payload."""
+
+
+@dataclass(frozen=True, slots=True)
+class ServedHooks:
+    """The hooks for an extension of xchg, which gets bindings in place of a hook file.
+
+    As `AuthoredHooks`, each distinct path is here once and with the bytes of its author.
+    """
+
+    sources: tuple[SourceHooks, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ServedPayload:
+    """The files of one plugin for a target whose extension of xchg runs the hooks."""
+
+    files: dict[str, File]
+    """The host module and `Builder.serve_hooks` still change these."""
+    hooks: ServedHooks
 
 
 @dataclass(frozen=True, slots=True)
@@ -688,9 +709,30 @@ class Builder:
         return self.unpack(market, plugin, root, named).files
 
     def unpack(self, market: Marketplace, plugin: Plugin, root: Path, named: Named) -> Payload:
+        """The payload of a target. `register_hooks` takes it and translates its hook files."""
+        files, hooks, agents = self._unpacked(market, plugin, root, named, self._authored_hooks)
+        return Payload(files, hooks, agents)
+
+    def unpack_served(
+        self, market: Marketplace, plugin: Plugin, root: Path, named: Named
+    ) -> ServedPayload:
+        """The payload of a target whose extension of xchg runs the hooks. See `serve_hooks`."""
+        files, hooks, _ = self._unpacked(market, plugin, root, named, self._served_hooks)
+        return ServedPayload(files, hooks)
+
+    def _unpacked[H: AuthoredHooks | DirectHooks | ServedHooks](
+        self,
+        market: Marketplace,
+        plugin: Plugin,
+        root: Path,
+        named: Named,
+        stated_hooks: Callable[
+            [Plugin, Convention, Sequence[SourceBindings], Mapping[str, File]], H
+        ],
+    ) -> tuple[dict[str, File], H, Mapping[str, Fate]]:
         """Return the plugin's files with origin-owned manifests removed and roots translated.
 
-        The host module gives the payload to `register_hooks`, which translates its hook files.
+        `stated_hooks` takes the hooks before any step changes a file.
 
         `named` has the directories where the target finds skills and agents by their location.
         Both are None for a target that registers each skill by its path.
@@ -725,7 +767,7 @@ class Builder:
                     "which projection does not copy",
                 )
         marked = self._read_agents(plugin, origin, result)
-        hooks = self._authored_hooks(plugin, origin, bound, result)
+        hooks = stated_hooks(plugin, origin, bound, tree)
         if origin != self.target:
             self._follow_target(plugin, origin, hooks, result)
         stored = self._found_by_target(plugin, origin, named, result)
@@ -739,7 +781,7 @@ class Builder:
         self._note_unlisted(plugin, result)
         self._note_hidden_hooks(plugin, result)
         self._note_events_of_origin(plugin, tree, bound)
-        return Payload(result, hooks, agents)
+        return result, hooks, agents
 
     def _without_stored(
         self, plugin: Plugin, tree: dict[str, File], bound: Sequence[SourceBindings]
@@ -895,17 +937,28 @@ class Builder:
             case NoRoute():
                 return DirectHooks(self._documents(plugin, bound))
             case HookRoute() as route:
-                stated = {hooks.path: hooks for hooks in bound}
-                sources: dict[str, SourceHooks] = {}
-                for component in hook_components(plugin):
-                    match component:
-                        case HookBindings():
-                            sources[component.path] = stated[component.path]
-                        case Hooks():
-                            data = component_file(files, component, plugin.name).data
-                            _ = utf8(data, f"{plugin.name}: {component.path}")
-                            sources[component.path] = SourceFile(route.source, component.path, data)
-                return AuthoredHooks(route, tuple(sources.values()))
+                sources = _sources(plugin, route.source, hook_components(plugin), bound, files)
+                return AuthoredHooks(route, sources)
+
+    def _served_hooks(
+        self,
+        plugin: Plugin,
+        origin: Convention,
+        bound: Sequence[SourceBindings],
+        files: Mapping[str, File],
+    ) -> ServedHooks:
+        """The hooks to serve. A file of an origin that registers no hook file has none.
+
+        A file that the origin does not load rejects, so Pi never runs a hook that the origin does
+        not run.
+        """
+        match origin.hook_host:
+            case NoHookFile():
+                return ServedHooks(tuple(bound))
+            case HookHost() as host:
+                if hook_components(plugin):
+                    _admit_files(plugin, origin, files)
+                return ServedHooks(_sources(plugin, host, hook_components(plugin), bound, files))
 
     def _documents(
         self, plugin: Plugin, bound: Sequence[SourceBindings]
@@ -1562,6 +1615,28 @@ class Builder:
                 files[path] = shared.holding(data, path)
                 return False
 
+    def serve_hooks(self, plugin: Plugin, payload: ServedPayload) -> tuple[Served, ...]:
+        """Report what becomes of every hook, and give the bindings that the extension gets.
+
+        The target reads no hook file. So one that nothing else names goes, and another keeps only
+        the fields that belong to no hook.
+        """
+        served = serve(Extension.PI, payload.hooks.sources)
+        for source in served:
+            shared = self._shared(plugin, source.path)
+            for entry in () if shared else (extra.entry for extra in source.fields):
+                self.findings += findings(plugin.name, entry)
+            for entry in source.entries:
+                self.findings += findings(plugin.name, entry)
+            match self.held_file(plugin, source.path, payload.hooks.sources, payload.files):
+                case NoFile():
+                    pass
+                case OwnFile():
+                    del payload.files[source.path]
+                case SharedFile(fields=fields, mode=mode):
+                    payload.files[source.path] = File(dumps(fields), mode)
+        return served
+
     def held_file(
         self, plugin: Plugin, path: str, sources: Sequence[SourceHooks], files: Mapping[str, File]
     ) -> NoFile | OwnFile | SharedFile:
@@ -1718,15 +1793,16 @@ class Builder:
         self,
         plugin: Plugin,
         origin: Convention,
-        hooks: AuthoredHooks | DirectHooks,
+        hooks: AuthoredHooks | DirectHooks | ServedHooks,
         result: dict[str, File],
     ) -> None:
         """Rewrite each MCP file that is no hook file, and hook files that have no `HookRoute`.
 
-        `register_hooks` rewrites a hook file that has one, whatever else names it.
+        `register_hooks` rewrites a hook file that has one, whatever else names it, and
+        `serve_hooks` one that an extension serves.
         """
         match hooks:
-            case AuthoredHooks(sources=sources):
+            case AuthoredHooks(sources=sources) | ServedHooks(sources=sources):
                 translated = {source.path for source in sources}
                 servers = [mcp for mcp in plugin.of(Mcp) if mcp.path not in translated]
                 self._rebase(plugin, origin, servers, result)
@@ -2197,8 +2273,68 @@ def admit_bindings(  # noqa: PLR0913
     """
     if not plugin.of(HookBindings):
         return
+    _admit_exact(plugin, origin, files)
+    _admit_unread(marketplace, plugin, files)
+    if target is CLAUDE and origin is not CLAUDE:
+        paths = hook_paths(plugin)
+        _claude_loads(plugin, paths if len(paths) == 1 else {CLAUDE_HOOKS})
+    _admit_places(plugin, origin, _places(plugin, origin))
+    _admit_places(plugin, target, named)
+
+
+def _admit_files(plugin: Plugin, origin: Convention, files: Mapping[str, File]) -> None:
+    """Refuse a hook component that the origin does not load.
+
+    A Claude plugin can have more hooks than its components state, in a `hooks` value that its
+    ingest keeps. That value is no reason to refuse the components, and a finding reports it.
+    """
     match origin.name:
         case HostName.CLAUDE:
+            _claude_installs(plugin)
+            _claude_loads(plugin, sorted(hook_paths(plugin)))
+            _claude_names(plugin)
+            _admit_stored(plugin, origin, files)
+        case HostName.CODEX | HostName.COPILOT:
+            _admit_exact(plugin, origin, files)
+        case HostName.AMP | HostName.PI:
+            pass  # These hosts have no hook file.
+
+
+def _claude_installs(plugin: Plugin) -> None:
+    """Refuse a kept value with which Claude does not install the plugin, so runs no hook of it."""
+    if not claudehooks.installs(claude_manifest(plugin)):
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{plugin.name}: claude installs no plugin with the value of "
+            "extensions.claude.manifest.hooks",
+        )
+
+
+def _claude_names(plugin: Plugin) -> None:
+    """Refuse a hook file that is not at the default place and that the kept value does not name."""
+    if claude_manifest(plugin) is NoManifest.NO_MANIFEST:
+        return  # `_claude_loads` has the rule of the catalog entry.
+    match kept_hooks(CLAUDE.name, section(plugin.extensions, CLAUDE.name, "manifest") or {}):
+        case NoKeptHooks():
+            return
+        case KeptFiles(named=named, default=default):
+            loaded = named | default
+        case KeptOther():
+            loaded = frozenset({CLAUDE_HOOKS})
+    unloaded = sorted(hook_paths(plugin) - loaded)
+    if unloaded:
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{plugin.name}: extensions.claude.manifest.hooks says which hooks claude loads, and "
+            f"it does not name {', '.join(unloaded)}",
+        )
+
+
+def _admit_exact(plugin: Plugin, origin: Convention, files: Mapping[str, File]) -> None:
+    """Refuse hook components of either kind that are not exactly what the origin loads."""
+    match origin.name:
+        case HostName.CLAUDE:
+            _claude_installs(plugin)
             _claude_loads(plugin, sorted(hook_paths(plugin)))
         case HostName.CODEX:
             codex_check_kept_hooks(plugin)
@@ -2211,12 +2347,6 @@ def admit_bindings(  # noqa: PLR0913
             pass  # `hook_side` rejects.
     _admit_kept(plugin, origin)
     _admit_stored(plugin, origin, files)
-    _admit_unread(marketplace, plugin, files)
-    if target is CLAUDE and origin is not CLAUDE:
-        paths = hook_paths(plugin)
-        _claude_loads(plugin, paths if len(paths) == 1 else {CLAUDE_HOOKS})
-    _admit_places(plugin, origin, _places(plugin, origin))
-    _admit_places(plugin, target, named)
 
 
 def _admit_kept(plugin: Plugin, origin: Convention) -> None:
@@ -2642,6 +2772,27 @@ def _holds(stored: bytes, hooks: SourceBindings) -> bool:
             return stored == _of_target(host, hooks).data
         case Extension.PI:
             return False  # Pi has no hook file
+
+
+def _sources(
+    plugin: Plugin,
+    host: HookHost,
+    components: Iterable[HookComponent],
+    bound: Sequence[SourceBindings],
+    files: Mapping[str, File],
+) -> tuple[SourceHooks, ...]:
+    """The hooks of each distinct path, in the order of the IR, as their author stated them."""
+    stated = {hooks.path: hooks for hooks in bound}
+    sources: dict[str, SourceHooks] = {}
+    for component in components:
+        match component:
+            case HookBindings():
+                sources[component.path] = stated[component.path]
+            case Hooks():
+                data = component_file(files, component, plugin.name).data
+                _ = utf8(data, f"{plugin.name}: {component.path}")
+                sources[component.path] = SourceFile(host, component.path, data)
+    return tuple(sources.values())
 
 
 def _put_new(plugin: Plugin, files: dict[str, File], document: HookDocument) -> None:

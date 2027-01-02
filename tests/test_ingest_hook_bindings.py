@@ -82,6 +82,7 @@ def as_files(source: Marketplace) -> Marketplace:
 
 NATIVE = [case for case in INGEST_CASES if case_spec(case)[0] in {host.value for host in HookHost}]
 STAYS = {
+    "claude-hooks-to-pi": NotNormal.NOT_EXACT,
     "claude-edit-guard": NotNormal.NOT_EXACT,
     "codex-unread-hooks": NotNormal.NOT_EXACT,
     "copilot-basic": NotNormal.NOT_EXACT,
@@ -321,7 +322,6 @@ def test_an_absent_file_stays_a_component_without_one() -> None:
 
 
 CLAUDE_VALUES: dict[str, Json] = {
-    "a path without ./": OWN,
     "an inline object": hooks("Stop")["hooks"],
     "a list": [f"./{OWN}"],
     "a list with an inline object": [hooks("Stop")],
@@ -333,18 +333,15 @@ def test_no_file_beside_another_hooks_value_of_claude_becomes_bindings(why: str)
     """The admission of bindings refuses each of these values, or xchg does not know its meaning."""
     value = CLAUDE_VALUES[why]
     files = tree(CLAUDE, {DEFAULT: normal(CLAUDE, "a"), OWN: normal(CLAUDE, "b")}, {"hooks": value})
-    paths = (DEFAULT, OWN) if value == OWN else (DEFAULT,)
-    stays(CLAUDE, files, *paths)
+    stays(CLAUDE, files, DEFAULT)
 
 
-def test_a_path_of_claude_without_a_dot_stays_a_file_and_projects_as_before(tmp_path: Path) -> None:
-    """Ingest accepts the spelling, and no run shows that Claude loads it."""
-    files = tree(CLAUDE, {OWN: normal(CLAUDE)}, {"hooks": OWN})
-    stays(CLAUDE, files, OWN)
-    publish(files, tmp_path / "in")
-    source = HOSTS[CLAUDE].ingest(tmp_path / "in")
-    for target in HOSTS:
-        _ = HOSTS[target].project(source, tmp_path / "in")
+def test_only_a_path_of_claude_with_a_dot_becomes_bindings() -> None:
+    """Claude installs no plugin that names the file in the other spelling."""
+    refused = tree(CLAUDE, {OWN: normal(CLAUDE)}, {"hooks": OWN})
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS[CLAUDE].ingest(Memory(refused))
+    assert outcome.value.code == "UNSUPPORTED_HOOKS"
     dotted = tree(CLAUDE, {OWN: normal(CLAUDE)}, {"hooks": f"./{OWN}"})
     assert kinds(only(HOSTS[CLAUDE].ingest(Memory(dotted)))) == {OWN: BINDINGS}
 
@@ -385,10 +382,7 @@ def rejected(source: Marketplace, root: Path, target: str) -> str | None:
     return None
 
 
-LOST = {
-    "amp": "amp registers no hook from a bundle, so no file there has this hook",
-    "pi": "the Pi extension of xchg does not serve hooks yet, so no file there has this hook",
-}
+LOST = {"amp": "amp registers no hook from a bundle, so no file there has this hook"}
 
 
 @pytest.mark.parametrize("host", PLACE)
@@ -410,7 +404,7 @@ def test_ingested_bindings_leave_no_copy_where_no_host_registers_them(
             assert held == set()
             assert about == [("DROPPED", LOST[target])]
         else:
-            assert len(held) == 1
+            assert len(held) == (0 if target == "pi" else 1)
             assert about == []
 
 
@@ -514,11 +508,11 @@ def test_a_kept_hooks_value_keeps_its_place_among_the_keys(why: str, tmp_path: P
 
 
 STOPS = {host: (stop("true"),) for host in (CLAUDE, CODEX)}
-STATING = ("skill.json", "agents/openai.yaml")
+STATING = ((CLAUDE, "skill.json"), (CODEX, "skill.json"), (CODEX, "agents/openai.yaml"))
+"""Claude installs no plugin whose hook file does not end in `.json`."""
 
 
-@pytest.mark.parametrize("name", STATING)
-@pytest.mark.parametrize("host", [CLAUDE, CODEX])
+@pytest.mark.parametrize(("host", "name"), STATING)
 def test_a_file_that_states_the_facts_of_a_stored_skill_stays_a_file(
     host: HostName, name: str, tmp_path: Path
 ) -> None:

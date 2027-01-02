@@ -5,8 +5,8 @@ entry, from the coverage that `parse` gave with it and the note that `Writer` ga
 decides which parts of a hook can be left out for a host that has no row for them. A projection
 calls `translate_files` for the hook files of a plugin, and `findings` for each outcome.
 
-`serve` does the same for a target that gets bindings in place of a hook file. No projection calls
-it yet. A projection gives `SourceBindings` to `translate_files` for the hooks that the IR states as
+`serve` does the same for a target that gets bindings in place of a hook file, which
+is Pi. A projection gives `SourceBindings` to `translate_files` for the hooks that the IR states as
 bindings.
 """
 

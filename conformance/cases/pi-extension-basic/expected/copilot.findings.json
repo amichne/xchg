@@ -1,0 +1,56 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Copilot catalogs name an owner; used the name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "pi.package.pi-subagents",
+    "detail": "No copilot field holds this pi value"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "DROPPED",
+    "subject": "pi.package.pi-subagents",
+    "detail": "No copilot field holds this pi value"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "instructions/style.md",
+    "detail": "Copilot plugins here do not register INSTRUCTION components"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "prompts/example-tools-editor.md",
+    "detail": "Copilot plugins here do not register COMMAND components"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/context.json:bindings[1]",
+    "detail": "SOURCES_WIDENED STARTUP COMPACT to EVERY: the hook runs on every session source"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/context.json:bindings[2]",
+    "detail": "STATUS_NOT_WRITTEN \"Reading the prompt\": the target shows no status message for the hook"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/guard.json:bindings[0]",
+    "detail": "FAILURE_NOT_MEASURED EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent does the same to the tool call on both sides, and no run covers a timeout or a signal"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/guard.json:bindings[1]",
+    "detail": "FAILURE_NOT_MEASURED EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent does the same to the tool call on both sides, and no run covers a timeout or a signal"
+  }
+]

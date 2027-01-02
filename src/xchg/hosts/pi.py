@@ -1,21 +1,20 @@
 """Pi packages: `.pi/<marketplace>/` holds a catalog, an aggregate package, and plugin packages.
 
-Each plugin is a Pi package whose `package.json` lists skills, prompts, and a
-generated `native.ts` extension. Agents become prompts that keep only their
+Each plugin is a Pi package whose `package.json` lists skills, prompts, and at most one extension.
+Agents become prompts that keep only their
 description, or that have the agent's name when xchg cannot read it. Each ends with the
 placeholder for what the user types after the command. An agent with a tool limit also gets a
 profile for the `pi-subagents` package, which `pisubagents.py` writes. Commands are prompts
-already. `native.ts` takes one of two forms:
+already. The extension is one of two:
 
+- `xchg/extension.mjs`, which xchg owns, serves the hooks and the instructions that
+  `xchg/plugin.json` states. `pientry.py` writes and reads both files.
 - With `extensions.pi.entrypoint.runtime`, a producer-supplied hook runtime inside
-  the plugin, it calls that runtime's `register` with the plugin's instructions and
-  command hooks. This is Slopsentral's form.
-- Without one, it appends instruction files to the system prompt, and hook files
-  stay reference material.
+  the plugin, a generated `native.ts` calls that runtime's `register` with the plugin's
+  instructions and command hooks. This is Slopsentral's form.
 
 Ingest accepts only package resources and an entrypoint that this module would
-generate. The shapes follow Slopsentral's Pi projection; native Pi loading is
-unverified here.
+generate. The shapes follow Slopsentral's Pi projection. `docs/evaluation.md` says what ran on Pi.
 """
 
 from __future__ import annotations
@@ -28,11 +27,13 @@ from typing import TYPE_CHECKING, assert_never
 
 from xchg import agentfile, hookformat, pisubagents
 from xchg.agentfile import Instructions, NoInstructions
-from xchg.discovery import PACKAGE, Named
+from xchg.discovery import PACKAGE, PI_DATA, PI_EXTENSION, Named
 from xchg.discovery import PI_ENTRYPOINT as ENTRYPOINT
 from xchg.findings import Code
 from xchg.headervalue import quoted
 from xchg.hookformat import Format
+from xchg.hooktranslate import KeptBinding
+from xchg.hosts import pientry
 from xchg.hosts.base import (
     PI,
     PROMPT_MODEL,
@@ -44,6 +45,7 @@ from xchg.hosts.base import (
     Redundant,
     common,
     component_file,
+    hook_components,
     kept_keys,
     locked,
     plugin_from,
@@ -94,6 +96,7 @@ from xchg.paths import (
 from xchg.yamltext import Missing, Text, Unread
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
     from xchg.hookformat import Drop
@@ -120,9 +123,6 @@ GENERATED = {"name", "version", "description", "type", "keywords", "pi"}
 NPM_FIELDS = ("homepage", "repository", "license")
 _RUNTIME_FORM = re.compile(r"^import \{ register \} from '\./(?P<runtime>[^']+)';$", re.MULTILINE)
 _ADAPTER = "import.meta.url)), "
-_SIMPLE_FORM = re.compile(
-    r"^const instructions = (?P<instructions>\[.*?\]);$", re.MULTILINE | re.DOTALL
-)
 
 
 def _ignore(_subject: str, _detail: str) -> None:
@@ -157,81 +157,105 @@ def _hook_entries(
 
 @dataclass(frozen=True, slots=True)
 class Native:
-    """What a plugin's `native.ts` registers, and the runtime module it delegates hooks to."""
+    """What a plugin's `native.ts` registers, and the runtime of the producer that it calls."""
 
     plugin: str
     instructions: list[str]
     hooks: list[Hooks]
-    runtime: str | None
+    runtime: str
 
 
 def native(entry: Native, files: dict[str, File], *, drop: Drop = _ignore) -> bytes | None:
     """Render `native.ts`, or None when the plugin has nothing for an extension to do."""
-    plugin, instructions, hooks, runtime = (
-        entry.plugin,
-        entry.instructions,
-        entry.hooks,
-        entry.runtime,
-    )
-    if runtime is not None:
-        if not instructions and not hooks:
-            return None
-        adapter: JsonObject = {
-            "plugin": plugin,
-            "instructions": list[Json](instructions),
-            "hooks": _hook_entries(plugin, hooks, files, drop),
-        }
-        return (
-            "import { fileURLToPath } from 'node:url';\n"
-            f"import type {{ ExtensionAPI }} from '{API}';\n"
-            f"import {{ register }} from './{runtime}';\n"
-            "export default function (pi: ExtensionAPI) { register(pi, fileURLToPath(new URL('.', "
-            + _ADAPTER
-            + json.dumps(adapter, indent=2, ensure_ascii=False)
-            + "); }\n"
-        ).encode()
-    if not instructions:
+    if not entry.instructions and not entry.hooks:
         return None
-    listing = json.dumps(list[Json](instructions), indent=2, ensure_ascii=False)
+    adapter: JsonObject = {
+        "plugin": entry.plugin,
+        "instructions": list[Json](entry.instructions),
+        "hooks": _hook_entries(entry.plugin, entry.hooks, files, drop),
+    }
     return (
-        "import { readFileSync } from 'node:fs';\n"
-        f"import type {{ ExtensionAPI }} from '{API}';\n\n"
-        f"const instructions = {listing};\n\n"
-        "export default function (pi: ExtensionAPI) {\n"
-        "  pi.on('before_agent_start', (event) => ({\n"
-        "    systemPrompt: [event.systemPrompt, ...instructions.map(path =>\n"
-        "      readFileSync(new URL(path, import.meta.url), 'utf8').trim())].join('\\n\\n'),\n"
-        "  }));\n"
-        "}\n"
+        "import { fileURLToPath } from 'node:url';\n"
+        f"import type {{ ExtensionAPI }} from '{API}';\n"
+        f"import {{ register }} from './{entry.runtime}';\n"
+        "export default function (pi: ExtensionAPI) { register(pi, fileURLToPath(new URL('.', "
+        + _ADAPTER
+        + json.dumps(adapter, indent=2, ensure_ascii=False)
+        + "); }\n"
     ).encode()
 
 
-def _parse_native(name: str, script: str) -> tuple[list[str], list[str], str | None]:
-    """Recover instruction paths, hook names, and the runtime from a generated entrypoint."""
+def _parse_native(name: str, script: str) -> Native:
+    """Recover instruction paths, hooks, and the runtime from a generated entrypoint."""
     where = f"{name}: {ENTRYPOINT}"
     runtime = _RUNTIME_FORM.search(script)
-    if runtime is not None:
-        start = script.find(_ADAPTER)
-        if start < 0 or not script.endswith("); }\n"):
-            raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: native.ts is not generated")
-        adapter = obj(load(script[start + len(_ADAPTER) : -5].encode(), where), ENTRYPOINT)
-        hooks: list[str] = []
-        for item in array(adapter.get("hooks"), ENTRYPOINT + ".hooks"):
-            hook = text(obj(item, ENTRYPOINT).get("name"), ENTRYPOINT + ".hooks[].name")
-            if hook not in hooks:
-                hooks.append(hook)
-        return list(texts(adapter.get("instructions"), ENTRYPOINT)), hooks, runtime["runtime"]
-    simple = _SIMPLE_FORM.search(script)
-    if simple is None:
+    start = script.find(_ADAPTER)
+    if runtime is None or start < 0 or not script.endswith("); }\n"):
         raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: native.ts is not generated")
-    return list(texts(load(simple["instructions"].encode(), where), where)), [], None
+    adapter = obj(load(script[start + len(_ADAPTER) : -5].encode(), where), ENTRYPOINT)
+    names = dict.fromkeys(
+        text(obj(item, ENTRYPOINT).get("name"), ENTRYPOINT + ".hooks[].name")
+        for item in array(adapter.get("hooks"), ENTRYPOINT + ".hooks")
+    )
+    hooks = [Hooks(hook, f"hooks/{hook}.hooks.json") for hook in names]
+    return Native(
+        name, list(texts(adapter.get("instructions"), ENTRYPOINT)), hooks, runtime["runtime"]
+    )
 
 
-def _resources(skills: list[str], prompts: list[str], *, extension: bool) -> JsonObject:
+@dataclass(frozen=True, slots=True)
+class Entry:
+    """The extension of a package: the components that it serves, and the options that the IR keeps."""
+
+    components: tuple[Component, ...]
+    options: JsonObject
+
+
+def _entry(name: str, listed: tuple[str, ...], files: dict[str, File], where: str) -> Entry:
+    """Read the extension that `package.json` lists. Only one that xchg writes is legal."""
+    unlisted = _entry_files(files)
+    if listed == ("./" + PI_EXTENSION,):
+        unlisted -= {PI_EXTENSION, PI_DATA}
+        found = Entry(pientry.read(name, files, where), {})
+    elif listed == ("./" + ENTRYPOINT,):
+        unlisted -= {ENTRYPOINT}
+        found = _native_entry(name, files, where)
+    elif not listed:
+        found = Entry((), {})
+    else:
+        raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: xchg writes no {', '.join(listed)}")
+    if unlisted:
+        raise Rejected(
+            "UNSUPPORTED_ENTRYPOINT",
+            f"{name}: package.json does not list {', '.join(sorted(unlisted))}, and xchg writes "
+            "such a file only for Pi to load it",
+        )
+    return found
+
+
+def _entry_files(files: Mapping[str, File]) -> set[str]:
+    """The files at or below each path that only an extension of xchg can have."""
+    places = [PluginPath.of_key(path) for path in (ENTRYPOINT, PI_EXTENSION, PI_DATA)]
+    return {path for path in files if any(PluginPath.of_key(path).within(one) for one in places)}
+
+
+def _native_entry(name: str, files: dict[str, File], where: str) -> Entry:
+    if ENTRYPOINT not in files:
+        raise Rejected("MISSING_FILE", f"{name}: package.json needs {ENTRYPOINT}")
+    entry = _parse_native(name, utf8(files[ENTRYPOINT].data, f"{where}/{ENTRYPOINT}"))
+    if any(hook.path not in files for hook in entry.hooks):
+        raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: native.ts names a missing hook")
+    if native(entry, files) != files[ENTRYPOINT].data:
+        raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: native.ts is not generated")
+    instructions = [Instruction(_stem(p), relative(p)) for p in entry.instructions]
+    return Entry((*instructions, *entry.hooks), {RUNTIME: entry.runtime})
+
+
+def _resources(skills: list[str], prompts: list[str], extensions: list[str]) -> JsonObject:
     return {
         "skills": ["./" + s for s in skills],
         "prompts": ["./" + p for p in prompts],
-        "extensions": ["./" + ENTRYPOINT] if extension else [],
+        "extensions": ["./" + e for e in extensions],
     }
 
 
@@ -305,29 +329,14 @@ class Pi:
         resources = obj(package.get("pi"), PACKAGE + ".pi")
         skills = [relative(p) for p in texts(resources.get("skills", []), "pi.skills")]
         prompts = [relative(p) for p in texts(resources.get("prompts", []), "pi.prompts")]
-        has_native = texts(resources.get("extensions", []), "pi.extensions") == ("./" + ENTRYPOINT,)
-        instructions: list[str] = []
-        hooks: list[str] = []
-        runtime: str | None = None
-        if has_native:
-            where = path + "/" + ENTRYPOINT
-            script = utf8(read_required(root, where), where)
-            instructions, hooks, runtime = _parse_native(name, script)
-        hook_components = [Hooks(h, f"hooks/{h}.hooks.json") for h in hooks]
-        if any(h.path not in files for h in hook_components):
-            raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: native.ts names a missing hook")
+        listed = texts(resources.get("extensions", []), "pi.extensions")
+        entry_read = _entry(name, listed, files, path)
         components: list[Component] = [
             *(skill_at(files, s, PI, name) for s in skills),
             *(Command(_stem(p), p) for p in prompts),
-            *(Instruction(_stem(p), relative(p)) for p in instructions),
-            *hook_components,
+            *entry_read.components,
         ]
-        regenerated = native(Native(name, instructions, hook_components, runtime), files)
-        if (regenerated is not None) != has_native or (
-            regenerated is not None and regenerated != files[ENTRYPOINT].data
-        ):
-            raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: native.ts is not generated")
-        if _resources(skills, prompts, extension=has_native) != resources:
+        if _resources(skills, prompts, [relative(e) for e in listed]) != resources:
             raise Rejected("UNSUPPORTED_ENTRYPOINT", f"{name}: package.json pi is not generated")
         extension = kept_keys(PI, entry)
         extras = without(package, {*GENERATED, "author", *NPM_FIELDS})
@@ -335,8 +344,8 @@ class Pi:
             extras["name"] = package.get("name")
         if extras:
             extension["package"] = extras
-        if runtime is not None:
-            extension["entrypoint"] = {RUNTIME: runtime}
+        if entry_read.options:
+            extension["entrypoint"] = entry_read.options
         shared = common(package)
         keywords = tuple(k for k in shared.keywords if k != KEYWORD)
         shared = Common(
@@ -431,15 +440,19 @@ class Pi:
             build.note(plugin.name, Code.OMITTED, "source", "Pi catalogs list only local packages")
             return None
         place = build.places[plugin.name]
-        files = build.payload(market, plugin, root, Named())
+        runtime = _producer_runtime(plugin)
+        foreign = market.origin != PI.name
+        if runtime is None:
+            files, script, guard = self._serve(build, market, plugin, root)
+        else:
+            files = build.payload(market, plugin, root, Named())
+            script, guard = self._native(build, plugin, files, runtime, report=foreign)
+        for path in sorted(_entry_files(files)):
+            raise pientry.taken(plugin.name, path)
         stored = tuple(files)
         prompts = self._prompts(build, market, plugin, files)
-        profiles = self._profiles(build, plugin, files)
-        script = self._native(build, plugin, files, report=market.origin != PI.name)
-        if script is not None:
-            files[ENTRYPOINT] = File(script, 0o644)
-        for hooks in plugin.of(HookBindings):
-            build.lose_bindings(plugin, hooks, "the Pi extension of xchg does not serve hooks yet")
+        profiles = self._profiles(build, plugin, files, guard)
+        files.update(script)
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:
@@ -447,7 +460,8 @@ class Pi:
         skills = [c.path for c in sorted(plugin.of(Skill), key=lambda c: c.name)]
         package = self._package(build, market, plugin)
         _register_profiles(package, [f"./{pisubagents.DIRECTORY}"] if profiles else [], plugin.name)
-        package["pi"] = _resources(skills, prompts, extension=script is not None)
+        listed = [path for path in (PI_EXTENSION, ENTRYPOINT) if path in script]
+        package["pi"] = _resources(skills, prompts, listed)
         for key, file in files.items():
             build.put(place, key, file)
         build.report_found(plugin, stored, Named(), NoHookFile.NO_HOOK_FILE)
@@ -511,7 +525,11 @@ class Pi:
         return sorted(prompts)
 
     def _profiles(
-        self, build: Builder, plugin: Plugin, files: dict[str, File]
+        self,
+        build: Builder,
+        plugin: Plugin,
+        files: dict[str, File],
+        guard: pisubagents.Guard,
     ) -> tuple[Profiled, ...]:
         """Write a profile for each agent with a tool limit.
 
@@ -536,7 +554,7 @@ class Pi:
             if isinstance(name, pisubagents.NoProfile):
                 _note_no_profile(build, plugin, agent, name)
                 continue
-            data = pisubagents.profile(name, agent, limit, body, skills.named)
+            data = pisubagents.profile(name, agent, limit, body, skills.named, guard)
             if isinstance(data, pisubagents.NoProfile):
                 _note_no_profile(build, plugin, agent, data)
                 continue
@@ -555,36 +573,98 @@ class Pi:
         files.update(written)
         return tuple(profiles)
 
+    def _serve(
+        self, build: Builder, market: Marketplace, plugin: Plugin, root: Path
+    ) -> tuple[dict[str, File], Mapping[str, File], pisubagents.Guard]:
+        """The files of the plugin, those of the extension of xchg, and what a child must load."""
+        payload = build.unpack_served(market, plugin, root, Named())
+        names = {component.path: component.name for component in reversed(hook_components(plugin))}
+        bound = {component.path for component in plugin.of(HookBindings)}
+        served: list[pientry.HooksOf] = []
+        known: set[str] = set()
+        for found in build.serve_hooks(plugin, payload):
+            known.add(found.path)
+            kept = tuple(one.binding for one in found.entries if isinstance(one, KeptBinding))
+            if kept:
+                served.append(pientry.HooksOf(names[found.path], found.path, kept))
+            if found.path not in bound:
+                _note_hook_file(build, plugin, found.path, kept=bool(kept))
+        for hook in plugin.of(Hooks):
+            if hook.path not in known:
+                reason = f"{market.origin} registers no hook file, so Pi gets no hook of this one"
+                build.note(plugin.name, Code.REFERENCE_ONLY, hook.path, reason)
+        match pientry.write(plugin.name, plugin.of(Instruction), served, payload.files):
+            case pientry.NothingToServe():
+                return payload.files, {}, pisubagents.Guard.NONE
+            case pientry.Written(files=files, renamed=renamed, guards=guards):
+                for one in renamed:
+                    detail = (
+                        f"{PI_DATA} has the name {one.written!r} for {one.name!r}, because each "
+                        "name there occurs once and can be the name of a file"
+                    )
+                    build.note(plugin.name, Code.DERIVED, one.path, detail)
+                if guards and market.origin != PI.name:
+                    build.note(plugin.name, Code.UNSUPPORTED, PI_DATA, CHILD_HOOKS)
+                guard = pisubagents.Guard.EXTENSION if guards else pisubagents.Guard.NONE
+                return payload.files, files, guard
+
     def _native(
-        self, build: Builder, plugin: Plugin, files: dict[str, File], *, report: bool
-    ) -> bytes | None:
+        self,
+        build: Builder,
+        plugin: Plugin,
+        files: dict[str, File],
+        runtime: str,
+        *,
+        report: bool,
+    ) -> tuple[Mapping[str, File], pisubagents.Guard]:
         """Generate the entrypoint; a Pi origin already reported its adapter's losses."""
-        options = section(plugin.extensions, "pi", "entrypoint") or {}
-        runtime = options.get(RUNTIME)
-        runtime = relative(runtime) if isinstance(runtime, str) else None
-        if runtime is not None and runtime not in files:
+        if runtime not in files:
             raise Rejected("MISSING_COMPONENT", f"{plugin.name}: Pi runtime {runtime} is missing")
-        if runtime is None:
-            for instruction in plugin.of(Instruction):  # native.ts reads each one as a file
-                _ = component_file(files, instruction, plugin.name)
         registered: list[Hooks] = []
         for hook in plugin.of(Hooks):
-            if runtime is not None and hook.path == f"hooks/{hook.name}.hooks.json":
+            if hook.path == f"hooks/{hook.name}.hooks.json":
                 registered.append(hook)
             else:
-                reason = (
-                    "Pi registers hooks only through a runtime named in extensions.pi.entrypoint"
-                    if runtime is None
-                    else "The Pi runtime registers only hooks/<name>.hooks.json"
-                )
+                reason = "The Pi runtime registers only hooks/<name>.hooks.json"
                 build.note(plugin.name, Code.REFERENCE_ONLY, hook.path, reason)
+        for hooks in plugin.of(HookBindings):
+            build.lose_bindings(
+                plugin, hooks, "the runtime of extensions.pi.entrypoint runs only hook files"
+            )
 
         def drop(subject: str, detail: str) -> None:
             if report:
                 build.note(plugin.name, Code.DROPPED, subject, detail)
 
         instructions = [c.path for c in sorted(plugin.of(Instruction), key=lambda c: c.name)]
-        return native(Native(plugin.name, instructions, registered, runtime), files, drop=drop)
+        script = native(Native(plugin.name, instructions, registered, runtime), files, drop=drop)
+        made = {} if script is None else {ENTRYPOINT: File(script, 0o644)}
+        return made, pisubagents.Guard.NONE
+
+
+CHILD_HOOKS = (
+    "A hook before a tool runs in the session, in a child process of it, and in each child whose "
+    "profile xchg wrote for this plugin. A child of pi-subagents that runs in the process of the "
+    "session loads no extension of its parent, so no hook of this plugin runs there for an agent "
+    "of another plugin or package, such as the built-in 'worker'"
+)
+
+
+def _producer_runtime(plugin: Plugin) -> str | None:
+    """The hook runtime that a producer keeps inside the plugin, if the IR names one."""
+    options = section(plugin.extensions, "pi", "entrypoint") or {}
+    runtime = options.get(RUNTIME)
+    return relative(runtime) if isinstance(runtime, str) else None
+
+
+def _note_hook_file(build: Builder, plugin: Plugin, path: str, *, kept: bool) -> None:
+    """Say where the hooks of a file are, because Pi reads no hook file."""
+    if kept:
+        detail = f"Pi gets the hooks of this file as bindings in {PI_DATA}"
+        build.note(plugin.name, Code.REWRITTEN, path, detail)
+    else:
+        detail = "Pi gets no hook of this file"
+        build.note(plugin.name, Code.DROPPED, path, detail)
 
 
 def _only_profiles(plugin: Plugin, files: dict[str, File], written: dict[str, File]) -> None:

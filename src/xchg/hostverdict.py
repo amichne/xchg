@@ -102,7 +102,7 @@ class Unproven(StrEnum):
     HOOKS = "HOOKS"
     """The hooks of a host without a driver. On another host, features stand for them."""
     HOOK_BINDINGS = "HOOK_BINDINGS"
-    """The same, where the ingest gives the hooks as bindings. None of such a host does that yet."""
+    """The same, where the ingest gives the hooks as bindings. Pi is one."""
     HOOK_PART = "HOOK_PART"
     """A part of a hook file that xchg does not model, such as another event or a prompt hook."""
     HOOKS_VALUE = "HOOKS_VALUE"

@@ -1,0 +1,14 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "notes",
+  "instructions": [
+    {
+      "name": "style",
+      "path": "instructions/style.md"
+    }
+  ],
+  "hooks": [],
+  "mcp": []
+}

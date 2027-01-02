@@ -1,0 +1,38 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json",
+    "detail": "Pi gets the hooks of this file as bindings in xchg/plugin.json"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json:PreToolUse[0]",
+    "detail": "FAILURE_BLOCKS EVERY_WAY: a hook that fails blocks the tool call on the target and not on the source"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json:PreToolUse[1]",
+    "detail": "TOOLS_NOT_PROVEN NARROWER to EXACT: the hook can start for other tools; FAILURE_BLOCKS EVERY_WAY: a hook that fails blocks the tool call on the target and not on the source"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json:PreToolUse[2]",
+    "detail": "TOOLS_NOT_PROVEN NARROWER to EXACT: the hook can start for other tools; FAILURE_BLOCKS EVERY_WAY: a hook that fails blocks the tool call on the target and not on the source"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "UNSUPPORTED",
+    "subject": "xchg/plugin.json",
+    "detail": "A hook before a tool runs in the session, in a child process of it, and in each child whose profile xchg wrote for this plugin. A child of pi-subagents that runs in the process of the session loads no extension of its parent, so no hook of this plugin runs there for an agent of another plugin or package, such as the built-in 'worker'"
+  }
+]

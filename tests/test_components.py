@@ -78,13 +78,14 @@ def test_a_directory_that_a_projection_only_copies_is_kept(
     assert not [f for f in projection.findings if f.code.value not in {"DERIVED", "REFERENCE_ONLY"}]
 
 
-@pytest.mark.parametrize("target", ["amp", "pi"])
 @pytest.mark.parametrize(
-    ("origin", "component"),
+    ("origin", "target", "component"),
     [
-        ("codex", Hooks("x", "parts/x")),
-        ("codex", Mcp("x", "parts/x")),
-        ("copilot", Mcp("x", "parts/x")),
+        ("codex", "amp", Hooks("x", "parts/x")),
+        ("codex", "amp", Mcp("x", "parts/x")),
+        ("copilot", "amp", Mcp("x", "parts/x")),
+        ("codex", "pi", Mcp("x", "parts/x")),
+        ("copilot", "pi", Mcp("x", "parts/x")),
     ],
 )
 def test_a_directory_between_hosts_that_share_a_root_variable_is_kept(
@@ -107,6 +108,7 @@ def test_a_directory_between_hosts_that_share_a_root_variable_is_kept(
         ("claude", "claude", (Hooks("h", "h.json"), Hooks("x", "parts/x"))),
         ("claude", "codex", (Hooks("x", "parts/x"),)),
         ("codex", "copilot", (Hooks("x", "parts/x"),)),
+        ("codex", "pi", (Hooks("x", "parts/x"),)),
         ("copilot", "claude", (Hooks("x", "parts/x"),)),
         ("claude", "codex", (Mcp("x", "parts/x"),)),
         ("pi", "pi", (Instruction("x", "parts/x"),)),

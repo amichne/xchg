@@ -8,9 +8,10 @@
       "name": "kit",
       "path": ".pi/tools/kit",
       "files": {
-        "native.ts": "sha256:a5eda73e6e4ec1fd7357f65a878e741c8f3df123135e4fd1e0733bf3b3930dd5",
-        "package.json": "sha256:d1fb4e7ab60627ad77576cb55e748663857375c14e947181ca980499f0828ad1",
-        "rules.md": "sha256:f32bf5e09516390e83144b4a66afea2f104e1b229bc809baed4f8efb0f3a1d39"
+        "package.json": "sha256:139c88c1a53fa2be1092fee7e1c0ddcdc27c10a6548d664e616841154e30304f",
+        "rules.md": "sha256:f32bf5e09516390e83144b4a66afea2f104e1b229bc809baed4f8efb0f3a1d39",
+        "xchg/extension.mjs": "sha256:eac673c83d728b7c748121a0abe4e6207ef2288cc82d5454f24124c16c60874f",
+        "xchg/plugin.json": "sha256:c99b7c437176bcb1f780eb762ddfb57ed63cd7398bbf580931274a822346688e"
       },
       "executables": []
     }
