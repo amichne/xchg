@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "default": {
+      "command": "npx",
+      "args": [
+        "default"
+      ],
+      "env": {}
+    }
+  }
+}

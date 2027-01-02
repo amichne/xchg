@@ -12,14 +12,14 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from xchg.discovery import CLAUDE_MCP, CopilotDefault
+from xchg.discovery import CLAUDE_MCP, COPILOT_DEFAULT_MCP
 from xchg.findings import Code
 from xchg.hostservers import (
     SERVERS,
     NoServerFile,
     ServerFile,
     Unstarted,
-    copilot_default,
+    copilot_default_file,
     read,
     replaces,
 )
@@ -82,8 +82,9 @@ class _Skipped:
 
 @dataclass(frozen=True, slots=True)
 class _Unread:
-    """The stored default file of a host that reads only the value."""
+    """A stored default file of a host that reads only the value."""
 
+    place: str
     names: tuple[str, ...]
     other: JsonObject
 
@@ -121,7 +122,6 @@ def _sources(
     host: HookHost, field: str, value: Json, files: Mapping[str, File]
 ) -> tuple[_Source, ...] | NotInline:
     """What the host reads, in its order. Only Claude reads more than one source."""
-    stored = files.get(CLAUDE_MCP)
     match host, value:
         case HookHost.CLAUDE, dict() | list():
             items: list[tuple[str, Json]] = (
@@ -131,14 +131,15 @@ def _sources(
             )
             stated = any(item for _, item in items)
             return _of_claude(items, files) if stated else NotInline.IN_FILES
-        case HookHost.CODEX, dict() if value or stored is not None:
+        case HookHost.CODEX, dict() if value or CLAUDE_MCP in files:
             pass
         case HookHost.COPILOT, dict() if value:
-            if stored and copilot_default(stored.data, CLAUDE_MCP) is CopilotDefault.READ:
+            if copilot_default_file(files, field) is not None:
                 return NotInline.IN_FILES
         case _, dict() | list() | str() | None | bool() | int() | float():
             return NotInline.IN_FILES
-    default = () if stored is None else (_unread(host, stored.data),)
+    places = COPILOT_DEFAULT_MCP if host is HookHost.COPILOT else (CLAUDE_MCP,)
+    default = (_unread(host, files[path].data, path) for path in places if path in files)
     return (*default, _read(host, dumps({SERVERS: value}), field))
 
 
@@ -173,10 +174,10 @@ def _of_item(at: str, item: Json, files: Mapping[str, File]) -> _Source | NotInl
             return NotInline.UNREAD
 
 
-def _unread(host: HookHost, data: bytes) -> _Source:
-    match _read(host, data, CLAUDE_MCP):
+def _unread(host: HookHost, data: bytes, place: str) -> _Source:
+    match _read(host, data, place):
         case _Stated(servers=servers, other=other):
-            return _Unread(tuple(servers), other)
+            return _Unread(place, tuple(servers), other)
         case _Skipped() as skipped:
             return skipped
 
@@ -204,12 +205,12 @@ def _joined(sources: tuple[_Source, ...]) -> Inline:
         match source:
             case _Skipped(place=place, reason=reason):
                 passed.append(Passed(Code.DROPPED, place, f"No host reads it: {reason}"))
-            case _Unread(names=names, other=held):
-                other = held
+            case _Unread(place=place, names=names, other=held):
+                other = held if place == CLAUDE_MCP else other
                 reason = (
                     "The output has no such server, because its host starts only the inline ones"
                 )
-                passed += [Passed(Code.REWRITTEN, f"{CLAUDE_MCP}:{name}", reason) for name in names]
+                passed += [Passed(Code.REWRITTEN, f"{place}:{name}", reason) for name in names]
             case _Stated(place=place, servers=stated, wins=wins):
                 other = source.other if place == CLAUDE_MCP else other
                 for name, entry in stated.items():

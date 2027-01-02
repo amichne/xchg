@@ -1,0 +1,9 @@
+{
+  "name": "servers",
+  "plugins": [
+    {
+      "name": "kit",
+      "path": "kit"
+    }
+  ]
+}

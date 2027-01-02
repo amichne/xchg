@@ -18,13 +18,14 @@ from xchg.discovery import (
     COPILOT_AGENT_PLUGINS_AGENTS,
     COPILOT_AGENTS,
     COPILOT_DEFAULT_AGENTS,
+    COPILOT_DEFAULT_MCP,
+    COPILOT_GITHUB_MCP,
     COPILOT_HOOKS,
     COPILOT_MANIFEST,
     COPILOT_MCP,
     AgentsUndecided,
     CopilotAgents,
     CopilotAgentsRefused,
-    CopilotDefault,
     CopilotManifest,
     Named,
     SameId,
@@ -32,7 +33,6 @@ from xchg.discovery import (
     copilot_agents,
     copilot_manifest,
     copilot_registers,
-    copilot_server_file,
     steps_back,
     with_manifest,
 )
@@ -74,7 +74,7 @@ from xchg.hosts.base import (
     section,
     skills_in,
 )
-from xchg.hostservers import SERVERS, copilot_default
+from xchg.hostservers import SERVERS, copilot_default_file
 from xchg.ir import (
     Agent,
     Command,
@@ -591,18 +591,16 @@ def _servers(
 ) -> list[Mcp]:
     """The MCP file that Copilot starts for a legacy manifest."""
     value = manifest.get(SERVERS)
-    default = files.get(COPILOT_MCP)
-    if default is None:
-        does = CopilotDefault.ABSENT
-    elif not isinstance(value, str):  # no other file, so its content does not matter
-        does = CopilotDefault.READ
+    first, *others = [path for path in COPILOT_DEFAULT_MCP if path in files] or [None]
+    named = None
+    beside = value and isinstance(value, dict) and first == COPILOT_GITHUB_MCP
+    if not others and not beside and not isinstance(value, str):
+        read = first  # no other source can give another file, so its content does not matter
     else:
-        does = copilot_default(default.data, f"{plugin}: {COPILOT_MCP}")
-    if not isinstance(value, str) or (does is CopilotDefault.READ and steps_back(value)):
-        named = None
-    else:
-        named = relative(value)
-    read = copilot_server_file(named, does)
+        usable = copilot_default_file(files, plugin)
+        if isinstance(value, str) and not (usable and steps_back(value)):
+            named = relative(value)
+        read = usable or named or (COPILOT_MCP if COPILOT_MCP in files else None)
     if read is None:
         return []
     if read == named:

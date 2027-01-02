@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Literal
 
-from xchg.discovery import CopilotDefault, HostName
+from xchg.discovery import COPILOT_DEFAULT_MCP, HostName
 from xchg.jsonvalue import (
     Json,
     JsonObject,
@@ -30,7 +30,9 @@ from xchg.nativehooks import HookHost
 from xchg.weburl import Verdict, check
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable
+    from collections.abc import Collection, Iterable, Mapping
+
+    from xchg.paths import File
 
 SERVERS = "mcpServers"
 
@@ -274,14 +276,27 @@ def read(host: HookHost, data: bytes, where: str) -> ServerFile | NoServerFile:
     return ServerFile(_together(host, servers), unwrapped)
 
 
-def copilot_default(data: bytes, where: str) -> CopilotDefault:
-    """What Copilot does with this file at the default place."""
+def copilot_default_file(files: Mapping[str, File], plugin: str) -> str | None:
+    """The one MCP file that Copilot finds by its place, before it asks a legacy manifest.
+
+    It passes over a file that is no JSON object, or that has a wrong entry.
+    """
+    return next(
+        (
+            path
+            for path in COPILOT_DEFAULT_MCP
+            if path in files and _usable(files[path].data, f"{plugin}: {path}")
+        ),
+        None,
+    )
+
+
+def _usable(data: bytes, where: str) -> bool:
     match read(HookHost.COPILOT, data, where):
         case NoServerFile():
-            return CopilotDefault.SKIPPED
+            return False
         case ServerFile(servers=servers):
-            wrong = any(isinstance(each, Unstarted) for each in servers)
-            return CopilotDefault.SKIPPED if wrong else CopilotDefault.READ
+            return not any(isinstance(each, Unstarted) for each in servers)
 
 
 def unwrapped_names(raw: JsonObject) -> frozenset[str]:

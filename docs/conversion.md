@@ -144,7 +144,8 @@ reads another one needs its name in `env_vars`, so add it after the conversion.
 A child of `pi-subagents` gets the tools that its agent lists. The built-in `worker` lists none of an MCP server.
 
 Codex and Copilot take one MCP file. When `plugin.json` of Claude names a second one beside `.mcp.json`, their `.mcp.json` gets
-the servers of both, and a finding says so. Servers that `plugin.json` states itself go to `.mcp.json` too, also for Pi.
+the servers of both, and a finding says so. Copilot also finds `.github/mcp.json` when a plugin has no usable `.mcp.json`. On
+Claude, Codex, and Pi the servers of that file start too. For Claude, remove a broken `.mcp.json` first. Servers that `plugin.json` states itself go to `.mcp.json` too, also for Pi.
 
 Claude loads commands, and Pi gets each one as a prompt. To reach every host, write a skill in place of a command.
 

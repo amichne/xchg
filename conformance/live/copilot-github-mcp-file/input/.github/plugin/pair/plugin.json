@@ -1,0 +1,21 @@
+{
+  "name": "pair",
+  "description": "Start each server and record how it started.",
+  "version": "0.3.0",
+  "author": {
+    "name": "Pairing Maintainers"
+  },
+  "license": "MIT",
+  "keywords": [
+    "pairing",
+    "handoff"
+  ],
+  "category": "Engineering",
+  "tags": [
+    "pairing"
+  ],
+  "skills": "./skills",
+  "agents": "./agents",
+  "hooks": "./hooks.json",
+  "mcpServers": "./servers.json"
+}
