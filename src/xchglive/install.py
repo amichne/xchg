@@ -33,6 +33,9 @@ _PASSED = (
 _NEEDS_SCRIPT = LiveHost.CLAUDE
 """The one package with an install script. It puts the binary of the platform in its place."""
 
+_LEAST_NPM = Version("11.21.3")
+"""It refuses a Git dependency when asked. A setting is no proof: an old npm shows one that it ignores."""
+
 
 @dataclass(frozen=True, slots=True)
 class Pin:
@@ -148,23 +151,28 @@ def download(npm: str, install: Install, caller: Mapping[str, str]) -> Downloade
     install.folder.mkdir(parents=True, exist_ok=True)
     with _home() as home:
         environment = registry_environment(caller, home)
-        _check_option(npm, environment, install.folder)
+        _check_npm(npm, environment, install.folder)
         _npm(command(npm, install.pins, install.folder), environment, install.folder)
     return Downloaded(install)
 
 
-def _check_option(npm: str, environment: Mapping[str, str], folder: Path) -> None:
+def _check_npm(npm: str, environment: Mapping[str, str], folder: Path) -> None:
     """An older npm takes an option that it does not know, and goes on without it."""
     ended = subprocess.run(
-        [npm, "config", "get", "allow-git"],
+        [npm, "--version"],
         env=environment,
         cwd=folder,
         stdout=subprocess.PIPE,
         check=False,
     )
-    if ended.returncode or ended.stdout.strip() not in (b"all", b"none", b"root"):
+    shown = ended.stdout.decode(errors="replace").strip()
+    try:
+        old = ended.returncode != 0 or Version(shown) < _LEAST_NPM
+    except Rejected:
+        old = True
+    if old:
         raise Rejected(
-            "NPM_TOO_OLD", "This npm has no option to refuse a Git dependency; use npm 11.21.3"
+            "NPM_TOO_OLD", f"npm must refuse a Git dependency; use npm {_LEAST_NPM} or later"
         )
 
 
