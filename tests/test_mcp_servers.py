@@ -357,6 +357,18 @@ OUT: dict[str, tuple[HookHost, HookHost, Json, str]] = {
         {"url": "https://a", "http_headers": {"Authorization": "1"}, "bearer_token_env_var": "T"},
         "twice",
     ),
+    "a variable as the name of a directory, for Copilot": (
+        CODEX,
+        COPILOT,
+        {"command": "s", "cwd": "${HOME}"},
+        "${HOME}",
+    ),
+    "a variable as the name of a directory, for Claude": (
+        CODEX,
+        CLAUDE,
+        {"command": "s", "cwd": "a/${HOME}"},
+        "${HOME}",
+    ),
     "no server": (CLAUDE, CODEX, True, "object"),
     "no command": (CODEX, CLAUDE, {"args": []}, "command"),
 }

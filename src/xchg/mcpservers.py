@@ -689,6 +689,8 @@ _RELATIVE = (
 def _write_process(origin: HookHost, target: HookHost, run: Process) -> Written | LeftOut:
     if isinstance(run.directory, Elsewhere):
         return LeftOut(f"its cwd {run.directory.spelled} is not in the plugin")
+    if isinstance(run.directory, InPlugin) and _expanded(target).search(run.directory.path):
+        return LeftOut(f"{_shown(target)} replaces a variable in its cwd {run.directory.path}")
     directory, differs = _start(target, run, run.directory)
     changed = list(differs)
     route = _Route(origin, target, directory if isinstance(directory, InPlugin) else None)
