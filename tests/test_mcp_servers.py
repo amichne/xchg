@@ -439,6 +439,13 @@ def test_a_server_that_is_lost_has_no_finding_for_a_field_of_it() -> None:
     assert [loss.subject for loss in replaced(found, {"g": None}, ()).losses] == subjects
 
 
+def test_a_lost_server_keeps_its_finding_beside_one_whose_name_starts_it() -> None:
+    found = read(HostName.CLAUDE, dumps({"index": {"command": "x"}, "index.old": {"command": "y"}}))
+    assert isinstance(found, Read)
+    left = replaced(found, {}, {"index"})
+    assert [loss.subject for loss in left.losses] == [":index.old", ":index"]
+
+
 def test_a_source_of_the_claude_manifest_replaces_a_server() -> None:
     """A server that was lost already does not take the name from the one that Claude starts."""
     variable: JsonObject = {"command": "x", "env": {"A": "${TOKEN}"}}
