@@ -2,7 +2,7 @@
 
 `choose` prints the versions that the job is to try. `run` judges them on real hosts, in sandboxes, and
 writes down in a transcript what the hosts did. `publish` judges that again and writes the files of the
-record. Only `run` starts a host.
+record. `notice` prints the issues that a person must see. Only `run` starts a host.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 from xchg.hostrecord import ActionsRun, Commit, Instant, LiveHost, Version, advance, output_path
 from xchg.hostrecordjson import decode_record, encode_output, encode_record
 from xchg.jsonvalue import Rejected, array, dumps, load, member, obj, text
-from xchglive import registry, transcript
+from xchglive import notice, registry, transcript
 from xchglive.bench import HostBench, Places
 from xchglive.continuity import Job, judge_all
 from xchglive.directory import Directory
@@ -55,6 +55,7 @@ class _Command(StrEnum):
     CHOOSE = "choose"
     RUN = "run"
     PUBLISH = "publish"
+    NOTICE = "notice"
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,6 +210,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     _publish_options(
         commands.add_parser(_Command.PUBLISH, help="Turn transcripts of runs into record files")
+    )
+    notice_ = commands.add_parser(_Command.NOTICE, help="Print the issues to open as JSON")
+    _ = notice_.add_argument(
+        "--record", required=True, metavar="FILE", help="The host record that is published"
+    )
+    _ = notice_.add_argument(
+        "--issues",
+        required=True,
+        metavar="FILE",
+        help="Every issue of the repository, open or closed, as `gh api --paginate --slurp` prints "
+        "them. What has an issue of the workflow is left out",
     )
     return parser
 
@@ -717,6 +729,15 @@ def _report_leg(leg: Leg) -> int:
     return 0 if leg.outcome is _Ran.COMPLETE else 1
 
 
+def _notice(args: argparse.Namespace) -> JsonObject:
+    there = notice.known(_read(Path(args.issues), "ISSUES"))
+    new = [each for each in notice.notices(_record(Path(args.record))) if each.key not in there]
+    return {
+        "schemaVersion": SCHEMA_VERSION,
+        "issues": [{"title": each.title, "body": each.body} for each in new],
+    }
+
+
 def _say(code: str, message: str) -> None:
     print(f"drift: outcome={code} {message}", file=sys.stderr)
 
@@ -750,6 +771,9 @@ def main(
                 return _report_leg(_run(args))
             case _Command.PUBLISH:
                 return _report(_publish(args))
+            case _Command.NOTICE:
+                _print(_notice(args))
+                return 0
     except Rejected as rejection:
         _say(rejection.code, rejection.message)
         return 2
