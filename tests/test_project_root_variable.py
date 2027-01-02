@@ -26,13 +26,13 @@ if TYPE_CHECKING:
 CLAUDE, CODEX, _ = HookHost
 HOOK: JsonObject = document(CODEX, "true")
 ROOTS = "'$PLUGIN_ROOT' and '${PLUGIN_ROOT}' both become '${CLAUDE_PLUGIN_ROOT}'"
-TO_PI = "'$CLAUDE_PLUGIN_ROOT' and '${CLAUDE_PLUGIN_ROOT}' both become '${PLUGIN_ROOT}'"
+TO_AMP = "'$CLAUDE_PLUGIN_ROOT' and '${CLAUDE_PLUGIN_ROOT}' both become '${PLUGIN_ROOT}'"
 
 
 def with_mcp(root: Path, data: bytes) -> ir.Marketplace:
     """A Claude plugin whose `servers.json` holds these bytes, and only an MCP component names it.
 
-    Pi reads no MCP file, so it gets a copy with its own root variable. `test_mcp_servers.py` has the
+    Amp reads no MCP file, so it gets a copy with its own root variable. `test_host_servers.py` has the
     rule for a target that starts the servers.
     """
     source = with_component(kit(root, CLAUDE, {}), ir.Mcp("mcp", "servers.json"))
@@ -41,8 +41,8 @@ def with_mcp(root: Path, data: bytes) -> ir.Marketplace:
 
 
 def mcp_file(root: Path, data: bytes) -> bytes:
-    """What Pi gets for these bytes."""
-    projection = HOSTS["pi"].project(with_mcp(root, data), root)
+    """What Amp gets for these bytes."""
+    projection = HOSTS["amp"].project(with_mcp(root, data), root)
     (written,) = (f.data for path, f in projection.files.items() if path.endswith("/servers.json"))
     return written
 
@@ -69,7 +69,7 @@ def test_a_source_file_beside_a_merged_document_cannot_hold_one_name_twice(tmp_p
 @pytest.mark.parametrize(
     ("value", "names"),
     [
-        ({"$CLAUDE_PLUGIN_ROOT": 1, "${CLAUDE_PLUGIN_ROOT}": 2}, TO_PI),
+        ({"$CLAUDE_PLUGIN_ROOT": 1, "${CLAUDE_PLUGIN_ROOT}": 2}, TO_AMP),
         (
             {
                 "mcpServers": {
@@ -85,7 +85,7 @@ def test_a_file_that_only_an_mcp_component_names_cannot_hold_one_name_twice(
     value: Json, names: str, tmp_path: Path
 ) -> None:
     source = with_mcp(tmp_path, json.dumps(value).encode())
-    assert refusal(source, "pi", tmp_path) == (
+    assert refusal(source, "amp", tmp_path) == (
         "OUTPUT_CONFLICT",
         f"kit: servers.json: the names {names}",
     )
@@ -93,7 +93,7 @@ def test_a_file_that_only_an_mcp_component_names_cannot_hold_one_name_twice(
 
 def test_an_escaped_name_collides_like_a_plain_one(tmp_path: Path) -> None:
     source = with_mcp(tmp_path, rb'{"\u0024CLAUDE_PLUGIN_ROOT": 1, "${CLAUDE_PLUGIN_ROOT}": 2}')
-    assert refusal(source, "pi", tmp_path)[1] == f"kit: servers.json: the names {TO_PI}"
+    assert refusal(source, "amp", tmp_path)[1] == f"kit: servers.json: the names {TO_AMP}"
 
 
 def test_a_rewrite_changes_only_the_strings_that_name_the_variable(tmp_path: Path) -> None:
@@ -126,7 +126,7 @@ def test_an_mcp_file_that_is_no_json_is_rewritten_as_text(
 
 def test_a_name_that_the_source_holds_twice_fails_the_rewrite(tmp_path: Path) -> None:
     source = with_mcp(tmp_path, b'{"$CLAUDE_PLUGIN_ROOT": 1, "$CLAUDE_PLUGIN_ROOT": 2}')
-    assert refusal(source, "pi", tmp_path) == (
+    assert refusal(source, "amp", tmp_path) == (
         "DUPLICATE_FIELD",
         "kit: servers.json holds the field '$CLAUDE_PLUGIN_ROOT' twice in one object",
     )
@@ -154,7 +154,7 @@ def test_a_file_without_the_variable_is_copied_also_when_xchg_does_not_read_it(
 def test_a_file_that_xchg_cannot_check_is_not_rewritten(
     data: bytes, code: str, tmp_path: Path
 ) -> None:
-    refused, message = refusal(with_mcp(tmp_path, data), "pi", tmp_path)
+    refused, message = refusal(with_mcp(tmp_path, data), "amp", tmp_path)
     assert refused == code
     assert message.startswith("kit: servers.json ")
 
@@ -262,4 +262,4 @@ def test_the_cases_have_a_copied_file_with_the_variable_of_its_source() -> None:
         for before, after, origin in copies(case, target).values()
         if before != after
     }
-    assert {("claude", "copilot"), ("claude", "pi"), ("pi", "claude")} <= changed
+    assert {("claude", "copilot"), ("claude", "amp"), ("pi", "claude")} <= changed

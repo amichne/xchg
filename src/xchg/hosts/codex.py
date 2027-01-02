@@ -235,6 +235,7 @@ class Codex:
             build.put(place, key, file)
         manifest = manifest_fields(plugin)
         registration = self._registration(build, plugin, skills, hooks.paths)
+        registration.update(build.server_field(plugin, files))
         build.note_replaced_hooks(plugin, hooks, registration)
         manifest.update(registration)
         manifest.update(without(hooks.manifest, set(manifest)))
@@ -265,7 +266,6 @@ class Codex:
                 )
         if hooks_named(plugin, CODEX) is HooksNamed.STATED and hooks:
             result["hooks"] = ["./" + path for path in hooks]
-        result.update(build.server_field(plugin))
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:

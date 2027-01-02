@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "default": {
+      "command": "npx",
+      "args": [
+        "default"
+      ],
+      "cwd": "."
+    },
+    "odd": {
+      "command": "npx",
+      "timeout": "10s"
+    }
+  }
+}

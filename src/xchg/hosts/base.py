@@ -35,6 +35,7 @@ from xchg.discovery import (
     COPILOT_AGENTS,
     COPILOT_HOOKS,
     COPILOT_MANIFEST,
+    COPILOT_MCP,
     ClaudeAgents,
     CodexDefault,
     CodexEmpty,
@@ -92,6 +93,7 @@ from xchg.hostservers import (
     Written,
     copilot_default,
     passes,
+    replaces,
 )
 from xchg.hostservers import read as read_servers
 from xchg.hostservers import write as write_server
@@ -1095,7 +1097,9 @@ class Builder:
         registered = {(component.kind, component.path) for component in plugin.components}
         for kind in Kind:
             for path in found(written, self.target.name, kind, named):
-                if kind not in {Kind.SKILL, Kind.HOOKS} and (kind, path) not in registered:
+                if kind in {Kind.SKILL, Kind.HOOKS} or (kind, path) in registered:
+                    continue
+                if kind is not Kind.MCP or _starts(self.target.name, path, written[path]):
                     detail = (
                         "The target registers this file because of its location, but the source "
                         f"has no {kind.value} component at this path"
@@ -1137,7 +1141,9 @@ class Builder:
             f"{origin} does not start them for this plugin" if local else "no component names it"
         )
         for path in found(written, self.target.name, Kind.MCP, named):
-            if path not in own and _starts(self.target.name, path, written[path], beside=bool(own)):
+            if path not in own and _changes_servers(
+                self.target.name, path, written[path], beside=bool(own)
+            ):
                 raise Rejected(
                     "STORED_SERVERS",
                     f"{plugin.name}: {self.target.name} starts the MCP servers of {path} by "
@@ -1153,7 +1159,7 @@ class Builder:
         if own and origin is HostName.CODEX:  # its manifest names the component
             kept = replace(kept, mcp=McpPlace.REPLACED)
         for path in found(written, origin, Kind.MCP, kept):
-            if path not in own and _starts(origin, path, written[path], beside=bool(own)):
+            if path not in own and _starts(origin, path, written[path]):
                 raise Rejected(
                     "STORED_SERVERS",
                     f"{plugin.name}: {origin} starts the MCP servers of {path} by default, but the "
@@ -1998,10 +2004,10 @@ class Builder:
                     for path, component in {mcp.path: mcp for mcp in plugin.of(Mcp)}.items()
                 )
 
-    def server_field(self, plugin: Plugin) -> JsonObject:
+    def server_field(self, plugin: Plugin, files: Mapping[str, File]) -> JsonObject:
         """The `mcpServers` field for the one MCP file that Codex or Copilot reads."""
         path = self._server_file(plugin)
-        if names_no_servers(plugin, self.target, path) or path is None:
+        if names_no_servers(plugin, self.target, path, files) or path is None:
             return {}
         return {SERVERS: "./" + path}
 
@@ -2044,9 +2050,11 @@ class Builder:
                     continue
                 case ServerFile(servers=stated):
                     # Also one without a form here: Claude does not start the one it replaces.
-                    servers = without(servers, {server.name for server in stated})
-            written = obj(load(files[path].data, path), path).get(SERVERS, {})
-            servers.update(obj(written, path))
+                    servers = without(servers, {each.name for each in stated if replaces(each)})
+            written = obj(obj(load(files[path].data, path), path).get(SERVERS, {}), path)
+            if not written:
+                continue
+            servers.update(written)
             detail = f"{target.value} reads one file of servers, so {one} has its servers"
             self.note(plugin.name, Code.REWRITTEN, path, detail)
         files[one] = File(dumps({**document, SERVERS: servers}), files[one].mode)
@@ -2577,17 +2585,32 @@ class HooksNamed(Enum):
     """It names none, and the host loads the one file at its default place."""
 
 
-def _starts(host: HostName, path: str, file: File, *, beside: bool) -> bool:
-    """Whether an MCP file that the host finds by its place changes which servers start there.
+def _starts(host: HostName, path: str, file: File) -> bool:
+    """Whether the host reads an MCP file that it finds by its place."""
+    match host:
+        case HostName.COPILOT:
+            return copilot_default(file.data, path) is CopilotDefault.READ
+        case HostName.CLAUDE | HostName.CODEX | HostName.AMP | HostName.PI:
+            return True
+
+
+def _changes_servers(host: HostName, path: str, file: File, *, beside: bool) -> bool:
+    """Whether a default MCP file without a component changes which servers start on the host.
 
     One without servers does so only on Copilot, where it takes the place of the file `beside` it.
     """
+    if not _starts(host, path, file):
+        return False
+    return not mcpservers.states_none(file.data) or (beside and host is HostName.COPILOT)
+
+
+def _reads_another(host: HostName, value: Json, default: File) -> bool:
+    """Whether the host passes over its default MCP file and reads the one that the manifest names."""
     match host:
         case HostName.COPILOT:
-            read = copilot_default(file.data, path) is CopilotDefault.READ
-            return read and (beside or not mcpservers.states_none(file.data))
+            return isinstance(value, str) and not _starts(host, COPILOT_MCP, default)
         case HostName.CLAUDE | HostName.CODEX | HostName.AMP | HostName.PI:
-            return not mcpservers.states_none(file.data)
+            return False
 
 
 def mark_default_servers(extension: JsonObject) -> None:
@@ -2595,7 +2618,9 @@ def mark_default_servers(extension: JsonObject) -> None:
     extension[SERVERS] = McpPlace.DEFAULT.value
 
 
-def names_no_servers(plugin: Plugin, host: Convention, path: str | None) -> bool:
+def names_no_servers(
+    plugin: Plugin, host: Convention, path: str | None, files: Mapping[str, File]
+) -> bool:
     """Whether the IR says that the manifest of the host leaves the default MCP file in force.
 
     `path` is the MCP file of the output. A mark that the rest of the IR contradicts rejects, so no
@@ -2608,7 +2633,12 @@ def names_no_servers(plugin: Plugin, host: Convention, path: str | None) -> bool
     if kept[SERVERS] != McpPlace.DEFAULT.value:
         raise Rejected("INVALID_EXTENSION", f"{where} must be {McpPlace.DEFAULT.value!r}")
     manifest = section(plugin.extensions, host.name, "manifest") or {}
-    if path != CODEX_MCP or mcp_place(host.name, manifest) is not McpPlace.DEFAULT:
+    place = mcp_place(host.name, manifest)
+    if (
+        path != CODEX_MCP
+        or place is not McpPlace.DEFAULT
+        or _reads_another(host.name, manifest.get(SERVERS), files[path])
+    ):
         raise Rejected(
             "INVALID_EXTENSION",
             f"{where} says that {host.name} starts {CODEX_MCP} by default, but the manifest or the "

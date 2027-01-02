@@ -34,6 +34,7 @@ from xchg.discovery import (
     copilot_registers,
     copilot_server_file,
     found,
+    steps_back,
     with_manifest,
 )
 from xchg.findings import Code
@@ -300,7 +301,7 @@ class Copilot:
                 detail = "Copilot registers one skills directory per plugin"
                 build.note(plugin.name, Code.REFERENCE_ONLY, skill.path, detail)
         result.update(_agents_field(build, plugin, payload))
-        result.update(_server_field(build, plugin))
+        result.update(_server_field(build, plugin, payload))
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:
@@ -607,13 +608,17 @@ def _servers(
 ) -> list[Mcp]:
     """The MCP file that Copilot starts for a legacy manifest."""
     value = manifest.get(SERVERS)
-    named = relative(value) if isinstance(value, str) else None
     default = files.get(COPILOT_MCP)
-    does = (
-        CopilotDefault.ABSENT
-        if default is None
-        else copilot_default(default.data, f"{plugin}: {COPILOT_MCP}")
-    )
+    if default is None:
+        does = CopilotDefault.ABSENT
+    elif not isinstance(value, str):  # no other file, so its content does not matter
+        does = CopilotDefault.READ
+    else:
+        does = copilot_default(default.data, f"{plugin}: {COPILOT_MCP}")
+    if not isinstance(value, str) or (does is CopilotDefault.READ and steps_back(value)):
+        named = None
+    else:
+        named = relative(value)
     read = copilot_server_file(named, does)
     if read is None:
         return []
@@ -622,9 +627,9 @@ def _servers(
     return [Mcp("mcp", read)]
 
 
-def _server_field(build: Builder, plugin: Plugin) -> JsonObject:
+def _server_field(build: Builder, plugin: Plugin, payload: Payload) -> JsonObject:
     """The field for the one MCP file that Copilot reads."""
-    fields = build.server_field(plugin)
+    fields = build.server_field(plugin, payload.files)
     kept = section(plugin.extensions, COPILOT.name, "manifest") or {}
     if copilot_manifest(kept) is CopilotManifest.LEGACY:
         return fields

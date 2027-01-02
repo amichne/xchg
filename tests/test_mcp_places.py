@@ -68,9 +68,29 @@ LOADED: dict[str, tuple[HookHost, JsonObject, dict[str, str], set[str]]] = {
     ),
     "a name without ./, Codex": (CODEX, {"mcpServers": OTHER}, BOTH, {DEFAULT}),
     "a name with .., Codex": (CODEX, {"mcpServers": f"./a/../{OTHER}"}, BOTH, {DEFAULT}),
+    "a name with .., Claude": (CLAUDE, {"mcpServers": f"./a/../{OTHER}"}, BOTH, {DEFAULT}),
+    "a name with .., Copilot": (COPILOT, {"mcpServers": f"./a/../{OTHER}"}, BOTH, {DEFAULT}),
+    "a default with a field twice, Copilot": (
+        COPILOT,
+        {},
+        {DEFAULT: '{"mcpServers": {"a": {"command": "x", "command": "y"}}}'},
+        {DEFAULT},
+    ),
     "a list, Codex": (CODEX, {"mcpServers": [f"./{OTHER}"]}, BOTH, {DEFAULT}),
     "an object, Codex": (CODEX, {"mcpServers": {}}, BOTH, set()),
     "an object, Copilot": (COPILOT, {"mcpServers": {}}, BOTH, {DEFAULT}),
+    "an object beside a default that is no JSON, Copilot": (
+        COPILOT,
+        {"mcpServers": {}},
+        {**BOTH, DEFAULT: "no"},
+        {DEFAULT},
+    ),
+    "a list beside a default without a server, Codex": (
+        CODEX,
+        {"mcpServers": []},
+        {DEFAULT: "{}"},
+        {DEFAULT},
+    ),
     "a default without a server, Copilot": (COPILOT, NAMED, {**BOTH, DEFAULT: "{}"}, {DEFAULT}),
     "a default that is no JSON, Copilot": (COPILOT, NAMED, {**BOTH, DEFAULT: "no"}, {OTHER}),
     "a default with a wrong entry, Copilot": (
@@ -222,3 +242,64 @@ def test_copilot_reads_a_file_with_a_header_in_two_cases(tmp_path: Path) -> None
     assert set(joined(projection, CODEX)) == {"a"}
     (why,) = [f.detail for f in projection.findings if f.subject == f"{DEFAULT}:t"]
     assert "wrong entry" not in why
+
+
+WRONG: dict[str, tuple[JsonObject, str]] = {
+    "no command": ({"type": "local"}, OTHER),
+    "a number in env": ({"command": "x", "env": {"N": 1}}, OTHER),
+    "args that are a string": ({"command": "x", "args": "y"}, OTHER),
+    "an unknown type": ({"command": "x", "type": "weird"}, OTHER),
+    "a timeout that is a string": ({"command": "x", "timeout": "y"}, OTHER),
+    "tools that are a string": ({"command": "x", "tools": "y"}, OTHER),
+    "an empty command": ({"command": ""}, DEFAULT),
+    "an empty cwd": ({"command": "x", "cwd": ""}, DEFAULT),
+    "a timeout and tools": ({"command": "x", "timeout": 5, "tools": ["*"]}, DEFAULT),
+}
+"""One entry of `.mcp.json`, and the file that Copilot 1.0.129 then starts servers of."""
+
+
+@pytest.mark.parametrize("name", WRONG)
+def test_one_wrong_entry_makes_copilot_read_the_named_file(name: str, tmp_path: Path) -> None:
+    entry, read = WRONG[name]
+    default = json.dumps({"mcpServers": {"a": {"command": "x"}, "odd": entry}})
+    source = plugin(tmp_path, COPILOT, NAMED, {**BOTH, DEFAULT: default})
+    assert paths(source) == {read}
+
+
+def test_copilot_starts_the_servers_beside_one_with_an_empty_command(tmp_path: Path) -> None:
+    default = json.dumps({"mcpServers": {"a": {"command": "x"}, "odd": {"command": ""}}})
+    source = plugin(tmp_path, COPILOT, {}, {DEFAULT: default})
+    assert set(joined(HOSTS["claude"].project(source, tmp_path), CLAUDE)) == {"a"}
+
+
+def test_copilot_starts_a_server_with_an_empty_cwd_in_the_session(tmp_path: Path) -> None:
+    default = json.dumps({"mcpServers": {"a": {"command": "x", "cwd": ""}}})
+    source = plugin(tmp_path, COPILOT, {}, {DEFAULT: default})
+    assert joined(HOSTS["claude"].project(source, tmp_path), CLAUDE) == {"a": {"command": "x"}}
+
+
+@pytest.mark.parametrize("target", [CODEX, COPILOT])
+@pytest.mark.parametrize("named", [{"url": "https://b"}, {"command": "x", "type": "y"}, {}, 5])
+def test_claude_falls_back_when_it_cannot_start_the_named_server(
+    named: Json, target: HookHost, tmp_path: Path
+) -> None:
+    stored = {DEFAULT: servers("a"), OTHER: json.dumps({"mcpServers": {"a": named}})}
+    projection = HOSTS[target].project(plugin(tmp_path, CLAUDE, NAMED, stored), tmp_path)
+    assert set(joined(projection, target)) == {"a"}
+    assert not [f for f in projection.findings if f.subject == OTHER and "one file" in f.detail]
+
+
+def test_a_mark_rejects_when_copilot_passes_over_the_default_file(tmp_path: Path) -> None:
+    """Copilot would read the file that the kept manifest names, which no component has."""
+    (tmp_path / "kit").mkdir()
+    for path, data in {DEFAULT: '{"mcpServers": {"a": {"type": "local"}}}', OTHER: "{}"}.items():
+        _ = (tmp_path / "kit" / path).write_text(data)
+    each = ir.Plugin(
+        "kit",
+        ir.LocalSource("kit"),
+        components=(ir.Mcp("mcp", DEFAULT),),
+        extensions={"copilot": {"mcpServers": "DEFAULT", "manifest": NAMED}},
+    )
+    with pytest.raises(Rejected) as refused:
+        _ = HOSTS["copilot"].project(ir.Marketplace("copilot", "tools", (each,)), tmp_path)
+    assert refused.value.code == "INVALID_EXTENSION"

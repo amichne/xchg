@@ -1647,11 +1647,16 @@ Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129 started these server
 | null, a number, or a path outside the plugin | not run | those of `.mcp.json` | not run |
 
 Copilot starts the servers of the named file, or those of the object, only without a usable `.mcp.json`: when the file is absent,
-is no JSON object, or has a wrong entry. A file without servers, such as `{}`, is usable, and so is one with an HTTP server that has
-one header in two cases.
+is no JSON object, or has a wrong entry. Each of these made an entry wrong in a run: no command and no URL, an `env` or a
+header that is no text, `args` that are no list of texts, a `cwd` that is no text, an unknown `type`, a `timeout` that is no
+number, and `tools` that are no list. Three forms do not spoil the file: an entry with an empty command starts nothing and the others
+start, an empty `cwd` is the directory of the session, and the others start beside an HTTP server with one header in two cases.
+A file without servers, such as `{}`, is usable too.
 
 When two sources on Claude have a server with one name, the manifest wins over `.mcp.json`, and a later item of a list
-wins over an earlier one. Codex starts one server for each name in the whole session, also across plugins.
+wins over an earlier one. An entry of the named file that Claude cannot start, such as one with a URL and no `type`, or an
+empty one, does not win: the server of `.mcp.json` started in each of four runs. Codex starts one server for each name in
+the whole session, also across plugins.
 
 So the IR has an `MCP` component for `.mcp.json` and for the file that the manifest names, when the host starts it.
 Claude's `.mcp.json` comes first. Claude passes over a named file that is absent or broken, and the value then stays in
@@ -1663,7 +1668,8 @@ not name it, and a projection to the same host then adds no field.
   projection rejects with `STORED_SERVERS`. Remove the file, or name it in the manifest.
 - **From Claude to Codex or Copilot.** They start one MCP file. When Claude starts two, `.mcp.json` of the output gets the
   servers of both. A name in both is the server of the named file, also when that server cannot run on the target and is
-  `DROPPED`. A `REWRITTEN` finding says where the servers are.
+  `DROPPED`. When Claude cannot start the one of the named file, it is the server of `.mcp.json`. A `REWRITTEN` finding says where
+  the servers are.
 - **From Amp or Pi.** They start no MCP file of a package, so a stored one rejects with `STORED_SERVERS` for Claude, Codex,
   and Copilot. For Amp this had no run. A file without a server is no reason to
   reject, and in a package for Pi that xchg writes, the file has only the servers that Pi starts.

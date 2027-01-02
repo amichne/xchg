@@ -7,6 +7,7 @@ manifest or an entrypoint names by its own path is not found by location.
 
 from __future__ import annotations
 
+import posixpath
 from dataclasses import dataclass, replace
 from enum import Enum, StrEnum
 from itertools import accumulate
@@ -720,6 +721,14 @@ def codex_server_file(value: Json) -> str | None:
     if not isinstance(value, str) or not value.startswith("./") or ".." in value.split("/"):
         return None
     return relative(value)
+
+
+def steps_back(value: str) -> bool:
+    """Whether a path goes up and stays in the plugin, such as `./a/../b`.
+
+    Claude starts no server of such a file, and Copilot only without a usable default file.
+    """
+    return ".." in value.split("/") and not posixpath.normpath(value).startswith(("..", "/"))
 
 
 def _copilot_mcp(manifest: JsonObject) -> McpPlace:

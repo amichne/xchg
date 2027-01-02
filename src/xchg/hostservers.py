@@ -146,7 +146,15 @@ class Undecided:
     reason: str
 
 
-type Entry = Server | Unstarted | Undecided
+@dataclass(frozen=True, slots=True)
+class PassedOver:
+    """An entry without a command. Copilot starts no server from it, and the other ones of the file."""
+
+    name: str
+    reason: str
+
+
+type Entry = Server | Unstarted | Undecided | PassedOver
 
 
 @dataclass(frozen=True, slots=True)
@@ -296,6 +304,7 @@ def _entry(host: HookHost, name: str, value: Json) -> Entry:
         _named(host, name)
         raw = obj(value, name)
         switch = _switch(host, raw, name)
+        _limits(host, raw, name)
         transport = _transport(host, raw, name)
         run = (
             _process(host, raw, name) if transport is None else _remote(host, raw, name, transport)
@@ -304,6 +313,8 @@ def _entry(host: HookHost, name: str, value: Json) -> Entry:
         if error.code == _UNDECIDED:
             return Undecided(name, error.message)
         return Unstarted(name, error.message)
+    if isinstance(run, Process) and not run.command:
+        return PassedOver(name, f"{name}.command is empty")
     return Server(name, run, switch, tuple(sorted(raw.keys() - _fields(host, run))))
 
 
@@ -331,6 +342,31 @@ def _switch(host: HookHost, raw: JsonObject, name: str) -> Switch:
             return _on(raw.get("enabled", True), f"{name}.enabled", off=False)
         case HookHost.COPILOT:
             return _on(raw.get("disabled", False), f"{name}.disabled", off=True)
+
+
+def _limits(host: HookHost, raw: JsonObject, name: str) -> None:
+    """Reject a field that xchg does not carry and whose type Copilot checks."""
+    match host:
+        case HookHost.CLAUDE | HookHost.CODEX:
+            return
+        case HookHost.COPILOT:
+            pass
+    timeout = raw.get("timeout", 0)
+    if isinstance(timeout, bool) or not isinstance(timeout, int | float):
+        raise Rejected("INVALID_SHAPE", f"{name}.timeout must be a number")
+    _ = array(raw.get("tools", []), f"{name}.tools")
+
+
+def replaces(server: Entry) -> bool:
+    """Whether Claude starts this server in place of one with its name in `.mcp.json`.
+
+    It falls back to that one when it cannot start this one. An undecided one counts as started.
+    """
+    match server:
+        case Server() | Undecided():
+            return True
+        case Unstarted() | PassedOver():
+            return False
 
 
 def _on(stated: Json, where: str, *, off: bool) -> Switch:
@@ -425,13 +461,23 @@ def _process(host: HookHost, raw: JsonObject, name: str) -> Process:
     return _entered(
         host,
         Process(
-            _text(host, text(raw.get("command"), f"{name}.command")),
+            _command(host, raw, name),
             tuple(_text(host, string(arg, args)) for arg in array(raw.get("args", []), args)),
             tuple(_named_texts(host, raw, "env", name).items()),
             _passed(host, raw, name),
             _directory(host, raw, name),
         ),
     )
+
+
+def _command(host: HookHost, raw: JsonObject, name: str) -> Text:
+    """The command. Copilot takes an empty one, and then starts only the other servers."""
+    where = f"{name}.command"
+    match host:
+        case HookHost.CLAUDE | HookHost.CODEX:
+            return _text(host, text(raw.get("command"), where))
+        case HookHost.COPILOT:
+            return _text(host, string(raw.get("command"), where))
 
 
 def _passed(host: HookHost, raw: JsonObject, name: str) -> tuple[str, ...]:
@@ -452,12 +498,16 @@ def _directory(host: HookHost, raw: JsonObject, name: str) -> Directory:
             return _below(text(raw["cwd"], f"{name}.cwd")) if "cwd" in raw else InSession()
         case HookHost.COPILOT:
             return (
-                _copilot_directory(text(raw["cwd"], f"{name}.cwd")) if "cwd" in raw else InPlugin()
+                _copilot_directory(string(raw["cwd"], f"{name}.cwd"))
+                if "cwd" in raw
+                else InPlugin()
             )
 
 
 def _copilot_directory(stated: str) -> Directory:
     match _text(HookHost.COPILOT, stated):
+        case ():
+            return InSession()
         case (str() as path,) if posixpath.normpath(path) == ".":
             return InSession()
         case (Root(),):
@@ -686,7 +736,7 @@ class _Route:
 
 def write(origin: HookHost, target: HookHost, server: Entry) -> Written | LeftOut:
     """A server of `origin` in the form of another host."""
-    if isinstance(server, Unstarted | Undecided):
+    if isinstance(server, Unstarted | Undecided | PassedOver):
         return LeftOut(server.reason)
     try:
         _named(target, server.name)
