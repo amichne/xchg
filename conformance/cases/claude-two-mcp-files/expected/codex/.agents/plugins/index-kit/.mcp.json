@@ -1,17 +1,17 @@
 {
   "mcpServers": {
-    "index": {
-      "command": "index-server",
-      "args": [
-        "index",
-        "default"
-      ]
-    },
     "notes": {
       "command": "index-server",
       "args": [
         "notes",
         "default"
+      ]
+    },
+    "index": {
+      "command": "index-server",
+      "args": [
+        "index",
+        "named"
       ]
     }
   }

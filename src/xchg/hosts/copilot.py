@@ -24,6 +24,7 @@ from xchg.discovery import (
     AgentsUndecided,
     CopilotAgents,
     CopilotAgentsRefused,
+    CopilotDefault,
     CopilotManifest,
     Named,
     SameId,
@@ -33,6 +34,7 @@ from xchg.discovery import (
     copilot_registers,
     copilot_server_file,
     found,
+    steps_back,
     with_manifest,
 )
 from xchg.findings import Code
@@ -65,13 +67,14 @@ from xchg.hosts.base import (
     locked,
     manifest_fields,
     mark_default,
+    mark_default_servers,
     modeled,
     plugin_from,
     redundant_fields,
     section,
     skills_in,
 )
-from xchg.hostservers import SERVERS, NoServerFile, Server, ServerFile
+from xchg.hostservers import SERVERS, copilot_default
 from xchg.ir import (
     Agent,
     Command,
@@ -96,7 +99,6 @@ from xchg.jsonvalue import (
     JsonObject,
     Rejected,
     array,
-    dumps,
     identity,
     load,
     obj,
@@ -176,6 +178,8 @@ class Copilot:
         consumed = {"name", *shared.consumed}
         agents = _agents(name, files, manifest)
         components = _components(name, files, manifest, agents, consumed)
+        if SERVERS not in consumed and any(isinstance(each, Mcp) for each in components):
+            mark_default_servers(extension)
         _keep_value(extension, manifest, files, agents, consumed)
         copilot_supported(name, manifest)
         copilot_read_first(name, files, manifest)
@@ -261,7 +265,6 @@ class Copilot:
         registration = self._registration(build, plugin, skills, payload)
         hooks = self._hooks(build, market, plugin, payload, entry)
         build.write_servers(plugin, payload)
-        _leave_out_replaced(build, plugin, payload)
         copilot_nameable(plugin.name, hooks.manifest, hooks.paths)
         match hooks_named(plugin, COPILOT):
             case HooksNamed.STATED:
@@ -595,67 +598,45 @@ def _components(
         consumed.add("hooks")
         path = relative(hooks)
         components.append(Hooks(_stem(path), path))
-    servers = manifest.get("mcpServers")
-    if isinstance(servers, str) and copilot_manifest(manifest) is CopilotManifest.LEGACY:
-        path = relative(servers)
-        if copilot_server_file(path, files) == path:
-            consumed.add("mcpServers")
-            components.append(Mcp("mcp", path))
+    if copilot_manifest(manifest) is CopilotManifest.LEGACY:
+        components += _servers(plugin, files, manifest, consumed)
     return components
 
 
+def _servers(
+    plugin: str, files: Mapping[str, File], manifest: JsonObject, consumed: set[str]
+) -> list[Mcp]:
+    """The MCP file that Copilot starts for a legacy manifest."""
+    value = manifest.get(SERVERS)
+    default = files.get(COPILOT_MCP)
+    if default is None:
+        does = CopilotDefault.ABSENT
+    elif not isinstance(value, str):  # no other file, so its content does not matter
+        does = CopilotDefault.READ
+    else:
+        does = copilot_default(default.data, f"{plugin}: {COPILOT_MCP}")
+    if not isinstance(value, str) or (does is CopilotDefault.READ and steps_back(value)):
+        named = None
+    else:
+        named = relative(value)
+    read = copilot_server_file(named, does)
+    if read is None:
+        return []
+    if read == named:
+        consumed.add(SERVERS)
+    return [Mcp("mcp", read)]
+
+
 def _server_field(build: Builder, plugin: Plugin, payload: Payload) -> JsonObject:
-    """The field for the one MCP file that Copilot reads, with a finding for each other one."""
-    paths = [component.path for component in plugin.of(Mcp)]
-    if len(paths) > 1 and COPILOT_MCP not in paths:
-        raise Rejected("INVALID_SHAPE", f"{plugin.name}: Copilot accepts one MCP file")
+    """The field for the one MCP file that Copilot reads."""
+    fields = build.server_field(plugin, payload.files)
     kept = section(plugin.extensions, COPILOT.name, "manifest") or {}
-    result: JsonObject = {}
-    for path in paths:
-        read = copilot_server_file(path, payload.files)
-        if copilot_manifest(kept) is not CopilotManifest.LEGACY:
-            detail = "An Agent Plugins manifest has no field that names an MCP file"
-            build.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
-        elif read == path:
-            result["mcpServers"] = "./" + path
-        elif read in paths:
-            detail = f"Copilot reads {read} in place of this file"
-            build.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
-        else:
-            raise Rejected(
-                "STORED_SERVERS",
-                f"{plugin.name}: Copilot reads {read} in place of {path}, so the servers that the "
-                "manifest names do not start",
-            )
-    return result
-
-
-def _leave_out_replaced(build: Builder, plugin: Plugin, payload: Payload) -> None:
-    """Take from `.mcp.json` each server whose name a second file has too.
-
-    Claude starts the one of the second file, unless that one cannot start. `write_servers`
-    comes first, because it states the servers anew.
-    """
-    if all(source.path != COPILOT_MCP for source in payload.servers):
-        return
-    file = payload.files[COPILOT_MCP]
-    document = obj(load(file.data, COPILOT_MCP), COPILOT_MCP)
-    servers = obj(document.get(SERVERS, {}), COPILOT_MCP)
-    for source in payload.servers:
-        if source.path == COPILOT_MCP or isinstance(source.found, NoServerFile):
-            continue
-        for name in sorted(_started(source.found) & servers.keys()):
-            del servers[name]
-            detail = (
-                f"Claude starts the server with this name of {source.path}, and Copilot does not "
-                "read that file"
-            )
-            build.note(plugin.name, Code.DROPPED, f"{COPILOT_MCP}:{name}", detail)
-            payload.files[COPILOT_MCP] = File(dumps({**document, SERVERS: servers}), file.mode)
-
-
-def _started(found: ServerFile) -> set[str]:
-    return {each.name for each in found.servers if isinstance(each, Server)}
+    if copilot_manifest(kept) is CopilotManifest.LEGACY:
+        return fields
+    detail = "An Agent Plugins manifest has no field that names an MCP file"
+    for component in plugin.of(Mcp):
+        build.note(plugin.name, Code.REFERENCE_ONLY, component.path, detail)
+    return {}
 
 
 def _stem(path: str) -> str:

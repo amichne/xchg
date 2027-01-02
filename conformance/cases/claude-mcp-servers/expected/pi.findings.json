@@ -8,6 +8,12 @@
   {
     "plugin": "kit",
     "code": "DROPPED",
+    "subject": ".mcp.json:based",
+    "detail": "Pi does not get this server: 'url' has a ${…} that Pi would not replace as the origin does"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
     "subject": ".mcp.json:events",
     "detail": "Pi does not get this server: its `type`, `command` and `url` state no server that xchg knows"
   },
@@ -16,6 +22,12 @@
     "code": "DROPPED",
     "subject": ".mcp.json:home",
     "detail": "Pi does not get this server: 'args' has a ${…} that Pi would not replace as the origin does"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:hosted",
+    "detail": "Pi does not get this server: 'url' has a ${…} that Pi would not replace as the origin does"
   },
   {
     "plugin": "kit",

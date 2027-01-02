@@ -142,32 +142,6 @@ def test_a_file_that_xchg_cannot_check(data: bytes, code: str, tmp_path: Path) -
     assert refused.value.code == code
 
 
-def test_copilot_reads_the_default_file_and_not_the_one_that_its_manifest_names(
-    tmp_path: Path,
-) -> None:
-    _ = with_servers(tmp_path, COPILOT, {"s": {"command": "a"}})
-    place = tmp_path / PLUGIN[COPILOT].format("kit")
-    _ = (place / MANIFEST[COPILOT]).write_text(
-        json.dumps({"name": "kit", "mcpServers": "./servers.json"})
-    )
-    (plugin,) = HOSTS["copilot"].ingest(tmp_path).plugins
-    assert [component.path for component in plugin.of(ir.Mcp)] == ["servers.json"]
-    _ = (place / ".mcp.json").write_text("{}")
-    (plugin,) = HOSTS["copilot"].ingest(tmp_path).plugins
-    assert plugin.of(ir.Mcp) == ()
-
-
-@pytest.mark.parametrize("origin", [CLAUDE, CODEX])
-def test_copilot_would_read_the_default_file_in_place_of_the_named_one(
-    origin: HookHost, tmp_path: Path
-) -> None:
-    source = with_servers(tmp_path, origin, {"s": {"command": "a"}})
-    _ = (tmp_path / PLUGIN[origin].format("kit") / ".mcp.json").write_text("{}")
-    with pytest.raises(Rejected) as refused:
-        _ = HOSTS["copilot"].project(source, tmp_path)
-    assert refused.value.code == "STORED_SERVERS"
-
-
 def test_codex_says_what_an_unset_variable_does(tmp_path: Path) -> None:
     source = with_servers(
         tmp_path,

@@ -7,6 +7,14 @@
         "default"
       ],
       "cwd": "."
+    },
+    "index": {
+      "command": "index-server",
+      "args": [
+        "index",
+        "named"
+      ],
+      "cwd": "."
     }
   }
 }

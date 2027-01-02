@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "plain": {
+      "type": "stdio",
+      "command": "sh",
+      "args": [
+        "-c",
+        "basename \"`pwd`\" | sed \"s/work/plain-in-session/\" >> \"`printenv XCHG_LIVE_LOG`.served\"; cat"
+      ],
+      "env": {
+        "XCHG_LIVE_LOG": "${XCHG_LIVE_LOG}"
+      }
+    }
+  }
+}

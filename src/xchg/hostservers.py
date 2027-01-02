@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from xchg.discovery import CopilotDefault
 from xchg.jsonvalue import (
     Json,
     JsonObject,
@@ -26,6 +27,7 @@ from xchg.jsonvalue import (
     texts,
 )
 from xchg.nativehooks import HookHost
+from xchg.weburl import Verdict, check
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -138,8 +140,27 @@ class Unstarted:
 
 
 @dataclass(frozen=True, slots=True)
+class Undecided:
+    """An entry that the origin takes, and no run shows with which value."""
+
+    name: str
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class PassedOver:
+    """An entry without a command. Copilot starts no server from it, and the other ones of the file."""
+
+    name: str
+    reason: str
+
+
+type Entry = Server | Unstarted | Undecided | PassedOver
+
+
+@dataclass(frozen=True, slots=True)
 class ServerFile:
-    servers: tuple[Server | Unstarted, ...]
+    servers: tuple[Entry, ...]
     unwrapped: frozenset[str]
     """The fields of the file that state a server. Empty when the field `mcpServers` has them all."""
 
@@ -236,6 +257,16 @@ def read(host: HookHost, data: bytes, where: str) -> ServerFile | NoServerFile:
     return ServerFile(_together(host, servers), unwrapped)
 
 
+def copilot_default(data: bytes, where: str) -> CopilotDefault:
+    """What Copilot does with this file at the default place."""
+    match read(HookHost.COPILOT, data, where):
+        case NoServerFile():
+            return CopilotDefault.SKIPPED
+        case ServerFile(servers=servers):
+            wrong = any(isinstance(each, Unstarted) for each in servers)
+            return CopilotDefault.SKIPPED if wrong else CopilotDefault.READ
+
+
 def _unwrapped(raw: JsonObject) -> frozenset[str]:
     """The names of the servers in a file without the field `mcpServers`."""
     return frozenset(
@@ -256,9 +287,7 @@ def _entries(host: HookHost, raw: JsonObject, unwrapped: frozenset[str]) -> Json
             return {}
 
 
-def _together(
-    host: HookHost, servers: tuple[Server | Unstarted, ...]
-) -> tuple[Server | Unstarted, ...]:
+def _together(host: HookHost, servers: tuple[Entry, ...]) -> tuple[Entry, ...]:
     """The servers of one file. Copilot reads none of them when one is wrong."""
     match host:
         case HookHost.CLAUDE | HookHost.CODEX:
@@ -271,17 +300,24 @@ def _together(
             return tuple(Unstarted(each.name, reason) for each in servers)
 
 
-def _entry(host: HookHost, name: str, value: Json) -> Server | Unstarted:
+def _entry(host: HookHost, name: str, value: Json) -> Entry:
     try:
         _named(host, name)
         raw = obj(value, name)
         switch = _switch(host, raw, name)
+        _limits(host, raw, name)
         transport = _transport(host, raw, name)
         run = (
             _process(host, raw, name) if transport is None else _remote(host, raw, name, transport)
         )
     except Rejected as error:
+        if error.code == _UNSUPPORTED:
+            raise
+        if error.code == _UNDECIDED:
+            return Undecided(name, error.message)
         return Unstarted(name, error.message)
+    if isinstance(run, Process) and not run.command:
+        return PassedOver(name, f"{name}.command is empty")
     return Server(name, run, switch, tuple(sorted(raw.keys() - _fields(host, run))))
 
 
@@ -309,6 +345,36 @@ def _switch(host: HookHost, raw: JsonObject, name: str) -> Switch:
             return _on(raw.get("enabled", True), f"{name}.enabled", off=False)
         case HookHost.COPILOT:
             return _on(raw.get("disabled", False), f"{name}.disabled", off=True)
+
+
+def _limits(host: HookHost, raw: JsonObject, name: str) -> None:
+    """Reject a field that xchg does not carry and whose type Copilot checks."""
+    match host:
+        case HookHost.CLAUDE | HookHost.CODEX:
+            return
+        case HookHost.COPILOT:
+            pass
+    timeout = raw.get("timeout", 1)
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, int | float)
+        or timeout <= 0
+        or timeout % 1
+    ):
+        raise Rejected("INVALID_SHAPE", f"{name}.timeout must be a whole number above 0")
+    _ = [string(tool, f"{name}.tools") for tool in array(raw.get("tools", []), f"{name}.tools")]
+
+
+def replaces(server: Entry) -> bool:
+    """Whether Claude starts this server in place of one with its name in `.mcp.json`.
+
+    It falls back to that one when it cannot start this one. An undecided one counts as started.
+    """
+    match server:
+        case Server() | Undecided():
+            return True
+        case Unstarted() | PassedOver():
+            return False
 
 
 def _on(stated: Json, where: str, *, off: bool) -> Switch:
@@ -403,13 +469,23 @@ def _process(host: HookHost, raw: JsonObject, name: str) -> Process:
     return _entered(
         host,
         Process(
-            _text(host, text(raw.get("command"), f"{name}.command")),
+            _command(host, raw, name),
             tuple(_text(host, string(arg, args)) for arg in array(raw.get("args", []), args)),
             tuple(_named_texts(host, raw, "env", name).items()),
             _passed(host, raw, name),
             _directory(host, raw, name),
         ),
     )
+
+
+def _command(host: HookHost, raw: JsonObject, name: str) -> Text:
+    """The command. Copilot takes an empty one, and then starts only the other servers."""
+    where = f"{name}.command"
+    match host:
+        case HookHost.CLAUDE | HookHost.CODEX:
+            return _text(host, text(raw.get("command"), where))
+        case HookHost.COPILOT:
+            return _text(host, string(raw.get("command"), where))
 
 
 def _passed(host: HookHost, raw: JsonObject, name: str) -> tuple[str, ...]:
@@ -430,12 +506,16 @@ def _directory(host: HookHost, raw: JsonObject, name: str) -> Directory:
             return _below(text(raw["cwd"], f"{name}.cwd")) if "cwd" in raw else InSession()
         case HookHost.COPILOT:
             return (
-                _copilot_directory(text(raw["cwd"], f"{name}.cwd")) if "cwd" in raw else InPlugin()
+                _copilot_directory(string(raw["cwd"], f"{name}.cwd"))
+                if "cwd" in raw
+                else InPlugin()
             )
 
 
 def _copilot_directory(stated: str) -> Directory:
     match _text(HookHost.COPILOT, stated):
+        case ():
+            return InSession()
         case (str() as path,) if posixpath.normpath(path) == ".":
             return InSession()
         case (Root(),):
@@ -452,10 +532,20 @@ def _below(stated: str) -> InPlugin | Elsewhere:
     return Elsewhere(stated) if outside else InPlugin(path)
 
 
+_NO_ANSWER = (
+    "has an international domain name, and xchg cannot say whether Copilot takes it. If it does not, "
+    "it reads no server of the file"
+)
+_NO_URL = "is no URL before Copilot replaces its variables, and it then reads no server"
+
+
 def _remote(host: HookHost, raw: JsonObject, name: str, transport: Transport) -> Remote:
     url = _text(host, text(raw.get("url"), f"{name}.url"))
     match host:
-        case HookHost.CLAUDE | HookHost.COPILOT:
+        case HookHost.CLAUDE:
+            return Remote(transport, url, _once(name, _named_texts(host, raw, "headers", name)))
+        case HookHost.COPILOT:
+            _check_copilot_url(text(raw.get("url"), f"{name}.url"), name)
             return Remote(transport, url, _once(name, _named_texts(host, raw, "headers", name)))
         case HookHost.CODEX:
             headers = _named_texts(host, raw, "http_headers", name)
@@ -484,9 +574,13 @@ def _once(name: str, headers: dict[str, Text]) -> tuple[tuple[str, Text], ...]:
     return tuple(headers.items())
 
 
+_UNDECIDED = "UNDECIDED_SERVER"
+_UNSUPPORTED = "UNSUPPORTED_SERVERS"
+
+
 def _twice(name: str, header: str) -> Rejected:
     detail = f"{name} states the header {header} twice, and no run shows which value the host sends"
-    return Rejected("INVALID_SHAPE", detail)
+    return Rejected(_UNDECIDED, detail)
 
 
 # Claude starts each server in the directory of the session, so a shell enters the other one.
@@ -659,9 +753,9 @@ class _Route:
         return literal
 
 
-def write(origin: HookHost, target: HookHost, server: Server | Unstarted) -> Written | LeftOut:
+def write(origin: HookHost, target: HookHost, server: Entry) -> Written | LeftOut:
     """A server of `origin` in the form of another host."""
-    if isinstance(server, Unstarted):
+    if isinstance(server, Unstarted | Undecided | PassedOver):
         return LeftOut(server.reason)
     try:
         _named(target, server.name)
@@ -821,6 +915,8 @@ def _write_remote(origin: HookHost, target: HookHost, run: Remote) -> Written | 
     url = route.say(run.url)
     if isinstance(url, LeftOut):
         return url
+    if target is HookHost.COPILOT and (spoils := _spoils(url.text)) is not None:
+        return spoils
     match target:
         case HookHost.CLAUDE | HookHost.COPILOT:
             headers, lost, changed = _plain_headers(route, run.headers)
@@ -835,6 +931,27 @@ def _write_remote(origin: HookHost, target: HookHost, run: Remote) -> Written | 
             lost = (*unset, *lost)
             entry = {"url": url.text, **({"http_headers": headers} if headers else {}), **fields}
     return Written(entry, lost, (*url.changed, *changed))
+
+
+def _check_copilot_url(url: str, name: str) -> None:
+    match check(url):
+        case Verdict.URL:
+            pass
+        case Verdict.NO_URL:
+            raise Rejected("INVALID_SHAPE", f"{name}.url {_NO_URL}")
+        case Verdict.UNCHECKED:
+            raise Rejected(_UNSUPPORTED, f"{name}.url {_NO_ANSWER}")
+
+
+def _spoils(url: str) -> LeftOut | None:
+    """Why Copilot can refuse the whole file because of this URL."""
+    match check(url):
+        case Verdict.URL:
+            return None
+        case Verdict.NO_URL:
+            return LeftOut(f"its url {_NO_URL} of the file")
+        case Verdict.UNCHECKED:
+            return LeftOut(f"its url {_NO_ANSWER}")
 
 
 def _plain_headers(

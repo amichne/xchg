@@ -6,9 +6,9 @@ The runs are in `docs/evaluation.md`, in "MCP servers".
 import pytest
 
 from xchg.hostservers import (
+    Entry,
     LeftOut,
     NoServerFile,
-    Server,
     ServerFile,
     Unstarted,
     Written,
@@ -22,7 +22,7 @@ CLAUDE, CODEX, COPILOT = HookHost
 ENTER = 'cd "$CLAUDE_PLUGIN_ROOT" && exec "$0" "$@"'
 
 
-def servers(origin: HookHost, entries: JsonObject) -> tuple[Server | Unstarted, ...]:
+def servers(origin: HookHost, entries: JsonObject) -> tuple[Entry, ...]:
     found = read(origin, dumps({"mcpServers": entries}), ".mcp.json")
     assert isinstance(found, ServerFile)
     return found.servers

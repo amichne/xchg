@@ -1,0 +1,6 @@
+{
+  "name": "notes",
+  "version": "0.1.0",
+  "description": "Start each server and record how it started.",
+  "skills": "./skills/"
+}

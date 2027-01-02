@@ -16,14 +16,12 @@ from xchg.agentfile import Instructions, NoInstructions
 from xchg.discovery import (
     CODEX_HOOKS,
     CODEX_MANIFEST,
-    CODEX_MCP,
     CodexDefault,
     CodexEmpty,
     CodexPaths,
     CodexUnmodeled,
-    McpPlace,
     Named,
-    codex_mcp,
+    codex_server_file,
     found,
     with_manifest,
 )
@@ -49,6 +47,7 @@ from xchg.hosts.base import (
     locked,
     manifest_fields,
     mark_default,
+    mark_default_servers,
     modeled,
     plugin_from,
     redundant_fields,
@@ -56,6 +55,7 @@ from xchg.hosts.base import (
     skills_in,
     title,
 )
+from xchg.hostservers import SERVERS
 from xchg.ir import (
     Agent,
     Command,
@@ -235,6 +235,7 @@ class Codex:
             build.put(place, key, file)
         manifest = manifest_fields(plugin)
         registration = self._registration(build, plugin, skills, hooks.paths)
+        registration.update(build.server_field(plugin, files))
         build.note_replaced_hooks(plugin, hooks, registration)
         manifest.update(registration)
         manifest.update(without(hooks.manifest, set(manifest)))
@@ -265,7 +266,6 @@ class Codex:
                 )
         if hooks_named(plugin, CODEX) is HooksNamed.STATED and hooks:
             result["hooks"] = ["./" + path for path in hooks]
-        result.update(_server_file(build, plugin))
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:
@@ -293,51 +293,14 @@ def _servers(
     manifest: JsonObject, files: Mapping[str, File], consumed: set[str], extension: JsonObject
 ) -> list[Mcp]:
     """The MCP file that Codex starts: the one that the manifest names, or the default one."""
-    named = with_manifest(Named(), CODEX.name, manifest)
-    stated = manifest.get("mcpServers")
-    if isinstance(stated, str) and named.mcp is McpPlace.REPLACED:
-        consumed.add("mcpServers")
-        return [Mcp("mcp", relative(stated))]
-    default = [Mcp("mcp", path) for path in found(files, CODEX.name, Kind.MCP, named)]
+    stated = codex_server_file(manifest.get(SERVERS))
+    if stated is not None:
+        consumed.add(SERVERS)
+        return [Mcp("mcp", stated)]
+    default = found(files, CODEX.name, Kind.MCP, with_manifest(Named(), CODEX.name, manifest))
     if default:
-        extension["mcpServers"] = McpPlace.DEFAULT.value
-    return default
-
-
-def _server_file(build: Builder, plugin: Plugin) -> JsonObject:
-    """The field for the MCP file. Codex starts one, and a named one replaces the default one."""
-    paths = [mcp.path for mcp in plugin.of(Mcp)]
-    named = [path for path in paths if path != CODEX_MCP]
-    if len(named) > 1:
-        raise Rejected("INVALID_SHAPE", f"{plugin.name}: Codex accepts one MCP file")
-    if named and len(paths) > 1:
-        reason = f"Codex starts the servers of one MCP file, and the plugin also names {named[0]}"
-        build.note(plugin.name, Code.REFERENCE_ONLY, CODEX_MCP, reason)
-    if _names_no_file(plugin) or not paths:
-        return {}
-    return {"mcpServers": "./" + (named or paths)[0]}
-
-
-def _names_no_file(plugin: Plugin) -> bool:
-    """Whether the IR says that the manifest of Codex leaves the default MCP file in force.
-
-    A mark that the rest of the IR contradicts rejects, so no component stays unregistered.
-    """
-    kept = plugin.extensions.get(CODEX.name)
-    if not isinstance(kept, dict) or "mcpServers" not in kept:
-        return False
-    where = f"{plugin.name}: extensions.codex.mcpServers"
-    if kept["mcpServers"] != McpPlace.DEFAULT.value:
-        raise Rejected("INVALID_EXTENSION", f"{where} must be {McpPlace.DEFAULT.value!r}")
-    manifest = section(plugin.extensions, CODEX.name, "manifest") or {}
-    default = codex_mcp(manifest) is McpPlace.DEFAULT
-    if not default or [mcp.path for mcp in plugin.of(Mcp)] != [CODEX_MCP]:
-        raise Rejected(
-            "INVALID_EXTENSION",
-            f"{where} says that Codex starts {CODEX_MCP} by default, but the manifest or the "
-            "components of the plugin say something else",
-        )
-    return True
+        mark_default_servers(extension)
+    return [Mcp("mcp", path) for path in default]
 
 
 def _stem(path: str) -> str:

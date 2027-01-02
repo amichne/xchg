@@ -114,6 +114,8 @@ Among Claude, Codex, and Copilot, xchg writes each server in the form that the n
 - **The environment.** Codex passes a server only a few variables, such as `HOME` and `PATH`. If your server needs
   another one, name it: `"env": {"TOKEN": "${TOKEN}"}`. xchg then tells Codex to pass it.
 - **A variable in an argument or a URL.** Codex replaces none, so a server with `${HOME}/notes` as an argument is not in the output.
+  Copilot needs a complete URL before it replaces a variable. It gets `https://${HOST}/mcp`, and it does not get `${BASE}/mcp`,
+  `https://a.example:${PORT}/mcp`, or `https://${HOST:-a.example}/mcp`.
 - **A server that is off.** Claude has no field for it, so the server is not in the output for Claude.
 - **Other fields**, such as a timeout or a list of permitted tools, are lost.
 
@@ -130,13 +132,13 @@ reason. The usual reasons are:
 - The plugin is from Copilot. xchg cannot give its servers to Pi yet.
 - A Claude plugin states the server in `plugin.json` or in the catalog. Move it to `.mcp.json`.
 
-Claude, Codex, and Copilot read different fields of a server. From a Pi package, each of them gets the fields that it reads, or a
-finding that names the server it cannot start.
+Claude, Codex, and Copilot read different fields of a server. From a Pi package, Claude and Codex get the fields that they
+read, or a finding that names the server they cannot start. Copilot gets the server as Pi states it.
 
 A child of `pi-subagents` gets the tools that its agent lists. The built-in `worker` lists none of an MCP server.
 
-Codex and Copilot take one MCP file. When `plugin.json` of Claude names a second one beside `.mcp.json`, Codex gets only the
-named file and Copilot only `.mcp.json`, and a finding names the other. Put all servers in one file.
+Codex and Copilot take one MCP file. When `plugin.json` of Claude names a second one beside `.mcp.json`, their `.mcp.json` gets
+the servers of both, and a finding says so.
 
 Claude loads commands, and Pi gets each one as a prompt. To reach every host, write a skill in place of a command.
 
@@ -163,8 +165,8 @@ The entry stays when you convert to the same host. For another host it is `OMITT
 | `UNINVOCABLE_SKILL` | Neither the user nor the model can start the skill. | Remove one of the two keys. |
 | `UNDECIDABLE_...` | The text at the top of a file has a form that xchg cannot read without a guess. | Use the [plain form](#write-files-that-every-host-reads-the-same-way). |
 | `STORED_HOOKS` | The new host would load a hook file that the source host ignores. In an IR document: the source host loads a hook file that no component names. | Move or delete the file, or add the component. |
-| `STORED_SERVERS` | The new host would start an MCP file that the source host ignores, also in place of the one that the manifest names. In an IR document: the source host starts an MCP file that no component names. | Move or delete the file, or add the component. |
-| `UNSUPPORTED_SERVERS` | Claude does not install a plugin whose `mcpServers` is a path without `./`. | Write the path as `./servers.json`. |
+| `STORED_SERVERS` | The new host would start an MCP file that the source host ignores. In an IR document: the source host starts an MCP file that no component names. | Move or delete the file, or add the component. |
+| `UNSUPPORTED_SERVERS` | Claude does not install a plugin whose `mcpServers` is a path without `./`. Or a server of a Copilot plugin has an international domain name that xchg cannot check. | Write the path as `./servers.json`. Write the domain name in small letters, or use another one. |
 | `HOST_REGRESSED` | A run on the host version that you named failed. | Use another version of the host. |
 | `HOST_UNVERIFIED` | You used `--require-validated`, and no runs cover the result. | Remove the option, and test the result in the host. |
 | `UNSUPPORTED_HOOKS` | The plugin registers hooks in a form that xchg does not know, or that Claude refuses. | Name one hook file in the manifest. For Claude, start the path with `./` and end it with `.json`, and give each event of inline hooks a list. |

@@ -31,6 +31,7 @@ from xchg.discovery import (
     component_at,
     found,
     kept_hooks,
+    steps_back,
 )
 from xchg.findings import Code
 from xchg.hosts.base import (
@@ -396,7 +397,7 @@ def _named_servers(value: Json, files: Mapping[str, File]) -> str | None:
     a repeated field, which xchg refuses to read. No plugin has the files of a `.git`, so a path
     there stays a component, and the IR rejects it.
     """
-    if not isinstance(value, str):
+    if not isinstance(value, str) or steps_back(value):
         return None
     path = relative(value)
     if path not in files:
