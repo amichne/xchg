@@ -545,13 +545,7 @@ def _remote(host: HookHost, raw: JsonObject, name: str, transport: Transport) ->
         case HookHost.CLAUDE:
             return Remote(transport, url, _once(name, _named_texts(host, raw, "headers", name)))
         case HookHost.COPILOT:
-            match check(text(raw.get("url"), f"{name}.url")):
-                case Verdict.URL:
-                    pass
-                case Verdict.NO_URL:
-                    raise Rejected("INVALID_SHAPE", f"{name}.url {_NO_URL}")
-                case Verdict.UNCHECKED:
-                    raise Rejected(_UNSUPPORTED, f"{name}.url {_NO_ANSWER}")
+            _check_copilot_url(text(raw.get("url"), f"{name}.url"), name)
             return Remote(transport, url, _once(name, _named_texts(host, raw, "headers", name)))
         case HookHost.CODEX:
             headers = _named_texts(host, raw, "http_headers", name)
@@ -937,6 +931,16 @@ def _write_remote(origin: HookHost, target: HookHost, run: Remote) -> Written | 
             lost = (*unset, *lost)
             entry = {"url": url.text, **({"http_headers": headers} if headers else {}), **fields}
     return Written(entry, lost, (*url.changed, *changed))
+
+
+def _check_copilot_url(url: str, name: str) -> None:
+    match check(url):
+        case Verdict.URL:
+            pass
+        case Verdict.NO_URL:
+            raise Rejected("INVALID_SHAPE", f"{name}.url {_NO_URL}")
+        case Verdict.UNCHECKED:
+            raise Rejected(_UNSUPPORTED, f"{name}.url {_NO_ANSWER}")
 
 
 def _spoils(url: str) -> LeftOut | None:
