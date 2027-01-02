@@ -1,0 +1,99 @@
+{
+  "origin": "codex",
+  "targets": [
+    "claude",
+    "copilot"
+  ],
+  "session": {
+    "type": "FILE_WRITE"
+  },
+  "expected": {
+    "codex": [
+      {
+        "event": "SESSION_START",
+        "marker": "start"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "own-name"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "other-names"
+      },
+      {
+        "event": "STOP",
+        "marker": "stop"
+      }
+    ],
+    "claude": [
+      {
+        "event": "SESSION_START",
+        "marker": "start"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "own-name"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "other-names"
+      },
+      {
+        "event": "STOP",
+        "marker": "stop"
+      }
+    ],
+    "copilot": [
+      {
+        "event": "SESSION_START",
+        "marker": "start"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "own-name"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "other-names"
+      },
+      {
+        "event": "STOP",
+        "marker": "stop"
+      }
+    ]
+  },
+  "differences": [],
+  "proves": {
+    "codex": [
+      "HOOKS_DEFAULT_PLACE"
+    ],
+    "claude": [
+      "HOOKS_DEFAULT_PLACE"
+    ],
+    "copilot": [
+      "HOOKS_DEFAULT_PLACE_NAMED",
+      "HOOKS_SNAKE_CASE_EVENTS"
+    ]
+  },
+  "unrecorded": {
+    "pi": [
+      {
+        "event": "SESSION_START",
+        "marker": "start"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "own-name"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "other-names"
+      },
+      {
+        "event": "STOP",
+        "marker": "stop"
+      }
+    ]
+  }
+}

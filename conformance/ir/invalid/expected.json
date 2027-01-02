@@ -161,5 +161,14 @@
   "file-for-a-list-of-hosts.json": "INVALID_SHAPE",
   "file-for-a-host-with-a-slash.json": "INVALID_NAME",
   "version-6.json": "UNSUPPORTED_IR",
-  "version-7.json": "UNSUPPORTED_IR"
+  "version-7.json": "UNSUPPORTED_IR",
+  "empty-skill-presentation.json": "INVALID_SHAPE",
+  "unknown-skill-presentation-field.json": "UNKNOWN_FIELD",
+  "skill-presentation-two-spaces.json": "INVALID_SHAPE",
+  "skill-presentation-line-break.json": "INVALID_SHAPE",
+  "skill-presentation-no-break-space.json": "INVALID_SHAPE",
+  "skill-presentation-control-character.json": "INVALID_SHAPE",
+  "skill-presentation-long-name.json": "INVALID_SHAPE",
+  "skill-presentation-long-prompt.json": "INVALID_SHAPE",
+  "version-8.json": "UNSUPPORTED_IR"
 }

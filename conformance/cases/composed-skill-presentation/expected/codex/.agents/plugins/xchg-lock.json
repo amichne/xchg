@@ -1,0 +1,24 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "workshop",
+  "plugins": [
+    {
+      "name": "craft",
+      "path": ".agents/plugins/craft",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:d0bee284ca7c42a902a30b04119d3e38cb6c8f568bbcb8e7f776c106b3e7a6f9",
+        "skills/deploy/SKILL.md": "sha256:5327ed74f5100e94ea93a2fc3671c7edc6387e9927c0a102853c4af44ccc0c3c",
+        "skills/deploy/agents/openai.yaml": "sha256:71f52acfdff3304ff11b757b5adae36db7d52ffc343bb96ddbb6b3acb5067dd5",
+        "skills/tag/SKILL.md": "sha256:ee89c3b738ac473d362fdfbec5db7373193b63c7a727bef6b2e3dbca54743fc1",
+        "skills/tag/agents/openai.yaml": "sha256:544f3b371c8bf4addb5564fa5b484dfb73673950eed8821123b2972e6079e8db"
+      },
+      "executables": [],
+      "sources": {
+        "skills/deploy": "source/deploy",
+        "skills/tag": "source/tag"
+      }
+    }
+  ]
+}

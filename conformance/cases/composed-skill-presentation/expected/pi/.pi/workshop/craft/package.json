@@ -1,0 +1,17 @@
+{
+  "name": "workshop-pi-craft",
+  "version": "1.0.0",
+  "description": "Ship releases.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./skills/deploy",
+      "./skills/tag"
+    ],
+    "prompts": [],
+    "extensions": []
+  }
+}

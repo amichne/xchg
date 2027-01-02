@@ -14,7 +14,7 @@ from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, array, dumps, load, obj, text
 from xchg.paths import holders
 from xchglive.driver import Failed, Stopped, TimedOut, end
-from xchglive.provider import KEY, shell_of
+from xchglive.provider import KEY, Writer, shell_of
 from xchglive.runhost import UnrecordedHost
 
 if TYPE_CHECKING:
@@ -71,7 +71,12 @@ class Claude:
         """A session without a terminal runs the hooks of each installed plugin."""
 
     def session(self, prompt: str) -> tuple[str, ...]:
-        return ("-p", prompt, "--allowedTools", shell_of(Provider.MESSAGES))
+        return (
+            "-p",
+            prompt,
+            "--allowedTools",
+            f"{shell_of(self.dialect)},{Writer.CLAUDE}",
+        )
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,0 +1,10 @@
+{
+  "ir": "market.ir.json",
+  "targets": [
+    "codex",
+    "claude",
+    "copilot",
+    "amp",
+    "pi"
+  ]
+}

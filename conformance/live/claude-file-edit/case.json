@@ -1,0 +1,83 @@
+{
+  "origin": "claude",
+  "targets": [
+    "codex",
+    "copilot"
+  ],
+  "session": {
+    "type": "FILE_WRITE"
+  },
+  "expected": {
+    "claude": [
+      {
+        "event": "SESSION_START",
+        "marker": "start"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "file-edit"
+      },
+      {
+        "event": "STOP",
+        "marker": "stop"
+      }
+    ],
+    "codex": [
+      {
+        "event": "SESSION_START",
+        "marker": "start"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "file-edit"
+      },
+      {
+        "event": "STOP",
+        "marker": "stop"
+      }
+    ],
+    "copilot": [
+      {
+        "event": "SESSION_START",
+        "marker": "start"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "file-edit"
+      },
+      {
+        "event": "STOP",
+        "marker": "stop"
+      }
+    ]
+  },
+  "differences": [],
+  "proves": {
+    "claude": [
+      "HOOKS_DEFAULT_PLACE"
+    ],
+    "codex": [
+      "HOOKS_DEFAULT_PLACE_NAMED"
+    ],
+    "copilot": [
+      "HOOKS_DEFAULT_PLACE_NAMED",
+      "HOOKS_SNAKE_CASE_EVENTS"
+    ]
+  },
+  "unrecorded": {
+    "pi": [
+      {
+        "event": "SESSION_START",
+        "marker": "start"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "file-edit"
+      },
+      {
+        "event": "STOP",
+        "marker": "stop"
+      }
+    ]
+  }
+}

@@ -197,12 +197,13 @@ eight codes:
 
 **One type per component kind.** Every component has a name and a path, and every kind but
 `HOOK_BINDINGS` has a source in a composed plugin. Anything else is a fact of one kind and a required field on
-that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two: `invocation` and `governs`.
+that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two, `invocation` and `governs`, and an optional
+`presentation`.
 `AGENT` has five: `description`, `tools`, `model`, `skills`, and `apps`. A document that omits one, or that
 gives one to another kind, does not decode. Schema version 2 introduced the facts of a skill,
 version 3 the skills of an agent, version 4 its description, tools, and model, version 5 its
-`apps`, version 6 the kind `HOOK_BINDINGS`, version 7 the `presentation` of a plugin, and version 8 the
-`host` of a support file. Documents of an earlier version are rejected, because a reader cannot know what they
+`apps`, version 6 the kind `HOOK_BINDINGS`, version 7 the `presentation` of a plugin, version 8 the
+`host` of a support file, and version 9 the `presentation` of a skill. Documents of an earlier version are rejected, because a reader cannot know what they
 left out.
 
 **Hooks as a file or as bindings.** Two kinds hold hooks. `HOOKS` is a file in the form of the
@@ -1812,6 +1813,60 @@ These results come from runs on 2027-01-02, without an account:
 No run covers Amp and Pi. That neither has a place for these values comes from the files that xchg writes for
 them. So on Claude and Copilot the category is a value that the host accepts, and no claim that a user sees it.
 
+### How a skill looks in a list
+
+`presentation` of a `SKILL` holds three optional values. It is absent when the skill states none.
+
+| `presentation` | `interface` of `agents/openai.yaml`, for Codex | Limit | Claude, Copilot, Amp, Pi |
+| --- | --- | --- | --- |
+| `displayName` | `display_name` | 64 characters | `DROPPED` |
+| `shortDescription` | `short_description` | 1024 characters | `DROPPED` |
+| `defaultPrompt` | `default_prompt` | 1024 characters | `DROPPED` |
+
+The IR holds a value only as Codex shows it: one line, one space between words, and no control character. So
+xchg writes no value that Codex changes or ignores.
+
+An ingest from Codex reads the three values, joins white space as Codex does, and leaves out a value that
+Codex ignores. These stay only in the file:
+
+- a plain value that can be a number or a date, because it starts with a digit, a sign or a point;
+- a text with a control character, U+FFFE or U+FFFF;
+- each other key, such as `brand_color` or `icon_small`;
+- the whole `interface` when its form is not clear. It is a flow map or a null, a key of it or of the file
+  repeats, or a value beside or in it is no text that each YAML reader accepts. Codex ignores most of these files.
+
+xchg does not check the block or the bracket of another key of the file, such as `dependencies`. When that is no
+YAML, Codex ignores the file and xchg reads the values.
+
+A projection to Codex changes only the lines whose value differs, and creates the file when a skill has none.
+A comment behind a replaced value goes. A new `interface` stands first in the file. A `DERIVED` finding names
+each of the three values that xchg reads in the file and the IR does not state. When the origin is a host that does not read the
+file, it names the other keys too.
+
+A projection to another host has one `DROPPED` finding for each skill, with the keys that have no place. When
+the skill has the file, it goes along, and its values agree with the IR. When xchg must write a value and the
+form of the `interface` is not clear, the projection rejects with `UNDECIDABLE_POLICY`. So does a file without
+an `interface` in which a key repeats or a value is no text, because Codex can ignore it.
+
+These results come from two runs of Codex CLI 0.180.0 on 2027-01-02, with `skills/list` of its app server and
+without an account. They had 62 forms of the file:
+
+- It removes white space around a value, and joins each run of it to one space. A tab, a line break and a
+  no-break space count. Then it counts the characters, and an emoji is one.
+- It ignores an empty value, a name of 65 characters, and a description or a prompt of 1025.
+- It ignores the whole file when a key of `interface` or `dependencies` repeats, when `policy` is malformed, and
+  when one value is no YAML, such as `Use: x`. An escape for half of a surrogate pair does the same. A key that it
+  does not know can repeat. A malformed `brand_color` removes only the color.
+- A `#` line in a block scalar is text. A plain text that goes on below a `#` line is no YAML.
+- It reads `NULL` and `~` as no value, and `True` and `5` as the texts `True` and `5`. xchg keeps a number in the
+  file, because no run covers how Codex prints every number.
+
+Another run installed the Codex tree of the case `composed-skill-presentation`. Codex returned each value of the
+IR for both skills, and the color that only the file states.
+
+No run covers whether another host shows a value of this file. The text `openai.yaml` is in the package of Codex
+and not in those of Claude Code 2.1.358 and Copilot CLI 1.0.129, which is a hint and no proof.
+
 ### A support file of one host
 
 A file in `files` of a composed plugin can name a `host`. Only that host gets the file, and every other
@@ -2118,6 +2173,11 @@ statements, and no test here can prove them:
   `apply_patch` to `Edit`, and `bash` and `powershell` to `Bash`.
 - Copilot, `preToolUse`: the matcher must match the whole runtime name, so `bash` leaves out
   `powershell`.
+
+The live cases `claude-file-edit` and `codex-file-edit` ran on 2027-01-02. When the model made a file,
+the written matcher started the hook on each of the three hosts, and the one for `Bash` did not. The same
+hooks ran on Pi, which has no matcher. On Codex, `Edit|Write` and `^apply_patch$` both started it. These
+runs do not show which other tools a matcher starts for, so they change no coverage.
 
 Each row of an event has a `payload`, which states what the host sends to a hook under that
 spelling. A row without it, or with another value, rejects. It rests on the vendor's page even
@@ -2501,8 +2561,8 @@ and the finding says so.
 
 When one side has only `Measured`, the finding names the measured ways that it speaks of, and
 says that no run covers another exit code or too much output. Copilot differs from Claude and Codex in
-each measured way but a timeout, and from Pi only at a timeout. The live cases call only the shell tool,
-and the table takes their result for every tool. Each guard of these cases has a stated timeout. For a
+each measured way but a timeout, and from Pi only at a timeout. The tool-hook cases behind it call only
+the shell tool, and the table takes their result for every tool. Each guard of these cases has a stated timeout. For a
 binding without one, the default of each host decides, and no run compared the defaults.
 
 Nothing is reported in two cases: the source and the target are the same side, which is one program, or
@@ -3645,7 +3705,9 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 | Case | Origin | Targets | What it proves |
 | --- | --- | --- | --- |
 | `claude-default-file` | Claude | Codex, Copilot, Pi | `hooks/hooks.json` beside a `plugin.json` runs on all four |
+| `claude-file-edit` | Claude | Codex, Copilot, Pi | a hook before `Edit\|Write` runs when the model makes a file, and one before `Bash` does not |
 | `codex-default-file` | Codex | Claude, Copilot, Pi | `hooks/hooks.json` runs on Codex when the manifest names no hook file, and on each target |
+| `codex-file-edit` | Codex | Claude, Copilot, Pi | the hooks before `^apply_patch$` and before `Edit\|Write` both run when the model makes a file, and one before `Bash` does not |
 | `codex-own-file` | Codex | Claude, Copilot, Pi | the one file that the manifest names runs, and another stored file does not |
 | `codex-own-file-beside-default` | Codex | none, so no peer comparison | a file that the manifest names replaces `hooks/hooks.json` on Codex |
 | `codex-two-files` | Codex | Claude, Copilot, Pi | both files of a manifest list run on Codex, and their one document on each target runs each hook once. Pi has the hooks of both in one data file. Two hooks share `SessionStart`, and two share `PreToolUse` |
@@ -3677,8 +3739,8 @@ stands for its run on the host of the column:
 
 | Feature | The host | Claude | Codex | Copilot |
 | --- | --- | --- | --- | --- |
-| `HOOKS_DEFAULT_PLACE` | runs the file at its default place when the manifest names none | `claude-default-file`, `codex-default-file`, `codex-two-files` | `codex-default-file` | no case |
-| `HOOKS_DEFAULT_PLACE_NAMED` | runs the file at a default place once when the manifest names it | no case | `claude-default-file` | every case with Copilot |
+| `HOOKS_DEFAULT_PLACE` | runs the file at its default place when the manifest names none | `claude-default-file`, `claude-file-edit`, `codex-default-file`, `codex-file-edit`, `codex-two-files` | `codex-default-file`, `codex-file-edit` | no case |
+| `HOOKS_DEFAULT_PLACE_NAMED` | runs the file at a default place once when the manifest names it | no case | `claude-default-file`, `claude-file-edit` | every case with Copilot |
 | `HOOKS_DEFAULT_PLACE_REPLACED` | does not run the file at the default place when the manifest names another one | not a rule of Claude | `codex-own-file-beside-default` | no case |
 | `HOOKS_MANIFEST_FILE` | runs a file that only the manifest leads to | `codex-own-file`, each `copilot-*` case | `codex-own-file`, `codex-own-file-beside-default`, `codex-two-files`, each `copilot-*` case | no case |
 | `HOOKS_SNAKE_CASE_EVENTS` | runs an entry with the event name of its snake_case payloads, as `PreToolUse` | no second name | no second name | every case with Copilot |
@@ -3696,10 +3758,10 @@ hook ran, or an unexpected one did, every feature that `proves` lists for the ho
 Every host of a case must run at least one hook. Without that rule, a plugin that did not load would
 pass where the case expects nothing.
 
-The cases passed on 2027-01-01 on Linux, and `codex-two-files` and the five cases with Pi on 2027-01-02, with these
-versions from `conformance/live/versions.json`: Claude Code 2.1.358, Codex 0.180.0, Copilot CLI 1.0.129, and
-Pi 1.12.0. They also passed in a network namespace with only the loopback interface, so they need no account
-and no vendor.
+The cases passed on 2027-01-01 on Linux, and `codex-two-files`, the two `*-file-edit` cases, and each other case
+with Pi on 2027-01-02, with these versions from `conformance/live/versions.json`: Claude Code 2.1.358,
+Codex 0.180.0, Copilot CLI 1.0.129, and Pi 1.12.0. The cases with a `SHELL` session also passed in a
+network namespace with only the loopback interface, so they need no account and no vendor.
 
 The `live` workflow starts every command that runs code of a host through `src/sandbox.sh`, each in a
 sandbox of its own. The sandbox has only the loopback interface, so no host can reach a vendor. That
@@ -3853,8 +3915,12 @@ set, and the only finding was `DERIVED`. xchg now takes the file at the default 
 component and translates it, and the case has Claude as a target.
 
 **The model is fake.** `src/xchglive/provider.py` answers on `127.0.0.1` in the protocol of each host:
-Anthropic Messages, OpenAI Responses, or chat completions. It gives one text, or one call of the
-host's shell tool and then a text. A run counts only if the host went through the whole script.
+Anthropic Messages, OpenAI Responses, or chat completions. It gives one text, or one call of a
+tool of the host and then a text. A run counts only if the host went through the whole script.
+
+The tool is the shell, or the one that makes a file: `Write` on Claude, `apply_patch` on Codex,
+`create` on Copilot, and `write` on Pi. With a file, a run also counts only if the file is there after
+the session. So a host that refused the call cannot pass.
 
 **No credential reaches a host.** The environment of a run is built from nothing: a `PATH`, a new
 `HOME`, a made-up key, and the switches against updates and telemetry. Claude can find a login
@@ -3874,7 +3940,7 @@ This is what a live run does not show:
 - what a host does with the answer of a hook, apart from the tool-hook cases below;
 - why a hook is absent: one that the host starts and that fails before it writes its line counts as
   not run;
-- a file edit, a resumed session, or an event outside the model;
+- a change of a file that exists, a notebook edit, a resumed session, or an event outside the model;
 - a hook of a subagent: a camelCase payload of Copilot names no event, so its fields tell it, and no
   run has measured the fields of a subagent's stop;
 - Amp, which has no driver yet;
@@ -4131,7 +4197,7 @@ line, where the shell would read the text as commands. The document has no
 Pkl contract, like the report of `bin/live`: the next command of the same commit of xchg reads it, and
 nothing publishes it. `src/xchglive/driftcli.py` has its types and its one encoder.
 
-`src/xchglive/registry.py` makes the one request for a host: `GET https://registry.npmjs.org/<package>`. It
+`src/xchglive/registry.py` makes the one request for a host, with the client in `src/xchg/https.py`: `GET https://registry.npmjs.org/<package>`. It
 follows no redirect. It sends no credential and no contact detail: besides what HTTP needs, the request has
 `User-Agent: xchg-drift` and `Accept: application/json`. It reads no token, no `.npmrc`, and no proxy
 variable, because a proxy URL can hold a password. So behind a proxy the command needs `--listing`. A
@@ -4141,7 +4207,7 @@ Each failure rejects with `REGISTRY_UNAVAILABLE`, the host, and the cause: no co
 connection, another HTTP status than 200, a document over the limit, a step that ran out of time, or an
 answer that broke off. One host that fails leaves the output empty.
 
-An answer that does not say plainly where it ends counts as broken off. The module reads the bytes itself, so
+An answer that does not say plainly where it ends counts as broken off. The client reads the bytes itself, so
 the rules do not depend on the build of Python:
 
 - A line ends with CR LF and has at most 65536 bytes. A bare LF breaks the answer.
@@ -4542,6 +4608,7 @@ another file is always `UNVERIFIED`, and the live cases themselves have skills. 
 | claude | `"./hooks.json"` | `hooks.json` | Stop | `$CLAUDE_PLUGIN_ROOT` |
 | claude | `"./hooks/own.json"` | `hooks/own.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
 | claude | none | `hooks/hooks.json` | SessionStart, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
+| claude | none | `hooks/hooks.json` | SessionStart, PreToolUse, Stop | `${CLAUDE_PLUGIN_ROOT}` |
 | claude | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
 | claude | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${CLAUDE_PLUGIN_ROOT}` |
 | codex | `"./hooks/own.json"` | `hooks/hooks.json`, `hooks/own.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
@@ -4550,13 +4617,17 @@ another file is always `UNVERIFIED`, and the live cases themselves have skills. 
 | codex | `["./hooks.json"]` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | codex | `["./hooks.json"]` | `hooks.json` | Stop | `$PLUGIN_ROOT` |
 | codex | `["./hooks/first.hooks.json", "./hooks/second.hooks.json"]` | `hooks/first.hooks.json`, `hooks/second.hooks.json` | SessionStart, PreToolUse, SessionStart, PreToolUse, Stop | `$PLUGIN_ROOT` |
+| codex | `["./hooks/hooks.json"]` | `hooks/hooks.json` | SessionStart, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 | codex | `["./hooks/hooks.json"]` | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
+| codex | none | `hooks/hooks.json` | SessionStart, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | codex | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, preToolUse | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | preToolUse, Stop | `$PLUGIN_ROOT` |
+| copilot | `"./hooks.json"` | `hooks.json`, `hooks/hooks.json` | SessionStart, PreToolUse, Stop | `$PLUGIN_ROOT` |
+| copilot | `"./hooks.json"` | `hooks.json`, `hooks/hooks.json` | SessionStart, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 
 The cases behind these rows also have parts that no run observes, such as a skill. A tree that lacks such a
 part can be `VALIDATED`, see the limits below.

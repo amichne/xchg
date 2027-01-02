@@ -74,6 +74,16 @@ Write both from the same IR. An entry names the directory of its bundle, so a ne
 Codex gets every value, and at most three prompts. Claude gets the name and the category, and Copilot the category.
 A `DROPPED` finding names each value that a host does not get.
 
+A skill can have a `presentation` too. Only Codex gets its values:
+
+```json
+"presentation": {"displayName": "Release Notes", "shortDescription": "Draft the notes of a release",
+                 "defaultPrompt": "Use $release-notes to draft the notes."}
+```
+
+Write each value on one line with one space between words. The name has at most 64 characters, and each other
+value at most 1024. xchg writes them to `agents/openai.yaml` of the skill, so you need no such file.
+
 ## Check your file
 
 With [Pkl](https://pkl-lang.org) 0.32 or later, you can check a file without xchg:

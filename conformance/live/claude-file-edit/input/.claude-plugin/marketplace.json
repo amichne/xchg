@@ -1,0 +1,13 @@
+{
+  "name": "live",
+  "owner": {
+    "name": "Example Maintainers"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": "./plugins/review-kit",
+      "description": "Record each hook that the host runs."
+    }
+  ]
+}

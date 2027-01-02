@@ -16,7 +16,7 @@ from xchg.hostrecordjson import decode_output, decode_record, encode_output, enc
 from xchg.jsonvalue import JsonObject, Rejected, dumps, load
 from xchg.paths import File, read_tree
 from xchglive.directory import Directory
-from xchglive.livecase import ShellCall, TextAnswer, load_cases
+from xchglive.livecase import FileWrite, ShellCall, TextAnswer, load_cases
 from xchglive.recording import Context, Recorded, basis_of, read_sides, record_report
 from xchglive.report import decode
 
@@ -116,7 +116,7 @@ def test_the_basis_covers_the_whole_tree(files: dict[str, File]) -> None:
 
 
 def test_the_basis_covers_the_session_and_the_expected_runs() -> None:
-    sessions = (SESSION, ShellCall("false"), TextAnswer())
+    sessions = (SESSION, ShellCall("false"), TextAnswer(), FileWrite())
     expected = ((START, STOP), (START,), (START, STOP, STOP), (START, replace(STOP, marker="x")))
     found = {basis_of(s, Observation(runs), FILES) for s in sessions for runs in expected}
     assert len(found) == len(sessions) * len(expected)

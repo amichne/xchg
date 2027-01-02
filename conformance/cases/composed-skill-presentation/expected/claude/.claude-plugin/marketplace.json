@@ -1,0 +1,13 @@
+{
+  "name": "workshop",
+  "owner": {
+    "name": "Workshop Maintainers"
+  },
+  "plugins": [
+    {
+      "name": "craft",
+      "source": "./plugins/craft",
+      "description": "Ship releases."
+    }
+  ]
+}

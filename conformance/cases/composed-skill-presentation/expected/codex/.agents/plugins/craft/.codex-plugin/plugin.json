@@ -1,0 +1,17 @@
+{
+  "name": "craft",
+  "version": "1.0.0",
+  "description": "Ship releases.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Craft",
+    "shortDescription": "Ship releases.",
+    "longDescription": "Ship releases.",
+    "developerName": "Workshop Maintainers",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ]
+  }
+}

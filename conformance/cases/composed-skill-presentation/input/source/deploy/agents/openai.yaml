@@ -1,0 +1,4 @@
+# The looks that the IR does not hold.
+interface:
+  brand_color: '#123456'
+  display_name: An old name

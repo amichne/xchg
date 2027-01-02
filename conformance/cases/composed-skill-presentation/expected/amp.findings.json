@@ -1,0 +1,26 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Amp catalogs have no such field"
+  },
+  {
+    "plugin": "craft",
+    "code": "DROPPED",
+    "subject": "skills/deploy",
+    "detail": "No amp list shows display_name, short_description, default_prompt, brand_color of a skill"
+  },
+  {
+    "plugin": "craft",
+    "code": "DROPPED",
+    "subject": "skills/tag",
+    "detail": "No amp list shows display_name of a skill"
+  },
+  {
+    "plugin": "craft",
+    "code": "REWRITTEN",
+    "subject": "skills/deploy/agents/openai.yaml",
+    "detail": "States how the skill looks as the IR does"
+  }
+]

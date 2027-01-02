@@ -12,7 +12,7 @@ from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected
 from xchg.paths import read_tree
 from xchglive.compare import against_expected
-from xchglive.livecase import SessionType, ShellCall, TextAnswer
+from xchglive.livecase import FileWrite, SessionType, ShellCall, TextAnswer
 from xchglive.report import Differed, Matched, conclude
 from xchglive.scope import scope_of
 
@@ -59,6 +59,8 @@ def _session(session: Session) -> JsonObject:
             return {"type": SessionType.TEXT.value}
         case ShellCall(command):
             return {"type": SessionType.SHELL.value, "command": command}
+        case FileWrite():
+            return {"type": SessionType.FILE_WRITE.value}
 
 
 @dataclass(frozen=True, slots=True)
