@@ -67,8 +67,13 @@ def project(
     return HOSTS[target].project(Marketplace(origin, "tools", (plugin,)), root)
 
 
-@pytest.mark.parametrize("host", ["claude", "codex", "copilot", "pi"])
-@pytest.mark.parametrize("component", [Hooks("x", "parts/x"), Mcp("x", "parts/x")])
+@pytest.mark.parametrize(
+    ("component", "host"),
+    [
+        *((Hooks("x", "parts/x"), host) for host in ("codex", "copilot", "pi")),
+        *((Mcp("x", "parts/x"), host) for host in ("claude", "codex", "copilot", "pi")),
+    ],
+)
 def test_a_directory_that_a_projection_only_copies_is_kept(
     component: Component, host: str, tmp_path: Path
 ) -> None:
@@ -105,8 +110,9 @@ def test_a_directory_between_hosts_that_share_a_root_variable_is_kept(
         ("claude", "copilot", (READER,)),
         ("claude", "pi", (AGENT,)),
         ("pi", "pi", (AGENT,)),
-        ("claude", "claude", (Hooks("h", "h.json"), Hooks("x", "parts/x"))),
-        ("claude", "codex", (Hooks("x", "parts/x"),)),
+        ("claude", "claude", (Hooks("h", "h.json"), Hooks("x", "parts/y.json"))),
+        ("codex", "claude", (Hooks("h", "h.json"), Hooks("x", "parts/x"))),
+        ("copilot", "codex", (Hooks("x", "parts/x"),)),
         ("codex", "copilot", (Hooks("x", "parts/x"),)),
         ("codex", "pi", (Hooks("x", "parts/x"),)),
         ("copilot", "claude", (Hooks("x", "parts/x"),)),
@@ -119,11 +125,11 @@ def test_a_directory_between_hosts_that_share_a_root_variable_is_kept(
 def test_a_directory_that_a_projection_must_read_is_rejected(
     origin: str, target: str, components: tuple[Component, ...], tmp_path: Path
 ) -> None:
-    files = {"parts/x/a.json": NO_HOOKS, "h.json": NO_HOOKS}
+    files = {"parts/x/a.json": NO_HOOKS, "parts/y.json/a.json": NO_HOOKS, "h.json": NO_HOOKS}
     with pytest.raises(Rejected) as outcome:
         _ = project(tmp_path, origin, target, files, *components)
     assert outcome.value.code == "INVALID_SHAPE"
-    assert outcome.value.message == "kit: parts/x is not a file"
+    assert outcome.value.message == f"kit: {components[-1].path} is not a file"
 
 
 @pytest.mark.parametrize(

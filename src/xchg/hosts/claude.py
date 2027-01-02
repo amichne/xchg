@@ -219,6 +219,7 @@ class Claude:
         files = read_tree(root, path)
         data = read_optional(root, path + "/" + MANIFEST)
         if data is None:
+            _admit_installed(name, NoManifest.NO_MANIFEST, entry)
             extension["manifestless"] = True
             shared = _shared(entry, entry)
             manifest: JsonObject = {}
@@ -227,12 +228,7 @@ class Claude:
             manifest = obj(load(data, f"{path}/{MANIFEST}"), MANIFEST)
             if manifest.get("name") != name:
                 raise Rejected("NAME_MISMATCH", f"{name}: plugin.json names another plugin")
-            if not claudehooks.installs(manifest):
-                raise Rejected(
-                    "UNSUPPORTED_HOOKS",
-                    f"{name}: Claude installs no plugin with this 'hooks' in plugin.json. It takes "
-                    "hooks, a path as './extra.json', or a list of those",
-                )
+            _admit_installed(name, manifest, entry)
             shared = _shared(manifest, entry)
             named = _named(manifest, entry)
         consumed = {"name", *shared.consumed}
@@ -336,6 +332,7 @@ class Claude:
             build.put(place, key, file)
 
         manifest = _manifest(build, plugin, payload, hooks, entry)
+        _admit_installed(plugin.name, manifest, entry)
         match manifest:
             case dict():
                 build.put_json(place, MANIFEST, manifest)
@@ -370,6 +367,17 @@ class Claude:
         named = "1 hook file" if merged == 1 else f"{merged} hook files"
         detail = f"Merged {named} into Claude's single hooks document"
         return build.register_hooks(plugin, payload, OneDocument(CLAUDE_HOOKS, detail), entry)
+
+
+def _admit_installed(name: str, manifest: Manifest, entry: JsonObject) -> None:
+    """Refuse a plugin that Claude does not install, whether an ingest reads or xchg writes it."""
+    refused = claudehooks.refused(manifest, entry)
+    if refused is not None:
+        raise Rejected(
+            "UNSUPPORTED_HOOKS",
+            f"{name}: Claude installs no plugin with this 'hooks' in its {refused.value}. It takes "
+            "hooks, a path as './extra.json', or a list of those",
+        )
 
 
 def _shared(fields: JsonObject, entry: JsonObject) -> Common:

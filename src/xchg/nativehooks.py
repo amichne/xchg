@@ -1217,7 +1217,7 @@ def _commands(raw: JsonObject, event: str, place: _Place, table: Names) -> tuple
     return tuple(parts)
 
 
-def _is_repeated(repeats: Repeats, hooks: list[Json], read: list[Entry], i: int) -> bool:
+def _is_repeated(repeats: Repeats, hooks: Sequence[Json], read: Sequence[Entry], i: int) -> bool:
     """Whether the command comes again in the entry, so that this one does not convert.
 
     A host that runs only the last one compares the text and the condition. Of a host that runs

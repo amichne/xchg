@@ -540,7 +540,7 @@ class KeptFiles:
 
     named: frozenset[str]
     default: frozenset[str] = frozenset()
-    """Files that the host loads too, whatever the value is."""
+    """Files that the host loads too, beside each value with which it installs the plugin."""
 
     def differing(self, paths: frozenset[str]) -> frozenset[str]:
         """The paths at which the host loads a file and `paths` has none, or the other way."""
@@ -574,7 +574,7 @@ def kept_hooks(host: HostName, manifest: JsonObject) -> KeptHooks:
 def _claude_kept(manifest: JsonObject) -> KeptHooks:
     """Claude loads what the value names beside the default file.
 
-    Its page wants each path to start with `./`, and no run shows what it does with another one.
+    It refuses a plugin with a path that does not start with `./`, as `claudehooks.refused` says.
     """
     if "hooks" not in manifest:
         return NoKeptHooks()

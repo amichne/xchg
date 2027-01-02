@@ -881,7 +881,7 @@ def test_two_spellings_of_the_root_give_equal_commands_where_the_host_expands_bo
     hooks = grouped("Stop", run('"${PLUGIN_ROOT}/a"'), run('"${CLAUDE_PLUGIN_ROOT}/a"'))
     found = parse(CODEX, hooks)
     assert found[0] == Unmodeled(Feature.REPEATED_COMMAND, "Stop[0].hooks[0].command")
-    assert [type(entry) for entry in found[1:]] == [Respelled]
+    assert [type(entry) for entry in found[1:]] == [SpellingOnly]
 
 
 def test_equal_commands_with_another_condition_are_two_hooks() -> None:
