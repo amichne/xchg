@@ -316,7 +316,7 @@ def test_only_a_host_without_a_listing_is_fetched(job: Job, printed: Read) -> No
 
     def fetch(package: str) -> Fetched:
         asked.append(package)
-        host = next(host for host, pin in PINS.items() if pin.package == package)
+        host = next(host for host in LiveHost if PINS[host].package == package)
         return Fetched(registry(host, BACKPORT))
 
     arguments = ["choose", "--record", str(job.folder / "record.json")]
@@ -495,6 +495,7 @@ class Stage:
 
     def publish(self, *transcripts: Path, out: Path | None = None, work: Work = WORK) -> int:
         words = [word for each in transcripts for word in ("--transcript", str(each))]
+        words += ["--chosen", f"codex={NEW}", "--chosen", "codex=0.182.0"]
         job = ["--commit", work.commit.text, "--now", work.ran_at.text, "--run", work.run.url]
         place = ["--record", str(self.checkout), "--out", str(out or self.out)]
         return main(["publish", *place, *job, *words], fetch=no_fetch, clock=no_clock)
@@ -759,6 +760,25 @@ def test_one_bad_transcript_writes_nothing(
         assert printed.err.startswith(f"drift: outcome={expected} {path}: ")
         assert printed.err.count("\n") == 1
     assert tree(stage.folder) == before
+    assert not stage.out.exists()
+
+
+def test_only_a_chosen_version_is_published(
+    stage: Stage, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The job that runs the hosts could name any version, and each one would stay in the record."""
+    _, transcript = stage.ran(matched)
+    (tried,) = transcript.tried
+    other = replace(tried.candidate.release, version=Version("0.183.0"))
+    path = stage.save(
+        replace(
+            transcript,
+            tried=(replace(tried, candidate=replace(tried.candidate, release=other)),),
+        )
+    )
+    assert stage.publish(path) == 1
+    said = f"drift: outcome=NOT_CHOSEN {path}: codex 0.183.0 is no --chosen version\n"
+    assert capsys.readouterr() == ("", said)
     assert not stage.out.exists()
 
 

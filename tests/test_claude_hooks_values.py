@@ -141,6 +141,24 @@ def test_no_host_gets_a_plugin_with_a_kept_value_that_claude_refuses(
         assert refusal(market, target, tmp_path) == "INVALID_EXTENSION"
 
 
+@pytest.mark.parametrize("value", [*REFUSED, *OF_THE_ENTRY], ids=json.dumps)
+def test_no_entry_that_claude_refuses_is_written_for_a_plugin_of_another_host(
+    value: Json, tmp_path: Path
+) -> None:
+    """A value of paths alone names no file of the plugin, so the projection removes it."""
+    extensions: JsonObject = {"claude": {"entry": {"hooks": value}}}
+    market = stated(tmp_path, "codex", "hooks/hooks.json", extensions)
+    paths = value if isinstance(value, list) else [value]
+    if all(isinstance(path, str) for path in paths):
+        written = HOSTS["claude"].project(market, tmp_path)
+        assert ("DROPPED", "claude.entry.hooks") in {
+            (found.code.value, found.subject) for found in written.findings
+        }
+        _ = HOSTS["claude"].ingest(Memory(written.files))
+    else:
+        assert refusal(market, "claude", tmp_path) == "UNSUPPORTED_HOOKS"
+
+
 def test_what_a_projection_to_claude_writes_is_what_an_ingest_reads(tmp_path: Path) -> None:
     market = stated(tmp_path, "codex", "hooks/guard.json", {})
     written = HOSTS["claude"].project(market, tmp_path).files

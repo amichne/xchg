@@ -418,3 +418,34 @@ def test_pi_gets_the_default_hook_file_beside_a_hooks_value_of_claude(
     kept = section(source.plugins[0].extensions, "claude", "manifest") or {}
     lost = [f for f in projection.findings if f.subject == "claude.manifest.hooks"]
     assert len(lost) == ("hooks" in kept)
+
+
+def test_hooks_beside_a_stored_skill_come_back_at_a_path_that_every_host_takes(
+    tmp_path: Path,
+) -> None:
+    """In `hooks/skill.json` xchg would read the facts of the skill that `hooks/SKILL.md` stores."""
+    guard = {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}
+    package = tmp_path / "kit"
+    (package / "hooks").mkdir(parents=True)
+    _ = (package / "hooks/skill.json").write_text(json.dumps({"hooks": guard}))
+    _ = (package / "hooks/SKILL.md").write_text("---\nname: hooks\ndescription: A skill.\n---\n")
+    source = Marketplace(
+        origin="claude",
+        name="tools",
+        plugins=(
+            Plugin(
+                "kit",
+                LocalSource("kit"),
+                version="1.0.0",
+                components=(Hooks("skill", "hooks/skill.json"),),
+            ),
+        ),
+    )
+    first = HOSTS["pi"].project(source, tmp_path).files
+    for path, file in first.items():
+        (tmp_path / "pi" / path).parent.mkdir(parents=True, exist_ok=True)
+        _ = (tmp_path / "pi" / path).write_bytes(file.data)
+    again = HOSTS["pi"].ingest(tmp_path / "pi")
+    for target in ("claude", "codex", "copilot", "amp"):
+        _ = HOSTS[target].project(again, tmp_path / "pi")
+    assert HOSTS["pi"].project(again, tmp_path / "pi").files == first

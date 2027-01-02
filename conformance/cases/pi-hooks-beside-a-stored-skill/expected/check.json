@@ -1,0 +1,7 @@
+{
+  "type": "CHECKED",
+  "host": "pi",
+  "marketplace": "tools",
+  "plugins": 1,
+  "findings": []
+}

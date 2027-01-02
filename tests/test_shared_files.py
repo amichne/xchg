@@ -142,13 +142,13 @@ def test_no_policy_of_a_skill_goes_into_the_file_of_another_component(
 ) -> None:
     """Codex reads the policy from a file of its own, so there nothing changes the shared one."""
     text = '{"hooks": {}}' if kind is Kind.HOOKS else TEXT
-    source = market(tmp_path, text, SKILL, sharing(kind), origin=target)
+    # Claude takes no hook file here, and Copilot does.
+    origin = "copilot" if target == "claude" and kind is Kind.HOOKS else target
+    source = market(tmp_path, text, SKILL, sharing(kind), origin=origin)
     if target == "codex":
         _ = HOSTS[target].project(source, tmp_path)
     else:
-        refused_first = target == "claude" and kind is Kind.HOOKS  # Its path does not end in .json.
-        code = "INVALID_EXTENSION" if refused_first else "OUTPUT_CONFLICT"
-        assert refusal(source, target, tmp_path).code == code
+        assert refusal(source, target, tmp_path).code == "OUTPUT_CONFLICT"
 
 
 @pytest.mark.parametrize("kind", [kind for kind in Kind if kind is not Kind.SKILL])

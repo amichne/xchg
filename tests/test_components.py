@@ -110,6 +110,7 @@ def test_a_directory_between_hosts_that_share_a_root_variable_is_kept(
         ("claude", "copilot", (READER,)),
         ("claude", "pi", (AGENT,)),
         ("pi", "pi", (AGENT,)),
+        ("claude", "claude", (Hooks("h", "h.json"), Hooks("x", "parts/y.json"))),
         ("codex", "claude", (Hooks("h", "h.json"), Hooks("x", "parts/x"))),
         ("copilot", "codex", (Hooks("x", "parts/x"),)),
         ("codex", "copilot", (Hooks("x", "parts/x"),)),
@@ -124,11 +125,11 @@ def test_a_directory_between_hosts_that_share_a_root_variable_is_kept(
 def test_a_directory_that_a_projection_must_read_is_rejected(
     origin: str, target: str, components: tuple[Component, ...], tmp_path: Path
 ) -> None:
-    files = {"parts/x/a.json": NO_HOOKS, "h.json": NO_HOOKS}
+    files = {"parts/x/a.json": NO_HOOKS, "parts/y.json/a.json": NO_HOOKS, "h.json": NO_HOOKS}
     with pytest.raises(Rejected) as outcome:
         _ = project(tmp_path, origin, target, files, *components)
     assert outcome.value.code == "INVALID_SHAPE"
-    assert outcome.value.message == "kit: parts/x is not a file"
+    assert outcome.value.message == f"kit: {components[-1].path} is not a file"
 
 
 @pytest.mark.parametrize(
