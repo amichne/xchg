@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from xchg.hostrecord import Inconclusive, StopCode
+from xchg.hostrecord import Inconclusive, LiveHost, StopCode
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, dumps
 from xchg.publish import publish
@@ -23,6 +23,7 @@ from xchglive.hosts import driver_of
 from xchglive.install import Step, download, find_download, installs, prepare, read_versions, select
 from xchglive.livecase import load_cases
 from xchglive.report import CaseRun, HostReport, Report, conclude, encode
+from xchglive.runhost import UnrecordedHost
 from xchglive.toolhook import (
     Control,
     load_tool_hook_cases,
@@ -35,11 +36,12 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
     from xchg.findings import Finding
-    from xchg.hostrecord import Artifact, LiveHost
+    from xchg.hostrecord import Artifact
     from xchglive.driver import Outcome, ToolOutcome
     from xchglive.install import Release
     from xchglive.livecase import Case
     from xchglive.report import Conclusion
+    from xchglive.runhost import RunHost
     from xchglive.toolhook import FailureKind, ToolHookCase
     from xchglive.version import Asked
 
@@ -94,10 +96,15 @@ def _hosts(argument: str | None) -> Path:
 
 
 @contextmanager
-def _setup() -> Iterator[Setup]:
-    path = f"{Path(_tool('node')).parent}:/usr/bin:/bin"
-    with tempfile.TemporaryDirectory(prefix="xchg-live-") as scratch:
-        yield Setup(Path(scratch).resolve(), path, SECONDS)
+def make_setup() -> Iterator[Setup]:
+    """The directory with Node on `PATH` has nothing else, so no host finds npm or another host."""
+    node = _tool("node")
+    with tempfile.TemporaryDirectory(prefix="xchg-live-") as folder:
+        scratch = Path(folder).resolve()
+        tools = scratch / "node-only"
+        tools.mkdir()
+        (tools / "node").symlink_to(node)
+        yield Setup(scratch, f"{tools}:/usr/bin:/bin", SECONDS)
 
 
 class Results:
@@ -109,11 +116,11 @@ class Results:
         self.tool_runs = 0
         self.sides: dict[LiveHost, list[CaseRun]] = {}
 
-    def observed(self, case: Case, host: LiveHost, outcome: Outcome) -> None:
+    def observed(self, case: Case, host: RunHost, outcome: Outcome) -> None:
         self.runs += 1
         if isinstance(outcome, Ran):
             print(f"  {host} ran {outcome.observation}", flush=True)
-            failures = against_expected(host, case.expected[host], outcome.observation)
+            failures = against_expected(host, case.expected_of(host), outcome.observation)
             self.failed(*failures)
             self._keep(case, host, conclude(outcome.observation, failures))
         else:
@@ -125,7 +132,7 @@ class Results:
         self.tool_runs += 1
         print(f"  {role}: {outcome}", flush=True)
 
-    def not_converted(self, case: Case, host: LiveHost, error: Rejected) -> None:
+    def not_converted(self, case: Case, host: RunHost, error: Rejected) -> None:
         code = StopCode.CONVERSION_REJECTED
         self.failed(f"{host} {code} {error.code}: {error.message}")
         self._keep(case, host, Inconclusive(code))
@@ -135,23 +142,28 @@ class Results:
             self.failures += 1
             print(f"  FAIL {failure}", flush=True)
 
-    def _keep(self, case: Case, host: LiveHost, conclusion: Conclusion) -> None:
-        self.sides.setdefault(host, []).append(CaseRun(case.name, conclusion))
+    def _keep(self, case: Case, host: RunHost, conclusion: Conclusion) -> None:
+        """A report feeds the host record, so a host without a record is only printed."""
+        match host:
+            case LiveHost():
+                self.sides.setdefault(host, []).append(CaseRun(case.name, conclusion))
+            case UnrecordedHost():
+                pass
 
 
 def _run_case(
-    case: Case, releases: Mapping[LiveHost, Release], setup: Setup, results: Results
+    case: Case, releases: Mapping[RunHost, Release], setup: Setup, results: Results
 ) -> None:
     """Run the side of each host in `releases`. Two sides that both ran are compared too."""
     print(case.name, flush=True)
 
-    def observe(host: LiveHost, tree: Directory) -> Outcome:
+    def observe(host: RunHost, tree: Directory) -> Outcome:
         outcome = run_host(driver_of(host), releases[host], setup, tree, case.session)
         results.observed(case, host, outcome)
         return outcome
 
     ran = {case.origin: observe(case.origin, case.input)} if case.origin in releases else {}
-    for target in case.targets:
+    for target in case.all_targets:
         if target not in releases:
             continue
         with tempfile.TemporaryDirectory(dir=setup.scratch, prefix="tree-") as folder:
@@ -201,7 +213,7 @@ def _run_tool_hook_case(
 
 def _compare(
     case: Case,
-    target: LiveHost,
+    target: RunHost,
     outcomes: tuple[Outcome, Outcome],
     findings: Sequence[Finding],
     results: Results,
@@ -219,7 +231,7 @@ def _compare(
         results.failed(f"{target} NOT_COMPARED with {case.origin}: one of them has no result")
 
 
-def _install(step: Step, releases: Mapping[LiveHost, Release], hosts: Path) -> None:
+def _install(step: Step, releases: Mapping[RunHost, Release], hosts: Path) -> None:
     npm = _tool("npm")
     wanted = installs(releases)
     match step:
@@ -232,7 +244,7 @@ def _install(step: Step, releases: Mapping[LiveHost, Release], hosts: Path) -> N
         return
     for downloaded in there:
         prepare(npm, downloaded, os.environ)
-    with _setup() as setup:
+    with make_setup() as setup:
         for host, release in releases.items():
             found = check_binary(driver_of(host), release, setup)
             if not isinstance(found, Installed):
@@ -255,22 +267,26 @@ def _cases(root: Directory, asked: Asked) -> tuple[tuple[Case, ...], tuple[ToolH
         case EveryPin():
             return cases, tool_hooks
         case Named(versions):
-            there = {host for case in cases for host in case.expected}
+            there = {host for case in cases for host in _hosts_of(case)}
             for host in versions:
                 if host not in there | {case.host for case in tool_hooks}:
                     raise Rejected("NO_CASES", f"{root.path} holds no case with {host}")
             return (
-                tuple(case for case in cases if case.expected.keys() & versions.keys()),
+                tuple(case for case in cases if _hosts_of(case) & versions.keys()),
                 tuple(case for case in tool_hooks if case.host in versions),
             )
 
 
-def _with_side(
-    cases: Sequence[Case], releases: Mapping[LiveHost, Release]
+def _hosts_of(case: Case) -> set[RunHost]:
+    return {case.origin, *case.all_targets}
+
+
+def _reported(
+    cases: Sequence[Case], releases: Mapping[RunHost, Release]
 ) -> dict[LiveHost, Release]:
-    """The hosts that run. A pinned host without a case does not."""
+    """The hosts of a report: each one of the host record that runs. One without a case does not."""
     sides = {host for case in cases for host in case.expected}
-    return {host: release for host, release in releases.items() if host in sides}
+    return {host: releases[host] for host in LiveHost if host in sides and host in releases}
 
 
 def _claim(argument: str) -> Path:
@@ -328,22 +344,20 @@ def run(argv: Sequence[str]) -> int:
         _install(Step(args.install), releases, hosts)
         return 0
     cases, tool_hooks = _cases(Directory.parse(args.cases), asked)
-    sides = _with_side(cases, releases)
-    if file is not None and not sides:
-        raise Rejected(
-            "REPORT_WITHOUT_RUN", "Only tool-hook cases are selected, and no report holds them"
-        )
+    reported = _reported(cases, releases)
+    if file is not None and not reported:
+        raise Rejected("REPORT_WITHOUT_RUN", "No selected case has a side that a report holds")
     results = Results()
-    with _setup() as setup:
-        before = {} if file is None else _artifacts(sides)
+    with make_setup() as setup:
+        before = {} if file is None else _artifacts(reported)
         for case in cases:
-            _run_case(case, sides, setup, results)
+            _run_case(case, releases, setup, results)
         for case in tool_hooks:
             _run_tool_hook_case(case, releases[case.host], setup, results)
     if file is not None:
         # A host can write to its own files, and then nobody knows which ones ran.
-        artifacts = _unchanged(before, _artifacts(sides))
-        _ = file.write_bytes(dumps(encode(_report(sides, artifacts, results))))
+        artifacts = _unchanged(before, _artifacts(reported))
+        _ = file.write_bytes(dumps(encode(_report(reported, artifacts, results))))
     outcome = "failed" if results.failures else "verified"
     print(f"tool hooks: cases={len(tool_hooks)} runs={results.tool_runs}")
     print(

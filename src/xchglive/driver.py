@@ -16,8 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Protocol, override
 
 from xchg.hostrecord import Observation, StopCode
-from xchg.hosts import HOSTS
-from xchg.jsonvalue import Rejected, array, load, obj, text
+from xchg.jsonvalue import Rejected
 from xchglive.livecase import ShellCall, TextAnswer
 from xchglive.observation import LOG_VARIABLE, parse_log
 from xchglive.provider import FakeProvider, Progress
@@ -30,6 +29,7 @@ if TYPE_CHECKING:
     from xchglive.directory import Directory
     from xchglive.install import Pin, Release
     from xchglive.livecase import Session
+    from xchglive.runhost import RunHost
     from xchglive.toolhook import Control, FailureKind, ToolObservation
 
 PROMPT = "Run the scripted step."
@@ -235,19 +235,14 @@ def end(process: subprocess.Popen[bytes]) -> None:
         os.killpg(process.pid, signal.SIGKILL)
 
 
-class Driver(Protocol):
+class Driver[H: RunHost](Protocol):
     """What differs between the hosts. Every other step is in `run_host`."""
 
     @property
-    def host(self) -> LiveHost: ...
+    def host(self) -> H: ...
 
     @property
     def dialect(self) -> Provider: ...
-
-    @property
-    def install_verb(self) -> str:
-        """The word after `plugin` that installs one plugin."""
-        ...
 
     @property
     def account_marks(self) -> tuple[str, ...]:
@@ -267,6 +262,10 @@ class Driver(Protocol):
         """Write the settings that the host takes only from a file."""
         ...
 
+    def installs(self, tree: Directory) -> tuple[tuple[str, ...], ...]:
+        """The arguments of each call that installs a part of the tree, in order."""
+        ...
+
     def trust(self, bench: Bench) -> None:
         """Give the installed hooks the trust that a user gives them, where the host needs it."""
         ...
@@ -277,7 +276,7 @@ class Driver(Protocol):
 
 
 def run_host(
-    driver: Driver, release: Release, setup: Setup, tree: Directory, session: Session
+    driver: Driver[RunHost], release: Release, setup: Setup, tree: Directory, session: Session
 ) -> Outcome:
     def steps(bench: Bench, provider: FakeProvider) -> Outcome:
         return _checked(release.pin, bench) or _observed(driver, bench, tree, provider)
@@ -286,7 +285,11 @@ def run_host(
 
 
 def run_tool_hook(
-    driver: Driver, release: Release, setup: Setup, tree: Directory, role: Control | FailureKind
+    driver: Driver[LiveHost],
+    release: Release,
+    setup: Setup,
+    tree: Directory,
+    role: Control | FailureKind,
 ) -> ToolOutcome:
     """Run a session with one tool call, and see whether the hooks and the tool ran."""
 
@@ -303,7 +306,7 @@ def run_tool_hook(
     return _on_bench(driver, release, setup, ShellCall(TOOL_COMMAND), steps)
 
 
-def check_binary(driver: Driver, release: Release, setup: Setup) -> Installed | Stop:
+def check_binary(driver: Driver[RunHost], release: Release, setup: Setup) -> Installed | Stop:
     """Ask an installed binary for its version, in the environment of a run."""
 
     def steps(bench: Bench, provider: FakeProvider) -> Installed | Stop:
@@ -314,7 +317,7 @@ def check_binary(driver: Driver, release: Release, setup: Setup) -> Installed | 
 
 
 def _on_bench[Result](
-    driver: Driver,
+    driver: Driver[RunHost],
     release: Release,
     setup: Setup,
     session: Session,
@@ -339,7 +342,7 @@ def _on_bench[Result](
         return ForeignKey() if provider.progress() is Progress.FOREIGN_KEY else found
 
 
-def _bench(driver: Driver, binary: Path, setup: Setup, root: Path, provider: str) -> Bench:
+def _bench(driver: Driver[RunHost], binary: Path, setup: Setup, root: Path, provider: str) -> Bench:
     """Build the environment from nothing, so no variable of the caller reaches the host."""
     home, work, tools, temporary = (root / name for name in ("home", "work", "tools", "tmp"))
     for folder in (home, work, tools, temporary):
@@ -370,7 +373,9 @@ def _checked(pin: Pin, bench: Bench) -> WrongVersion | Failed | None:
     return WrongVersion(pin.version, ended.output)
 
 
-def _observed(driver: Driver, bench: Bench, tree: Directory, provider: FakeProvider) -> Outcome:
+def _observed(
+    driver: Driver[RunHost], bench: Bench, tree: Directory, provider: FakeProvider
+) -> Outcome:
     stop = _session(driver, bench, tree)
     if stop is not None:
         return stop
@@ -381,7 +386,9 @@ def _observed(driver: Driver, bench: Bench, tree: Directory, provider: FakeProvi
     return hooks if isinstance(hooks, UnreadableLog) else Ran(hooks)
 
 
-def _session(driver: Driver, bench: Bench, tree: Directory) -> AccountNeeded | Failed | None:
+def _session(
+    driver: Driver[RunHost], bench: Bench, tree: Directory
+) -> AccountNeeded | Failed | None:
     """Install the tree, trust its hooks, and run the scripted session to its end."""
     _install(driver, bench, tree)
     driver.trust(bench)
@@ -393,31 +400,21 @@ def _session(driver: Driver, bench: Bench, tree: Directory) -> AccountNeeded | F
     return None
 
 
-def _hooks(driver: Driver, bench: Bench) -> Observation | UnreadableLog:
+def _hooks(driver: Driver[RunHost], bench: Bench) -> Observation | UnreadableLog:
     try:
         return parse_log(driver.host, bench.log.read_bytes())
     except Rejected as error:
         return UnreadableLog(f"{error.code}: {error.message}")
 
 
-def _install(driver: Driver, bench: Bench, tree: Directory) -> None:
-    path = HOSTS[driver.host].convention.layout.catalog
-    catalog = obj(load((tree.path / path).read_bytes(), path), path)
-    market = text(catalog.get("name"), f"{path}.name")
-    plugins = [
-        text(obj(entry, path).get("name"), f"{path}.plugins[].name")
-        for entry in array(catalog.get("plugins"), f"{path}.plugins")
-    ]
-    for arguments in (
-        ("plugin", "marketplace", "add", str(tree.path)),
-        *(("plugin", driver.install_verb, f"{plugin}@{market}") for plugin in plugins),
-    ):
+def _install(driver: Driver[RunHost], bench: Bench, tree: Directory) -> None:
+    for arguments in driver.installs(tree):
         ended = bench.call(*arguments)
         if ended.code:
             raise Stopped(_account(driver, ended) or Refused(_shown(ended)))
 
 
-def _account(driver: Driver, ended: Exited) -> AccountNeeded | None:
+def _account(driver: Driver[RunHost], ended: Exited) -> AccountNeeded | None:
     if any(mark in ended.output for mark in driver.account_marks):
         return AccountNeeded(ended.output)
     return None

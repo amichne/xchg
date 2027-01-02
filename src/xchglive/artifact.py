@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-    from xchg.hostrecord import Artifact
+    from xchg.hostrecord import Artifact, LiveHost
     from xchg.jsonvalue import JsonObject
     from xchglive.driver import Driver
     from xchglive.install import Release
@@ -41,7 +41,7 @@ def digest_of(path: Path) -> FileDigest:
         return FileDigest(f"sha256:{hashlib.file_digest(file, 'sha256').hexdigest()}")
 
 
-def read_artifact(driver: Driver, release: Release) -> Artifact:
+def read_artifact(driver: Driver[LiveHost], release: Release) -> Artifact:
     """Read the lock and hash the files, without the registry and without a start of the host."""
     try:
         return Identified(
@@ -101,7 +101,7 @@ def _places(place: str, name: str) -> set[str]:
     return found
 
 
-def _executables(driver: Driver, release: Release) -> Iterator[Executable]:
+def _executables(driver: Driver[LiveHost], release: Release) -> Iterator[Executable]:
     modules = release.modules.resolve()
     groups = ([release.binary(driver.host)], *(list(modules.glob(p)) for p in driver.natives))
     for group in groups:

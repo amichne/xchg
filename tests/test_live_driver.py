@@ -43,6 +43,7 @@ from xchglive.install import (
     select,
 )
 from xchglive.livecase import TextAnswer
+from xchglive.runhost import RUN_HOSTS, RunHost, UnrecordedHost
 from xchglive.version import EveryPin, Named
 
 if TYPE_CHECKING:
@@ -53,10 +54,11 @@ TREES = {
     LiveHost.CLAUDE: Directory(ROOT / "conformance/live/claude-default-file/input"),
     LiveHost.CODEX: Directory(ROOT / "conformance/live/codex-own-file/input"),
     LiveHost.COPILOT: Directory(ROOT / "conformance/live/copilot-basic/input"),
+    UnrecordedHost.PI: Directory(ROOT / "conformance/cases/claude-hooks-to-pi/expected/pi"),
 }
 
 
-def outcome(host: LiveHost, script: str | None, tmp_path: Path, seconds: float = 20) -> Outcome:
+def outcome(host: RunHost, script: str | None, tmp_path: Path, seconds: float = 20) -> Outcome:
     hosts, scratch = tmp_path / "hosts", tmp_path / "scratch"
     scratch.mkdir()
     binary = hosts / "node_modules/.bin" / host.value
@@ -76,14 +78,14 @@ def outcome(host: LiveHost, script: str | None, tmp_path: Path, seconds: float =
     return found
 
 
-@pytest.mark.parametrize("host", LiveHost)
-def test_a_missing_binary_is_named(host: LiveHost, tmp_path: Path) -> None:
+@pytest.mark.parametrize("host", RUN_HOSTS)
+def test_a_missing_binary_is_named(host: RunHost, tmp_path: Path) -> None:
     missing = tmp_path / "hosts/node_modules/.bin" / host.value
     assert outcome(host, None, tmp_path) == BinaryMissing(missing)
 
 
-@pytest.mark.parametrize("host", LiveHost)
-def test_another_version_stops_the_run(host: LiveHost, tmp_path: Path) -> None:
+@pytest.mark.parametrize("host", RUN_HOSTS)
+def test_another_version_stops_the_run(host: RunHost, tmp_path: Path) -> None:
     binary = tmp_path / "hosts/node_modules/.bin" / host.value
     binary.parent.mkdir(parents=True)
     _ = binary.write_text("#!/bin/sh\necho tool 0.0.1.\n")
@@ -130,8 +132,8 @@ def test_a_binary_says_one_version_and_ends_without_an_error(
     assert isinstance(found, expected)
 
 
-@pytest.mark.parametrize("host", LiveHost)
-def test_a_refused_plugin_keeps_the_message_of_the_host(host: LiveHost, tmp_path: Path) -> None:
+@pytest.mark.parametrize("host", RUN_HOSTS)
+def test_a_refused_plugin_keeps_the_message_of_the_host(host: RunHost, tmp_path: Path) -> None:
     found = outcome(host, "echo 'bad manifest' >&2; exit 1", tmp_path)
     assert isinstance(found, Refused)
     assert "bad manifest" in found.message
@@ -142,12 +144,13 @@ def test_a_refused_plugin_keeps_the_message_of_the_host(host: LiveHost, tmp_path
     [
         (LiveHost.CLAUDE, "Not logged in · Please run /login"),
         (LiveHost.COPILOT, "To authenticate, you can use any of the following methods:"),
+        (UnrecordedHost.PI, "Use /login to log into a provider via OAuth or API key. See:"),
     ],
 )
 def test_a_host_that_wants_an_account_is_not_a_failure_of_the_plugin(
-    host: LiveHost, message: str, tmp_path: Path
+    host: RunHost, message: str, tmp_path: Path
 ) -> None:
-    script = f"[ \"$1\" = plugin ] && exit 0\necho '{message}' >&2; exit 1"
+    script = f"case $1 in plugin | install) exit 0 ;; esac\necho '{message}' >&2; exit 1"
     found = outcome(host, script, tmp_path)
     assert isinstance(found, AccountNeeded)
     assert message in found.message
@@ -158,20 +161,20 @@ def test_a_host_that_hangs_times_out(tmp_path: Path) -> None:
     assert isinstance(found, TimedOut)
 
 
-@pytest.mark.parametrize("host", [LiveHost.CLAUDE, LiveHost.COPILOT])
+@pytest.mark.parametrize("host", [LiveHost.CLAUDE, LiveHost.COPILOT, UnrecordedHost.PI])
 def test_a_session_that_fails_or_never_asks_the_model_is_no_observation(
-    host: LiveHost, tmp_path: Path
+    host: RunHost, tmp_path: Path
 ) -> None:
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
-    plugin = '[ "$1" = plugin ] && exit 0\n'
+    plugin = "case $1 in plugin | install) exit 0 ;; esac\n"
     assert isinstance(outcome(host, plugin + "exit 3", tmp_path / "a"), Failed)
     assert isinstance(outcome(host, plugin + "exit 0", tmp_path / "b"), Unfinished)
 
 
-@pytest.mark.parametrize("host", LiveHost)
+@pytest.mark.parametrize("host", RUN_HOSTS)
 def test_no_variable_of_the_caller_reaches_a_host(
-    host: LiveHost, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    host: RunHost, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     secrets = ("GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "HTTPS_PROXY")
     for name in secrets:
@@ -185,10 +188,11 @@ def test_no_variable_of_the_caller_reaches_a_host(
 def test_the_installer_names_exact_versions_and_runs_no_script() -> None:
     install = command("npm", VERSIONS, ROOT / "x")
     assert "--ignore-scripts" in install
-    assert install[-3:] == [
+    assert install[-4:] == [
         "@anthropic-ai/claude-code@2.1.358",
         "@openai/codex@0.180.0",
         "@github/copilot@1.0.129",
+        "@earendil-works/pi-coding-agent@1.12.0",
     ]
 
 
@@ -247,7 +251,7 @@ def test_a_versions_file_must_name_every_host_exactly(tmp_path: Path) -> None:
     with pytest.raises(Rejected, match="codex"):
         _ = read_versions(path)
     row = {"package": "p", "version": "^1.0.0"}
-    _ = path.write_bytes(dumps({host.value: dict(row) for host in LiveHost}))
+    _ = path.write_bytes(dumps({host.value: dict(row) for host in RUN_HOSTS}))
     with pytest.raises(Rejected, match="exact version"):
         _ = read_versions(path)
 

@@ -3416,7 +3416,7 @@ no refusal for `PROMPT_SUBMIT` and `STOP`, when the command printed nothing and 
 
 ## Live runs
 
-`bin/live` runs the real binaries of Claude, Codex, and Copilot on the cases in `conformance/live`.
+`bin/live` runs the real binaries of Claude, Codex, Copilot, and Pi on the cases in `conformance/live`.
 It is apart from `bin/check`, because the binaries take about 1 GB. `bin/check` runs the unit tests
 of its pure parts, and holds the differences that each case names to the findings of xchg.
 
@@ -3434,13 +3434,23 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 
 | Case | Origin | Targets | What it proves |
 | --- | --- | --- | --- |
-| `claude-default-file` | Claude | Codex, Copilot | `hooks/hooks.json` beside a `plugin.json` runs on all three |
-| `codex-default-file` | Codex | Claude, Copilot | `hooks/hooks.json` runs on Codex when the manifest names no hook file, and on both targets |
-| `codex-own-file` | Codex | Claude, Copilot | the one file that the manifest names runs, and another stored file does not |
+| `claude-default-file` | Claude | Codex, Copilot, Pi | `hooks/hooks.json` beside a `plugin.json` runs on all four |
+| `codex-default-file` | Codex | Claude, Copilot, Pi | `hooks/hooks.json` runs on Codex when the manifest names no hook file, and on each target |
+| `codex-own-file` | Codex | Claude, Copilot, Pi | the one file that the manifest names runs, and another stored file does not |
 | `codex-own-file-beside-default` | Codex | none, so no peer comparison | a file that the manifest names replaces `hooks/hooks.json` on Codex |
 | `copilot-basic` | Copilot | Claude, Codex | both hooks of the conformance case of this name are dropped, each with its finding, and an added `Stop` hook runs on all three |
 | `copilot-camel-case-event` | Copilot | Claude, Codex | `SessionStart` runs everywhere, and a `DROPPED` finding announces that `preToolUse` does not |
-| `copilot-snake-case-events` | Copilot | Claude, Codex | all four modeled events run on all three |
+| `copilot-snake-case-events` | Copilot | Claude, Codex, Pi | all four modeled events run on all four |
+
+Pi has no hook file: [the extension of xchg](#hooks-and-instructions-in-a-pi-package) runs the hooks of a
+plugin there. So no feature of the host record below fits Pi. A case lists what Pi must run in `unrecorded`,
+beside `expected`, and has no `proves` entry for it. `UnrecordedHost` in `src/xchglive/runhost.py` names such
+a host:
+
+- Both comparisons hold for it. The case can name no difference, so Pi must run what the origin runs.
+- It gives no row. A file of `--report` does not have it, and `--host-version` has no verdict about Pi.
+- `bin/live` installs the one package that holds every plugin with `pi install`, and starts
+  `pi --offline -na --mode json -p`.
 
 Each `case.json` also lists, in `proves`, the features that the case proves on each of its hosts. The set
 is closed: `PlaceFeature` in `src/xchg/hostrecord.py` has each name, and a test fails for one that no
@@ -3470,7 +3480,8 @@ pass where the case expects nothing.
 
 The cases passed on 2027-01-01 on Linux, with these versions from `conformance/live/versions.json`:
 Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129. They also passed in a network namespace
-with only the loopback interface, so they need no account and no vendor.
+with only the loopback interface, so they need no account and no vendor. The four cases with Pi passed on
+2027-01-02 on Linux with Pi 1.12.0.
 
 The `live` workflow starts every command that runs code of a host through `src/sandbox.sh`, each in a
 sandbox of its own. The sandbox has only the loopback interface, so no host can reach a vendor. That
@@ -3633,7 +3644,8 @@ This is what a live run does not show:
 - a file edit, a resumed session, or an event outside the model;
 - a hook of a subagent: a camelCase payload of Copilot names no event, so its fields tell it, and no
   run has measured the fields of a subagent's stop;
-- Amp and Pi, which have no driver yet.
+- Amp, which has no driver yet;
+- on Pi, a hook that blocks, a child of `pi-subagents`, and an instruction.
 
 ### A hook that fails before a tool
 

@@ -12,15 +12,16 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from xchg.findings import Finding
-    from xchg.hostrecord import LiveHost, Observation, Run
+    from xchg.hostrecord import Observation, Run
     from xchglive.livecase import Difference
+    from xchglive.runhost import RunHost
 
 
 @dataclass(frozen=True, slots=True)
 class Missing:
     """The case expects a hook that the host did not run."""
 
-    host: LiveHost
+    host: RunHost
     run: Run
 
     @override
@@ -32,7 +33,7 @@ class Missing:
 class Unexpected:
     """The host ran a hook that the case does not expect."""
 
-    host: LiveHost
+    host: RunHost
     run: Run
 
     @override
@@ -44,7 +45,7 @@ class Unexpected:
 class Unannounced:
     """The peers differ, and the case names no finding for it."""
 
-    target: LiveHost
+    target: RunHost
     side: Side
     run: Run
 
@@ -80,7 +81,7 @@ type PeerFailure = Unannounced | NotObserved | NotReported
 
 
 def against_expected(
-    host: LiveHost, expected: Observation, observed: Observation
+    host: RunHost, expected: Observation, observed: Observation
 ) -> tuple[ExpectationFailure, ...]:
     """What the host runs is what the case says that it runs."""
     return (
@@ -90,7 +91,7 @@ def against_expected(
 
 
 def against_origin(
-    target: LiveHost,
+    target: RunHost,
     origin: Observation,
     observed: Observation,
     named: Sequence[Difference],

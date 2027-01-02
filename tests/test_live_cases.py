@@ -15,6 +15,7 @@ from xchglive.compare import against_origin
 from xchglive.directory import Directory
 from xchglive.feature import Proof
 from xchglive.livecase import Case, ShellCall, load_cases, read_case
+from xchglive.runhost import UnrecordedHost
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -66,6 +67,9 @@ def test_a_case_reads_its_parts(tmp_path: Path) -> None:
         ({"session": {"type": "TEXT", "command": "true"}}, "UNKNOWN_FIELD"),
         ({"differences": [{**NAMED, "target": "copilot"}]}, "INVALID_CASE"),
         ({"skip": True}, "UNKNOWN_FIELD"),
+        ({"unrecorded": {"claude": [RUN]}}, "INVALID_SHAPE"),
+        ({"unrecorded": {"pi": []}}, "INVALID_CASE"),
+        ({"targets": ["claude", "pi"]}, "INVALID_SHAPE"),
     ],
 )
 def test_a_case_that_proves_nothing_or_contradicts_itself_rejects(
@@ -74,6 +78,13 @@ def test_a_case_that_proves_nothing_or_contradicts_itself_rejects(
     with pytest.raises(Rejected) as outcome:
         _ = read(tmp_path, change)
     assert outcome.value.code == code
+
+
+def test_a_host_without_a_record_has_its_expected_runs_and_proves_nothing(tmp_path: Path) -> None:
+    case = read(tmp_path, {"unrecorded": {"pi": [RUN]}})
+    assert case.unrecorded == {UnrecordedHost.PI: Observation((STOP,))}
+    assert case.expected_of(UnrecordedHost.PI) == Observation((STOP,))
+    assert case.proves.keys() == case.expected.keys() == {LiveHost.CODEX, LiveHost.CLAUDE}
 
 
 def test_a_case_without_proves_rejects(tmp_path: Path) -> None:
@@ -197,6 +208,12 @@ def test_each_live_host_is_an_origin_and_a_target_of_the_cases() -> None:
     assert {target for case in CASES for target in case.targets} == set(LiveHost)
 
 
+def test_a_case_runs_each_event_on_each_host_without_a_record() -> None:
+    for host in UnrecordedHost:
+        runs = [run for case in CASES for run in case.unrecorded.get(host, Observation(())).runs]
+        assert {run.event for run in runs} == set(Event), host
+
+
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
 def test_the_findings_of_xchg_announce_each_expected_difference(case: Case) -> None:
     """`bin/live` compares what the hosts ran. This holds the written expectation to the same law."""
@@ -205,3 +222,5 @@ def test_the_findings_of_xchg_announce_each_expected_difference(case: Case) -> N
         findings = HOSTS[target].project(market, case.input.path).findings
         pair = (case.expected[case.origin], case.expected[target])
         assert against_origin(target, *pair, case.differences, findings) == ()
+    for target, expected in case.unrecorded.items():
+        assert against_origin(target, case.expected[case.origin], expected, (), ()) == ()

@@ -8,13 +8,14 @@ from xchg.hookbinding import Event
 from xchg.hostrecord import LiveHost, Observation, Run
 from xchg.jsonvalue import Rejected
 from xchglive.observation import parse_log
+from xchglive.runhost import RUN_HOSTS, RunHost, UnrecordedHost
 
 
 def line(marker: str, payload: str) -> bytes:
     return f"{marker}\t{payload}\n".encode()
 
 
-@pytest.mark.parametrize("host", LiveHost)
+@pytest.mark.parametrize("host", RUN_HOSTS)
 @pytest.mark.parametrize(
     ("native", "event"),
     [
@@ -24,9 +25,7 @@ def line(marker: str, payload: str) -> bytes:
         ("Stop", Event.STOP),
     ],
 )
-def test_the_event_is_the_one_that_the_host_names(
-    host: LiveHost, native: str, event: Event
-) -> None:
+def test_the_event_is_the_one_that_the_host_names(host: RunHost, native: str, event: Event) -> None:
     log = line("kit", f'{{"hook_event_name": "{native}"}}')
     assert parse_log(host, log) == Observation((Run(event, "kit"),))
 
@@ -55,6 +54,7 @@ def test_a_camel_case_payload_of_copilot_names_its_event_by_its_fields(
         (LiveHost.CLAUDE, b"kit\t\n", "INVALID_JSON"),
         (LiveHost.CLAUDE, line("kit", '{"hook_event_name": "PostToolUse"}'), "UNKNOWN_EVENT"),
         (LiveHost.CODEX, line("kit", '{"sessionId": "1", "prompt": "go"}'), "UNKNOWN_EVENT"),
+        (UnrecordedHost.PI, line("kit", '{"sessionId": "1", "prompt": "go"}'), "UNKNOWN_EVENT"),
         (
             LiveHost.COPILOT,
             line("kit", '{"stopReason": "end_turn", "agentName": "navigator"}'),
@@ -67,7 +67,7 @@ def test_a_camel_case_payload_of_copilot_names_its_event_by_its_fields(
         ),
     ],
 )
-def test_a_line_that_states_no_known_event_rejects(host: LiveHost, log: bytes, code: str) -> None:
+def test_a_line_that_states_no_known_event_rejects(host: RunHost, log: bytes, code: str) -> None:
     with pytest.raises(Rejected) as outcome:
         _ = parse_log(host, log)
     assert outcome.value.code == code
