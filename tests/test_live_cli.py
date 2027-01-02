@@ -116,7 +116,7 @@ def test_an_install_checks_each_binary_and_hides_the_proxy_from_scripts(
         for host, version in versions.items()
     )
     _ = (tools / "npm").write_text(
-        f'#!/bin/sh\nif [ "$1" = config ]; then echo all; exit; fi\necho "$1 proxy=$HTTPS_PROXY" >> "{tmp_path}/calls"\n'
+        f'#!/bin/sh\nif [ "$1" = --version ]; then echo 11.21.3; exit; fi\necho "$1 proxy=$HTTPS_PROXY" >> "{tmp_path}/calls"\n'
         f"mkdir -p {target}/node_modules/.bin && cd {target}/node_modules/.bin\n{binaries}"
     )
     _ = (tools / "node").write_text("#!/bin/sh\n")
@@ -561,16 +561,16 @@ def test_an_install_writes_no_report(tmp_path: Path, capsys: pytest.CaptureFixtu
 
 
 def fake_npm(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str, git: str = "all"
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str, npm: str = "11.21.3"
 ) -> Path:
     """A script for npm that installs a Codex of this version below `--prefix`.
 
-    `git` is its setting `allow-git`.
+    `npm` is what it says about its own version.
     """
     tools = tmp_path / "tools"
     tools.mkdir()
     _ = (tools / "npm").write_text(f"""#!/bin/sh
-if [ "$1" = config ]; then echo "{git}"; exit; fi
+if [ "$1" = --version ]; then echo "{npm}"; exit; fi
 echo "$1 $3" >> "{tmp_path}/calls"
 mkdir -p "$3/node_modules/.bin" "$3/node_modules/@openai/codex"
 echo '{{"version": "{version}"}}' > "$3/node_modules/@openai/codex/package.json"
@@ -599,15 +599,23 @@ def test_each_step_of_an_install_runs_alone(
     assert calls.read_text().splitlines() == [f"install {hosts}/codex/0.181.0"]
 
 
+@pytest.mark.parametrize(
+    ("npm", "code"),
+    [("10.9.9", 2), ("11.21.2", 2), ("no version", 2), ("11.21.3", 0), ("12.0.0", 0)],
+)
 def test_an_npm_that_cannot_refuse_a_git_dependency_downloads_nothing(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    npm: str,
+    code: int,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """It would ignore the option, and then run code from the repository of that dependency."""
-    calls = fake_npm(tmp_path, monkeypatch, "0.181.0", git="undefined")
+    calls = fake_npm(tmp_path, monkeypatch, "0.181.0", npm=npm)
     arguments = ["--hosts", str(tmp_path / "hosts"), "--host", "codex=0.181.0"]
-    assert main([*arguments, "--install", "download"]) == 2
-    assert "outcome=NPM_TOO_OLD" in capsys.readouterr().err
-    assert not calls.exists()
+    assert main([*arguments, "--install", "download"]) == code
+    assert ("outcome=NPM_TOO_OLD" in capsys.readouterr().err) == bool(code)
+    assert calls.exists() == (not code)
 
 
 def test_another_downloaded_version_is_not_prepared(

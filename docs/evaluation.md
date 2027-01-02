@@ -3007,11 +3007,12 @@ stops with `NOT_READ_ONLY` when a mount does not become read-only. Only the old 
 
 `bin/live --install download` runs outside, because it needs the registry. It starts no binary of a
 host, and npm runs no script of a package, because `command` in `src/xchglive/install.py` always passes
-`--ignore-scripts` and `--allow-git=none`. The first option is not enough: npm prepares a dependency from a
-Git repository with a second npm in a copy of that repository, and the setting `git` in its `.npmrc` names a
-program that this npm starts. On 2027-01-02 npm 10.9.9 ran such a program with `--ignore-scripts`. npm 11.21.3
-refused the install with `EALLOWGIT`. An npm without the second option would ignore it, so the download then
-rejects with `NPM_TOO_OLD`, and the workflow installs npm 11.21.3. A restored cache holds the result of both install steps and skips them.
+`--ignore-scripts` and `--allow-git=none`. The first option is not enough. When a dependency from a Git
+repository has a script such as `prepare`, npm starts a second npm in a copy of that repository. The setting
+`git` in its `.npmrc` names the program that fetches the next Git dependency. On 2027-01-02 npm 10.9.9 ran such
+a program with `--ignore-scripts`, and npm 11.21.3 refused the install with `EALLOWGIT`. An older npm can ignore
+the second option without an error, so the download rejects each one before 11.21.3 with `NPM_TOO_OLD`, and the
+workflow installs that version. A restored cache holds the result of both install steps and skips them.
 
 Before the command starts, `src/sandboxprobe.py` runs as that user in the same sandbox, in both modes.
 It reads the identity, the groups, and the interfaces of its process. It tries `sudo`, `docker info`,
@@ -3446,7 +3447,7 @@ What can go wrong, and what follows:
 
 | What | The version | The command |
 | --- | --- | --- |
-| npm has no option to refuse a Git dependency, or a sandbox with `bin/live --help` fails, before the first version | nothing is tried | `NPM_TOO_OLD` or `SANDBOX_UNUSABLE`, exit code 2 |
+| npm is older than 11.21.3, or a sandbox with `bin/live --help` fails, before the first version | nothing is tried | `NPM_TOO_OLD` or `SANDBOX_UNUSABLE`, exit code 2 |
 | a sandbox fails later, which `bin/live --help` shows after a command that ends in a wrong way. That sandbox has no file of a host | has no try, and no later version starts | `STOPPED` with `SANDBOX_UNUSABLE`, exit code 1 |
 | `npm` does not get a version in 600 seconds | never runs, and each case counts as `INCONCLUSIVE` with `FAILED`. That is a try | goes on with `DOWNLOAD_FAILED` in `lost`, and ends as `INCOMPLETE`, exit code 1 |
 | `--identify` gives no artifact, or the version took more than half of the free bytes or files of the disk | as above | goes on with `INSTALL_UNREADABLE` in `lost`, and ends as `INCOMPLETE`, exit code 1 |
