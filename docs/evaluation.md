@@ -4163,7 +4163,7 @@ trusts the artifact and the reports to be what the run produced, so hostile code
 and with them a `CONFIRMED` row. It can also swap two runs of one version. It can do that only for the
 versions in `--chosen`, which come from a job that starts no host.
 
-**The workflow.** `.github/workflows/host-drift.yml` runs the three commands on `main`, and only a person starts
+**The workflow.** `.github/workflows/host-drift.yml` runs the four commands on `main`, and only a person starts
 it. Its input `versions` has exact versions, and without them the rules of `choose` apply. Its input `publish` is
 off unless the person turns it on. Then the last job shows in its artifact what it would push, and pushes nothing.
 
@@ -4172,6 +4172,7 @@ off unless the person turns it on. Then the last job shows in its artifact what 
 | `discover` | read the repository | asks the registry, and fixes the time, the versions, and the commit of the record for the other jobs |
 | `run`, one for each host | read the repository | runs the hosts in sandboxes, and leaves a transcript and a log |
 | `publish` | write to the repository | starts no host. It judges the transcripts again, commits the new files, and pushes to `host-record` |
+| `notify`, only with `publish` on | write issues | reads the published record, and opens an issue for what a person must see |
 
 Code of a host runs only in `run`, so these rules keep it from the record:
 
@@ -4199,6 +4200,14 @@ through a pull request, and `host-record` refuses a force-push and a deletion.
 the other, so a transcript that is refused holds back no other host. It fails after the push when a transcript was
 refused or did not arrive, when a case is withheld, or when a row contradicts the record. A regression does not
 make it fail, because that is a result.
+
+`bin/drift notice` gives `notify` its issues, and it reads the whole record each time. There is one issue for each
+host, version, and scope of a regression, and one for the withheld cases of a version. A withheld case that got a
+result later has none, unless a run contradicted the record. An `UNSTABLE` case has none either, because a run of
+that version also did what the case expects. An issue that is there, open or closed, is never opened again or
+changed, also when another case joins it later. Only an issue of `github-actions[bot]` counts, because a marker from
+anybody else could hide a regression. The text has names from closed sets, case names, versions, and the page of the
+run. It leaves out the text of each hook, because a host writes that.
 
 The steps of `publish` are in `src/publishrecord.sh`, and `tests/test_drift_workflow.py` runs them on a repository
 of its own. It also reads the workflow file and checks the rules above.
