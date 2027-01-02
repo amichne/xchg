@@ -1,0 +1,36 @@
+{
+  "mcpServers": {
+    "index": {
+      "command": "index-server",
+      "args": [
+        "index",
+        "inline"
+      ],
+      "env": {}
+    },
+    "notes": {
+      "command": "index-server",
+      "args": [
+        "notes",
+        "default"
+      ],
+      "env": {}
+    },
+    "search": {
+      "command": "index-server",
+      "args": [
+        "search",
+        "named"
+      ],
+      "env": {}
+    },
+    "last": {
+      "command": "index-server",
+      "args": [
+        "last",
+        "inline"
+      ],
+      "env": {}
+    }
+  }
+}

@@ -137,8 +137,6 @@ def test_two_files_of_claude_become_one(target: HookHost, tmp_path: Path) -> Non
 STORED: dict[str, tuple[HookHost, JsonObject, HookHost]] = {
     "beside a name, for Claude": (CODEX, NAMED, CLAUDE),
     "beside a name, for Copilot": (CODEX, NAMED, COPILOT),
-    "beside an empty object, for Claude": (CODEX, {"mcpServers": {}}, CLAUDE),
-    "beside an empty object, for Copilot": (CODEX, {"mcpServers": {}}, COPILOT),
 }
 
 
@@ -150,6 +148,12 @@ def test_a_server_that_only_the_target_would_start_rejects(name: str, tmp_path: 
         _ = HOSTS[target].project(source, tmp_path)
     assert refused.value.code == "STORED_SERVERS"
     assert DEFAULT in refused.value.message
+
+
+@pytest.mark.parametrize("target", [CLAUDE, COPILOT])
+def test_an_empty_object_of_codex_starts_no_server(target: HookHost, tmp_path: Path) -> None:
+    source = plugin(tmp_path, CODEX, {"mcpServers": {}}, {DEFAULT: servers("a")})
+    assert joined(HOSTS[target].project(source, tmp_path), target) == {}
 
 
 @pytest.mark.parametrize("target", [CODEX, COPILOT])
@@ -306,10 +310,21 @@ def test_claude_falls_back_when_it_cannot_start_the_named_server(
     assert not [f for f in projection.findings if f.subject == OTHER and "one file" in f.detail]
 
 
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"type": "ws", "url": "wss://a.example"},
+        {"type": "http", "url": ""},
+        {"type": "sse", "url": ""},
+    ],
+    ids=["ws", "empty http", "empty sse"],
+)
 @pytest.mark.parametrize("target", [CODEX, COPILOT])
-def test_a_server_that_claude_replaces_is_named(target: HookHost, tmp_path: Path) -> None:
-    """Claude accepts the type `ws`, so it does not start the one of `.mcp.json`."""
-    named = {"mcpServers": {"a": {"type": "ws", "url": "wss://a.example"}}}
+def test_a_server_that_claude_replaces_is_named(
+    target: HookHost, entry: Json, tmp_path: Path
+) -> None:
+    """Claude accepts the type `ws` and an empty URL, so it does not start the one of `.mcp.json`."""
+    named: Json = {"mcpServers": {"a": entry}}
     stored = {DEFAULT: servers("a", "b"), OTHER: json.dumps(named)}
     projection = HOSTS[target].project(plugin(tmp_path, CLAUDE, NAMED, stored), tmp_path)
     assert set(joined(projection, target)) == {"b"}

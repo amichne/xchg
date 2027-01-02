@@ -1,0 +1,20 @@
+{
+  "name": "review-kit",
+  "version": "0.1.0",
+  "description": "Start each server and record how it started.",
+  "mcpServers": [
+    {
+      "program": {
+        "command": "${CLAUDE_PLUGIN_ROOT}/servers/serve",
+        "args": [
+          "program"
+        ],
+        "env": {
+          "DATA": "${CLAUDE_PLUGIN_ROOT}/servers/data.txt",
+          "XCHG_LIVE_LOG": "${XCHG_LIVE_LOG}"
+        }
+      }
+    },
+    "./servers/more.json"
+  ]
+}

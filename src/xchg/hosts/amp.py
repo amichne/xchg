@@ -252,7 +252,7 @@ class Amp:
                 build.note("", Code.DROPPED, field, "Amp catalogs have no such field")
         build.dropped("", market.extensions, Redundant())
         entries: list[Json] = []
-        for plugin in market.plugins:
+        for plugin in build.plugins(root):
             entry = self._project_plugin(build, market, plugin, root)
             if entry is not None:
                 entries.append(entry)

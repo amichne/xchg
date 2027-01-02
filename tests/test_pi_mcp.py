@@ -159,28 +159,14 @@ def test_every_server_of_the_cases_is_in_the_package_or_has_a_finding() -> None:
     assert seen
 
 
-def test_a_server_that_the_manifest_of_claude_states_too_is_lost(tmp_path: Path) -> None:
-    root = claude_market(tmp_path, ("a", {"x": RUN, "y": RUN}))
-    manifest: JsonObject = {"name": "a", "mcpServers": {"x": {"command": "other"}}}
-    _ = (root / "a/.claude-plugin/plugin.json").write_bytes(dumps(manifest))
-    found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
-    (lost,) = (one for one in found.findings if one.subject == ".mcp.json:x")
-    assert lost.code is Code.DROPPED
-    assert "`mcpServers` field" in lost.detail
-    assert list(json.loads(found.files[".pi/tools/a/.mcp.json"].data)["mcpServers"]) == ["y"]
-
-
-@pytest.mark.parametrize("named", [False, True], ids=["object", "path"])
-def test_a_catalog_entry_replaces_a_server_when_there_is_no_manifest(
-    tmp_path: Path, *, named: bool
-) -> None:
+def test_a_catalog_entry_replaces_a_server_when_there_is_no_manifest(tmp_path: Path) -> None:
     """Claude then reads `mcpServers` of the entry beside `.mcp.json`, and the entry wins."""
     root = claude_market(tmp_path, ("a", {"x": {**RUN, "cwd": "bin"}, "y": RUN}))
     (root / "a/.claude-plugin/plugin.json").unlink()
     _ = (root / "a/more.json").write_bytes(dumps({"mcpServers": {"x": RUN}}))
     path = root / ".claude-plugin/marketplace.json"
     market = json.loads(path.read_bytes())
-    market["plugins"][0]["mcpServers"] = "./more.json" if named else {"x": {"command": "other"}}
+    market["plugins"][0]["mcpServers"] = "./more.json"
     _ = path.write_bytes(dumps(market))
     found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
     assert list(json.loads(found.files[".pi/tools/a/.mcp.json"].data)["mcpServers"]) == ["y"]
@@ -336,24 +322,16 @@ def test_both_mcp_files_of_a_package_start_on_each_later_host(target: str, tmp_p
     assert sorted(started) == ["x", "y", "z"]
 
 
-def test_each_item_of_the_manifest_can_take_a_name(tmp_path: Path) -> None:
-    root = claude_market(tmp_path, ("a", {"x": RUN}))
-    inline: list[Json] = [{"x": RUN}, {"x": {"url": "https://example.com/mcp"}}]
-    manifest: JsonObject = {"name": "a", "mcpServers": inline}
-    _ = (root / "a/.claude-plugin/plugin.json").write_bytes(dumps(manifest))
-    found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
-    assert json.loads(found.files[".pi/tools/a/.mcp.json"].data) == {"mcpServers": {}}
-
-
 @pytest.mark.parametrize(
     ("value", "data", "kept"),
     [
         ("./more.json", None, True),
         ("./more.json", b"{", False),
         ("./more.mcpb", b"PK", False),
-        (["./more.json"], None, False),
+        (["./more.json"], None, True),
+        (["./more.mcpb"], None, False),
     ],
-    ids=["absent", "broken", "bundle", "in a list"],
+    ids=["absent", "broken", "bundle", "in a list", "a bundle in a list"],
 )
 def test_only_an_absent_file_that_the_manifest_names_replaces_no_server(
     value: Json, data: bytes | None, tmp_path: Path, *, kept: bool
@@ -367,14 +345,3 @@ def test_only_an_absent_file_that_the_manifest_names_replaces_no_server(
     found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
     servers = json.loads(found.files[".pi/tools/a/.mcp.json"].data)["mcpServers"]
     assert list(servers) == (["x"] if kept else [])
-
-
-def test_a_named_file_that_claude_owns_puts_the_servers_in_doubt(tmp_path: Path) -> None:
-    root = claude_market(tmp_path, ("a", {"x": RUN}))
-    path = "./.claude-plugin/servers.json"
-    manifest: JsonObject = {"name": "a", "mcpServers": [path]}
-    _ = (root / "a/.claude-plugin/plugin.json").write_bytes(dumps(manifest))
-    _ = (root / "a/.claude-plugin/servers.json").write_bytes(dumps({"x": RUN}))
-    found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
-    (lost,) = (f for f in found.findings if f.subject == ".mcp.json:x")
-    assert "cannot read" in lost.detail

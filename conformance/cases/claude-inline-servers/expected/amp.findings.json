@@ -1,0 +1,26 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Amp catalogs have no such field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": ".mcp.json",
+    "detail": "Amp bundles do not register MCP components"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json:index",
+    "detail": "The output has the server of claude.manifest.mcpServers[0] with this name, as its host takes that one"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": "claude.manifest.mcpServers",
+    "detail": "amp does not read this field, so .mcp.json has its servers"
+  }
+]

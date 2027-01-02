@@ -1,0 +1,30 @@
+{
+  "name": "index-kit",
+  "version": "1.0.0",
+  "description": "Code index",
+  "mcpServers": [
+    {
+      "index": {
+        "command": "index-server",
+        "args": [
+          "index",
+          "inline"
+        ]
+      }
+    },
+    "./servers.json",
+    {
+      "events": {
+        "type": "ws",
+        "url": "wss://example.com/events"
+      },
+      "last": {
+        "command": "index-server",
+        "args": [
+          "last",
+          "inline"
+        ]
+      }
+    }
+  ]
+}

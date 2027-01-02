@@ -1,0 +1,20 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "index-kit",
+      "path": ".pi/example-tools/index-kit",
+      "files": {
+        ".mcp.json": "sha256:094b2ef47378fa0afbfdf3f10b02a30f267fa0a6a12279d25de183d5dc2bcc27",
+        "package.json": "sha256:b3fa3dedde0d8f17ee7a24725a74e344efe949017a8fed4ecfe6148c8e7f73c4",
+        "servers.json": "sha256:92bcb10dc39015fc603d13fef83fe854bd19b01b150b0611b5bf83f98531980e",
+        "xchg/extension.mjs": "sha256:7232ed6739009e3788b7d640c37f1bbe090b60d05efc912eb7424b073b6bb12a",
+        "xchg/plugin.json": "sha256:ddabdb781a81464ae4fd2fc1c86d9366358db24f227b0b984947ed9638a00fbd"
+      },
+      "executables": []
+    }
+  ]
+}
