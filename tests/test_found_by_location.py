@@ -372,3 +372,17 @@ def test_no_projection_writes_a_path_without_a_dot_for_claude(tmp_path: Path) ->
     with pytest.raises(Rejected) as outcome:
         _ = HOSTS["claude"].project(ir.Marketplace("claude", "tools", (plugin,)), tmp_path)
     assert outcome.value.code == "UNSUPPORTED_SERVERS"
+
+
+@pytest.mark.parametrize("target", ["claude", "codex"])
+@pytest.mark.parametrize("origin", HOSTS)
+def test_a_composed_plugin_needs_a_component_for_its_mcp_file(
+    origin: str, target: str, tmp_path: Path
+) -> None:
+    write(tmp_path, "source/mcp.json", {"mcpServers": {"x": {"command": "x"}}})
+    plugin = ir.Plugin(
+        "kit", ir.ComposedSource(), files=(ir.FileRef(".mcp.json", "source/mcp.json"),)
+    )
+    with pytest.raises(Rejected, match="no component names it") as outcome:
+        _ = HOSTS[target].project(ir.Marketplace(origin, "tools", (plugin,)), tmp_path)
+    assert outcome.value.code == "STORED_SERVERS"
