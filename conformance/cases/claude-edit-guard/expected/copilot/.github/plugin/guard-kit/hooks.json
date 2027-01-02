@@ -9,12 +9,12 @@
       },
       {
         "type": "command",
-        "bash": "${PLUGIN_ROOT}/hooks/guard.sh",
+        "bash": "${PLUGIN_ROOT}/hooks/guard.sh 2",
         "matcher": "Edit|Write"
       },
       {
         "type": "command",
-        "bash": "${PLUGIN_ROOT}/hooks/guard.sh",
+        "bash": "${PLUGIN_ROOT}/hooks/guard.sh 3",
         "matcher": "Edit|Write"
       }
     ]

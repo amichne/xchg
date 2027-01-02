@@ -20,18 +20,6 @@
             "command": "sh \"${XCHG_PLUGIN_ROOT}/hooks/context.sh\""
           },
           {
-            "event": "SESSION_START",
-            "payload": "SNAKE_CASE",
-            "sources": {
-              "type": "ONLY",
-              "names": [
-                "STARTUP",
-                "COMPACT"
-              ]
-            },
-            "command": "sh \"${XCHG_PLUGIN_ROOT}/hooks/context.sh\""
-          },
-          {
             "event": "PROMPT_SUBMIT",
             "payload": "SNAKE_CASE",
             "command": "sh \"${XCHG_PLUGIN_ROOT}/hooks/context.sh\"",

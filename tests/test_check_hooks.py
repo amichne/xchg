@@ -19,7 +19,7 @@ from xchg.normal import check
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from xchg.jsonvalue import Json
+    from xchg.jsonvalue import Json, JsonObject
 
 CASES = ROOT / "conformance/cases"
 HOSTED = [case for case in INGEST_CASES if case_spec(case)[0] in set(HookHost)]
@@ -33,7 +33,7 @@ def unread(case: Path) -> list[tuple[str, str, str]]:
 def entry(feature: str) -> str:
     return (
         f"UNMODELED {feature}: xchg does not model this part, so a projection to another host "
-        "with hook files drops the entry"
+        "with hook files drops each hook that has it"
     )
 
 
@@ -59,7 +59,6 @@ def test_check_reports_each_unread_part_of_each_codex_hook_file() -> None:
             entry("EXTRA_FIELD"),
         ),
         ("notes", f"{turn}.description", FIELD),
-        ("notes", f"{turn}:Stop[0].hooks", entry("SEVERAL_COMMANDS")),
     ]
 
 
@@ -91,6 +90,41 @@ def codex_tree(root: Path, name: str, data: bytes) -> Path:
 
 def hook_file(hooks: Json) -> bytes:
     return dumps({"hooks": hooks})
+
+
+def test_check_says_that_only_the_last_of_equal_commands_can_convert(tmp_path: Path) -> None:
+    source = tmp_path / "input"
+    _ = shutil.copytree(CASES / "claude-basic/input", source)
+    hook: Json = {"type": "command", "command": "true"}
+    (file,) = source.rglob("hooks.json")
+    _ = file.write_bytes(hook_file({"Stop": [{"hooks": [hook]}, {"hooks": [hook]}]}))
+    found = [f for f in check(HOSTS["claude"], source).findings if f.code is Code.UNREAD]
+    assert [(f.subject, f.detail) for f in found] == [
+        (
+            "hooks/hooks.json:Stop[0].hooks[0].command",
+            "UNMODELED REPEATED_COMMAND: the host runs equal commands for one event only once, "
+            "and this one does not convert",
+        )
+    ]
+
+
+def test_both_commands_name_the_hooks_of_an_event_that_claude_refuses(tmp_path: Path) -> None:
+    source = tmp_path / "input"
+    _ = shutil.copytree(CASES / "claude-basic/input", source)
+    hook: JsonObject = {"type": "command", "command": "true"}
+    (file,) = source.rglob("hooks.json")
+    _ = file.write_bytes(
+        hook_file({"Stop": [{"hooks": [hook]}, {"hooks": [{**hook, "if": None}]}]})
+    )
+    why = "no hook of this event, because it refuses a value of the file"
+    claude = HOSTS["claude"]
+    (unread,) = (f for f in check(claude, source).findings if "REFUSED_EVENT" in f.detail)
+    assert (unread.code, unread.subject) == (Code.UNREAD, "hooks/hooks.json:Stop[0]")
+    assert why in unread.detail
+    crossed = HOSTS["codex"].project(claude.ingest(source), source).findings
+    (dropped,) = (f for f in crossed if "REFUSED_EVENT" in f.detail)
+    assert (dropped.code, dropped.subject) == (Code.DROPPED, "hooks/hooks.json:Stop[0]")
+    assert why in dropped.detail
 
 
 @pytest.mark.parametrize(

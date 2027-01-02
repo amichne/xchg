@@ -1,0 +1,47 @@
+{
+  "source": "claude",
+  "target": "codex",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "REFUSED_EVENT",
+        "where": "PreToolUse[0]"
+      }
+    },
+    {
+      "position": 1,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "EXTRA_FIELD",
+        "where": "PreToolUse[1].hooks[0].onFailure"
+      }
+    },
+    {
+      "position": 2,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "REFUSED_EVENT",
+        "where": "UserPromptSubmit[0]"
+      }
+    },
+    {
+      "position": 3,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "HOOK_TYPE",
+        "where": "UserPromptSubmit[0].hooks[1]"
+      }
+    },
+    {
+      "position": 4,
+      "outcome": "SAME"
+    }
+  ]
+}

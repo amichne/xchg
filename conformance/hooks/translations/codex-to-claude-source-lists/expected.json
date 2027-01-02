@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "true"
+            "command": "true 2"
           }
         ]
       },
@@ -24,7 +24,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "true"
+            "command": "true 3"
           }
         ]
       },
@@ -33,7 +33,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "true"
+            "command": "true 4"
           }
         ]
       }

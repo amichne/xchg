@@ -20,18 +20,22 @@ import pytest
 
 from xchg.https import (
     BrokenOff,
+    Etag,
     Fetched,
     HttpStatus,
     Insecure,
     Limits,
+    NoEtag,
     NoTls,
     Phase,
+    Request,
     Server,
     TimedOut,
     TooLarge,
     Unreachable,
     get,
 )
+from xchg.jsonvalue import Rejected
 from xchglive.registry import LIMITS, asked, npm_registry
 
 if TYPE_CHECKING:
@@ -552,7 +556,9 @@ Server: cloudflare
 )
 def test_the_head_of_a_usual_answer_is_read(rest: bytes) -> None:
     with serving(OK + NPM_HEAD + rest) as peer:
-        assert get(at(peer), ASKED, ROOMY) == Fetched(b"{}")
+        assert get(at(peer), ASKED, ROOMY) == Fetched(
+            b"{}", Etag('W/"0123456789abcdef0123456789abcdef"')
+        )
 
 
 @pytest.mark.parametrize(
@@ -645,3 +651,31 @@ def test_each_failure_says_its_cause_in_one_line() -> None:
         ): "out of time in the document: 30 s for each wait, 120 s in all",
     }
     assert {failure: str(failure) for failure in failures} == failures
+
+
+def test_a_known_state_goes_into_the_request_and_304_is_its_answer() -> None:
+    with serving(b"HTTP/1.1 304 Not Modified\r\n\r\n") as peer:
+        request = Request("/a", "application/json", "xchg", Etag('"one"'))
+        assert get(at(peer), request, ROOMY) == HttpStatus(304)
+    assert peer.request.decode().split("\r\n")[5:7] == ['If-None-Match: "one"', "Connection: close"]
+
+
+@pytest.mark.parametrize(
+    "lines", [b"ETag: one\r\n", b'ETag: "\xe9"\r\n', b'ETag: "a"\r\nETag: "a"\r\n', b""]
+)
+def test_a_tag_that_is_not_plain_counts_as_none(lines: bytes) -> None:
+    with serving(SIZED + lines + b"\r\n{}") as peer:
+        assert get(at(peer), ASKED, ROOMY) == Fetched(b"{}", NoEtag())
+
+
+@pytest.mark.parametrize("text", ["a\r\nX: y", "a\nb", "\u00e9", "", " a"])
+def test_no_part_of_a_request_can_add_a_line(text: str) -> None:
+    for parts in (
+        (f"/{text}", "a", "a") if text else ("", "a", "a"),
+        ("/", text, "a"),
+        ("/", "a", text),
+    ):
+        with pytest.raises(Rejected, match="cannot be a part of a request"):
+            _ = Request(*parts)
+    with pytest.raises(Rejected, match="is not an entity tag"):
+        _ = Etag(text)
