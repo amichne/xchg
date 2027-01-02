@@ -8,7 +8,7 @@
       "name": "release-kit",
       "path": "plugins/release-kit",
       "files": {
-        ".claude-plugin/plugin.json": "sha256:35219f64d7d233ff0af8bd3bdfcf7d23bb3237d3ed085f85b6480382c5a70ef8",
+        ".claude-plugin/plugin.json": "sha256:973739be2c3c2830d28eb944b5cabb734501abb4792061b4678f1ac3d1523cf9",
         "skills/context/SKILL.md": "sha256:7fb0e03cf296065249c2a68fbdb7ac6a876efdcab5e5d6024ab870ef7cea46c0",
         "skills/context/skill.json": "sha256:4f1ec122f629594676be533e22c77f2053b962569c8e8eb9e1238b1070b1dbac",
         "skills/deploy/SKILL.md": "sha256:100a394beda4f3b49224bb964175d2c21c370d8b5b09374c016a849f81059c0a",

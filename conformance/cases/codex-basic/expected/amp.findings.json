@@ -14,12 +14,6 @@
   {
     "plugin": "notes",
     "code": "DROPPED",
-    "subject": "codex.entry.category",
-    "detail": "No amp field holds this codex value"
-  },
-  {
-    "plugin": "notes",
-    "code": "DROPPED",
     "subject": "codex.entry.policy",
     "detail": "No amp field holds this codex value"
   },
@@ -46,5 +40,29 @@
     "code": "DROPPED",
     "subject": "license",
     "detail": "Amp bundles have no such field"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.brandColor",
+    "detail": "No amp field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.category",
+    "detail": "No amp field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.defaultPrompts",
+    "detail": "No amp field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.displayName",
+    "detail": "No amp field holds this value"
   }
 ]

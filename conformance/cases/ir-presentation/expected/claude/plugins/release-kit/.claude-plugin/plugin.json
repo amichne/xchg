@@ -1,0 +1,7 @@
+{
+  "name": "release-kit",
+  "version": "1.0.0",
+  "description": "Draft the notes of a release.",
+  "homepage": "https://example.com/release-kit",
+  "displayName": "Release Notes"
+}

@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "origin": "codex",
   "name": "example-tools",
   "extensions": {
@@ -20,6 +20,9 @@
         "path": ".agents/plugins/release-kit"
       },
       "version": "1.0.0",
+      "presentation": {
+        "displayName": "Release Kit"
+      },
       "extensions": {
         "codex": {
           "entry": {
@@ -33,9 +36,7 @@
             "skills": [
               "./abilities/"
             ],
-            "interface": {
-              "displayName": "Release Kit"
-            }
+            "interface": {}
           }
         }
       }

@@ -96,6 +96,26 @@ function component(raw: Mapping): Ir.Component =
 function file(raw: Mapping): Ir.FileRef =
   Document.checked(raw, List("path", "source")).toTyped(Ir.FileRef)
 
+function presentation(raw: Mapping): Ir.Presentation = (
+  Document
+    .checked(
+      raw,
+      List(
+        "displayName",
+        "category",
+        "brandColor",
+        "defaultPrompts",
+        "privacyPolicy",
+        "termsOfService",
+      ),
+    )
+    .toTyped(Ir.Presentation)
+) {
+  defaultPrompts = new Listing<Ir.NonEmpty> {
+    for (p in Document.array(Document.stated(raw, "defaultPrompts", new Listing {}))) { p }
+  }
+}
+
 function plugin(raw: Mapping): Ir.Plugin = (
   Document.checked(
     raw,
@@ -109,6 +129,7 @@ function plugin(raw: Mapping): Ir.Plugin = (
       "repository",
       "license",
       "keywords",
+      "presentation",
       "components",
       "files",
       "extensions",
@@ -120,6 +141,8 @@ function plugin(raw: Mapping): Ir.Plugin = (
   keywords = new Listing<Ir.NonEmpty> {
     for (k in Document.array(Document.stated(raw, "keywords", new Listing {}))) { k }
   }
+  presentation =
+    if (raw.getOrNull("presentation") == null) null else module.presentation(raw["presentation"])
   components = new Listing<Ir.Component> {
     for (c in Document.array(Document.stated(raw, "components", new Listing {}))) { component(c) }
   }

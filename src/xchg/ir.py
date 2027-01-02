@@ -13,6 +13,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, ClassVar
 
 from xchg import governs, hookbinding
+from xchg import presentation as presented
 from xchg.jsonvalue import (
     MAX_DEPTH,
     Json,
@@ -37,9 +38,10 @@ if TYPE_CHECKING:
 
     from xchg.governs import GovernedAction
     from xchg.hookbinding import Binding
+    from xchg.presentation import Presentation
 
 TYPE = "XCHG_MARKETPLACE"
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 MAX_IR_DEPTH = MAX_DEPTH + 5
 """The depth of the deepest IR that ingest prints.
 
@@ -304,6 +306,7 @@ class Plugin:
     repository: str | None = None
     license: str | None = None
     keywords: tuple[str, ...] = ()
+    presentation: Presentation | None = None
     components: tuple[Component, ...] = ()
     files: tuple[FileRef, ...] = ()
     extensions: JsonObject = field(default_factory=dict[str, Json])
@@ -311,6 +314,12 @@ class Plugin:
     def __post_init__(self) -> None:
         admit_preloads(self.name, self.of(Agent), {skill.name for skill in self.of(Skill)})
         _admit_hook_paths(self)
+        if self.presentation is not None and isinstance(self.source, RemoteSource):
+            raise Rejected(
+                "INVALID_SHAPE",
+                f"{self.name}: the files of a REMOTE plugin state its presentation, and xchg "
+                "writes none of them",
+            )
 
     def of[C: Component](self, kind: type[C]) -> tuple[C, ...]:
         return tuple(c for c in self.components if isinstance(c, kind))
@@ -558,6 +567,8 @@ def _plugin_json(plugin: Plugin) -> JsonObject:
     _optional(result, "repository", plugin.repository)
     _optional(result, "license", plugin.license)
     _optional(result, "keywords", list(plugin.keywords))
+    stated = plugin.presentation
+    _optional(result, "presentation", None if stated is None else presented.encode(stated))
     _optional(result, "components", [_component_json(c) for c in plugin.components])
     _optional(result, "files", [{"path": f.path, "source": f.source} for f in plugin.files])
     _optional(result, "extensions", plugin.extensions)
@@ -640,6 +651,7 @@ def _plugin(value: Json, where: str) -> Plugin:
             "repository",
             "license",
             "keywords",
+            "presentation",
             "components",
             "files",
             "extensions",
@@ -656,6 +668,11 @@ def _plugin(value: Json, where: str) -> Plugin:
         repository=optional_text(raw, "repository", where),
         license=optional_text(raw, "license", where),
         keywords=texts(raw.get("keywords", []), where + ".keywords"),
+        presentation=(
+            None
+            if raw.get("presentation") is None
+            else presented.decode(raw.get("presentation"), where + ".presentation")
+        ),
         components=distinct_paths(
             tuple(
                 _component(item, f"{where}.components[{i}]")

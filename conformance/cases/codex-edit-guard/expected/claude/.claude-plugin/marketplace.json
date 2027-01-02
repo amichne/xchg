@@ -7,7 +7,8 @@
     {
       "name": "guard-kit",
       "source": "./plugins/guard-kit",
-      "description": "Check each file edit before it runs."
+      "description": "Check each file edit before it runs.",
+      "category": "Productivity"
     }
   ]
 }

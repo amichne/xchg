@@ -1,0 +1,26 @@
+[
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.brandColor",
+    "detail": "No claude field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.defaultPrompts",
+    "detail": "No claude field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.privacyPolicy",
+    "detail": "No claude field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.termsOfService",
+    "detail": "No claude field holds this value"
+  }
+]

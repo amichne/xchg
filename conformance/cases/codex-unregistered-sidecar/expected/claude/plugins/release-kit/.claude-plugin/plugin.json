@@ -1,5 +1,6 @@
 {
   "name": "release-kit",
   "version": "1.0.0",
-  "description": "Release procedures"
+  "description": "Release procedures",
+  "displayName": "Release kit"
 }

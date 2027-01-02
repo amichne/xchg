@@ -14,12 +14,6 @@
   {
     "plugin": "notes",
     "code": "DROPPED",
-    "subject": "codex.entry.category",
-    "detail": "No claude field holds this codex value"
-  },
-  {
-    "plugin": "notes",
-    "code": "DROPPED",
     "subject": "codex.entry.policy",
     "detail": "No claude field holds this codex value"
   },
@@ -28,5 +22,17 @@
     "code": "DROPPED",
     "subject": "codex.manifest.interface",
     "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.brandColor",
+    "detail": "No claude field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.defaultPrompts",
+    "detail": "No claude field holds this value"
   }
 ]

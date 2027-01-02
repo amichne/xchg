@@ -14,12 +14,6 @@
   {
     "plugin": "guard-kit",
     "code": "DROPPED",
-    "subject": "codex.entry.category",
-    "detail": "No claude field holds this codex value"
-  },
-  {
-    "plugin": "guard-kit",
-    "code": "DROPPED",
     "subject": "codex.entry.policy",
     "detail": "No claude field holds this codex value"
   },

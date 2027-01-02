@@ -11,7 +11,8 @@
       "name": "release-kit",
       "source": "release-kit",
       "version": "1.0.0",
-      "description": "Release helpers."
+      "description": "Release helpers.",
+      "category": "Productivity"
     }
   ]
 }

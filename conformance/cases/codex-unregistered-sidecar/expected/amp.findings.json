@@ -20,7 +20,7 @@
   {
     "plugin": "release-kit",
     "code": "DROPPED",
-    "subject": "codex.manifest.interface",
-    "detail": "No amp field holds this codex value"
+    "subject": "presentation.displayName",
+    "detail": "No amp field holds this value"
   }
 ]
