@@ -1421,7 +1421,8 @@ component of the IR. It reports one `UNREAD` finding for each value that `parse`
 projection to another of these three hosts reports it as `DROPPED` with the same subject.
 
 - The detail has `UNMODELED` and the feature, such as `POWERSHELL` or `EXTRA_FIELD`.
-- A part of a hook makes the whole entry unread, and the subject names the first such part.
+- A part of a command makes that command unread, and the subject names its first such part. A reason that is
+  about the whole entry comes once.
 - A field of the file that belongs to no hook is a value of its own. It stays in the file on another
   host only when something else uses the file.
 - A hook that reads as `SpellingOnly` or `Respelled` has no finding, because a binding states it.
@@ -1437,7 +1438,7 @@ projection to another of these three hosts reports it as `DROPPED` with the same
 
 A consumer who allows no `UNREAD` finding has a build that refuses each hook outside the model in
 the files of the `HOOKS` components. The exit code of `check` stays 0 with findings, so the build
-must read them. The `codex-unread-hooks` case has three `UNREAD` findings in two files.
+must read them. The `codex-unread-hooks` case has two `UNREAD` findings in two files.
 
 ### Hooks of a Claude entry
 
@@ -1922,8 +1923,8 @@ one line. A binding without one of these two leaves the field out; null is not l
 `${XCHG_PLUGIN_ROOT}`, or `$XCHG_PLUGIN_ROOT`, stands for the plugin's directory in a command.
 
 `src/xchg/nativehooks.py` reads and writes the hook files of Claude, Codex, and Copilot.
-`parse` gives each entry as a binding with a report of what `render` would change in it, or names
-the first feature that a binding cannot hold. `render` gives a file with a note for each matcher
+`parse` gives each command of an entry as a binding with a report of what `render` would change in it, or
+names the first feature that a binding cannot hold. `render` gives a file with a note for each matcher
 that does not surely cover its tool, or refuses and names what the host cannot state.
 `src/xchg/hooktranslate.py` turns the file of one host into the file of another, and a projection
 between these hosts calls it. No evidence
@@ -2226,7 +2227,8 @@ Claude and Codex with the payload only, because both can list the two sources. A
 belongs to a spelling of its event, so a tool before whose call the host never sends the payload is
 named beside that payload. A file states each spelling of an event once, so entries of one spelling
 around another one do not fit into a file in their order. `render` refuses them with `SplitEvent`,
-which names the event and its payload. The two spellings of one event on Copilot are two keys, so a
+which names the event and its payload. For Claude it refuses a command that
+an equal one before it has for the same event with `RepeatedCommand`. The two spellings of one event on Copilot are two keys, so a
 file can hold both.
 
 `translate` in `src/xchg/hooktranslate.py` takes a source host, a target host, and the source file.
@@ -2238,7 +2240,7 @@ position. One entry that the target cannot hold does not stop the others:
 | `Same` | The target file holds the entry, and the table states no difference in its meaning |
 | `Changed` | The target file holds the entry, but its hook can do something else there; `differences` has at least one of those below |
 | `Dropped` with `Unmodeled` | `parse` found no binding for the entry, and the reason names the feature |
-| `Dropped` with `NotWritten` | The target cannot hold a needed part of the binding, and the reason has the whole refusal, such as each missing row |
+| `Dropped` with `NotWritten` | The target cannot hold a needed part of the binding, and the reason has the whole refusal, such as each missing row or an equal command that the file has |
 
 | Difference | Meaning |
 | --- | --- |
@@ -2651,7 +2653,8 @@ the source registers and that the IR has as a `HOOKS` component.
 projection takes these bytes before it changes any file, and it takes each path once, also when
 several components name it. When several files become one, it groups their hooks by event. The
 events stand in the order in which the files first name them, and the hooks of one event in the
-order of the files. So no hook is lost because of another file.
+order of the files. So a hook is lost because of another file only when that one has an equal command for
+the same event, and the target would not run both as the source does.
 
 | Target | One hook file | Several hook files |
 | --- | --- | --- |
@@ -2671,7 +2674,7 @@ with the place of the entry:
 | `Same` | none | none |
 | `Changed` | `REWRITTEN` | each difference by its code, with its values |
 | `Dropped` with `Unmodeled` | `DROPPED` | `UNMODELED` and the feature; the subject names the part |
-| `Dropped` with `NotWritten` | `DROPPED` | `MISSING_ROWS` and each row, or `SPLIT_EVENT` and the event |
+| `Dropped` with `NotWritten` | `DROPPED` | `MISSING_ROWS` and each row, or `SPLIT_EVENT` or `REPEATED_COMMAND` and the event |
 
 The codes are those of `case.json` in `conformance/hooks/translations`. A command that names the
 root variable gets the target's spelling, and the file has a `REWRITTEN` finding for that.
@@ -2746,8 +2749,76 @@ These limits apply:
   A projection to the same host copies such a file, and `check` rejects it with the same code.
 - A hook file that states no hook, such as `{"hooks": {}}`, stays a registered file that states none.
   An event without an entry is not written.
-- An entry with several commands is dropped as `UNMODELED` `SEVERAL_COMMANDS`, because a binding
-  holds one command.
+- An entry with several commands gives a binding for each, and the target file has an entry for each. The
+  host of the source starts each one: Claude Code 2.1.358 and Codex 0.180.0 ran both commands of a
+  `PreToolUse` entry in the [tool-hook cases](#a-hook-that-fails-before-a-tool) on 2027-01-02. In the cases
+  one command passes and the other blocks. No run covers two that answer with different JSON. The hook file
+  itself stays a file in the IR, because `render` would write another layout.
+- Equal commands for one event are one hook where the host runs them once. These are runs by hand with
+  `bin/live` on 2027-01-02, with two equal commands for each of the four modeled events, in one entry and in
+  two:
+
+  | Host | The equal commands that ran |
+  | --- | --- |
+  | Claude Code 2.1.358 | the last one that the event starts, in one entry and in two |
+  | Codex 0.180.0 | each one |
+  | Copilot 1.0.129 and Pi 1.12.0, which got an entry or a binding for each | each one |
+
+  That it is the last one is from `PreToolUse` with the timeouts 1 and 60 in both orders and a command that
+  takes 4 seconds. With the matchers `Bash` and `Bash|Edit`, or `startup` and `startup|resume`, one event starts
+  both and the last one ran. With `Bash` and `Edit` both stay. Another timeout, status, `async` or `shell` makes
+  no second hook, and another `if` or `args` does.
+
+  From Claude, a command that an equal one replaces is `UNMODELED REPEATED_COMMAND`. Of two that one event starts,
+  the one with more session sources converts, whichever is last, because the other one would lose starts. Of two
+  with equally many it is the last one. When a later one with the same matcher has no binding, none converts. When
+  its matcher has another text, the earlier one converts: the command still runs once, but with the fields of
+  the earlier one.
+
+  A target file gets the first of equal commands, and each later one is dropped with `REPEATED_COMMAND`, in two
+  cases. Claude would leave one of them out without a word, so a later hook is lost with the session sources that
+  only it has. Copilot has no filter for session sources. When one of two equal session starts names its sources,
+  Copilot would start both for each start, and the source starts only one of them for some. So Copilot gets the
+  first one. It drops each later one too that is equal to a hook whose sources were lost, and that can lose starts:
+  when the source starts both for the same named source, and when several hooks for every source follow a named one.
+  In each other case Codex, Copilot and Pi get a command as often as it is stated.
+
+  xchg compares the commands of one hook file of Claude. No run covers equal commands of two hook files or of two
+  plugins. They are two hooks for xchg, and the two cases above apply to them.
+- **Hook files that a host refuses.** One value that Claude refuses stops every hook of its event, and the hooks
+  of the other events start. Runs of Claude 2.1.358 on 2027-01-02 with one file for each value gave this rule:
+
+  | Hook | Must have | Checked when present |
+  | --- | --- | --- |
+  | every type | a known `type` | `if`, `timeout`, `statusMessage`, `once` |
+  | `command` | `command` | `shell`, `args`, `async`, `asyncRewake`, `rewakeMessage`, `rewakeSummary`, `onFailure` |
+  | `prompt` | `prompt` | `model`, `continueOnBlock` |
+  | `agent` | `prompt` | `model` |
+  | `http` | `url` | `headers`, `allowedEnvVars`, `onFailure` |
+  | `mcp_tool` | `server`, `tool` | `input` |
+
+  A checked field stops the event when it is null or has another type. A `timeout` of 0 or below, the shell `zsh`, and an
+  `onFailure` other than `block` and `continue` stop it too, and so does a null `matcher`. A URL
+  needs a scheme, and with `http`, `https` or `ftp` also a host without a space and a port up to 65535. A field
+  that is not in the row of its type stops nothing, also with the value null, and an unknown event stops nothing. A
+  `description` of the file that is no text stops all its hooks.
+
+  Codex 0.180.0 reads a file as a whole, so one value that it refuses stops every hook of the file. Runs on the same day
+  gave these values: a known event that is no list; a `matcher` or `description` that is a number; an unknown or absent `type`,
+  and `http` is unknown to it; a `command` without its text; an `mcp_tool` without its names, or with an `input` that is no
+  object or has a null; on a `command`, an `async` that is no boolean and an `onFailure` other than null, `block` and
+  `continue`; and for `command` and `mcp_tool` a `statusMessage` that is a number and a `timeout` that is below 0, past 64
+  bits, or not written as an integer. It passes over each other field, whatever its value is, and over an event that it does not know.
+
+  `src/xchg/claudeshape.py` and `src/xchg/codexshape.py` hold these rules. The other hooks that such a value stops are
+  `UNMODELED REFUSED_EVENT`, so no target runs a hook that the source did not start. When the value has a type that the
+  reader refuses, such as a text for `timeout` or a missing `type`, the whole file rejects. These cases go the safe way
+  without a run: a URL counts as refused when its form is not one that Claude took, such as an address in IPv6, a user name,
+  or the scheme `ws`, and so does a wrong value in an event that Codex may not know.
+
+  Two gaps are older and still open. Codex starts no hook of a file that has another name beside `hooks` and `description`,
+  such as `mcpServers`, and xchg converts the hooks of such a file. What Copilot does with a refused value had no run, so a
+  Copilot file loses only the hook that has it.
 - `Same` has no finding, although the translator writes its own layout and the target's spelling of
   each matcher.
 - A stored hook file that the source does not register is copied, unless the target would load it.
@@ -3022,9 +3093,9 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 86 | 77 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 3 |
-| Codex | 63 | 53 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
-| Copilot | 43 | 41 | `POWERSHELL` 2 |
+| Claude | 88 | 78 | `EXTRA_FIELD` 3, `REPEATED_COMMAND` 2, `ROOT_VARIABLE` 2, `UNKNOWN_EVENT` 3 |
+| Codex | 65 | 57 | `EXTRA_FIELD` 7, `UNKNOWN_EVENT` 1 |
+| Copilot | 42 | 40 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -3048,8 +3119,8 @@ The files that reject are not in these totals.
 | `claude-entry-hooks/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-entry-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-entry-hooks-path-without-json/input/kit/hooks/hooks.json` | 1 | 1 | none |
-| `claude-hooks-to-pi/expected/claude/plugins/guard-kit/hooks/hooks.json` | 7 | 6 | `UNKNOWN_EVENT` 1 |
-| `claude-hooks-to-pi/input/plugins/guard-kit/hooks/hooks.json` | 7 | 6 | `UNKNOWN_EVENT` 1 |
+| `claude-hooks-to-pi/expected/claude/plugins/guard-kit/hooks/hooks.json` | 7 | 5 | `REPEATED_COMMAND` 1, `UNKNOWN_EVENT` 1 |
+| `claude-hooks-to-pi/input/plugins/guard-kit/hooks/hooks.json` | 7 | 5 | `REPEATED_COMMAND` 1, `UNKNOWN_EVENT` 1 |
 | `claude-stored-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/claude/plugins/compass/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/codex/agent-tools/hooks/hooks.json` | 1 | 1 | none |
@@ -3072,13 +3143,13 @@ The files that reject are not in these totals.
 | `codex-stored-components/expected/codex/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/expected/copilot/.github/plugin/release-kit/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/input/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
-| `codex-unread-hooks/expected/claude/plugins/notes/hooks/hooks.json` | 2 | 2 | none |
+| `codex-unread-hooks/expected/claude/plugins/notes/hooks/hooks.json` | 4 | 4 | none |
 | `codex-unread-hooks/expected/claude/plugins/notes/hooks/session.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
-| `codex-unread-hooks/expected/claude/plugins/notes/hooks/turn.hooks.json` | 2 | 0 | `EXTRA_FIELD` 1, `SEVERAL_COMMANDS` 1 |
+| `codex-unread-hooks/expected/claude/plugins/notes/hooks/turn.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
 | `codex-unread-hooks/expected/codex/.agents/plugins/notes/hooks/session.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
-| `codex-unread-hooks/expected/codex/.agents/plugins/notes/hooks/turn.hooks.json` | 2 | 0 | `EXTRA_FIELD` 1, `SEVERAL_COMMANDS` 1 |
+| `codex-unread-hooks/expected/codex/.agents/plugins/notes/hooks/turn.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
 | `codex-unread-hooks/input/.agents/plugins/notes/hooks/session.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
-| `codex-unread-hooks/input/.agents/plugins/notes/hooks/turn.hooks.json` | 2 | 0 | `EXTRA_FIELD` 1, `SEVERAL_COMMANDS` 1 |
+| `codex-unread-hooks/input/.agents/plugins/notes/hooks/turn.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
 | `composed-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `composed-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `composed-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
@@ -3150,10 +3221,10 @@ The files that reject are not in these totals.
 | `pi-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `pi-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `pi-basic/expected/copilot/.github/plugin/craft/hooks.json` | 1 | 1 | none |
-| `pi-extension-basic/expected/claude/plugins/guard-kit/hooks/hooks.json` | 6 | 6 | none |
+| `pi-extension-basic/expected/claude/plugins/guard-kit/hooks/hooks.json` | 5 | 5 | none |
 | `pi-extension-basic/expected/codex/.agents/plugins/guard-kit/hooks/context.json` | 4 | 4 | none |
 | `pi-extension-basic/expected/codex/.agents/plugins/guard-kit/hooks/guard.json` | 2 | 2 | none |
-| `pi-extension-basic/expected/copilot/.github/plugin/guard-kit/hooks.json` | 6 | 6 | none |
+| `pi-extension-basic/expected/copilot/.github/plugin/guard-kit/hooks.json` | 5 | 5 | none |
 | `pi-hooks-beside-a-stored-skill/expected/claude/plugins/kit/hooks/skill-2.json` | 1 | 1 | none |
 | `pi-hooks-beside-a-stored-skill/expected/codex/.agents/plugins/kit/hooks/skill-2.json` | 1 | 1 | none |
 | `pi-hooks-beside-a-stored-skill/expected/copilot/.github/plugin/kit/hooks.json` | 1 | 1 | none |
@@ -3164,7 +3235,7 @@ When the target has no row for one part of a hook, `translate` keeps the hook wi
 names the difference, if that part is on a closed list. The list has two parts: named session
 sources and a status message. A hook is kept when every row that it lacks is for a part on the list.
 Any other missing row drops the hook. An entry that `parse` could not model and an entry that would
-split an event are dropped too. `optional_part` in `src/xchg/hooktranslate.py` decides for every
+split an event are dropped too, and so is a second equal command that would start once more than on the source. `optional_part` in `src/xchg/hooktranslate.py` decides for every
 kind of row whether its part is on the list:
 
 | Missing row | The hook | Difference |
@@ -3888,7 +3959,7 @@ conversion drops rejects with `INVALID_CASE`. The
 or `FILE_WRITE`, the tool of the host that makes a file. So the file in the work directory tells the harness
 whether the tool ran.
 
-The hook file has two entries on the tool event. The first one, the witness, logs its run and exits with
+The hook file has two commands on the tool event: on Claude and Codex in one entry, on Copilot in two. The first one, the witness, logs its run and exits with
 0. The second one, the guard, gets another command for each run:
 
 - the control `TOOL_RUNS`: the guard exits with 0, and the tool must run;
@@ -3959,7 +4030,7 @@ section says that cloud orchestration does not support command handlers. So it i
 Copilot no page was read, and the run is the only ground too.
 
 An absent command cannot log its run. The witness shows that the event ran, and the controls show that
-the host starts the second entry of the same file. On Claude and Codex nothing shows the start of the
+the host starts the second command of the same file. On Claude and Codex nothing shows the start of the
 absent command itself.
 
 The cases do not cover output over a limit, another signal than `SIGKILL`, a signal that ends a child of the guard's shell, an exit code other than 0, 1, and

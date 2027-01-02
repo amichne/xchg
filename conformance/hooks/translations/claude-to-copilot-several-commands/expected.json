@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "\"${PLUGIN_ROOT}/hooks/second.sh\"",
+        "timeoutSec": 5,
+        "matcher": "Bash"
+      },
+      {
+        "type": "command",
+        "bash": "\"${PLUGIN_ROOT}/hooks/first.sh\"",
+        "timeoutSec": 9,
+        "matcher": "Bash"
+      }
+    ]
+  }
+}

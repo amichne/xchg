@@ -25,7 +25,7 @@ from xchg.hookbinding import (
     Tool,
 )
 from xchg.hosts import HOSTS
-from xchg.jsonvalue import Rejected, array, load, obj
+from xchg.jsonvalue import Rejected, array, dumps, load, obj
 from xchg.nativehooks import (
     Coverage,
     CoverageDiffers,
@@ -44,6 +44,7 @@ from xchg.nativehooks import (
     Variable,
     cited_names,
     cited_rows,
+    located,
     names,
     parse,
 )
@@ -727,7 +728,10 @@ UNMODELED = [
         Feature.POWERSHELL,
         "sessionStart[0].powershell",
     ),
-    (CODEX, grouped("Stop", run("a"), run("b")), Feature.SEVERAL_COMMANDS, "Stop[0].hooks"),
+    # A reason that is about the whole entry comes once, whatever the number of its commands is.
+    (CODEX, grouped("Other", run("a"), run("b")), Feature.UNKNOWN_EVENT, "Other[0]"),
+    (CODEX, grouped("Stop", run("a"), run("b"), once=True), Feature.EXTRA_FIELD, "Stop[0].once"),
+    (CODEX, grouped("Stop", run("a"), run("b"), matcher="x"), Feature.MATCHER, "Stop[0].matcher"),
     (CODEX, grouped("Stop"), Feature.NO_COMMAND, "Stop[0].hooks"),
     *(
         (host, grouped(event, run(command)), Feature.ROOT_VARIABLE, f"{event}[0].hooks[0].command")
@@ -815,7 +819,9 @@ def test_a_command_without_a_root_variable_reads_as_its_own_text(host: HookHost,
 
 
 def test_every_feature_has_a_native_entry_that_shows_it() -> None:
-    assert {feature for _, _, feature, _ in UNMODELED} == set(Feature)
+    # A repeated command stands beside the first one, so no entry has it alone.
+    alone = {feature for _, _, feature, _ in UNMODELED}
+    assert alone | {Feature.REPEATED_COMMAND, Feature.REFUSED_EVENT} == set(Feature)
 
 
 def test_a_file_level_field_is_named_beside_the_entries() -> None:
@@ -853,3 +859,357 @@ def test_a_file_of_another_shape_rejects(host: HookHost, document: bytes, code: 
         _ = parse(host, document)
     assert rejection.value.code == code
     assert host.value in rejection.value.message
+
+
+def test_only_the_last_of_equal_commands_in_an_entry_is_a_binding_of_claude() -> None:
+    first = Unmodeled(Feature.REPEATED_COMMAND, "Stop[0].hooks[0].command")
+    found = parse(CLAUDE, grouped("Stop", run("same", timeout=1), run("other"), run("same")))
+    assert found == (first, *parse(CLAUDE, grouped("Stop", run("other"), run("same"))))
+
+
+def test_codex_runs_each_of_equal_commands() -> None:
+    found = parse(CODEX, grouped("Stop", run("same"), run("other"), run("same")))
+    assert [type(entry) for entry in found] == [SpellingOnly] * 3
+
+
+REPEATED = Unmodeled(Feature.REPEATED_COMMAND, "PreToolUse[0].hooks[0].command")
+
+
+def entries(event: str, *groups: tuple[str | None, JsonObject]) -> bytes:
+    """One native entry for each matcher and command. None is an entry without a matcher."""
+    native: list[Json] = [
+        {**({} if matcher is None else {"matcher": matcher}), "hooks": [hook]}
+        for matcher, hook in groups
+    ]
+    return dumps({"hooks": {event: native}})
+
+
+def kinds(host: HookHost, data: bytes) -> list[str]:
+    return [
+        entry.feature if isinstance(entry, Unmodeled) else "binding" for entry in parse(host, data)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("event", "first", "last", "expected"),
+    [
+        ("Stop", None, None, ["REPEATED_COMMAND", "binding"]),
+        ("PreToolUse", "Bash", "Bash", ["REPEATED_COMMAND", "binding"]),
+        ("PreToolUse", "Bash", "^Bash$", ["REPEATED_COMMAND", "binding"]),
+        ("PreToolUse", "Bash", "Edit|Write", ["binding", "binding"]),
+        ("SessionStart", "startup", "startup|resume", ["REPEATED_COMMAND", "binding"]),
+        ("SessionStart", "startup|resume", "resume", ["binding", "REPEATED_COMMAND"]),
+        ("SessionStart", None, "startup|resume", ["binding", "REPEATED_COMMAND"]),
+        ("SessionStart", "startup|resume", "resume|clear", ["REPEATED_COMMAND", "binding"]),
+        ("SessionStart", "startup", None, ["REPEATED_COMMAND", "binding"]),
+        ("SessionStart", "startup", "resume", ["binding", "binding"]),
+        # The last one runs for a shell command too. So the first one still starts once there.
+        ("PreToolUse", "Bash", None, ["binding", "MATCHER"]),
+    ],
+)
+def test_one_of_equal_commands_that_one_event_can_start_is_a_binding_of_claude(
+    event: str, first: str | None, last: str | None, expected: list[str]
+) -> None:
+    data = entries(event, (first, run("same", timeout=1)), (last, run("same")))
+    assert kinds(CLAUDE, data) == expected
+
+
+HOOK_TYPES: dict[str, JsonObject] = {
+    "command": run("other"),
+    "prompt": {"type": "prompt", "prompt": "x"},
+    "agent": {"type": "agent", "prompt": "x"},
+    "http": {"type": "http", "url": "http://127.0.0.1:9/x"},
+    "mcp_tool": {"type": "mcp_tool", "server": "s", "tool": "t"},
+}
+EVERY_TYPE = {"if", "timeout", "statusMessage", "once"}
+CHECKED: dict[str, set[str]] = {
+    "command": {
+        *("shell", "args", "async", "asyncRewake", "rewakeMessage", "rewakeSummary", "onFailure")
+    },
+    "prompt": {"model", "continueOnBlock"},
+    "agent": {"model"},
+    "http": {"headers", "allowedEnvVars", "onFailure"},
+    "mcp_tool": {"input"},
+}
+"""The other optional fields whose null value stopped the event. Claude 2.1.358 ran each pair."""
+FIELDS = sorted(EVERY_TYPE.union(*CHECKED.values()))
+NULLS = [(kind, field) for kind in HOOK_TYPES for field in FIELDS]
+
+
+def changed(kind: str, **fields: Json) -> JsonObject:
+    return {**HOOK_TYPES[kind], **fields}
+
+
+REFUSED: dict[str, Json] = {
+    **{
+        f"{kind} with a null {field}": changed(kind, **{field: None})
+        for kind, field in NULLS
+        if field in EVERY_TYPE | CHECKED[kind]
+    },
+    "if is a number": run("bad", **{"if": 5}),
+    "async is a text": run("bad", **{"async": "yes"}),
+    "args has a number": run("bad", args=[5]),
+    "another shell": {**run("bad"), "shell": "zsh"},
+    "another onFailure": run("bad", onFailure="allow"),
+    "timeout 0": run("bad", timeout=0),
+    "timeout below 0": run("bad", timeout=-1),
+    "another type": {"type": "strange"},
+    "prompt without its text": {"type": "prompt"},
+    "continueOnBlock is a text": changed("prompt", continueOnBlock="x"),
+    "agent without its text": {"type": "agent"},
+    "http without a URL": {"type": "http"},
+    "headers with a number": changed("http", headers={"a": 5}),
+    "headers as a list": changed("http", headers=[]),
+    "allowedEnvVars with a number": changed("http", allowedEnvVars=[5]),
+    "MCP tool without a name": {"type": "mcp_tool"},
+    "input as a list": changed("mcp_tool", input=[]),
+    **{
+        f"URL {url!r}": changed("http", url=url)
+        for url in (
+            *("no url", "https://", "http://a b/", "ftp:", "//h/x", "http://h:99999/", "${X}/hook"),
+        )
+    },
+}
+"""Hooks beside which Claude 2.1.358 started no hook of the same event."""
+TAKEN: dict[str, Json] = {
+    **{
+        f"{kind} with a null {field}": changed(kind, **{field: None})
+        for kind, field in NULLS
+        if field not in EVERY_TYPE | CHECKED[kind]
+    },
+    "unknown field": run("other", strange=None),
+    "every field": {
+        **run("other", args=["x"], once=True, statusMessage="s", timeout=5, onFailure="continue"),
+        "shell": "bash",
+        "async": True,
+        "if": "Bash(ls *)",
+    },
+    "powershell": {**run("other"), "shell": "powershell"},
+    "part of a second": run("other", timeout=0.5),
+    "input": changed("mcp_tool", input={"a": None}),
+    **{
+        f"URL {url!r}": changed("http", url=url)
+        for url in (
+            *("http://127.0.0.1:9/x", "HTTP://127.0.0.1:9/x", "ftp://h/x", "mailto:a@b", "x:"),
+            *(" http://h/x", "http://h/a b", "http:h", "http://${X}/hook"),
+        )
+    },
+}
+"""Hooks beside which it started the others. A binding holds none of them."""
+
+
+@pytest.mark.parametrize("natives", [1, 2])
+@pytest.mark.parametrize(
+    ("hook", "expected"),
+    [
+        *((hook, "REFUSED_EVENT") for hook in REFUSED.values()),
+        *((hook, "binding") for hook in TAKEN.values()),
+    ],
+    ids=[*REFUSED, *TAKEN],
+)
+def test_claude_starts_no_hook_beside_one_that_it_refuses(
+    hook: Json, expected: str, natives: int
+) -> None:
+    native: Json = [{"hooks": [run("good"), hook]}]
+    if natives == 2:
+        native = [{"hooks": [run("good")]}, {"hooks": [hook]}]
+    data = dumps({"hooks": {"Stop": native, "UserPromptSubmit": [{"hooks": [run("good")]}]}})
+    good, other, prompt = kinds(CLAUDE, data)
+    assert good == expected
+    assert other not in {"binding", "REFUSED_EVENT"}
+    assert prompt == "binding"
+
+
+CODEX_REFUSED: dict[str, Json] = {
+    "another type": {"type": "strange"},
+    "http": changed("http"),
+    "null async": run("bad", **{"async": None}),
+    "async is a text": run("bad", **{"async": "yes"}),
+    "timeout below 0": run("bad", timeout=-1),
+    "part of a second": run("bad", timeout=0.5),
+    "timeout past 64 bits": run("bad", timeout=2**64),
+    "timeout as a float": run("bad", timeout=1e6),
+    "another onFailure": run("bad", onFailure="allow"),
+    "MCP tool without a name": {"type": "mcp_tool"},
+    "MCP tool with a null server": changed("mcp_tool", server=None),
+    "null input": changed("mcp_tool", input=None),
+    "input as a list": changed("mcp_tool", input=[]),
+    "input with a null": changed("mcp_tool", input={"a": None}),
+    "MCP tool with a number as status": changed("mcp_tool", statusMessage=5),
+}
+"""Hooks beside which Codex 0.180.0 started no hook of the file."""
+CODEX_TAKEN: dict[str, Json] = {
+    **{
+        f"null {field}": run("other", **{field: None})
+        for field in (
+            *("if", "args", "shell", "once", "asyncRewake", "rewakeMessage", "rewakeSummary"),
+            *("onFailure", "statusMessage", "timeout", "strange"),
+        )
+    },
+    "if is a number": run("other", **{"if": 5}),
+    "another shell": {**run("other"), "shell": "zsh"},
+    "timeout 0": run("other", timeout=0),
+    "long timeout": run("other", timeout=10**12),
+    "prompt without its text": {"type": "prompt"},
+    "prompt with a text as timeout": changed("prompt", timeout="5"),
+    "agent without its text": {"type": "agent"},
+    "MCP tool": changed("mcp_tool"),
+    "MCP tool with a text as async": changed("mcp_tool", **{"async": "x"}),
+    "input": changed("mcp_tool", input={"a": {"b": 1}}),
+}
+"""Hooks beside which it started the others. A binding holds none of them."""
+
+
+@pytest.mark.parametrize(
+    ("hook", "expected"),
+    [
+        *((hook, "REFUSED_EVENT") for hook in CODEX_REFUSED.values()),
+        *((hook, "binding") for hook in CODEX_TAKEN.values()),
+    ],
+    ids=[*CODEX_REFUSED, *CODEX_TAKEN],
+)
+@pytest.mark.parametrize("event", ["Stop", "UserPromptSubmit", "PostToolUse"])
+def test_codex_starts_no_hook_of_a_file_with_one_that_it_refuses(
+    hook: Json, expected: str, event: str
+) -> None:
+    native: dict[str, list[Json]] = {"Stop": [{"hooks": [run("good")]}]}
+    native.setdefault(event, []).append({"hooks": [hook]})
+    good, other = kinds(CODEX, dumps({"hooks": {name: [*each] for name, each in native.items()}}))
+    assert good == expected
+    assert other not in {"binding", "REFUSED_EVENT"}
+
+
+@pytest.mark.parametrize(
+    ("value", "kind"), [("text", "binding"), (None, "binding"), (5, "REFUSED_EVENT")]
+)
+def test_codex_starts_no_hook_of_a_file_with_another_description(value: Json, kind: str) -> None:
+    data = dumps({"description": value, "hooks": {"Stop": [{"hooks": [run("good")]}]}})
+    assert kinds(CODEX, data) == ["EXTRA_FIELD", kind]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        *("http://999.1.1.1/hook", "http://1.2.3/", "http://a.0x10/", "http://1.2.3.4./"),
+        *("http://01.2.3.4/", "http://[::1]/", "http://user@h/", "http://a%20b/", "http://h\\x"),
+        *(
+            "http://xn--a/",
+            "foo://a b/",
+            "foo://h/",
+            "ws://h/",
+            "file:///x",
+            "http://h/a\nb",
+            "x:a b",
+        ),
+    ],
+)
+def test_a_url_of_a_form_without_a_run_counts_as_refused(url: str) -> None:
+    data = entries("Stop", (None, run("good")), (None, changed("http", url=url)))
+    assert kinds(CLAUDE, data)[0] == "REFUSED_EVENT"
+
+
+def test_claude_starts_no_hook_beside_a_null_matcher() -> None:
+    native: Json = [{"hooks": [run("good")]}, {"matcher": None, "hooks": [run("bad")]}]
+    data = dumps({"hooks": {"Stop": native}})
+    assert kinds(CLAUDE, data) == ["REFUSED_EVENT", "MATCHER"]
+
+
+@pytest.mark.parametrize(
+    ("value", "kind"), [("text", "binding"), (None, "REFUSED_EVENT"), (5, "REFUSED_EVENT")]
+)
+def test_claude_starts_no_hook_of_a_file_with_another_description(value: Json, kind: str) -> None:
+    data = dumps({"description": value, "hooks": {"Stop": [{"hooks": [run("good")]}]}})
+    assert kinds(CLAUDE, data) == ["EXTRA_FIELD", kind]
+
+
+def test_other_arguments_make_another_command() -> None:
+    """Claude 2.1.358 ran both. xchg reads no `args`, so only the first converts."""
+    data = entries("Stop", (None, run("same")), (None, {**run("same"), "args": ["x"]}))
+    assert kinds(CLAUDE, data) == ["binding", "EXTRA_FIELD"]
+
+
+def test_a_command_gives_way_only_to_one_that_converts() -> None:
+    """The second one meets both others, which do not meet each other."""
+    matchers = ("startup", "startup|resume", "resume|clear")
+    data = entries("SessionStart", *((matcher, run("same")) for matcher in matchers))
+    assert kinds(CLAUDE, data) == ["binding", "REPEATED_COMMAND", "binding"]
+
+
+def test_the_last_of_equal_commands_counts_when_no_binding_states_it() -> None:
+    data = entries("PreToolUse", ("Bash", run("same")), ("Bash", run("same", other=1)))
+    assert parse(CLAUDE, data) == (
+        REPEATED,
+        Unmodeled(Feature.EXTRA_FIELD, "PreToolUse[1].hooks[0].other"),
+    )
+
+
+def test_codex_runs_equal_commands_of_two_entries_and_each_one_converts() -> None:
+    data = entries("Stop", (None, run("same")), (None, run("same")))
+    assert kinds(CODEX, data) == ["binding", "binding"]
+
+
+def test_equal_commands_for_two_events_are_two_hooks() -> None:
+    data = dumps({"hooks": {name: [{"hooks": [run("same")]}] for name in ("Stop", "SessionStart")}})
+    assert kinds(CLAUDE, data) == ["binding", "binding"]
+
+
+def test_equal_commands_with_another_condition_are_two_hooks() -> None:
+    found = parse(CLAUDE, grouped("Stop", run("same"), run("same", **{"if": "Bash(*)"})))
+    assert [type(entry) for entry in found] == [SpellingOnly, Unmodeled]
+
+
+@pytest.mark.parametrize(
+    ("host", "event", "group"), [(CLAUDE, "PreToolUse", {"matcher": "Bash"}), (CODEX, "Stop", {})]
+)
+def test_an_entry_with_several_commands_is_one_binding_for_each(
+    host: HookHost, event: str, group: JsonObject
+) -> None:
+    both = parse(host, grouped(event, run("a"), run("b", timeout=5), **group))
+    alone = [
+        parse(host, grouped(event, hook, **group))[0] for hook in (run("a"), run("b", timeout=5))
+    ]
+    assert all(isinstance(entry, Exact) for entry in alone)
+    # `render` writes an entry for each command, so the file of the author is not the one it writes.
+    assert both == tuple(
+        SpellingOnly(entry.binding, entry.coverage) for entry in alone if isinstance(entry, Exact)
+    )
+
+
+def test_one_lost_command_of_an_entry_does_not_lose_the_others() -> None:
+    first, second, third = parse(
+        CODEX, grouped("Stop", run("a"), {"type": "prompt", "prompt": "x"}, run("b", other=1))
+    )
+    assert isinstance(first, SpellingOnly)
+    assert first.binding.command.text == "a"
+    assert second == Unmodeled(Feature.HOOK_TYPE, "Stop[0].hooks[1]")
+    assert third == Unmodeled(Feature.EXTRA_FIELD, "Stop[0].hooks[2].other")
+
+
+def test_each_entry_has_its_place_and_its_own_part_of_the_file() -> None:
+    one, two = run("a"), run("b")
+    data = json.dumps({"hooks": {"Stop": [{"hooks": [one]}, {"hooks": [one, two]}]}}).encode()
+    found = located(CODEX, data)
+    assert [(each.spot, each.item) for each in found] == [
+        ("Stop[0]", {"hooks": [one]}),
+        ("Stop[1].hooks[0]", {"hooks": [one]}),
+        ("Stop[1].hooks[1]", {"hooks": [two]}),
+    ]
+    assert tuple(each.entry for each in found) == parse(CODEX, data)
+
+
+@pytest.mark.parametrize(
+    ("event", "group", "feature", "where"),
+    [
+        ("Other", {}, Feature.UNKNOWN_EVENT, "Other[0]"),
+        ("Stop", {"matcher": "x"}, Feature.MATCHER, "Stop[0].matcher"),
+        ("Stop", {"matcher": None}, Feature.MATCHER, "Stop[0].matcher"),
+    ],
+)
+def test_a_reason_about_the_whole_entry_comes_once_beside_one_about_a_command(
+    event: str, group: JsonObject, feature: Feature, where: str
+) -> None:
+    prompt: JsonObject = {"type": "prompt", "prompt": "x"}
+    assert parse(CODEX, grouped(event, run("a"), prompt, run("b"), **group)) == (
+        Unmodeled(feature, where),
+        Unmodeled(Feature.HOOK_TYPE, f"{event}[0].hooks[1]"),
+    )

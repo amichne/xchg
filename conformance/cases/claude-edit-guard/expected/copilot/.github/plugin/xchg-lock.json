@@ -8,9 +8,9 @@
       "name": "guard-kit",
       "path": ".github/plugin/guard-kit",
       "files": {
-        "hooks.json": "sha256:bc81077664d94cd706a307c63576bc8af8617a42923fad592ba63e3bda82979d",
+        "hooks.json": "sha256:abf99fc1ab2f1ab705b282c210542771052a5524070c91f1460fc24352fd29f6",
         "hooks/guard.sh": "sha256:97bb5be74cad4a83798adbfd697788e4ff61199c6fa930f26e61503fadc9123c",
-        "hooks/hooks.json": "sha256:11663375a410a1b96580a5983ebcc99421b008e07edb453b5b4a368c09e697dd",
+        "hooks/hooks.json": "sha256:440385bd0aacf23b9d4160d66be31877d00b158b1ca74e9e3e8061b47e032a28",
         "plugin.json": "sha256:002225064901c047ebb8f65a46d1dcc615fc68427883439116eb65224a3438e3"
       },
       "executables": [

@@ -351,8 +351,7 @@ def test_no_file_and_no_manifest_value_stands_for_hooks_that_are_all_dropped(
 
 def test_no_document_stands_for_several_components_without_a_kept_hook(tmp_path: Path) -> None:
     """Copilot holds each binding of Claude, so the hooks that it cannot hold are in files."""
-    handlers: list[Json] = [{"type": "command", "command": text} for text in ("a", "b")]
-    unmodeled: Json = {"hooks": {"Stop": [{"hooks": handlers}]}}
+    unmodeled: Json = {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "x"}]}]}}
     stored: dict[str, Json] = {GUARD: unmodeled, OTHER: unmodeled}
     hooks = (Hooks("guard", GUARD), Hooks("other", OTHER))
     projection = project(kit(tmp_path, "claude", *hooks, stored=stored), "copilot", tmp_path)

@@ -8,19 +8,13 @@
       "plugin": "notes",
       "code": "UNREAD",
       "subject": "hooks/session.hooks.json:SessionStart[2].hooks[0].additionalContextLimit",
-      "detail": "UNMODELED EXTRA_FIELD: xchg does not model this part, so a projection to another host with hook files drops the entry"
+      "detail": "UNMODELED EXTRA_FIELD: xchg does not model this part, so a projection to another host with hook files drops each hook that has it"
     },
     {
       "plugin": "notes",
       "code": "UNREAD",
       "subject": "hooks/turn.hooks.json.description",
       "detail": "UNMODELED EXTRA_FIELD: xchg does not model this field, so a projection to another host with hook files drops it, unless something else uses the file"
-    },
-    {
-      "plugin": "notes",
-      "code": "UNREAD",
-      "subject": "hooks/turn.hooks.json:Stop[0].hooks",
-      "detail": "UNMODELED SEVERAL_COMMANDS: xchg does not model this part, so a projection to another host with hook files drops the entry"
     }
   ]
 }

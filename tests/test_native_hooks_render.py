@@ -42,10 +42,12 @@ from xchg.nativehooks import (
     OfTool,
     Placed,
     Rendered,
+    RepeatedCommand,
     Respelled,
     Row,
     SpellingOnly,
     SplitEvent,
+    Starts,
     ToolWithPayload,
     Unmodeled,
     Variable,
@@ -127,6 +129,11 @@ def of_event(event: Event, payload: Payload) -> list[Binding]:
 
 KEYS = tuple(product(Event, Payload))
 BINDINGS = {(event, payload): of_event(event, payload) for event, payload in KEYS}
+
+
+def apart(binding: Binding, i: int) -> Binding:
+    """The binding with a command of its own, because Claude runs equal ones once."""
+    return replace(binding, command=Command(f"{binding.command.text} {i}", "sample"))
 
 
 def start(payload: Payload, sources: SessionSources = SOURCES[0]) -> SessionStart:
@@ -215,7 +222,9 @@ def test_a_list_of_bindings_reads_back_in_its_order(host: HookHost) -> None:
         keys = [key for key in KEYS if pools[key]]
         keys = random.sample(keys, k=random.randrange(len(keys) + 1))
         listed = tuple(
-            binding for key in keys for binding in random.choices(pools[key], k=random.randrange(4))
+            apart(binding, i)
+            for key in keys
+            for i, binding in enumerate(random.choices(pools[key], k=random.randrange(4)))
         )
         written = render(host, listed)
         assert isinstance(written, Rendered), written
@@ -526,7 +535,7 @@ def test_render_notes_a_matcher_exactly_when_its_row_is_not_exact(
 ) -> None:
     """Every binding comes after two others, so that its position is not the first one."""
     stated = json.loads((ROOT / "conformance/hooks/native-names.json").read_bytes())["tools"]
-    before_it = [start(payload), start(payload)]
+    before_it = [apart(start(payload), i) for i in range(2)]
     for tool in Tool:
         if (spelled := rendered(host, tool, payload)) is None:
             continue
@@ -668,16 +677,40 @@ def test_a_file_can_hold_both_spellings_of_an_event_but_neither_one_twice() -> N
 def test_a_refused_binding_leaves_the_file_of_a_writer_as_it_was() -> None:
     kept = [stop(SNAKE), before(Tool.SHELL, CAMEL), prompt(SNAKE)]
     writer = Writer(COPILOT)
-    assert [writer.add(position, binding) for position, binding in enumerate(kept)] == [
+    assert [
+        writer.add(position, binding, Starts.AS_READ) for position, binding in enumerate(kept)
+    ] == [
         Placed(()),
         Placed((CoverageNote(1, Tool.SHELL, Coverage.NARROWER),)),
         Placed(()),
     ]
-    assert writer.add(3, stop(SNAKE)) == SplitEvent(COPILOT, Event.STOP, SNAKE)
-    assert writer.add(4, start(SNAKE, SOURCES[1])) == MissingRows(COPILOT, (SOURCES[1],))
+    assert writer.add(3, stop(SNAKE), Starts.AS_READ) == SplitEvent(COPILOT, Event.STOP, SNAKE)
+    assert writer.add(4, start(SNAKE, SOURCES[1]), Starts.AS_READ) == MissingRows(
+        COPILOT, (SOURCES[1],)
+    )
     written = render(COPILOT, kept)
     assert isinstance(written, Rendered)
     assert writer.data() == written.data
+
+
+def test_claude_gets_an_equal_command_once_for_each_start() -> None:
+    first, again = replace(stop(SNAKE), timeout=Seconds(1, "sample")), stop(SNAKE)
+    writer = Writer(CLAUDE)
+    assert isinstance(writer.add(0, first, Starts.AS_READ), Placed)
+    held = writer.data()
+    assert writer.add(1, again, Starts.AS_READ) == RepeatedCommand(CLAUDE, Event.STOP)
+    assert writer.data() == held
+    assert render(CLAUDE, [first, again]) == RepeatedCommand(CLAUDE, Event.STOP)
+    # Nothing starts two of these, so Claude runs each one.
+    others = [start(SNAKE), *(before(tool, SNAKE) for tool in Tool), again]
+    assert isinstance(render(CLAUDE, others), Rendered)
+
+
+@pytest.mark.parametrize("host", [CODEX, COPILOT])
+def test_another_host_gets_an_equal_command_each_time(host: HookHost) -> None:
+    written = render(host, [stop(SNAKE), stop(SNAKE)])
+    assert isinstance(written, Rendered)
+    assert [type(entry) for entry in parse(host, written.data)] == [Exact, Exact]
 
 
 def test_missing_rows_of_several_bindings_are_named_once() -> None:

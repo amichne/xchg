@@ -20,7 +20,7 @@ from xchg.hooktranslate import (
 )
 from xchg.hosts.base import NoHookFile, component_file, decide_place
 from xchg.jsonvalue import Json, JsonObject, Rejected
-from xchg.nativehooks import HookHost, Unmodeled
+from xchg.nativehooks import Feature, HookHost, Unmodeled
 from xchg.paths import Memory, utf8
 
 if TYPE_CHECKING:
@@ -91,13 +91,25 @@ class _Unread:
     reason: Unmodeled
 
     def finding(self) -> Finding:
+        if self.reason.feature is Feature.REPEATED_COMMAND:
+            detail = (
+                f"{ReasonCode.UNMODELED} {self.reason.feature}: the host runs equal "
+                "commands for one event only once, and this one does not convert"
+            )
+            return Finding(self.plugin, Code.UNREAD, self.subject, detail)
+        if self.reason.feature is Feature.REFUSED_EVENT:
+            detail = (
+                f"{ReasonCode.UNMODELED} {self.reason.feature}: the host starts no hook of this "
+                "event, because it refuses a value of the file"
+            )
+            return Finding(self.plugin, Code.UNREAD, self.subject, detail)
         what = f"{ReasonCode.UNMODELED} {self.reason.feature}: xchg does not model this"
         elsewhere = "so a projection to another host with hook files drops"
         match self.part:
             case _Part.FIELD:
                 detail = f"{what} field, {elsewhere} it, unless something else uses the file"
             case _Part.ENTRY:
-                detail = f"{what} part, {elsewhere} the entry"
+                detail = f"{what} part, {elsewhere} each hook that has it"
         return Finding(self.plugin, Code.UNREAD, self.subject, detail)
 
 

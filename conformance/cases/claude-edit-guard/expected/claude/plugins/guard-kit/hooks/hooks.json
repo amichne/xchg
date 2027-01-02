@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh"
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh 2"
           }
         ]
       },
@@ -24,7 +24,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh"
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh 3"
           }
         ]
       }
