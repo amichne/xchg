@@ -106,7 +106,7 @@ Claude, Codex, and Pi read different fields of a server. Each one gets the field
 that it cannot start as the first host does. A `DROPPED` finding then names the server and the reason. The usual reasons are:
 
 - The server of a Claude plugin uses a variable such as `${API_TOKEN}`, and the new host is Codex. Codex takes only a whole
-  header, a bearer token, or a variable of the same name in `env`. Pi takes each variable.
+  header, a bearer token, or a variable of the same name in `env`. Pi takes each variable of the user.
 - The server of a Claude plugin names the directory of the plugin, and the new host is Codex, which puts no such directory
   into a text.
 - The server has a `cwd`, and the new host is Claude, which ignores it.

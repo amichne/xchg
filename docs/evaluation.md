@@ -3186,7 +3186,7 @@ rules:
 | `cwd` | no effect: the server runs in the directory of the session | inside the directory of the plugin; absent, the directory of the session | dropped from Claude, kept from Codex. Outside the plugin, or with a `~`, the server is dropped |
 | `${CLAUDE_PLUGIN_ROOT}` | expands | stays literal | written as the root of the plugin from Claude, also in a URL and a header |
 | `${NAME}` and `${NAME:-text}` | expand in `command`, `args`, `env`, `headers`, and `url` | stay literal | the extension expands them from Claude. From Codex the server is dropped |
-| `env_vars`, `env_http_headers`, `bearer_token_env_var` | not run | the server gets the variable of the user | a value with `${NAME:-}` |
+| `env_vars`, `env_http_headers`, `bearer_token_env_var` | not run | the server gets the variable of the user | a value with `${NAME:-}`, or with a text after `:-` |
 | `$NAME`, a leading `!` | literal | literal | literal |
 | `$NAME` in `command` or `args` | a shell there gets the variable | as Claude | the server is dropped when only one of the two hosts sets the variable |
 | A leading `~` or `~/` in `command` or `args` | literal | not run | the server is dropped, because Pi puts the home directory there |
@@ -3256,7 +3256,9 @@ So xchg converts between these forms:
 | `"headers": {"Authorization": "Bearer ${NAME}"}` | `"bearer_token_env_var": "NAME"` |
 | A variable at any other place, or with another text after `:-` | the server is dropped |
 
-From Codex the value is `${NAME:-}`, so an absent variable gives an empty text and not the name itself. Where Codex then
+From Codex the value is `${NAME:-}`, or `${NAME:-text}` with the text of `http_headers`. So an absent variable gives no name
+as the value. A static `Authorization` beside `bearer_token_env_var`, and a name of `env_vars` that `env` has too, never have an
+effect on Codex, and go without a finding. Where Codex then
 leaves out the header, or does not start the server, Claude and Pi send an empty value. In the other direction Claude sends the
 literal `${NAME}`. For an empty variable with a text after `:-`, Codex sends the text, and Claude and Pi send an empty header. A
 URL that still has a `${NAME}` starts no server on Pi, and Claude sends it. A server that needs the variable works on no host
@@ -3268,7 +3270,7 @@ converted from Claude. The process server got each
 form as in the table for Claude, and the server at a URL got a set variable in the URL and in a header, and an absent one in a header.
 
 The extension takes the values from the environment of Pi when a session starts. `${CLAUDE_PROJECT_DIR}` is the directory of the
-session there. When a value makes a text illegal, such as a command that starts with `~/` or a URL of another scheme, the
+session there. When a value makes a text illegal, such as a command that starts with `~/`, a URL of another scheme, or a URL with a directory that has a space, the
 server does not start, and the message names the field without the value. From the source of Pi 1.12.0 and without a run: its
 command `/mcp` shows the command with its arguments, or the URL, and so a secret that a variable puts there. A header and a
 value in `env` are safer places. Another variable of a plugin, such as
@@ -3544,8 +3546,8 @@ An MCP server has one of two forms, and only these fields:
 | `STDIO` | `name`, `command`, `args`, `env` | `cwd` |
 | `HTTP` | `name`, `url`, `headers` | none |
 
-Pi runs the command and opens the URL of a server, and the JavaScript file checks nothing again after
-`read`. So each text has a closed set of legal values, a type in `piextension.py`, and the same
+Pi runs the command and opens the URL of a server, and after `read` the JavaScript file checks only a text in which it
+replaced a variable. So each text has a closed set of legal values, a type in `piextension.py`, and the same
 pattern in all three readers:
 
 | Text | Type | Legal | Longest | Refused with | Expanded by the runtime |
