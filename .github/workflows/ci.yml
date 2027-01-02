@@ -37,13 +37,32 @@ jobs:
           echo "PKL_BIN=$RUNNER_TEMP/pkl/pkl" >> "$GITHUB_ENV"
       - name: Format, lint, type-check, and test
         run: bin/check
+  # `action.yml` as another repository uses it, with the record from GitHub.
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: xchg
+        uses: ./
+        with:
+          from: claude
+          to: codex
+          source: conformance/cases/claude-basic/input
+          out: converted
+          host-version: codex=0.180.0
+      - name: Compare the result with the conformance case
+        env:
+          OUTCOME: ${{ steps.xchg.outputs.outcome }}
+        run: |
+          diff --recursive conformance/cases/claude-basic/expected/codex converted
+          jq --exit-status '.hosts[0].version == "0.180.0" and .hostRecord.from == "PUBLISHED"' "$OUTCOME"
   # The merge rule reads this name. A skipped check counts as passed, so this job always runs.
   check:
     if: always()
-    needs: [python]
+    needs: [python, action]
     runs-on: ubuntu-latest
     steps:
-      - name: Require that every Python passed
+      - name: Require that every job passed
         env:
-          RESULT: ${{ needs.python.result }}
-        run: test "$RESULT" = success
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: test "$RESULTS" = "success success"
