@@ -1,21 +1,10 @@
-# Evaluation: a standalone marketplace exchange
+# Design and evidence
 
-This document asks whether Slopsentral's marketplace representation, projection, and
-host mapping can become an independent tool. The tool would also ingest native
-marketplaces, normalize them, and reproject them to sibling hosts. It records the
-decision, the evidence behind it, and the next slices.
+This page is for people who change xchg. It records the rules that each host module follows, the runs
+that support them, and the gaps. To use xchg, read the [README](../README.md) and
+[What changes in a conversion](conversion.md).
 
-## Verdict
-
-It is feasible, and the split is clean. About half of Slopsentral's projector is
-generic: host manifest shapes, layout, payload copying, root-variable rewriting,
-provenance sealing, and atomic publication. The rest is Slopsentral policy: its
-source graph, routing evidence, category heuristics, generated adapter text, and
-the Amp and Pi entrypoints. The generic half moves here. The policy half stays in
-Slopsentral and reaches xchg through IR extensions.
-
-Ingestion adds one new requirement: **projection is lossy, so every loss must be
-explicit**. xchg reports each one as a finding. Nothing is dropped silently.
+Projection is lossy, so **every loss must be explicit**. xchg reports each one as a finding.
 
 ## What v0 proves
 
@@ -60,18 +49,6 @@ reprojecting the locked output was byte-identical.
 None of this shows that a host loads the output. `bin/live` shows it for the hooks of Claude,
 Codex, and Copilot: see [Live runs](#live-runs). `claude plugin validate` and the discovery of
 skills, agents, and MCP servers remain separate evidence.
-
-## Coupling inventory
-
-| Slopsentral owner | Generic | Slopsentral-specific |
-| --- | --- | --- |
-| `tools/projection/Targets.pkl` | Codex, Claude, and Copilot manifest shapes | `license = "UNLICENSED"` default |
-| `tools/projection/Project.pkl` | Layout roots, reference targets, hook path rewriting, catalogs | Category from tags, brand colors, acronym titles, default prompts, `AGENTS.md` adapter text, the instruction-injector special case for Claude |
-| `tools/projection/Schema.pkl`, `Decode.pkl` | Reference kinds, safe paths, digests, plan shape | `RESOURCE` paths tied to `skills/*/scripts` and `schemas/` |
-| `tools/projection/materialize.py` | Copy plans, conflict detection, digests, seal check | `source/` prefix, Pi inventory |
-| `tools/projection/publish_directory.py` | Exclusive atomic rename | — (ported as `src/xchg/publish.py`) |
-| `tools/projection/source-graph.mjs` | — | Catalog closure, AJV validation, routing evidence |
-| `tools/projection/Amp.pkl`, `Pi.pkl` | Host catalog shapes | Generated JavaScript and TypeScript entrypoints |
 
 ## Design
 
@@ -2910,9 +2887,10 @@ sends, and its files hold no session source and no status message.
 xchg will serve the hooks, instructions, and MCP servers of a plugin on Pi with an extension that it
 owns. The extension is one JavaScript file with the same bytes in every package, and a data file,
 `xchg/plugin.json`, that says what one plugin gives to it. This section is the contract of the data
-file. The JavaScript file is `src/xchg/piruntime/extension.mjs`. It reads and checks the data file
-and [runs its hooks](#what-the-pi-extension-does-with-a-hook). It serves no instruction and no MCP
-server yet. No projection ships either file yet.
+file. The JavaScript file is `src/xchg/piruntime/extension.mjs`. It reads and checks the data file,
+[adds its instructions to the system prompt](#what-the-pi-extension-does-with-an-instruction), and
+[runs its hooks](#what-the-pi-extension-does-with-a-hook). It serves no MCP server yet. No
+projection ships either file yet.
 
 `schema/PiExtension.pkl` is the contract, schema version 1, and `src/xchg/piextension.py` has the
 types and the only Python codec. `read` in the JavaScript file is the third reader. All three give
@@ -3082,6 +3060,38 @@ takes the grammar from `JSON.parse` and then walks the same text for what that h
 
 Python and Pkl refuse each of these files. U+FFFD itself is legal.
 
+## What the Pi extension does with an instruction
+
+The extension puts the texts of the instructions into the system prompt of each run, as one section
+of their plugin. `conformance/pi-extension/instructions.json` is the contract: each case has the
+files of the instructions and what Pi then has.
+
+- The section is named `xchg-` and the plugin. Pi takes only lower-case letters, digits, `_`, and `-`
+  there, so each other character and `_` become their code in hexadecimal between two `_`. `My.Craft`
+  has the section `xchg-_4d_y_2e__43_raft`, and no other name of a plugin has it.
+- The texts come in the order of the data file, with an empty line between two. A byte order mark
+  goes, and so do spaces, tabs, carriage returns and line feeds around a text. Other white space
+  stays. A file without text adds nothing.
+- Two packages can have a plugin with the same name, as those of two marketplaces. The section then
+  holds the texts of both, in the order in which Pi loads them. A
+  text that the section already has as whole paragraphs does not come again.
+- Pi records the section once in a session, and again when it changes. An extension that
+  puts a whole prompt in place of that of Pi makes Pi ignore every section. After such an extension
+  the texts follow its prompt, unless it already holds them. Before it, that extension decides what it keeps.
+- A [child session](#events-of-pi) gets no instruction. Its agent has its own.
+- The extension reads the files when Pi loads it, so a change of a file counts from the next load,
+  such as a `/reload`. When a file is absent or is no UTF-8, the extension throws. Pi then does not
+  start. A `/reload` goes on without the extension: Pi names the error, and the session has neither
+  the instructions nor **the hooks** of that plugin. The same holds for a data file that the
+  extension refuses.
+
+Runs by hand with the real Pi 1.12.0 in print mode, on 2027-01-01, had the section in both requests of
+one prompt, with the texts of two packages that have one name of a plugin, and with equal texts
+once. With an absent file, Pi ended with 1 before a request. No run covers a replaced prompt, a
+child, a reload, or a second prompt in a session. What this section says about them is from the
+source of that version: `core/system-prompt.js`, `core/extensions/runner.js`, `core/agent-session.js` and
+`main.js`.
+
 ## What the Pi extension does with a hook
 
 The extension runs the command of a hook as Claude Code runs it, and turns the answer into what Pi
@@ -3131,7 +3141,7 @@ Claude here confirms them.
 Each payload also has `session_id`, `transcript_path`, `cwd`, and `hook_event_name` with the name of
 Claude Code, such as `PreToolUse`. The transcript is the session file of Pi, in the form of Pi. The
 path is empty for a session that Pi does not save. The factory registers handlers only for the
-events that the hooks of the data file need.
+events that the hooks and the instructions of the data file need.
 
 - Sources: `startup` is `STARTUP`, `resume` is `RESUME`, `new` is `CLEAR`, and `fork` is `FORK`. A
   `startup` whose session already holds a message is `RESUME`, because Pi reports that for a session
@@ -4211,7 +4221,7 @@ hand-written JSON Schema.
 
 Pkl expresses the IR's constraints directly. Examples are identities, normalized
 relative paths, closed component kinds, the discriminated source union, and unique
-plugin names. Slopsentral already uses Pkl for the same purpose.
+plugin names.
 
 Caveat: Pkl checks constraints when it evaluates a value, not when host-language
 code compiles. Generated bindings such as `pkl-gen-go` carry the *shape*: structs,
@@ -4259,15 +4269,10 @@ stays in code.
 
 ## Provenance
 
-Slopsentral seals a projection in two phases. It evaluates the plan, digests the
-materialized payloads, then evaluates again with those digests and checks that
-nothing moved. That design follows from a Pkl plan that must name digests it
-cannot compute itself. xchg computes the files in code, so one pass is enough:
-it projects every file, then digests the final bytes into the lock.
+xchg projects every file, then digests the final bytes into the lock, in one pass.
+Three rules define the lock:
 
-Three choices differ from Slopsentral's `marketplace-lock.json`:
-
-- **Per-file digests, not per component.** A component-level lock depends on what
+- **Each file has a digest.** A component-level lock depends on what
   the target registers. Codex does not register Claude agents, so re-ingesting a
   Codex projection finds fewer components than the IR that produced it. Per-file
   digests are host-neutral, name the exact file that drifted, and catch added files.
@@ -4382,10 +4387,7 @@ edited tree on purpose, delete its lock.
 - **Claude custom paths.** Custom `commands`, `agents`, and `skills` paths, and
   inline `hooks` or `mcpServers` objects, are kept only as extensions. A custom `skills`
   path is carried unread by a Claude-to-Claude projection.
-- **Codex agents.** Slopsentral's `agents/*.toml` files are copied but not modeled.
-- **Provenance.** Ported as `xchg-lock.json`; see [Provenance](#provenance).
-  Slopsentral's `sourcePath` mapping from authored source to plugin paths is not
-  carried. It belongs to the Slopsentral adapter slice.
+- **Codex agents.** An `agents/*.toml` file in a Codex tree is copied, and ingest gives no `AGENT` component for it.
 - **Copilot conventions.** All of the following are taken from Slopsentral's published
   `.github/plugin` tree. Runs of Copilot CLI cover only the places of
   [hook files](#default-places-of-hook-files) and [agents](#agents-that-copilot-registers):
@@ -4397,14 +4399,10 @@ edited tree on purpose, delete its lock.
   - An agent file of another host gets the header that
     [Facts of an agent](#facts-of-an-agent) describes.
 
-  The lock at `.github/plugin/xchg-lock.json` is new: Slopsentral writes no lock
-  for Copilot.
 - **Hook translation from or to Amp or Pi.** `hookformat.py` converts the shape of a
   file. Only command hooks cross between the Claude and Copilot formats. The core
   fields are the command, matcher, and timeout. Anything else, such as Codex
   `statusMessage` or Copilot `powershell`, is reported as `DROPPED`.
-  Slopsentral drops these fields from its Copilot `hooks.json` today without
-  reporting them.
 - **Formatting.** Round trips are equal as JSON, not byte for byte.
 - **Instructions.** `INSTRUCTION` is an IR kind. Claude, Codex, and Copilot have no
   native instruction registration, so they report it as `REFERENCE_ONLY`.
@@ -4415,28 +4413,9 @@ edited tree on purpose, delete its lock.
 
 ## Next slices
 
-Each slice is one pull request with its own fixtures.
-
-1. **Provenance.** Done: a host-neutral `xchg-lock.json`, verified on ingest.
-2. **Copilot host.** Done: ingest, projection, and hook-format translation.
-3. **Composition and instructions.** Done: `COMPOSED` plugins, component sources,
-   support `files`, the `INSTRUCTION` kind, and lock `sources`.
-4. **Amp and Pi hosts.** Done. Pi's hook runtime stays a Slopsentral file that the
-   IR names.
-5. **Slopsentral adapter.**
-   - **Shadow: done** (amichne/slopsentral#184). xchg is public. Slopsentral
-     pins it by commit, emits IR from its source graph, and its CI compares
-     xchg's projection of every harness with the native output against a
-     reviewed baseline. The only differences:
-     - the lock is renamed;
-     - Pi omits Slopsentral's empty root `AGENTS.md` and `native-inventory.json`;
-     - Pi hook files hold raw commands.
-   - **Cutover: pending approval.** Publish xchg's trees and delete
-     `tools/projection`. This changes what Slopsentral delivers to users, so it
-     needs the owner's explicit go-ahead.
-6. **Git source mapping.** Map Claude `github` and `url` sources to their Codex
+1. **Git source mapping.** Map Claude `github` and `url` sources to their Codex
    equivalents where one exists.
-7. **Go port.** Generate structs from `Ir.pkl` with `pkl-gen-go`. Port `jsonvalue`,
+2. **Go port.** Generate structs from `Ir.pkl` with `pkl-gen-go`. Port `jsonvalue`,
    `ir`, the hosts, and `publish`, in that order. Run the same `conformance/`
    directory. `golang.org/x/sys/unix` exposes the exclusive rename calls on Darwin
    and Linux. The port is done when the Go binary passes every case and the Python

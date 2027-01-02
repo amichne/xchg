@@ -44,8 +44,8 @@ def writers(report: Path, *selection: str) -> list[str]:
 
 
 def test_the_documented_command_selects_every_test_that_rewrites_a_file(tmp_path: Path) -> None:
-    commands = COMMAND.findall((ROOT / "README.md").read_text())
-    assert len(commands) == 1, "README.md does not give one command that rewrites the goldens"
+    commands = COMMAND.findall((ROOT / "AGENTS.md").read_text())
+    assert len(commands) == 1, "AGENTS.md does not give one command that rewrites the goldens"
     everything = writers(tmp_path / "all")
     assert everything, "no test has the `update` fixture"
     assert (
