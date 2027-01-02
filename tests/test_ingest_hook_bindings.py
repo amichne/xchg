@@ -272,10 +272,21 @@ def test_a_file_that_is_not_in_normal_form_stays_a_file(host: HostName, why: str
     stays(host, tree(host, {PLACE[host]: not_bound(host)[why]}), PLACE[host])
 
 
-@pytest.mark.parametrize("mode", [0o755, 0o600, 0o664])
+@pytest.mark.parametrize("mode", [0o600, 0o640, 0o664])
 @pytest.mark.parametrize("host", PLACE)
-def test_a_file_with_another_mode_stays_a_file(host: HostName, mode: int, tmp_path: Path) -> None:
-    """A projection writes the mode 0644, so bindings would lose this one."""
+def test_the_umask_of_a_checkout_does_not_change_the_ir(host: HostName, mode: int) -> None:
+    """Git keeps the executable bit alone, so two checkouts of a commit can differ in the others."""
+    files = tree(host, {PLACE[host]: normal(host)})
+    checked_out = {path: replace(file, mode=mode) for path, file in files.items()}
+    ingested = HOSTS[host].ingest(Memory(checked_out))
+    assert kinds(only(ingested)) == {PLACE[host]: BINDINGS}
+    assert ingested == HOSTS[host].ingest(Memory(files))
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o744, 0o654])
+@pytest.mark.parametrize("host", PLACE)
+def test_an_executable_file_stays_a_file(host: HostName, mode: int, tmp_path: Path) -> None:
+    """A projection writes no executable hook file, so bindings would lose the bit."""
     files = tree(host, {PLACE[host]: normal(host)})
     path = f"{PLACES[host][1]}/{PLACE[host]}"
     files[path] = replace(files[path], mode=mode)
@@ -483,6 +494,57 @@ def test_whatever_ingests_projects_to_each_host_to_which_its_files_do(
                 before = rejected(as_files(source), root, target)
                 assert rejected(source, root, target) in {None, before}, f"{about} to {target}"
     assert bound
+
+
+ORDERED: dict[str, tuple[HostName, JsonObject, JsonObject]] = {
+    "claude entry": (CLAUDE, {}, {"hooks": hooks("Stop")["hooks"], "description": "x"}),
+    "claude manifest": (CLAUDE, {"hooks": [f"./{DEFAULT}"], "outputStyles": "./x"}, {}),
+}
+
+
+@pytest.mark.parametrize("why", ORDERED)
+def test_a_kept_hooks_value_keeps_its_place_among_the_keys(why: str, tmp_path: Path) -> None:
+    host, manifest, entry = ORDERED[why]
+    files = tree(host, {DEFAULT: normal(host)}, manifest, entry)
+    publish(files, tmp_path / "in")
+    source = HOSTS[host].ingest(tmp_path / "in")
+    assert kinds(only(source)) == {DEFAULT: BINDINGS}
+    given_back = HOSTS[host].project(source, tmp_path / "in")
+    assert given_back == HOSTS[host].project(as_files(source), tmp_path / "in")
+
+
+STOPS = {host: (stop("true"),) for host in (CLAUDE, CODEX)}
+STATING = ("skill.json", "agents/openai.yaml")
+
+
+@pytest.mark.parametrize("name", STATING)
+@pytest.mark.parametrize("host", [CLAUDE, CODEX])
+def test_a_file_that_states_the_facts_of_a_stored_skill_stays_a_file(
+    host: HostName, name: str, tmp_path: Path
+) -> None:
+    """Another host can register that skill, and xchg reads its facts from this file."""
+    path = f"stored/x/{name}"
+    files = tree(host, {path: normal(host), "stored/x/SKILL.md": SKILL}, {"hooks": f"./{path}"})
+    stays(host, files, path)
+    publish(files, tmp_path / "in")
+    source = HOSTS[host].ingest(tmp_path / "in")
+    bare = only(source)
+    stated = replace(
+        source,
+        plugins=(replace(bare, components=(HookBindings("x", path, STOPS[host]),)),),
+    )
+    (tmp_path / "in" / PLACES[host][1] / path).unlink()
+    assert rejected(stated, tmp_path / "in", "claude") == "MISPLACED_HOOKS"
+
+
+def test_a_hook_file_and_a_directory_cannot_share_a_path(tmp_path: Path) -> None:
+    """Codex gets `agents/a.toml` for the agent, and the hook file is below a directory of that name."""
+    path = "agents/a.toml/h.json"
+    agent = b"---\nname: a\ndescription: An agent.\n---\n\nRead.\n"
+    files = tree(CLAUDE, {path: normal(CLAUDE), "agents/a.md": agent}, {"hooks": f"./{path}"})
+    publish(files, tmp_path / "in")
+    source = HOSTS[CLAUDE].ingest(tmp_path / "in")
+    assert rejected(source, tmp_path / "in", "codex") == "OUTPUT_CONFLICT"
 
 
 @pytest.mark.parametrize("row", BOUND, ids=[row[0] for row in BOUND])

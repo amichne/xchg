@@ -2608,7 +2608,7 @@ hold:
 | Rule | Else, for example |
 | --- | --- |
 | `normal_form` gives its bindings | an entry that no binding can hold, other white space, or a file that `parse` rejects. An ingest does not reject that file, and `check` does |
-| Its mode is 0644, as every written hook file has | an executable file |
+| It is not executable, as no written hook file is. Like a lock, this looks at the executable bit alone, so the umask of a checkout changes nothing | a file with the mode 0755 |
 | No other component names the file or a directory that holds it | an MCP component at the same path, a file below a skill, or a path that a Codex manifest lists twice |
 
 These rules are about the whole plugin, and when one does not hold, every hook file of it stays:
@@ -2625,6 +2625,10 @@ Claude's default file and a second one that the manifest names both become bindi
 [each comes back at its path](#hook-files-of-the-origin). Claude's ingest does not model a `hooks` list:
 the files of a list are no components. So beside a list that names another file, the default file stays a
 `HOOKS` component, and the value and all files of the list come back as they were.
+
+No target has a copy of a file that became bindings. So a command that reads its own hook file, such as
+`jq . ${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json`, does not find it on a host that gets another path, and no
+finding says so.
 
 Inline hooks of a catalog entry or of a manifest, and PowerShell commands, have no bindings. Pi and Amp
 give none. `test_ingest_hook_bindings.py` compares the projection of the bindings to the origin with the
@@ -2667,6 +2671,7 @@ bindings gets no file either, and its manifest names none.
 | The origin would not load the hooks from there | rejects for every target, see below |
 | The origin or the target finds a component of another kind at the path, such as a skill | rejects with `MISPLACED_HOOKS` |
 | Any host reads a manifest, a generated entrypoint, a marketplace file, `.mcp.json`, `.lsp.json` or `mcp.json` at the path | rejects with `MISPLACED_HOOKS`, for every target |
+| The path is `skill.json` or `agents/openai.yaml` beside a `SKILL.md`, where xchg reads the facts of that skill | rejects with `MISPLACED_HOOKS`, for every target |
 
 A target must not run a hook that the origin does not load. So `admit_bindings` in
 `src/xchg/hosts/base.py` asks the rule of the origin, with the manifest that the IR keeps for it, before a
@@ -4011,9 +4016,10 @@ that is no default place, because only the value of the manifest leads there.
 
 These limits remain:
 
-- `HOOKS_DEFAULT_PLACE_REPLACED` has no case on Copilot. The cases from Claude and Codex leave a
-  `hooks/hooks.json` in the format of Claude beside the root file, and that does not show what Copilot does
-  with a second file in its own format. Such a tree is `UNVERIFIED`.
+- `HOOKS_DEFAULT_PLACE_REPLACED` has no case on Copilot. No case has a second file beside the root file, in
+  the format of Copilot or of Claude. Such a tree is `UNVERIFIED`. A projection to Copilot writes one for a
+  source hook file at `hooks/hooks.json` that stays a `HOOKS` component, as in the conformance case
+  `claude-edit-guard`.
 - The text of a command and the content of a payload are not compared. The claim is that the host starts the
   hook, and it says nothing about what the hook does.
 - The length of a masked line has no limit here, and a host can have one.

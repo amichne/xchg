@@ -121,6 +121,7 @@ from xchg.jsonvalue import (
     without,
 )
 from xchg.layout import LAYOUTS
+from xchg.lock import EXECUTABLE
 from xchg.nativehooks import HookHost, NotNormal, normal_form
 from xchg.paths import (
     SKIPPED,
@@ -1429,10 +1430,13 @@ class Builder:
         return RegisteredHooks(paths, own, manifest)
 
     def _keep_named(self, plugin: Plugin, part: str, fields: JsonObject, own: set[str]) -> None:
-        """Remove each path from `hooks` that is not in `own`. An inline value names no path."""
+        """Remove each path from `hooks` that is not in `own`. An inline value names no path.
+
+        The value keeps its place among the keys, so a kept value changes no byte of the document.
+        """
         if "hooks" not in fields:
             return
-        value = fields.pop("hooks")
+        value = fields["hooks"]
         listed = value if isinstance(value, list) else [value]
         kept: list[Json] = []
         for item in listed:
@@ -1447,9 +1451,11 @@ class Builder:
             else:
                 kept.append(item)
         if kept == listed:
-            fields["hooks"] = value
-        elif kept:
+            return
+        if kept:
             fields["hooks"] = kept
+        else:
+            del fields["hooks"]
 
     def note_replaced_hooks(
         self, plugin: Plugin, hooks: RegisteredHooks, registration: JsonObject
@@ -2101,6 +2107,9 @@ def _bound(
 ) -> Component:
     """The bindings of a hook file that a projection to its origin gives back whole, or the component.
 
+    Whole means the bytes and the executable bit, as in a lock. Git keeps no other bit of the mode, so
+    the IR of a commit does not depend on the umask of its checkout.
+
     A file that another component names, or that is in the directory of one, is also something else
     than hooks.
     """
@@ -2109,7 +2118,7 @@ def _bound(
         return component
     path = PluginPath.of_key(component.path)
     others = (other for other in components if other is not component)
-    if file.mode != WRITTEN_MODE or any(path.within(PluginPath.of_key(o.path)) for o in others):
+    if file.mode & EXECUTABLE or any(path.within(PluginPath.of_key(o.path)) for o in others):
         return component
     match normal_form(host, file.data):
         case NotNormal():
@@ -2202,7 +2211,7 @@ def admit_bindings(  # noqa: PLR0913
             pass  # `hook_side` rejects.
     _admit_kept(plugin, origin)
     _admit_stored(plugin, origin, files)
-    _admit_unread(marketplace, plugin)
+    _admit_unread(marketplace, plugin, files)
     if target is CLAUDE and origin is not CLAUDE:
         paths = hook_paths(plugin)
         _claude_loads(plugin, paths if len(paths) == 1 else {CLAUDE_HOOKS})
@@ -2256,9 +2265,20 @@ def _admit_stored(plugin: Plugin, origin: Convention, files: Mapping[str, File])
             )
 
 
-def _admit_unread(marketplace: str, plugin: Plugin) -> None:
-    """Refuse a path at which any host reads another file, whether or not it is the target."""
+def _admit_unread(marketplace: str, plugin: Plugin, files: Container[str]) -> None:
+    """Refuse a path at which any host reads another file, whether or not it is the target.
+
+    So does xchg, in the files that state the facts of a skill. The skill can be one that is stored.
+    """
     for hooks in plugin.of(HookBindings):
+        for name in invocation.STATING_FILES:
+            directory = hooks.path.removesuffix(f"/{name}")
+            if directory != hooks.path and f"{directory}/{invocation.SKILL_FILE}" in files:
+                raise Rejected(
+                    "MISPLACED_HOOKS",
+                    f"{plugin.name}: {hooks.path} is for hooks, but xchg reads the facts of the "
+                    f"skill {directory} there",
+                )
         hosts = readers(hooks.path, marketplace)
         if hosts:
             raise Rejected(
@@ -2625,8 +2645,14 @@ def _holds(stored: bytes, hooks: SourceBindings) -> bool:
 
 
 def _put_new(plugin: Plugin, files: dict[str, File], document: HookDocument) -> None:
-    """Add a hook file at a path where the source has none. Another step may have put one there."""
-    if document.path in files:
+    """Add a hook file at a path where the source has none. Another step may have put one there.
+
+    A file and a directory cannot have one path, so a file above or below this one is another output
+    at it too.
+    """
+    path = PluginPath.of_key(document.path)
+    placed = (PluginPath.of_key(key) for key in files)
+    if any(path.within(other) or other.within(path) for other in placed):
         raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: two outputs claim {document.path!r}")
     files[document.path] = File(document.data, WRITTEN_MODE)
 
