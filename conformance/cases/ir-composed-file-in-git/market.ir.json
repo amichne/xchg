@@ -1,0 +1,22 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 6,
+  "origin": "codex",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "description": "A support file at the place where Git looks for its hooks.",
+      "files": [
+        {
+          "path": ".git/hooks/post-checkout",
+          "source": "source/notes.sh"
+        }
+      ]
+    }
+  ]
+}

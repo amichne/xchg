@@ -12,6 +12,7 @@ from support import (
     case_spec,
     declared,
     market,
+    projection_rejection,
     rejection,
 )
 
@@ -250,7 +251,9 @@ def test_the_cases_have_a_hook_file_for_every_ordered_pair_of_hosts() -> None:
     reached = {
         (case_spec(case)[0], target.value)
         for case, target in PAIRS
-        if rejection(case) is None and any(hook_components(p) for p in market(case).plugins)
+        if rejection(case) is None
+        and projection_rejection(case) is None
+        and any(hook_components(p) for p in market(case).plugins)
     }
     assert reached == {(a.value, b.value) for a in HookHost for b in HookHost if a is not b}
 

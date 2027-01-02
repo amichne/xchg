@@ -9,13 +9,15 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
-from support import CASES, ROOT, case_spec, market, pkl_eval, tree
+from support import CASES, ROOT, case_spec, market, pkl_check, pkl_eval, tree
 
 from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.hosts.base import Place, decide_place, hook_components
 from xchg.ir import (
+    SCHEMA_VERSION,
     ComposedSource,
+    FileRef,
     HookBindings,
     Hooks,
     Instruction,
@@ -24,7 +26,7 @@ from xchg.ir import (
     Plugin,
     RemoteSource,
 )
-from xchg.jsonvalue import Rejected
+from xchg.jsonvalue import Rejected, dumps
 from xchg.layout import LAYOUTS
 from xchg.normal import check
 from xchg.paths import Memory
@@ -72,6 +74,46 @@ def test_ingest_rejects_a_plugin_that_git_does_not_store(tmp_path: Path) -> None
         _ = HOSTS["claude"].ingest(claude_market(tmp_path, "vendor/.git/kit"))
     assert outcome.value.code == "UNSAFE_PATH"
     assert "kit" in outcome.value.message
+
+
+IN_GIT = {
+    "component": Plugin(
+        "kit", ComposedSource(), components=(Instruction("notes", ".git/notes.md", "notes.md"),)
+    ),
+    "file": Plugin("kit", ComposedSource(), files=(FileRef(".git/hooks/post-checkout", "n.sh"),)),
+    "directory": Plugin("kit", ComposedSource(), files=(FileRef("lib/.git", "lib"),)),
+}
+
+
+@pytest.mark.parametrize("plugin", IN_GIT.values(), ids=IN_GIT)
+def test_no_part_of_a_plugin_goes_into_a_git_directory(plugin: Plugin) -> None:
+    """Git commits nothing there, and it reads its settings and hooks from there."""
+    with pytest.raises(Rejected) as outcome:
+        _ = Marketplace("codex", "tools", (plugin,))
+    assert outcome.value.code == "UNSAFE_PATH"
+    assert ".git" in outcome.value.message
+
+
+@pytest.mark.parametrize(
+    ("directory", "accepted"), [(".git", False), (".github", True)], ids=["git", "github"]
+)
+def test_the_schema_has_the_same_rule(directory: str, accepted: bool, tmp_path: Path) -> None:  # noqa: FBT001
+    for parts in ("components", "files"):
+        unit: JsonObject = {"path": f"{directory}/notes.md", "source": "notes.md"}
+        if parts == "components":
+            unit |= {"kind": "INSTRUCTION", "name": "notes"}
+        plugin: JsonObject = {"name": "kit", "source": {"type": "COMPOSED"}, parts: [unit]}
+        document: JsonObject = {
+            "type": "XCHG_MARKETPLACE",
+            "schemaVersion": SCHEMA_VERSION,
+            "origin": "codex",
+            "name": "tools",
+            "plugins": [plugin],
+        }
+        path = tmp_path / f"{parts}.json"
+        _ = path.write_bytes(dumps(document))
+        result = pkl_check(path)
+        assert (result.returncode == 0) is accepted, (parts, result.stderr)
 
 
 def test_ingest_accepts_the_nearest_name(tmp_path: Path) -> None:
