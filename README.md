@@ -173,26 +173,31 @@ agent, an empty list turns off the stored files in `agents/`.
 Between Claude, Codex, and Copilot a projection translates each registered hook file entry by entry.
 The target file has the target's names for events, tools, and the plugin root. Each entry that the
 target cannot hold is `DROPPED`. Each kept entry that can do something else there is `REWRITTEN`.
-The subject is the file and the entry, and the detail names the reason or each difference:
+The subject is the file and the entry or the binding, and the detail names the reason or each difference:
 
 ```json
-{"plugin": "review-kit", "code": "REWRITTEN", "subject": "hooks/hooks.json:SessionStart[0]",
+{"plugin": "review-kit", "code": "REWRITTEN", "subject": "hooks/hooks.json:bindings[0]",
  "detail": "SOURCES_WIDENED STARTUP to EVERY: the hook runs on every session source"}
 ```
 
-When the target can hold no hook of a plugin, its manifest names no hook file. A hook file that
-would be translated at its own path is then absent. It stays, without its hooks, when another
-component or a path for the target names the file or a directory that holds it.
-Copilot gets no `hooks.json`, and the source hook files stay in the plugin as files that it does not
-register. Claude keeps the source files in the same way when a plugin has several, except one at
-`hooks/hooks.json`, which Claude would load by its location. A registered hook file that xchg cannot
-read as its host's format fails the projection, and `check` rejects it.
-[Projected hook files](docs/evaluation.md#projected-hook-files) has the rules and the limits.
+An ingest reads a registered hook file as the hooks themselves, in a `HOOK_BINDINGS` component of the
+IR, when xchg can write the same file back. Claude, Codex, and Copilot then each get only the hook file
+that they register, and no tree has a copy of the source file. The entry in the subject of a finding is
+the binding, such as `hooks/guard.hooks.json:bindings[0]`. Amp and Pi get no file, and a `DROPPED`
+finding for each component. An IR can also state such hooks without any source file.
+[Bindings from an ingest](docs/evaluation.md#bindings-from-an-ingest) says which files these are, and
+[Bindings in a projection](docs/evaluation.md#bindings-in-a-projection) has the other rules.
 
-An IR can also state hooks itself, in a `HOOK_BINDINGS` component without a file. Claude, Codex, and
-Copilot each get their own hook file for them, and the subject of a finding is then the path and the
-binding, such as `hooks/guard.hooks.json:bindings[0]`. Amp and Pi get no file, and a `DROPPED` finding
-for each component. [Bindings in a projection](docs/evaluation.md#bindings-in-a-projection) has the rules.
+Any other hook file stays a file, in a `HOOKS` component. Copilot gets its hooks in `hooks.json`, and
+the source hook files stay in the plugin as files that it does not register. Claude keeps the source
+files in the same way when a plugin has several, except one at `hooks/hooks.json`, which Claude would
+load by its location. A registered hook file that xchg cannot read as its host's format fails the
+projection, and `check` rejects it.
+
+When the target can hold no hook of a plugin, its manifest names no hook file, and Copilot gets no
+`hooks.json`. A hook file that would be translated at its own path is then absent. It stays, without its
+hooks, when another component or a path for the target names the file or a directory that holds it.
+[Projected hook files](docs/evaluation.md#projected-hook-files) has the rules and the limits.
 
 A same-host projection of a native tree in normal form changes nothing, so it produces no
 findings, with two exceptions.

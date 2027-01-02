@@ -76,8 +76,8 @@ skills, agents, and MCP servers remain separate evidence.
 ## Design
 
 **Referential IR.** The IR names components by path inside each plugin directory. It
-does not embed file bytes, and only a `HOOK_BINDINGS` component states its content. `origin` records whose conventions those bytes follow, so
-a projection knows what to translate. For example, it rewrites
+does not embed file bytes, and only a `HOOK_BINDINGS` component states its content. `origin` records
+whose conventions those bytes follow, so a projection knows what to translate. For example, it rewrites
 `${CLAUDE_PLUGIN_ROOT}` to `${PLUGIN_ROOT}` in hook and MCP files.
 
 **Composed plugins.** A producer such as Slopsentral may have no plugin directory at
@@ -2485,7 +2485,8 @@ run a hook with any of these lists.
 
 A projection from one of Claude, Codex, and Copilot to another one translates every hook file that
 the source registers and that the IR has as a `HOOKS` component.
-[Bindings in a projection](#bindings-in-a-projection) is about the other hooks. `hook_route` in `src/xchg/hosts/base.py` decides which pairs of hosts do this.
+[Bindings in a projection](#bindings-in-a-projection) is about the other hooks. `hook_route` in
+`src/xchg/hosts/base.py` decides which pairs of hosts do this.
 `translate_files` reads the bytes of the author, and keeps the outcomes of each file apart. A
 projection takes these bytes before it changes any file, and it takes each path once, also when
 several components name it. When several files become one, it groups their hooks by event. The
