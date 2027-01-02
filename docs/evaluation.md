@@ -1419,7 +1419,8 @@ component of the IR. It reports one `UNREAD` finding for each value that `parse`
 projection to another of these three hosts reports it as `DROPPED` with the same subject.
 
 - The detail has `UNMODELED` and the feature, such as `POWERSHELL` or `EXTRA_FIELD`.
-- A part of a hook makes the whole entry unread, and the subject names the first such part.
+- A part of a command makes that command unread, and the subject names its first such part. A reason that is
+  about the whole entry comes once.
 - A field of the file that belongs to no hook is a value of its own. It stays in the file on another
   host only when something else uses the file.
 - A hook that reads as `SpellingOnly` or `Respelled` has no finding, because a binding states it.
@@ -1435,7 +1436,7 @@ projection to another of these three hosts reports it as `DROPPED` with the same
 
 A consumer who allows no `UNREAD` finding has a build that refuses each hook outside the model in
 the files of the `HOOKS` components. The exit code of `check` stays 0 with findings, so the build
-must read them. The `codex-unread-hooks` case has three `UNREAD` findings in two files.
+must read them. The `codex-unread-hooks` case has two `UNREAD` findings in two files.
 
 ### Hooks of a Claude entry
 

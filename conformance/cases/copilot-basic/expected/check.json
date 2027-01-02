@@ -8,7 +8,7 @@
       "plugin": "pair",
       "code": "UNREAD",
       "subject": "hooks.json:sessionStart[0].powershell",
-      "detail": "UNMODELED POWERSHELL: xchg does not model this part, so a projection to another host with hook files drops it"
+      "detail": "UNMODELED POWERSHELL: xchg does not model this part, so a projection to another host with hook files drops each hook that has it"
     }
   ]
 }

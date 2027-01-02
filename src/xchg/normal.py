@@ -97,7 +97,7 @@ class _Unread:
             case _Part.FIELD:
                 detail = f"{what} field, {elsewhere} it, unless something else uses the file"
             case _Part.ENTRY:
-                detail = f"{what} part, {elsewhere} it"
+                detail = f"{what} part, {elsewhere} each hook that has it"
         return Finding(self.plugin, Code.UNREAD, self.subject, detail)
 
 
