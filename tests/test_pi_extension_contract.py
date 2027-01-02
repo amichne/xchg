@@ -201,7 +201,7 @@ FORMS = {
 }
 """The rule of the schema that each reason stands for. The other reasons have one place each."""
 ENTRIES = {
-    "INVALID_ENV": (EnvName.pattern, "matches(envName)", "matches(withoutNul)"),
+    "INVALID_ENV": (EnvName.pattern, "matches(envName)", "matches(envValue)"),
     "INVALID_HEADER": (HeaderName.pattern, "matches(headerName)", "matches(headerValue)"),
 }
 """The legal names of an object with free names, and the rules for a name and for a value.
@@ -461,7 +461,7 @@ ServerName = PiExtension.serverName.pattern
 Program = PiExtension.program.pattern
 Argument = PiExtension.argument.pattern
 EnvName = PiExtension.envName.pattern
-EnvValue = PiExtension.withoutNul.pattern
+EnvValue = PiExtension.envValue.pattern
 Url = PiExtension.url.pattern
 HeaderName = PiExtension.headerName.pattern
 HeaderValue = PiExtension.headerValue.pattern
@@ -529,6 +529,9 @@ COMPLETE: list[tuple[Build, Fields]] = [
     (Headers, HEADERS),
     (PiExtension, EXTENSION),
 ]
+NO_VARIABLE = ("${", "${}", "${A", "a${1}", "${A-b}", "${A.B}", "${A:-${B}}", "${A} ${ B }")
+"""Texts with a `${` that starts no variable. No host gives one a meaning that another has."""
+URLS = ("ftp://${A}", "https://a/${A}#${1}", "a${A}", "https://a/${A} b", "${A:-b c}")
 ILLEGAL_TEXTS: list[tuple[Build, Reason, tuple[str, ...]]] = [
     (EntryName, Reason.INVALID_NAME, ("", "a\n", "a\0", "\x85", "\u2028")),
     (PluginName, Reason.INVALID_NAME, ("", "a/b", ".craft", "a\n", "é")),
@@ -563,23 +566,32 @@ ILLEGAL_TEXTS: list[tuple[Build, Reason, tuple[str, ...]]] = [
             "C|/a",
         ),
     ),
-    (Program, Reason.INVALID_TEXT, ("", "\0", "a\0b", " ", "\t\r\n", "~", "~/a")),
-    (Argument, Reason.INVALID_TEXT, ("\0", "a\n\0", "~", "~/", "~/a")),
+    (Program, Reason.INVALID_TEXT, ("", "\0", "a\0b", " ", "\t\r\n", "~", "~/a", *NO_VARIABLE)),
+    (Argument, Reason.INVALID_TEXT, ("\0", "a\n\0", "~", "~/", "~/a", *NO_VARIABLE)),
     (ServerName, Reason.INVALID_NAME, ("", "a b", "a.b", "a\n", "é")),
     (EnvName, Reason.INVALID_ENV, ("", "A=B", "1", "A-B", "A\n", "é", "A\0")),
-    (EnvValue, Reason.INVALID_ENV, ("\0",)),
-    (Url, Reason.INVALID_URL, ("", "javascript:x", "file:///", "https://a@b", "https://a/\n")),
+    (EnvValue, Reason.INVALID_ENV, ("\0", *NO_VARIABLE)),
+    (
+        Url,
+        Reason.INVALID_URL,
+        ("", "javascript:x", "file:///", "https://a@b", "https://a/\n", *URLS),
+    ),
     (HeaderName, Reason.INVALID_HEADER, ("", "A\r\nB", "A:", "A\n", "é")),
-    (HeaderValue, Reason.INVALID_HEADER, ("\r", "a\n", "\0", "\x1f", "\x7f", "\u0100")),
+    (
+        HeaderValue,
+        Reason.INVALID_HEADER,
+        ("\r", "a\n", "\0", "\x1f", "\x7f", "\u0100", *NO_VARIABLE),
+    ),
 ]
 LEGAL_TEXTS: list[tuple[Build, tuple[str, ...]]] = [
     (EntryName, (" ", "Prüfung \ufffd 😀")),
     (PluginPath, ("...", ".a", "..a/b..", "a/b:c", "~/a", "a b", "a/b|c", "${CLAUDE_PLUGIN_ROOT}")),
-    (Program, ("${XCHG_PLUGIN_ROOT}/a", " a\n", "~a", "a/~/b")),
-    (Argument, ("", "a\nb", "~a", "--at=~/b")),
+    (Program, ("${XCHG_PLUGIN_ROOT}/a", " a\n", "~a", "a/~/b", "${A:-~/b}")),
+    (Argument, ("", "a\nb", "~a", "--at=~/b", "$${A}{b} ${a_1:-$ b\nc:-}${B}", "$")),
     (ServerName, ("-", "_", "Review-Index_2")),
-    (EnvValue, ("", "a=b\n")),
-    (HeaderValue, ("", "\t ", "\x80\xff")),
+    (EnvValue, ("", "a=b\n", "${A}")),
+    (Url, ("${A}", "${A:-https://a}/b", "https://a${B}/c?d=${E}")),
+    (HeaderValue, ("", "\t ", "\x80\xff", "Bearer ${A}")),
 ]
 WRONG_TYPES: list[tuple[Build, Fields, str, tuple[object, ...]]] = [
     *(

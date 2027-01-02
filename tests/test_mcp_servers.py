@@ -112,10 +112,13 @@ CLAUDE_LOST: list[tuple[JsonObject, str]] = [
     ({"type": "sse", "url": "https://example.com/sse"}, "no server that xchg knows"),
     ({"url": "https://example.com/mcp"}, "no server that xchg knows"),
     ({**RUN, "oauth": {}}, "'oauth'"),
-    ({**RUN, "args": ["${TOKEN}"]}, "${"),
-    ({**RUN, "env": {"A": "${B:-c}"}}, "${"),
+    ({**RUN, "args": ["${CLAUDE_PLUGIN_DATA}"]}, "${"),
+    ({**RUN, "args": ["${TOKEN:-${CLAUDE_PLUGIN_ROOT}/x}"]}, "${"),
+    ({**RUN, "args": ["${user_config.key}"]}, "${"),
+    ({**RUN, "args": ["${TOKEN-x}"]}, "${"),
+    ({**RUN, "env": {"A": "${PLUGIN_ROOT}"}}, "${"),
     ({**WEB, "headers": {"A": "${CLAUDE_PLUGIN_ROOT}"}}, "${"),
-    ({**WEB, "url": "https://example.com/${A}"}, "${"),
+    ({**WEB, "url": "ftp://example.com/${A}"}, "INVALID_URL"),
     ({"command": "~/bin/x"}, "INVALID_TEXT"),
     ({**RUN, "args": ["~"]}, "INVALID_TEXT"),
     ({**RUN, "args": [1]}, "WRONG_TYPE"),
@@ -185,10 +188,27 @@ CODEX_LOST: list[tuple[JsonObject, str]] = [
     ({**RUN, "cwd": 1}, "cwd"),
     ({"command": "${PLUGIN_ROOT}/x"}, "${"),
     ({**RUN, "args": ["${CLAUDE_PLUGIN_ROOT}"]}, "${"),
-    ({**RUN, "env_vars": ["TOKEN"]}, "'env_vars'"),
+    ({**RUN, "args": ["${TOKEN}"]}, "${"),
+    ({**RUN, "env_vars": ["PLUGIN_ROOT"]}, "'env_vars'"),
+    ({**RUN, "env_vars": ["A-B"]}, "'env_vars'"),
+    ({**RUN, "env_vars": "TOKEN"}, "'env_vars'"),
+    ({**RUN, "env_vars": [{"name": "TOKEN", "source": "remote"}]}, "'env_vars'"),
+    ({**RUN, "env_vars": ["TOKEN"], "env": []}, "'env'"),
     ({**RUN, "disabled_tools": ["x"]}, "'disabled_tools'"),
     ({**RUN, "type": "local"}, "no server that xchg knows"),
-    ({"url": "https://example.com", "bearer_token_env_var": "T"}, "'bearer_token_env_var'"),
+    ({"url": "https://example.com", "bearer_token_env_var": 1}, "'bearer_token_env_var'"),
+    ({"url": "https://example.com", "env_http_headers": ["T"]}, "'env_http_headers'"),
+    ({"url": "https://example.com", "env_http_headers": {"A": "$T"}}, "'env_http_headers'"),
+    (
+        {
+            "url": "https://example.com",
+            "env_http_headers": {"authorization": "T"},
+            "bearer_token_env_var": "T",
+        },
+        "'bearer_token_env_var'",
+    ),
+    ({**RUN, "bearer_token_env_var": "T"}, "'bearer_token_env_var'"),
+    ({"url": "https://example.com", "env_vars": ["T"]}, "'env_vars'"),
 ]
 
 
@@ -484,3 +504,138 @@ def test_a_source_that_xchg_cannot_read_puts_every_server_in_doubt(data: bytes |
 )
 def test_a_file_without_a_server_starts_none(data: bytes, *, none: bool) -> None:
     assert states_none(data) is none
+
+
+WITH_VARIABLES: JsonObject = {
+    "process": {"command": "${SERVER:-x}", "args": ["--at=${HOST:-a b}", "${CLAUDE_PROJECT_DIR}"]},
+    "web": {
+        "type": "http",
+        "url": "${BASE:-https://example.com}/mcp",
+        "headers": {"X-Key": "a ${KEY}"},
+    },
+}
+
+
+def test_a_variable_of_the_user_goes_to_pi_and_back_to_claude() -> None:
+    found = read(CLAUDE, dumps(WITH_VARIABLES))
+    assert isinstance(found, Read)
+    assert found.losses == ()
+    assert read(PI, encode(found.servers)) == found
+    written = write(HostName.CLAUDE, found.servers)
+    assert (load(written.data, "x"), written.losses) == ({"mcpServers": WITH_VARIABLES}, ())
+
+
+CODEX_TAKES: JsonObject = {
+    "process": {"command": "x", "env": {"MODE": "$1"}, "env_vars": ["KEY", "TOKEN"]},
+    "bearer": {"url": "https://example.com", "bearer_token_env_var": "TOKEN"},
+    "header": {
+        "url": "https://example.com",
+        "http_headers": {"X-Team": "tools"},
+        "env_http_headers": {"X-Key": "KEY"},
+    },
+}
+
+
+def test_codex_takes_a_whole_value_from_a_variable_of_the_user() -> None:
+    native: JsonObject = {
+        "process": {
+            "command": "x",
+            "env": {"TOKEN": "${TOKEN}", "MODE": "$1", "KEY": "${KEY:-}"},
+        },
+        "bearer": {
+            "type": "http",
+            "url": "https://example.com",
+            "headers": {"authorization": "Bearer ${TOKEN}"},
+        },
+        "header": {
+            "type": "http",
+            "url": "https://example.com",
+            "headers": {"X-Key": "${KEY}", "X-Team": "tools"},
+        },
+    }
+    found = read(CLAUDE, dumps(native), HostName.CODEX)
+    assert isinstance(found, Read)
+    written = write(HostName.CODEX, found.servers, CLAUDE)
+    assert (load(written.data, "x"), written.losses) == ({"mcpServers": CODEX_TAKES}, ())
+
+
+def test_a_variable_that_codex_takes_goes_to_claude_and_back() -> None:
+    found = read(CODEX, dumps(CODEX_TAKES), CLAUDE)
+    assert isinstance(found, Read)
+    assert found.losses == ()
+    written = write(CLAUDE, found.servers, CODEX)
+    assert load(written.data, "x") == {
+        "mcpServers": {
+            "process": {
+                "command": "x",
+                "env": {"KEY": "${KEY:-}", "MODE": "$1", "TOKEN": "${TOKEN:-}"},
+            },
+            "bearer": {
+                "type": "http",
+                "url": "https://example.com",
+                "headers": {"Authorization": "Bearer ${TOKEN:-}"},
+            },
+            "header": {
+                "type": "http",
+                "url": "https://example.com",
+                "headers": {"X-Key": "${KEY:-}", "X-Team": "tools"},
+            },
+        }
+    }
+    again = write(CODEX, found.servers)
+    assert (load(again.data, "x"), again.losses) == ({"mcpServers": CODEX_TAKES}, ())
+
+
+@pytest.mark.parametrize(
+    "server",
+    [
+        {**RUN, "args": ["${TOKEN}"]},
+        {**RUN, "env": {"A": "${TOKEN}"}},
+        {**RUN, "env": {"TOKEN": "${TOKEN:-x}"}},
+        {**RUN, "env": {"A": "${CLAUDE_PROJECT_DIR}"}},
+        {**WEB, "url": "https://example.com/${A}"},
+        {**WEB, "headers": {"X-Key": "a ${KEY}"}},
+        {**WEB, "headers": {"X-Key": "${KEY:-x}"}},
+        {**WEB, "headers": {"X-Key": "${CLAUDE_PROJECT_DIR}"}},
+    ],
+)
+def test_codex_gets_no_server_with_a_variable_that_it_does_not_replace(server: JsonObject) -> None:
+    found = read(CLAUDE, dumps({"index": server}), HostName.CODEX)
+    assert isinstance(found, Read)
+    written = write(HostName.CODEX, found.servers, CLAUDE)
+    assert load(written.data, "x") == {"mcpServers": {}}
+    assert [loss.subject for loss in written.losses] == [":index"]
+
+
+def test_a_variable_that_codex_takes_wins_over_a_stated_header_and_not_over_env() -> None:
+    native: JsonObject = {
+        "web": {
+            "url": "https://example.com",
+            "http_headers": {"authorization": "x", "x-key": "y"},
+            "env_http_headers": {"X-Key": "KEY"},
+            "bearer_token_env_var": "TOKEN",
+        },
+        "run": {**RUN, "env": {"KEY": "own"}, "env_vars": [{"name": "KEY", "source": "local"}]},
+    }
+    found = read(CODEX, dumps(native), CLAUDE)
+    assert isinstance(found, Read)
+    assert found.losses == ()
+    web, run = found.servers
+    assert isinstance(web, Http)
+    assert isinstance(run, Stdio)
+    assert {n.text: v.text for n, v in web.headers.entries} == {
+        "X-Key": "${KEY:-}",
+        "Authorization": "Bearer ${TOKEN:-}",
+    }
+    assert {n.text: v.text for n, v in run.env.entries} == {"KEY": "own"}
+
+
+@pytest.mark.parametrize(("origin", "target"), [(CODEX, CLAUDE), (CLAUDE, CODEX)])
+def test_a_shell_gets_a_variable_that_codex_takes(origin: Writable, target: Writable) -> None:
+    shell: JsonObject = {"command": "sh", "args": ["-c", "x $TOKEN"]}
+    field: JsonObject = (
+        {"env_vars": ["TOKEN"]} if origin is CODEX else {"env": {"TOKEN": "${TOKEN}"}}
+    )
+    found = read(origin, dumps({"index": {**shell, **field}}), target)
+    assert isinstance(found, Read)
+    assert write(target, found.servers, origin).losses == found.losses == ()

@@ -38,6 +38,27 @@
       "type": "http",
       "url": "https://example.com/signed",
       "headersHelper": "sign"
+    },
+    "with-variables": {
+      "command": "${INDEX_SERVER:-index-server}",
+      "args": [
+        "--at=${INDEX_HOST:-localhost}"
+      ],
+      "env": {
+        "INDEX_KEY": "${INDEX_KEY}"
+      }
+    },
+    "with-key": {
+      "command": "index-server",
+      "env": {
+        "INDEX_KEY": "${INDEX_KEY}"
+      }
+    },
+    "with-data": {
+      "command": "index-server",
+      "args": [
+        "${CLAUDE_PLUGIN_DATA}"
+      ]
     }
   },
   "note": "kept for people"

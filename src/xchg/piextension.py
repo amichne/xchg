@@ -236,7 +236,11 @@ class PluginPath(_Text):
     reason: ClassVar[Reason] = Reason.UNSAFE_PATH
 
 
-_WITHOUT_NUL = re.compile(r"[^\x00]*")
+_NAMED = r"\$\{[A-Za-z_][A-Za-z0-9_]*(?::-[^{}\x00]*)?\}"
+"""`${NAME}` or `${NAME:-text}`. The extension puts the value of the variable there, or the text when
+the variable is not set. Without both it stays as it is, as on Claude."""
+_ONLY_NAMED = rf"(?![^\x00]*(?!{_NAMED})\$\{{)"
+"""No `${` of the text starts something else."""
 _NO_HOME = r"(?!~(?:/|(?![^\x00])))"
 """Pi puts the home directory in place of a `~` at the start, and has no escape for it."""
 
@@ -246,7 +250,9 @@ class Program(_Text):
     """The program that a process runs, which is not blank. No shell reads it."""
 
     longest: ClassVar[int] = 4096
-    pattern: ClassVar[re.Pattern[str]] = re.compile(rf"{_NO_HOME}(?![\t\n\r ]*(?![^\x00]))[^\x00]+")
+    pattern: ClassVar[re.Pattern[str]] = re.compile(
+        rf"{_ONLY_NAMED}{_NO_HOME}(?![\t\n\r ]*(?![^\x00]))[^\x00]+"
+    )
     reason: ClassVar[Reason] = Reason.INVALID_TEXT
 
 
@@ -255,7 +261,7 @@ class Argument(_Text):
     """One argument of a process. An empty one is legal."""
 
     longest: ClassVar[int] = 32768
-    pattern: ClassVar[re.Pattern[str]] = re.compile(rf"{_NO_HOME}[^\x00]*")
+    pattern: ClassVar[re.Pattern[str]] = re.compile(rf"{_ONLY_NAMED}{_NO_HOME}[^\x00]*")
     reason: ClassVar[Reason] = Reason.INVALID_TEXT
 
 
@@ -272,7 +278,7 @@ class EnvName(_Text):
 @dataclass(frozen=True, slots=True)
 class EnvValue(_Text):
     longest: ClassVar[int] = 32768
-    pattern: ClassVar[re.Pattern[str]] = _WITHOUT_NUL
+    pattern: ClassVar[re.Pattern[str]] = re.compile(rf"{_ONLY_NAMED}[^\x00]*")
     reason: ClassVar[Reason] = Reason.INVALID_ENV
 
 
@@ -293,7 +299,7 @@ class HeaderValue(_Text):
     """A field value of RFC 9110: tab, printable ASCII, and U+0080 to U+00FF as one byte."""
 
     longest: ClassVar[int] = 8192
-    pattern: ClassVar[re.Pattern[str]] = re.compile(r"[\t\x20-\x7e\x80-\xff]*")
+    pattern: ClassVar[re.Pattern[str]] = re.compile(rf"{_ONLY_NAMED}[\t\x20-\x7e\x80-\xff]*")
     reason: ClassVar[Reason] = Reason.INVALID_HEADER
 
 
@@ -311,12 +317,16 @@ _BAD_ESCAPE = "[!-~]*%(?![0-9A-Fa-f]{2})"
 
 @dataclass(frozen=True, slots=True)
 class Url(_Text):
-    """An `http` or `https` URL in ASCII, with a host, and without a user and a fragment."""
+    """An `http` or `https` URL in ASCII, with a host, and without a user and a fragment.
+
+    One with a variable has this form only after the extension has put the value there.
+    """
 
     longest: ClassVar[int] = 8000
     pattern: ClassVar[re.Pattern[str]] = re.compile(
-        rf"(?![^/]*//[^/:?#]{{{_LONGEST_HOST + 1}}})(?!{_BAD_ESCAPE})https?://{_HOST}(?::{_PORT})?"
+        rf"(?:(?![^/]*//[^/:?#]{{{_LONGEST_HOST + 1}}})(?!{_BAD_ESCAPE})https?://{_HOST}(?::{_PORT})?"
         rf"(?:/[%{_PCHARS}]*)?(?:\?[?%{_PCHARS}]*)?"
+        rf"|{_ONLY_NAMED}(?=[!-~]*\$\{{)(?:https?://|\$\{{)[!-~]*)"
     )
     reason: ClassVar[Reason] = Reason.INVALID_URL
 
@@ -483,8 +493,7 @@ class Transport(StrEnum):
 class Stdio:
     """A server that is a process, which talks over its standard input and output.
 
-    In the command, an argument, and the value of a variable, `${XCHG_PLUGIN_ROOT}` stands for
-    the directory of the plugin.
+    In each text of a server, `${XCHG_PLUGIN_ROOT}` stands for the directory of the plugin.
     """
 
     name: ServerName

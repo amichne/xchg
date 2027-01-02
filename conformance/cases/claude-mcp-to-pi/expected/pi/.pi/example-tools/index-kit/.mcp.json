@@ -17,6 +17,29 @@
       "headers": {
         "X-Team": "tools"
       }
+    },
+    "with-token": {
+      "type": "http",
+      "url": "https://example.com/private",
+      "headers": {
+        "Authorization": "Bearer ${INDEX_TOKEN}"
+      }
+    },
+    "with-variables": {
+      "command": "${INDEX_SERVER:-index-server}",
+      "args": [
+        "--at=${INDEX_HOST:-localhost}"
+      ],
+      "env": {
+        "INDEX_KEY": "${INDEX_KEY}"
+      }
+    },
+    "with-key": {
+      "command": "index-server",
+      "args": [],
+      "env": {
+        "INDEX_KEY": "${INDEX_KEY}"
+      }
     }
   }
 }

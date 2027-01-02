@@ -30,6 +30,34 @@
           "headers": {
             "X-Team": "tools"
           }
+        },
+        {
+          "type": "HTTP",
+          "name": "with-token",
+          "url": "https://example.com/private",
+          "headers": {
+            "Authorization": "Bearer ${INDEX_TOKEN}"
+          }
+        },
+        {
+          "type": "STDIO",
+          "name": "with-variables",
+          "command": "${INDEX_SERVER:-index-server}",
+          "args": [
+            "--at=${INDEX_HOST:-localhost}"
+          ],
+          "env": {
+            "INDEX_KEY": "${INDEX_KEY}"
+          }
+        },
+        {
+          "type": "STDIO",
+          "name": "with-key",
+          "command": "index-server",
+          "args": [],
+          "env": {
+            "INDEX_KEY": "${INDEX_KEY}"
+          }
         }
       ]
     }

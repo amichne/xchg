@@ -40,6 +40,24 @@
           "headers": {
             "X-Team": "tools"
           }
+        },
+        {
+          "type": "STDIO",
+          "name": "with-key",
+          "command": "index-server",
+          "args": [],
+          "env": {
+            "INDEX_KEY": "${INDEX_KEY:-}"
+          }
+        },
+        {
+          "type": "HTTP",
+          "name": "private",
+          "url": "https://example.com/private",
+          "headers": {
+            "Authorization": "Bearer ${INDEX_TOKEN:-}",
+            "X-Key": "${INDEX_KEY:-}"
+          }
         }
       ]
     }

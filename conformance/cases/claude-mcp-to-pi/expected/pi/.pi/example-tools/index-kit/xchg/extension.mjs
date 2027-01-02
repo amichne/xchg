@@ -222,6 +222,8 @@ const ROOT_NAME = "PLUGIN_ROOT";
 const NEUTRAL_NAME = `XCHG_${ROOT_NAME}`;
 const LINE = String.raw`[^\x00-\x1f\x7f-\x9f\u2028\u2029]+`;
 const WITHOUT_NUL = String.raw`[^\x00]*`;
+const NAMED = String.raw`\$\{[A-Za-z_][A-Za-z0-9_]*(?::-[^{}\x00]*)?\}`;
+const ONLY_NAMED = String.raw`(?![^\x00]*(?!${NAMED})\$\{)`;
 const NO_HOME = String.raw`(?!~(?:/|(?![^\x00])))`;
 const WHOLE_DOTS = String.raw`\.{0,2}(?![^/])`;
 const OCTET = "(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])";
@@ -231,6 +233,17 @@ const HOST = String.raw`(?:${OCTET}(?:\.${OCTET}){3}|(?:${LABEL}\.)*(?!${NUMBER}
 const PORT =
   "(?:6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3})";
 const PCHARS = "A-Za-z0-9._~!$&'()*+,;=:@/-";
+
+// The texts of a server after the variables in them are replaced.
+const FILLED = {
+  Program: String.raw`${NO_HOME}(?![\t\n\r ]*(?![^\x00]))[^\x00]+`,
+  Argument: NO_HOME + WITHOUT_NUL,
+  EnvValue: WITHOUT_NUL,
+  HeaderValue: String.raw`[\t\x20-\x7e\x80-\xff]*`,
+  Url:
+    String.raw`(?![^/]*//[^/:?#]{254})(?![!-~]*%(?![0-9A-Fa-f]{2}))` +
+    String.raw`https?://${HOST}(?::${PORT})?(?:/[%${PCHARS}]*)?(?:\?[?%${PCHARS}]*)?`,
+};
 
 // Each kind of text: its pattern, its most code points, and the reason to refuse another one. A
 // test holds each to the class of the same name in piextension.py.
@@ -252,13 +265,13 @@ export const TEXTS = {
   },
   ServerName: { pattern: "[A-Za-z0-9_-]+", longest: 128, reason: "INVALID_NAME", reserved: [] },
   Program: {
-    pattern: String.raw`${NO_HOME}(?![\t\n\r ]*(?![^\x00]))[^\x00]+`,
+    pattern: ONLY_NAMED + FILLED.Program,
     longest: 4096,
     reason: "INVALID_TEXT",
     reserved: [],
   },
   Argument: {
-    pattern: NO_HOME + WITHOUT_NUL,
+    pattern: ONLY_NAMED + FILLED.Argument,
     longest: 32768,
     reason: "INVALID_TEXT",
     reserved: [],
@@ -269,7 +282,12 @@ export const TEXTS = {
     reason: "INVALID_ENV",
     reserved: ["CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR", ROOT_NAME, NEUTRAL_NAME],
   },
-  EnvValue: { pattern: WITHOUT_NUL, longest: 32768, reason: "INVALID_ENV", reserved: [] },
+  EnvValue: {
+    pattern: ONLY_NAMED + FILLED.EnvValue,
+    longest: 32768,
+    reason: "INVALID_ENV",
+    reserved: [],
+  },
   HeaderName: {
     pattern: "[!#$%&'*+.^_`|~0-9A-Za-z-]+",
     longest: 256,
@@ -277,15 +295,15 @@ export const TEXTS = {
     reserved: ["CONNECTION", "CONTENT-LENGTH", "HOST", "TRANSFER-ENCODING"],
   },
   HeaderValue: {
-    pattern: String.raw`[\t\x20-\x7e\x80-\xff]*`,
+    pattern: ONLY_NAMED + FILLED.HeaderValue,
     longest: 8192,
     reason: "INVALID_HEADER",
     reserved: [],
   },
   Url: {
     pattern:
-      String.raw`(?![^/]*//[^/:?#]{254})(?![!-~]*%(?![0-9A-Fa-f]{2}))` +
-      String.raw`https?://${HOST}(?::${PORT})?(?:/[%${PCHARS}]*)?(?:\?[?%${PCHARS}]*)?`,
+      `(?:${FILLED.Url}` +
+      String.raw`|${ONLY_NAMED}(?=[!-~]*\$\{)(?:https?://|\$\{)[!-~]*)`,
     longest: 8000,
     reason: "INVALID_URL",
     reserved: [],
@@ -598,22 +616,45 @@ function serveServers(pi, { root, plugin, mcp }) {
 
 // The server in the form of an entry in `mcp.json` of Pi.
 function configOf(server, root, cwd) {
-  // The replacement is a function, because a directory can have a `$` in its name.
-  const expanded = (text) => text.replaceAll(`\${${NEUTRAL_NAME}}`, () => root);
+  const given = { ...process.env, CLAUDE_PROJECT_DIR: cwd, [NEUTRAL_NAME]: root };
+  const filled = (kind, what) => {
+    const legal = whole(FILLED[kind]);
+    return (text) => {
+      const result = withVariables(text, given);
+      // The message has no value, because that can be a secret.
+      if (!legal.test(result)) throw new Error(`its ${what} is illegal with the variables in place`);
+      return result;
+    };
+  };
   switch (server.type) {
     case "STDIO":
       return {
-        command: expanded(server.command),
-        args: server.args.map(expanded),
-        env: literals({ ...variablesOf(root, cwd), ...mapped(server.env, expanded) }),
+        command: filled("Program", "program")(server.command),
+        args: server.args.map(filled("Argument", "argument")),
+        env: literals({
+          ...variablesOf(root, cwd),
+          ...mapped(server.env, filled("EnvValue", "environment")),
+        }),
         ...directoryOf(server.cwd, root),
       };
     case "HTTP":
-      return { url: server.url, headers: literals(mapped(server.headers, (text) => text)) };
+      return {
+        url: filled("Url", "URL")(server.url),
+        headers: literals(mapped(server.headers, filled("HeaderValue", "header"))),
+      };
     default:
       throw impossible(server.type);
   }
 }
+
+const NAMES = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^{}]*))?\}/g;
+
+// Claude replaces each variable once, and takes the text after `:-` only for one that is not set. One
+// without a value and without such a text stays as it is.
+const withVariables = (text, given) =>
+  text.replace(NAMES, (whole, name, other) =>
+    Object.hasOwn(given, name) ? given[name] : (other ?? whole),
+  );
 
 // Without a stated directory, Pi starts the server in the one of the session.
 function directoryOf(cwd, root) {

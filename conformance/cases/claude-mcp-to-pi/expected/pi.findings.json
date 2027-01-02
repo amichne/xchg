@@ -44,8 +44,8 @@
   {
     "plugin": "index-kit",
     "code": "DROPPED",
-    "subject": ".mcp.json:with-token",
-    "detail": "Pi does not get this server: 'headers' has a ${…} that Pi would not replace as the origin does"
+    "subject": ".mcp.json:with-data",
+    "detail": "Pi does not get this server: 'args' has a ${…} that Pi would not replace as the origin does"
   },
   {
     "plugin": "index-kit",

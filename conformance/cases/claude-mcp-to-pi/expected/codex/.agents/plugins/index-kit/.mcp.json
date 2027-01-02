@@ -5,6 +5,16 @@
       "http_headers": {
         "X-Team": "tools"
       }
+    },
+    "with-token": {
+      "url": "https://example.com/private",
+      "bearer_token_env_var": "INDEX_TOKEN"
+    },
+    "with-key": {
+      "command": "index-server",
+      "env_vars": [
+        "INDEX_KEY"
+      ]
     }
   }
 }

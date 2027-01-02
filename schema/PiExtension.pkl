@@ -43,16 +43,25 @@ hidden const pluginPath: Regex =
       + #"(?![^\x00]*XCHG_PLUGIN_ROOT)[^\\%?#\x00-\x1f\x7f]+"#,
   )
 
+/// `${NAME}` or `${NAME:-text}`. The extension puts the value of the variable there, or the text when
+/// the variable is not set. Without both it stays as it is, as on Claude.
+local const named = #"\$\{[A-Za-z_][A-Za-z0-9_]*(?::-[^{}\x00]*)?\}"#
+
+/// No `${` of the text starts something else.
+local const onlyNamed = #"(?![^\x00]*(?!\#(named))\$\{)"#
+
 /// Pi puts the home directory in place of a `~` at the start, and has no escape for it.
 local const noHome = #"(?!~(?:/|(?![^\x00])))"#
 
 /// What a process can get as its program: a text that is not blank.
-hidden const program: Regex = Regex(#"\#(noHome)(?![\t\n\r ]*(?![^\x00]))[^\x00]+"#)
+hidden const program: Regex = Regex(#"\#(onlyNamed)\#(noHome)(?![\t\n\r ]*(?![^\x00]))[^\x00]+"#)
 
 /// What a process can get as an argument.
-hidden const argument: Regex = Regex(#"\#(noHome)[^\x00]*"#)
+hidden const argument: Regex = Regex(#"\#(onlyNamed)\#(noHome)[^\x00]*"#)
 
 /// What a process can get as the value of a variable.
+hidden const envValue: Regex = Regex(#"\#(onlyNamed)[^\x00]*"#)
+
 hidden const withoutNul: Regex = Regex(#"[^\x00]*"#)
 
 hidden const envName: Regex = Regex("[A-Za-z_][A-Za-z0-9_]*")
@@ -61,7 +70,7 @@ hidden const envName: Regex = Regex("[A-Za-z_][A-Za-z0-9_]*")
 hidden const headerName: Regex = Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 
 /// A field value of RFC 9110: tab, printable ASCII, and U+0080 to U+00FF as one byte.
-hidden const headerValue: Regex = Regex(#"[\t\x20-\x7e\x80-\xff]*"#)
+hidden const headerValue: Regex = Regex(#"\#(onlyNamed)[\t\x20-\x7e\x80-\xff]*"#)
 
 local const octet = "(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])"
 local const label = "[A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?"
@@ -75,10 +84,12 @@ local const pchars = "A-Za-z0-9._~!$&'()*+,;=:@/-"
 local const badEscape = "[!-~]*%(?![0-9A-Fa-f]{2})"
 
 /// An `http` or `https` URL in ASCII, with a host of at most 253 characters, and without a user and a fragment.
+/// One with a variable has this form only after the extension has put the value there.
 hidden const url: Regex =
   Regex(
-    #"(?![^/]*//[^/:?#]{254})(?!\#(badEscape))https?://\#(host)(?::\#(port))?"#
-      + #"(?:/[%\#(pchars)]*)?(?:\?[?%\#(pchars)]*)?"#,
+    #"(?:(?![^/]*//[^/:?#]{254})(?!\#(badEscape))https?://\#(host)(?::\#(port))?"#
+      + #"(?:/[%\#(pchars)]*)?(?:\?[?%\#(pchars)]*)?"#
+      + #"|\#(onlyNamed)(?=[!-~]*\$\{)(?:https?://|\$\{)[!-~]*)"#,
   )
 
 /// One line of text.
@@ -124,8 +135,7 @@ class Inside {
 }
 
 /// A server that is a process, which talks over its standard input and output. No shell reads
-/// the command. In the command, an argument, and the value of a variable, `${XCHG_PLUGIN_ROOT}`
-/// stands for the directory of the plugin.
+/// the command. In each text of a server, `${XCHG_PLUGIN_ROOT}` stands for the directory of the plugin.
 class Stdio {
   type: "STDIO"
   name: ServerName
@@ -133,7 +143,7 @@ class Stdio {
   args: List<String(length <= 32768, matches(argument))>(length <= mostEntries)
   env: Map<
     String(length <= 256, matches(envName), !reservedEnv.contains(toUpperCase())),
-    String(length <= 32768, matches(withoutNul)),
+    String(length <= 32768, matches(envValue)),
   >(length <= mostEntries)
   /// Absent when the document says nothing about it. Then the reader passes none to the host.
   cwd: (PluginRoot | Inside)?

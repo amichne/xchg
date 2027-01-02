@@ -442,6 +442,10 @@
     "reason": "UNSAFE_PATH",
     "at": "$.mcp[0].source"
   },
+  "nested-variable-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
   "newline-in-env-name.json": {
     "reason": "INVALID_ENV",
     "at": "$.mcp[0].servers[0].env[\"A\\n\"]"
@@ -924,6 +928,10 @@
     "code": "INVALID_SHAPE",
     "at": "$.hooks[0].bindings.bindings[0].sources.names"
   },
+  "unnamed-variable-url.json": {
+    "reason": "INVALID_URL",
+    "at": "$.mcp[0].servers[1].url"
+  },
   "unordered-sources-in-binding.json": {
     "reason": "INVALID_BINDINGS",
     "code": "INVALID_SHAPE",
@@ -934,14 +942,6 @@
     "at": "$.mcp[0].servers[1].url"
   },
   "user-url.json": {
-    "reason": "INVALID_URL",
-    "at": "$.mcp[0].servers[1].url"
-  },
-  "variable-in-path-url.json": {
-    "reason": "INVALID_URL",
-    "at": "$.mcp[0].servers[1].url"
-  },
-  "variable-url.json": {
     "reason": "INVALID_URL",
     "at": "$.mcp[0].servers[1].url"
   },

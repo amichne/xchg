@@ -67,7 +67,7 @@ JAVASCRIPT_TESTS = {
     # One test for each case, and one for the files of the contract.
     "payloads.test.mjs": 86,
     # Eight cases and two others.
-    "servers.test.mjs": 10,
+    "servers.test.mjs": 19,
 }
 """How many tests each file has. Node counts a file without a test as one that passes."""
 

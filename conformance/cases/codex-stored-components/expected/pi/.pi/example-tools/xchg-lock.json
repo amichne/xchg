@@ -13,7 +13,7 @@
         "agents/reviewer.md": "sha256:56705017b60484169532979a4b84046ea2569bca9d0711f29e73e0c4351af971",
         "commands/release/tag.md": "sha256:f341d1b0312f1274c8dcd6445652b75c9992b93ed8236ae16fb0883b45139905",
         "package.json": "sha256:2f294ea857211b28d3b67975b9aa71fc1c7cc192bb4c1a468bd8cea12488edda",
-        "xchg/extension.mjs": "sha256:a2f93101d5ce6203ebe6c4681f9e8e339cd3bc9cd13a05f3683bcf927ab7f28f",
+        "xchg/extension.mjs": "sha256:c8727cfad474dce32ef734c77cfd6a9151f5916b2a860e6724c0814d74db9c6d",
         "xchg/plugin.json": "sha256:058cd78c4811c85c76423848af9b087888c01ff8a49e611a536dd3b2747ba694"
       },
       "executables": []

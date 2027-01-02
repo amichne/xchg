@@ -30,5 +30,18 @@
   "outside": {
     "command": "index-server",
     "cwd": "/srv"
+  },
+  "with-key": {
+    "command": "index-server",
+    "env_vars": [
+      "INDEX_KEY"
+    ]
+  },
+  "private": {
+    "url": "https://example.com/private",
+    "bearer_token_env_var": "INDEX_TOKEN",
+    "env_http_headers": {
+      "X-Key": "INDEX_KEY"
+    }
   }
 }

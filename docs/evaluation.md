@@ -3156,6 +3156,7 @@ origins:
 | `${PLUGIN_ROOT}` in a text | `${CLAUDE_PLUGIN_ROOT}` | the server is dropped, because Codex expands nothing there |
 | `cwd` | the server is dropped, because Claude ignores the field | relative to the plugin, such as `.` or `./bin` |
 | `headers` | `headers` | `http_headers` |
+| `${NAME}` and `${NAME:-text}` | the same text | see [Variables of the user](#variables-of-the-user) |
 | `$NAME` in `command` or `args`, which a shell there can read | the server is dropped for `XCHG_PLUGIN_ROOT` and `PLUGIN_ROOT` | the server is dropped, except for `HOME`, `PATH`, `PWD` and `TMPDIR` |
 
 A server of Codex 0.180.0 had only `HOME`, `PATH`, `PWD` and `TMPDIR` in its environment. A program that reads a variable of
@@ -3184,7 +3185,8 @@ rules:
 | Another name beside `mcpServers: null` | not run | starts the server | Pi starts no server of the file |
 | `cwd` | no effect: the server runs in the directory of the session | inside the directory of the plugin; absent, the directory of the session | dropped from Claude, kept from Codex. Outside the plugin, or with a `~`, the server is dropped |
 | `${CLAUDE_PLUGIN_ROOT}` | expands | stays literal | written as the root of the plugin from Claude |
-| `${NAME}` and `${NAME:-text}` | expand in `args`, `env`, `headers`, and `url` | stay literal | the server is dropped, from either host |
+| `${NAME}` and `${NAME:-text}` | expand in `command`, `args`, `env`, `headers`, and `url` | stay literal | the extension expands them from Claude. From Codex the server is dropped |
+| `env_vars`, `env_http_headers`, `bearer_token_env_var` | not run | the server gets the variable of the user | a value with `${NAME:-}` |
 | `$NAME`, a leading `!` | literal | literal | literal |
 | `$NAME` in `command` or `args` | a shell there gets the variable | as Claude | the server is dropped when only one of the two hosts sets the variable |
 | A leading `~` or `~/` in `command` or `args` | literal | not run | the server is dropped, because Pi puts the home directory there |
@@ -3221,9 +3223,48 @@ server, so `startup_timeout_sec` is dropped and the server starts.
 Two plugins can have a server with one name. Pi also takes `-` and `_` for the same character in it. Then only the first
 plugin that loads gets its server, and the second plugin has a `DUPLICATE_NAME` finding.
 
-These limits apply:
+#### Variables of the user
 
-- A server with a variable of the user, such as `${API_TOKEN}`, does not start on Pi. Add it to the `mcp.json` of Pi.
+Claude and the extension on Pi put the value of a variable such as `${API_TOKEN}` into each text of a server. Codex replaces
+nothing in a text. It takes whole values from its environment by the name of the variable, in fields of its own. Runs of
+Claude 2.1.358 and Codex 0.180.0 on 2027-01-02 gave these rules:
+
+| On Claude | Result |
+| --- | --- |
+| `${NAME}` with a value, also an empty one | the value, once. A `${…}` inside the value stays as it is |
+| `${NAME:-text}` with a value, also an empty one | the value, not the text |
+| `${NAME:-text}` without a value | the text |
+| `${NAME}` without a value | stays as it is |
+| `${NAME-x}`, `${NAME:=x}`, `${NAME:+x}`, `${ NAME }`, `${1}`, `${A.B}`, `${}` | stay as they are |
+| A name that only `env` of the server states | stays as it is |
+| `${CLAUDE_PROJECT_DIR}` | the directory of the session |
+
+| On Codex | Result |
+| --- | --- |
+| `"env_vars": ["NAME"]`, or an entry `{"name": "NAME", "source": "local"}` | the process gets the variable. A name in `env` wins |
+| `"env_http_headers": {"X-Key": "NAME"}` | the header has the value, and wins over `http_headers`. Without a value, or with an empty one, there is no such header |
+| `"bearer_token_env_var": "NAME"` | the header `Authorization: Bearer <value>`, which wins over `http_headers`. Without a value, or with an empty one, the server does not start |
+
+So xchg converts between these forms:
+
+| Claude and Pi | Codex |
+| --- | --- |
+| `"env": {"NAME": "${NAME}"}` | `"env_vars": ["NAME"]` |
+| `"headers": {"X-Key": "${NAME}"}` | `"env_http_headers": {"X-Key": "NAME"}` |
+| `"headers": {"Authorization": "Bearer ${NAME}"}` | `"bearer_token_env_var": "NAME"` |
+| A variable at any other place, or with a text after `:-` | the server is dropped |
+
+From Codex the value is `${NAME:-}`, so an absent variable gives an empty text and not the name itself. Where Codex then
+leaves out the header, or does not start the server, Claude and Pi send an empty value. In the other direction Claude sends the
+literal `${NAME}`. A server that needs the variable works on no host without it.
+
+The extension takes the values from the environment of Pi when a session starts. `${CLAUDE_PROJECT_DIR}` is the directory of the
+session there. When a value makes a text illegal, such as a command that starts with `~/` or a URL of another scheme, the
+server does not start, and the message names the field without the value. Another variable of a plugin, such as
+`${CLAUDE_PLUGIN_DATA}` or `${user_config.key}`, drops the server. So does a `${` that starts none of the two forms.
+
+These limits apply to all servers:
+
 - A server on Claude gets `CLAUDE_PLUGIN_DATA`, and Pi has no such directory. A program that reads it by itself can fail.
 - Pi gives a server the whole environment of its process. What Claude withholds was not run.
 - One MCP file can have at most 256 servers for Pi. More reject the conversion with a named code.

@@ -6,6 +6,20 @@
       "headers": {
         "X-Team": "tools"
       }
+    },
+    "with-key": {
+      "command": "index-server",
+      "env": {
+        "INDEX_KEY": "${INDEX_KEY:-}"
+      }
+    },
+    "private": {
+      "type": "http",
+      "url": "https://example.com/private",
+      "headers": {
+        "Authorization": "Bearer ${INDEX_TOKEN:-}",
+        "X-Key": "${INDEX_KEY:-}"
+      }
     }
   }
 }

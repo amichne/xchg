@@ -39,7 +39,7 @@
     "plugin": "index-kit",
     "code": "DROPPED",
     "subject": ".mcp.json:rooted",
-    "detail": "claude does not get this server: 'command' has a ${…} that Claude would not replace as the origin does"
+    "detail": "claude does not get this server: a text of it has a ${, which Codex leaves as it is"
   },
   {
     "plugin": "index-kit",

@@ -91,7 +91,7 @@
         "env": {
           "A": "!echo hi",
           "B": "$HOME",
-          "C": "${HOME}",
+          "C": "${NOT_SET}",
           "D": "a!$$b",
           "E": "",
           "F": "$!"
@@ -107,7 +107,7 @@
           "CLAUDE_PROJECT_DIR": "<WORK>",
           "A": "$!echo hi",
           "B": "$$HOME",
-          "C": "$${HOME}",
+          "C": "$${NOT_SET}",
           "D": "a!$$$$b",
           "E": "",
           "F": "$$!"
@@ -193,7 +193,116 @@
         "headers": {
           "Authorization": "Bearer $${TOKEN}",
           "X-Run": "$!echo hi",
-          "X-Root": "$${XCHG_PLUGIN_ROOT}"
+          "X-Root": "<ROOT>"
+        }
+      }
+    },
+    {
+      "name": "a variable of the user in each text of a process",
+      "environment": {
+        "TOKEN": "t$1",
+        "EMPTY": "",
+        "AGAIN": "${TOKEN}"
+      },
+      "server": {
+        "type": "STDIO",
+        "name": "index",
+        "command": "${NO_SERVER:-index}-server",
+        "args": [
+          "--at=${TOKEN}",
+          "[${EMPTY}]",
+          "[${EMPTY:-d}]",
+          "${NOPE:-a b}",
+          "${NOPE:-}",
+          "${NOPE}",
+          "${AGAIN}",
+          "$${TOKEN}",
+          "$TOKEN",
+          "${CLAUDE_PROJECT_DIR}"
+        ],
+        "env": {
+          "A": "Bearer ${TOKEN}",
+          "B": "${AGAIN}"
+        }
+      },
+      "config": {
+        "command": "index-server",
+        "args": [
+          "--at=t$1",
+          "[]",
+          "[]",
+          "a b",
+          "",
+          "${NOPE}",
+          "${TOKEN}",
+          "$t$1",
+          "$TOKEN",
+          "<WORK>"
+        ],
+        "env": {
+          "XCHG_PLUGIN_ROOT": "<ROOT>",
+          "PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PROJECT_DIR": "<WORK>",
+          "A": "Bearer t$$1",
+          "B": "$${TOKEN}"
+        }
+      }
+    },
+    {
+      "name": "a server whose own variable does not reach its texts",
+      "environment": {
+        "TOKEN": "outer"
+      },
+      "server": {
+        "type": "STDIO",
+        "name": "index",
+        "command": "index-server",
+        "args": [
+          "${TOKEN}",
+          "${OWN}"
+        ],
+        "env": {
+          "TOKEN": "inner",
+          "OWN": "x"
+        }
+      },
+      "config": {
+        "command": "index-server",
+        "args": [
+          "outer",
+          "${OWN}"
+        ],
+        "env": {
+          "XCHG_PLUGIN_ROOT": "<ROOT>",
+          "PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PROJECT_DIR": "<WORK>",
+          "TOKEN": "inner",
+          "OWN": "x"
+        }
+      }
+    },
+    {
+      "name": "a variable of the user in a URL and a header",
+      "environment": {
+        "HOST": "https://example.com",
+        "TOKEN": "!t"
+      },
+      "server": {
+        "type": "HTTP",
+        "name": "index",
+        "url": "${HOST}/${NOPE:-mcp}",
+        "headers": {
+          "Authorization": "Bearer ${TOKEN}",
+          "X-Key": "${TOKEN}"
+        }
+      },
+      "config": {
+        "url": "https://example.com/mcp",
+        "headers": {
+          "Authorization": "Bearer !t",
+          "X-Key": "$!t"
         }
       }
     }

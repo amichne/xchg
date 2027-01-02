@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Literal
 
 from xchg import piextension
 from xchg.discovery import HostName
-from xchg.hookbinding import NEUTRAL_NAME
+from xchg.hookbinding import NEUTRAL_NAME, VARIABLE
 from xchg.jsonvalue import Json, JsonObject, Rejected, dumps, load, obj
 from xchg.piextension import (
     DirectoryType,
@@ -55,6 +55,11 @@ _SHOWN: Mapping[Started, str] = {
 }
 
 _VARIABLE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
+_NAMED = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-[^{}]*)?\}")
+"""`${NAME}` or `${NAME:-text}`, in place of which Claude and the extension on Pi put a value."""
+_WHOLE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-)?\}")
+"""A value that is only a variable, which Codex takes by its name."""
+_BEARER = "Bearer "
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,7 +126,10 @@ class _Dialect:
     http_types: tuple[str | _Absent, ...]
     """The values of `type` with which the host speaks HTTP to a server at a URL."""
     root: str | None
-    """The text that the host replaces with the directory of the plugin, if it replaces one."""
+    """The text that the host replaces with the directory of the plugin, if it replaces one.
+
+    Each dialect also has variables of the user. `_codex` states those of Codex in the same form.
+    """
 
 
 _STDIO_TYPES = (_Absent.ABSENT, "stdio")
@@ -358,11 +366,16 @@ def _claude_server(server: McpServer) -> JsonObject | _Why:
 def _codex_server(server: McpServer) -> JsonObject | _Why:
     match server:
         case Stdio(cwd=cwd):
-            native = {key: value for key, value in _native(server).items() if key != "cwd"}
-            if _has_template(native, None):
-                return _Why(
-                    "Codex does not put the directory of the plugin into a text of a server"
-                )
+            stated = _native(server)
+            env = _taken(obj(stated["env"], "env"), lambda name, value: _named_alone(value, name))
+            native: JsonObject = {
+                "command": stated["command"],
+                "args": stated["args"],
+                "env": env.texts,
+                "env_vars": list[Json](env.variables),
+            }
+            if _has_dollar_brace(native):
+                return _Why(_CODEX_TEXT)
             match cwd:
                 case Unstated():
                     return native
@@ -371,7 +384,56 @@ def _codex_server(server: McpServer) -> JsonObject | _Why:
                 case Inside(path=path):
                     return {**native, "cwd": f"./{path.text}"}
         case Http(url=url):
-            return {"url": url.text, "http_headers": _native(server)["headers"]}
+            stated = obj(_native(server)["headers"], "headers")
+            headers = _taken(stated, lambda _, value: _named_alone(value))
+            tokens = [
+                name
+                for key, value in headers.texts.items()
+                if key.lower() == "authorization" and isinstance(value, str)
+                if value.startswith(_BEARER) and (name := _named_alone(value[len(_BEARER) :]))
+            ]
+            rest: JsonObject = {
+                key: value
+                for key, value in headers.texts.items()
+                if not (tokens and key.lower() == "authorization")
+            }
+            if _has_dollar_brace([url.text, rest]):
+                return _Why(_CODEX_TEXT)
+            token: JsonObject = {"bearer_token_env_var": tokens[0]} if tokens else {}
+            return {
+                "url": url.text,
+                "http_headers": rest,
+                "env_http_headers": dict[str, Json](headers.variables),
+                **token,
+            }
+
+
+_CODEX_TEXT = (
+    "Codex replaces no variable in a text of a server. It takes only a whole header, a bearer token, "
+    "or a variable of the same name from its environment"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _Taken:
+    """The entries of an object that are texts, and those that Codex takes from its environment."""
+
+    texts: JsonObject
+    variables: Mapping[str, str]
+    """The name of each such entry, with the name of the variable."""
+
+
+def _taken(stated: JsonObject, name_of: Callable[[str, Json], str | None]) -> _Taken:
+    found = {key: name for key, value in stated.items() if (name := name_of(key, value))}
+    return _Taken({key: value for key, value in stated.items() if key not in found}, found)
+
+
+def _named_alone(value: Json, name: str | None = None) -> str | None:
+    """The variable of the user that is the whole value, if it has this name."""
+    found = _WHOLE.fullmatch(value) if isinstance(value, str) else None
+    if found is None or not _is_of_user(found[1]) or name not in (None, found[1]):
+        return None
+    return found[1]
 
 
 class _Given(Enum):
@@ -408,10 +470,18 @@ def _given(host: Started, name: str) -> _Given:
     return _Given.NOWHERE if _PLUGIN_NAME.fullmatch(name) else _Given.SESSION
 
 
+def _is_of_user(name: str) -> bool:
+    """Whether the variable is none of a plugin, so that each host has it from the user."""
+    return _PLUGIN_NAME.fullmatch(name) is None
+
+
 def _unlike(origin: Started, target: Started, server: JsonObject) -> _Why | None:
     """Why a shell in the command can get another value on the target than on the origin."""
-    env = server.get("env")
-    own = env if isinstance(env, dict) else {}
+    env, taken = server.get("env"), server.get("env_vars")
+    own = [
+        *(env if isinstance(env, dict) else {}),
+        *(taken if isinstance(taken, list) else []),
+    ]
     for name in _variables([server.get("command"), server.get("args")]):
         if name not in own and _given(origin, name) is not _given(target, name):
             return _Why(
@@ -506,7 +576,7 @@ def _server(
             stated = _stated(name, changed, dialect.stdio, dialect.root, target)
             base: JsonObject = {"args": [], "env": {}}
         case Transport.HTTP as transport:
-            # Pi and Codex do not put the directory of the plugin into a URL or a header.
+            # That Claude puts the directory of the plugin into a URL or a header had no run.
             stated = _stated(name, changed, dialect.http, None, target)
             base = {"headers": {}}
     if isinstance(stated, _Why):
@@ -550,16 +620,24 @@ def _stated(
 
 
 def _has_template(value: Json, root: str | None) -> bool:
-    """Whether a text in the value has a template besides the one for the directory of the plugin."""
+    """Whether a text in the value has a `${` that is neither the directory of the plugin nor a
+    variable that the origin and the extension on Pi replace alike."""
     match value:
         case str():
-            return any(_TEMPLATE in part for part in _around(value, root))
+            return any(
+                _TEMPLATE in _NAMED.sub(_unlike_named, part) for part in _around(value, root)
+            )
         case list():
             return any(_has_template(item, root) for item in value)
         case dict():
             return any(_has_template(item, root) for item in value.values())
         case None | bool() | int() | float():
             return False
+
+
+def _unlike_named(found: re.Match[str]) -> str:
+    """Nothing for a variable that is alike, and the text itself for another one."""
+    return "" if _is_of_user(found[1]) or found[1] == "CLAUDE_PROJECT_DIR" else found[0]
 
 
 def _neutral(value: Json, root: str | None) -> Json:
@@ -584,7 +662,92 @@ def _claude(raw: JsonObject, target: Started) -> JsonObject | _Why:
 
 
 def _codex(raw: JsonObject, target: Started) -> JsonObject | _Why:
-    return _unlike(HostName.CODEX, target, raw) or _enabled(raw)
+    if any(_has_dollar_brace(value) for value in raw.values()):
+        return _Why(f"a text of it has a {_TEMPLATE}, which Codex leaves as it is")
+    named = _with_named(raw)
+    if isinstance(named, _Why):
+        return named
+    return _unlike(HostName.CODEX, target, named) or _enabled(named)
+
+
+def _has_dollar_brace(value: Json) -> bool:
+    match value:
+        case str():
+            return _TEMPLATE in value
+        case list():
+            return any(_has_dollar_brace(item) for item in value)
+        case dict():
+            return any(_has_dollar_brace(item) for item in value.values())
+        case None | bool() | int() | float():
+            return False
+
+
+def _with_named(raw: JsonObject) -> JsonObject | _Why:
+    """The server of Codex with `${NAME:-}` for each variable that it takes by its name.
+
+    Codex does not send a header without a value, and the other hosts send an empty one.
+    """
+    fields = ("env_vars", "env_http_headers", "bearer_token_env_var")
+    result: JsonObject = {key: value for key, value in raw.items() if key not in fields}
+    if "env_vars" in raw:
+        names = _env_vars(raw["env_vars"])
+        env = raw.get("env", {})
+        if names is None or not isinstance(env, dict) or "command" not in raw:
+            return _Why("its 'env_vars' or 'env' has a form that xchg does not know")
+        result["env"] = {**{name: f"${{{name}:-}}" for name in names}, **env}
+    if "env_http_headers" in raw or "bearer_token_env_var" in raw:
+        taken = _env_headers(raw)
+        stated = raw.get("http_headers", {})
+        if taken is None or not isinstance(stated, dict) or "url" not in raw:
+            return _Why(
+                "its 'env_http_headers' or 'bearer_token_env_var' has a form that xchg does not know"
+            )
+        again = {name.lower() for name in taken}
+        kept = {name: value for name, value in stated.items() if name.lower() not in again}
+        result["http_headers"] = {**kept, **taken}
+    return result
+
+
+def _user_name(value: Json) -> str | None:
+    if isinstance(value, str) and VARIABLE.fullmatch(value) and _is_of_user(value):
+        return value
+    return None
+
+
+def _env_vars(value: Json) -> list[str] | None:
+    """The names in `env_vars`. An entry can also be an object, which ran only with this source."""
+    if not isinstance(value, list):
+        return None
+    names: list[str] = []
+    for item in value:
+        match item:
+            case {"name": stated, "source": "local"} if len(item) == len(("name", "source")):
+                name = _user_name(stated)
+            case _:
+                name = _user_name(item)
+        if name is None:
+            return None
+        names.append(name)
+    return names
+
+
+def _env_headers(raw: JsonObject) -> JsonObject | None:
+    """The headers that Codex takes from its environment, if each has a form that xchg knows."""
+    stated = raw.get("env_http_headers", {})
+    if not isinstance(stated, dict):
+        return None
+    result: JsonObject = {}
+    for header, value in stated.items():
+        name = _user_name(value)
+        if name is None:
+            return None
+        result[header] = f"${{{name}:-}}"
+    if "bearer_token_env_var" in raw:
+        token = _user_name(raw["bearer_token_env_var"])
+        if token is None or "authorization" in {header.lower() for header in result}:
+            return None
+        result["Authorization"] = f"{_BEARER}${{{token}:-}}"
+    return result
 
 
 def _enabled(raw: JsonObject) -> JsonObject | _Why:

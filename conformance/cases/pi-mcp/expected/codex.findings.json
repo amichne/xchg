@@ -27,7 +27,7 @@
     "plugin": "index-kit",
     "code": "DROPPED",
     "subject": ".mcp.json:review-index",
-    "detail": "codex does not get this server: Codex does not put the directory of the plugin into a text of a server"
+    "detail": "codex does not get this server: Codex replaces no variable in a text of a server. It takes only a whole header, a bearer token, or a variable of the same name from its environment"
   },
   {
     "plugin": "index-kit",
