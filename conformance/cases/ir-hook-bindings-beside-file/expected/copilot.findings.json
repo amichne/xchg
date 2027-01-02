@@ -1,0 +1,26 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Copilot catalogs name an owner; used the name"
+  },
+  {
+    "plugin": "kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "rules.md",
+    "detail": "Copilot plugins here do not register INSTRUCTION components"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "hooks.json",
+    "detail": "Translated 1 hook file(s) to Copilot's single hooks document"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/review.hooks.json:bindings[1]",
+    "detail": "STATUS_NOT_WRITTEN \"Checking the edit\": the target shows no status message for the hook; FAILURE_BLOCKS EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent blocks the tool call on the target and not on the source, and no run covers a timeout or a signal"
+  }
+]

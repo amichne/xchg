@@ -1,17 +1,26 @@
 // xchg Pi extension, runtime 1. xchg owns this file.
 //
-// It reads `plugin.json` next to itself, which says what one plugin gives to a Pi session. The
-// contract of that file is "Data file of the Pi extension" in docs/evaluation.md of xchg, and
-// `read` is its only reader here. This file has the same bytes in every package.
-import { readFileSync } from "node:fs";
+// It reads `plugin.json` next to itself, which says what one plugin gives to a Pi session, adds the
+// instructions of the file to the system prompt, and runs its hooks. The contracts are three
+// sections in docs/evaluation.md of xchg: "Data file of the Pi extension", "What the Pi extension
+// does with an instruction", and "What the Pi extension does with a hook". `read` is the only reader
+// of the data file here. This file has the same bytes in every package.
+import { spawn } from "node:child_process";
+import { lstatSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // The contract with the data file. The first line states the same number.
 const RUNTIME = 1;
 
-// The extension that Pi loads. An error here stops Pi before a request to the model.
-export default function extension(_pi) {
+// The extension that Pi loads. An error here stops the start of Pi before a request to the model. A
+// reload goes on without this extension, and Pi names the error.
+export default function extension(pi) {
   const result = read(readFileSync(new URL("plugin.json", import.meta.url)));
   if (!result.ok) throw new RefusedDataFile(result);
+  serveInstructions(pi, result.value);
+  serveHooks(pi, result.value);
 }
 
 export class RefusedDataFile extends Error {
@@ -513,4 +522,1104 @@ function readDocument(value, at) {
     hooks.some((hook) => hook.bindings.bindings.length > 0) ||
     servers.length > 0;
   return served ? document : refuse("EMPTY_EXTENSION", at);
+}
+
+// --- Instructions --------------------------------------------------------------------------------
+
+// The factory reads the files, so a package without one of them fails when Pi loads it.
+function serveInstructions(pi, { root, plugin, instructions }) {
+  const texts = instructions.map(({ path }) => trimmed(readText(new URL(path, root))));
+  const text = texts.filter((each) => each !== "").join("\n\n");
+  if (text === "") return;
+  const section = sectionOf(plugin);
+  const block = `<${section}>\n${text}\n</${section}>`;
+  pi.on("before_agent_start", ({ systemPrompt, systemPromptOptions: options }, ctx) => {
+    if (sessionOf(ctx).child) return undefined;
+    // Pi renders no section beside a prompt that an earlier extension has put in place of its own.
+    if (options.forceSystemPrompt !== undefined) {
+      return systemPrompt.includes(block)
+        ? undefined
+        : { systemPrompt: `${systemPrompt}\n\n${block}` };
+    }
+    // Other packages can have a plugin of this name, or this same plugin.
+    const held = options.sections[section];
+    if (held === undefined) options.sections[section] = text;
+    else if (!`\n\n${held}\n\n`.includes(`\n\n${text}\n\n`)) {
+      options.sections[section] = `${held}\n\n${text}`;
+    }
+    return undefined;
+  });
+}
+
+// A byte order mark is no part of the text.
+const readText = (url) => new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(url));
+
+// The contract names these four characters, because each language has its own list of white space.
+const trimmed = (text) => text.replace(/^[ \t\r\n]+/, "").replace(/[ \t\r\n]+$/, "");
+
+// Pi takes only lower-case letters, digits, `_`, and `-` in the name of a section. Each other
+// character of a plugin and `_` becomes its code, so two plugins never have the same section.
+function sectionOf(plugin) {
+  const code = (character) => `_${character.charCodeAt(0).toString(16)}_`;
+  return `xchg-${plugin.replace(/[^a-z0-9-]/g, code)}`;
+}
+
+// --- Hooks: the events of Pi as calls of a hook --------------------------------------------------
+
+// The type of the messages that this file adds to a session. Each copy of the file uses the same
+// ones, so every plugin counts the continuations of all.
+const CONTEXT_MESSAGE = "xchg-hook-context";
+const STOP_MESSAGE = "xchg-hook-stop";
+
+const impossible = (value) => new TypeError(`no case for ${JSON.stringify(value)}`);
+
+// What the payloads need to know of a session. Pi replaces a context, so nothing keeps one.
+function sessionOf(ctx) {
+  const manager = ctx.sessionManager;
+  const file = manager.getSessionFile();
+  return {
+    id: manager.getSessionId(),
+    // A session that Pi does not save has no file.
+    file: typeof file === "string" ? file : "",
+    cwd: ctx.cwd,
+    child: isChild(file, manager.getHeader()?.parentSession),
+    // All that the session holds, also on a branch that the user left.
+    saved: manager.getEntries(),
+    // The path from the first entry to the one where the session is.
+    branch: manager.getBranch(),
+  };
+}
+
+// The sessions of a subagent are in a directory with the name of the parent's file. A fork also
+// states a parent, and its file is next to it.
+function isChild(file, parent) {
+  if (process.env.PI_SUBAGENT_CHILD === "1") return true;
+  const suffix = ".jsonl";
+  return (
+    typeof file === "string" &&
+    typeof parent === "string" &&
+    parent.endsWith(suffix) &&
+    file.startsWith(parent.slice(0, -suffix.length) + sep)
+  );
+}
+
+// The calls of a hook that an event of Pi makes, each with its payload in the form of Claude Code,
+// or with the cause why a call of a tool has none. In a child only the calls before a tool remain.
+export function payloadsFor(event, session) {
+  const call = (kind, name, fields, match = {}) => ({
+    type: "PAYLOAD",
+    kind,
+    ...match,
+    payload: {
+      session_id: session.id,
+      transcript_path: session.file,
+      cwd: session.cwd,
+      hook_event_name: name,
+      ...fields,
+    },
+  });
+  const start = (source) => [
+    call("SESSION_START", "SessionStart", { source: source.toLowerCase() }, { source }),
+  ];
+  if (event.type === "tool_call") {
+    const fields = { tool_use_id: event.toolCallId };
+    const read = toolInputs(event, session.cwd);
+    switch (read.type) {
+      case "INPUTS":
+        return read.inputs.map((input) =>
+          call(
+            "PRE_TOOL",
+            "PreToolUse",
+            { tool_name: read.name, tool_input: input, ...fields },
+            { tool: read.tool },
+          ),
+        );
+      case "NO_INPUT":
+        return [{ type: "NO_PAYLOAD", kind: "PRE_TOOL", tool: read.tool, cause: read.cause }];
+      case "OTHER_TOOL":
+        return [];
+      default:
+        throw impossible(read.type);
+    }
+  }
+  if (session.child) return [];
+  switch (event.type) {
+    case "session_start":
+      switch (event.reason) {
+        case "startup":
+          // Pi reports a session that its command line resumes as a startup too. A session stays
+          // the same one when the user goes back to a point before its first message.
+          return start(holdsMessage(session.saved) ? "RESUME" : "STARTUP");
+        case "resume":
+          return start("RESUME");
+        case "new":
+          return start("CLEAR");
+        case "fork":
+          return start("FORK");
+        case "reload":
+          // The session and its context stay.
+          return [];
+        default:
+          throw impossible(event.reason);
+      }
+    case "session_compact":
+      return start("COMPACT");
+    case "input":
+      return event.source === "extension"
+        ? []
+        : [call("PROMPT_SUBMIT", "UserPromptSubmit", { prompt: event.text })];
+    case "agent_before_settle":
+      switch (event.outcome) {
+        case "completed":
+          return [
+            call("STOP", "Stop", {
+              stop_hook_active: continuations(session.branch).active,
+              ...lastAnswer(session.branch),
+            }),
+          ];
+        case "aborted":
+        case "error":
+          return [];
+        default:
+          throw impossible(event.outcome);
+      }
+    default:
+      throw impossible(event.type);
+  }
+}
+
+const holdsMessage = (entries) => entries.some(({ type }) => type === "message");
+
+// What a call of Pi's own tools does, by the names of Claude Code. No hook matches another tool.
+// Pi refuses most calls without an input here itself. A guard does not rely on that.
+function toolInputs({ toolName, input }, cwd) {
+  const inputs = (tool, name, list) => ({ type: "INPUTS", tool, name, inputs: list });
+  const none = (tool, cause) => ({ type: "NO_INPUT", tool, cause });
+  const unreadable = (tool, what) => none(tool, { type: "TOOL_CALL_UNREADABLE", what });
+  switch (toolName) {
+    case "write": {
+      if (!isFilled(input.path)) return unreadable("FILE_EDIT", "write has no path");
+      if (!isText(input.content)) return unreadable("FILE_EDIT", "write has no content");
+      const place = placeOf(input.path, cwd);
+      return place.type === "PLACE"
+        ? inputs("FILE_EDIT", "Write", [{ file_path: place.path, content: input.content }])
+        : none("FILE_EDIT", place);
+    }
+    case "edit": {
+      if (!isFilled(input.path)) return unreadable("FILE_EDIT", "edit has no path");
+      const { edits } = input;
+      if (!Array.isArray(edits) || edits.length === 0) {
+        return unreadable("FILE_EDIT", "edit has no item");
+      }
+      if (!edits.every((item) => isObject(item) && isText(item.oldText) && isText(item.newText))) {
+        return unreadable("FILE_EDIT", "an item of edit has no old or new text");
+      }
+      const place = editedPlace(input.path, cwd);
+      if (place.type !== "PLACE") return none("FILE_EDIT", place);
+      const each = ({ oldText, newText }) => ({
+        file_path: place.path,
+        old_string: oldText,
+        new_string: newText,
+      });
+      return inputs("FILE_EDIT", "Edit", edits.map(each));
+    }
+    case "bash": {
+      const { command, timeout } = input;
+      if (!isFilled(command)) return unreadable("SHELL", "bash has no command");
+      if (timeout === undefined) return inputs("SHELL", "Bash", [{ command }]);
+      if (!Number.isFinite(timeout)) return unreadable("SHELL", "the timeout of bash is no number");
+      // Pi counts in seconds, and Claude Code in milliseconds.
+      return inputs("SHELL", "Bash", [{ command, timeout: timeout * 1000 }]);
+    }
+    default:
+      return { type: "OTHER_TOOL" };
+  }
+}
+
+const isFilled = (value) => isText(value) && value !== "";
+
+// --- Hooks: the file of a call, as Pi 1.12.0 finds it --------------------------------------------
+
+// The place that Pi gives a path, which is the one that `write` writes to.
+function placeOf(path, cwd) {
+  if (path === "~" || path.startsWith("~/")) {
+    return { type: "PLACE", path: resolve(join(homedir(), path.slice(2))) };
+  }
+  if (!isFileUrl(path)) return { type: "PLACE", path: resolve(cwd, path) };
+  try {
+    return { type: "PLACE", path: resolve(fileURLToPath(path)) };
+  } catch (cause) {
+    return { type: "FILE_URL_UNREADABLE", cause };
+  }
+}
+
+// The file that `edit` changes: the first spelling of the path that names an entry. Without one Pi
+// fails, unless an entry appears until it looks. Then it can take a spelling that no hook saw.
+function editedPlace(path, cwd) {
+  const places = new Set();
+  for (const spelling of spellings(path)) {
+    const place = placeOf(spelling, cwd);
+    if (place.type !== "PLACE") return place;
+    places.add(place.path);
+  }
+  const [written, ...others] = places;
+  const found = others.length === 0 ? written : [written, ...others].find(mayExist);
+  return found === undefined ? { type: "FILE_PATH_UNCERTAIN" } : { type: "PLACE", path: found };
+}
+
+function mayExist(path) {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    // At each other error Pi stops at this spelling too.
+    return error.code !== "ENOENT";
+  }
+}
+
+const isFileUrl = (path) => /^file:\/\//.test(path);
+const spellings = (path) => (isFileUrl(path) ? urlForms(path) : forms(path));
+
+const UNICODE_SPACES = /[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g;
+const forms = (name) => [...variants(name), ...variants(name.replace(UNICODE_SPACES, " "))];
+
+// The name as written, and how macOS spells it: a narrow space before AM or PM, accents apart
+// from their letters, and a curly apostrophe.
+function variants(name) {
+  const apart = name.normalize("NFD");
+  const curly = (each) => each.replaceAll("'", "\u2019");
+  const narrow = name.replace(/ (AM|PM)\./gi, "\u202f$1.");
+  return [name, narrow, apart, curly(name), curly(apart)];
+}
+
+// The forms of a URL vary each decoded segment of its path in the same way.
+function urlForms(href) {
+  let url;
+  let segments;
+  try {
+    url = new URL(href);
+    segments = url.pathname.split("/").map((segment) => forms(decodeURIComponent(segment)));
+  } catch {
+    // Pi tries no other spelling then, and `placeOf` says whether this one has a place.
+    return [href];
+  }
+  const varied = segments[0].map((_, form) => {
+    if (segments.every((segment) => segment[form] === segment[0])) return href;
+    const other = new URL(url);
+    const encoded = (segment) => encodeURIComponent(segment[form]).replace(/%3A/gi, ":");
+    other.pathname = segments.map(encoded).join("/");
+    return other.href;
+  });
+  return [href, ...varied];
+}
+
+// Makes the call name the file that the hooks see. Otherwise an entry that appears before Pi looks
+// could give the call another file.
+function pinPath(hooks, { toolName, input }, cwd) {
+  if (toolName !== "edit" || !hooks.some(({ tool }) => tool === "FILE_EDIT")) return;
+  if (!isFilled(input.path)) return;
+  const place = editedPlace(input.path, cwd);
+  const written = placeOf(input.path, cwd);
+  if (place.type === "PLACE" && place.path !== written.path) input.path = place.path;
+}
+
+// Whether a stop hook made the model continue since the last prompt, and how often in a row
+// without a tool call. The messages that several plugins add at one stop are one continuation.
+function continuations(entries) {
+  let active = false;
+  let inARow = 0;
+  let counts = true;
+  let answered = true;
+  for (const entry of entries.toReversed()) {
+    if (entry.type === "custom_message" && entry.customType === STOP_MESSAGE) {
+      active = true;
+      if (counts && answered) inARow++;
+      answered = false;
+    } else if (entry.type === "message") {
+      if (entry.message.role === "user") break;
+      if (entry.message.role === "toolResult") counts = false;
+      if (entry.message.role === "assistant") answered = true;
+    }
+  }
+  return { active, inARow };
+}
+
+function lastAnswer(entries) {
+  const last = entries.findLast(
+    ({ type, message }) => type === "message" && message.role === "assistant",
+  );
+  if (last === undefined) return {};
+  const texts = last.message.content.filter(({ type }) => type === "text");
+  return { last_assistant_message: texts.map(({ text: part }) => part).join("") };
+}
+
+function selects(hook, call) {
+  switch (call.kind) {
+    case "SESSION_START":
+      return startsOn(hook, call.source);
+    case "PRE_TOOL":
+      return hook.tool === call.tool;
+    case "PROMPT_SUBMIT":
+    case "STOP":
+      return true;
+    default:
+      throw impossible(call.kind);
+  }
+}
+
+function startsOn({ sources: stated }, source) {
+  switch (stated.type) {
+    case "EVERY":
+      return true;
+    case "ONLY":
+      return stated.names.includes(source);
+    default:
+      throw impossible(stated.type);
+  }
+}
+
+// --- Hooks: the process of a command -------------------------------------------------------------
+
+export const MOST_OUTPUT = 2 ** 20;
+// A longer delay makes the timer of Node fire at once.
+const LONGEST_DELAY = 2 ** 31 - 1;
+// The milliseconds from one look at the group of an ended command to the next one.
+const BETWEEN_LOOKS = 500;
+
+// The xchg contract states no default, so these are the ones of Claude Code.
+function secondsOf({ event, timeout }) {
+  switch (timeout.type) {
+    case "SECONDS":
+      return timeout.seconds;
+    case "UNSTATED":
+      return event === "PROMPT_SUBMIT" ? 30 : 600;
+    default:
+      throw impossible(timeout.type);
+  }
+}
+
+// Each command that runs or has left a process in its group: who started it, and that group. A group
+// outlives Node, so the end of Pi has to end it. The listener is there only while there is such a
+// command, because Pi loads this file again for each session.
+const live = new Set();
+
+function keep(command) {
+  if (live.size === 0) process.on("exit", killLive);
+  live.add(command);
+}
+
+function release(command) {
+  if (live.delete(command) && live.size === 0) process.off("exit", killLive);
+}
+
+function killLive() {
+  for (const { group } of live) killGroup(group);
+}
+
+// Another session in the same process, as that of a subagent, keeps its commands.
+function endCommandsOf(owner, reason) {
+  const ends = endsWith(reason);
+  for (const command of [...live]) {
+    if (command.owner === owner && ends(command)) command.stop({ type: "SESSION_ENDED" });
+  }
+}
+
+// Which commands end with a session. After a reload the session goes on and runs no hook of its
+// start again. So what an ended command left, such as a server, then stays until Pi exits.
+function endsWith(reason) {
+  switch (reason) {
+    case "quit":
+    case "new":
+    case "resume":
+    case "fork":
+      return () => true;
+    case "reload":
+      return (command) => command.runs();
+    default:
+      throw impossible(reason);
+  }
+}
+
+// From when an interrupt counts for a hook. ENTRY also counts one that came before the hook. At a
+// prompt that is the end of an older turn, and the prompt goes on to the next one. So it counts
+// only from the START of the command, and the hook still decides.
+function interruptCountsFrom(event) {
+  switch (event) {
+    case "PRE_TOOL":
+    case "SESSION_START":
+    case "STOP":
+      return "ENTRY";
+    case "PROMPT_SUBMIT":
+      return "START";
+    default:
+      throw impossible(event);
+  }
+}
+
+// Runs the command of a hook to its end, and says how it ended. It never rejects. The signal is
+// that of the turn. Pi has none outside a turn, and then nothing interrupts the command.
+export function runHook(
+  hook,
+  payload,
+  { root, cwd, owner = root, signal: turn = new AbortController().signal },
+) {
+  return new Promise((done) => {
+    if (turn.aborted && interruptCountsFrom(hook.event) === "ENTRY") {
+      done({ type: "ABORTED", group: { type: "GONE" } });
+      return;
+    }
+    let child;
+    try {
+      child = spawn("/bin/sh", ["-c", hook.command], {
+        cwd,
+        // A group of its own, so that the end of the time reaches each process in it.
+        detached: true,
+        env: {
+          ...process.env,
+          [NEUTRAL_NAME]: root,
+          [ROOT_NAME]: root,
+          CLAUDE_PLUGIN_ROOT: root,
+          CLAUDE_PROJECT_DIR: cwd,
+        },
+      });
+    } catch (cause) {
+      done({ type: "SYSTEM_ERROR", cause });
+      return;
+    }
+    const output = { stdout: [], stderr: [] };
+    let size = 0;
+    let timer;
+    let ended = false;
+    const finish = (result) => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer);
+      turn.removeEventListener("abort", interrupt);
+      releaseEmpty();
+      done(result);
+    };
+    const releaseEmpty = () => {
+      if (ended && command.group.type === "EMPTY") release(command);
+    };
+    // The system can give the ID of an empty group to another program. So from the end of the shell
+    // on this looks at the group, and after the first look that finds it empty it gets no signal.
+    const watch = () => {
+      if (isEmpty(command.group)) {
+        command.group = { type: "EMPTY" };
+        releaseEmpty();
+      } else {
+        setTimeout(watch, BETWEEN_LOOKS).unref();
+      }
+    };
+    const stop = (result) => {
+      const killed = killGroup(command.group);
+      command.group = { type: "EMPTY" };
+      releaseEmpty();
+      if (ended) return;
+      finish({ ...result, group: killed });
+      // A process that left the group can hold these open.
+      for (const stream of child.stdio ?? []) stream.destroy();
+    };
+    const interrupt = () => stop({ type: "ABORTED" });
+    const group = child.pid === undefined ? { type: "EMPTY" } : { type: "LED", pid: child.pid };
+    const command = { owner, stop, group, runs: () => !ended };
+    child.on("error", (cause) => stop({ type: "SYSTEM_ERROR", cause }));
+    // At the limit of open files (EMFILE, ENFILE) Node makes no stream, and only reports the error.
+    if (child.stdio === undefined) return;
+    keep(command);
+    turn.addEventListener("abort", interrupt);
+    child.on("exit", watch);
+    for (const [name, chunks] of Object.entries(output)) {
+      child[name].on("error", (cause) => stop({ type: "SYSTEM_ERROR", cause }));
+      child[name].on("data", (chunk) => {
+        size += chunk.length;
+        if (size > MOST_OUTPUT) stop({ type: "TOO_MUCH_OUTPUT" });
+        else chunks.push(chunk);
+      });
+    }
+    child.on("close", (exit, signal) => {
+      const stdout = Buffer.concat(output.stdout).toString();
+      const stderr = Buffer.concat(output.stderr).toString();
+      finish(
+        signal === null
+          ? { type: "RAN", exit, stdout, stderr }
+          : { type: "SIGNALLED", signal, stderr },
+      );
+    });
+    const seconds = secondsOf(hook);
+    timer = setTimeout(
+      () => stop({ type: "TIMED_OUT", seconds }),
+      Math.min(seconds * 1000, LONGEST_DELAY),
+    );
+    // A command may end without reading its input. How it ends decides, and not this error.
+    child.stdin.on("error", () => {});
+    child.stdin.end(JSON.stringify(payload));
+  });
+}
+
+// LED is a group that the shell of a command started. EMPTY has no process, never had one, or has
+// got its kill.
+function killGroup(group) {
+  return signalGroup(group, "SIGKILL");
+}
+
+// The signal 0 reaches a group and does nothing to it.
+function isEmpty(group) {
+  return signalGroup(group, 0).type === "GONE";
+}
+
+function signalGroup(group, signal) {
+  switch (group.type) {
+    case "EMPTY":
+      return { type: "GONE" };
+    case "LED":
+      try {
+        process.kill(-group.pid, signal);
+        return { type: "REACHED" };
+      } catch (cause) {
+        return cause.code === "ESRCH" ? { type: "GONE" } : { type: "NOT_REACHED", cause };
+      }
+    default:
+      throw impossible(group.type);
+  }
+}
+
+// --- Hooks: what a command says ------------------------------------------------------------------
+
+// Standard output as Claude Code reads it: JSON only when it is one object and nothing else.
+// OPENED is a text for Claude Code although it starts as JSON.
+function readOutput(stdout) {
+  const shown = stdout.trim();
+  if (shown === "") return { type: "EMPTY" };
+  if (!shown.startsWith("{")) return { type: "TEXT", text: shown };
+  const whole = parseLine(shown);
+  if (whole.type === "JSON") return { type: "OBJECT", value: whole.value };
+  const cause = { type: "NOT_ONE_OBJECT", cause: whole.cause };
+  if (!shown.endsWith("}")) return { type: "OPENED", text: shown, cause };
+  const lines = shown
+    .split("\n")
+    .filter((each) => each.trim() !== "")
+    .map(parseLine);
+  // Lines of JSON are a log, unless one of them is meant as the answer.
+  const logs = (each) => each.type === "JSON" && !answers(each.value);
+  return { type: lines.length > 1 && lines.every(logs) ? "OPENED" : "BROKEN", text: shown, cause };
+}
+
+function parseLine(source) {
+  try {
+    return { type: "JSON", value: JSON.parse(source) };
+  } catch (cause) {
+    return { type: "NOT_JSON", cause };
+  }
+}
+
+const ANSWERS = [
+  ...["continue", "stopReason", "suppressOutput", "systemMessage", "terminalSequence"],
+  ...["decision", "reason", "hookSpecificOutput"],
+];
+const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const answers = (value) => isObject(value) && ANSWERS.some((key) => Object.hasOwn(value, key));
+
+const isText = (value) => typeof value === "string";
+const among = (...names) => (value) => names.includes(value);
+const COMMON = {
+  continue: (value) => typeof value === "boolean",
+  stopReason: isText,
+  systemMessage: isText,
+};
+const BLOCKS = { decision: among("block"), reason: isText };
+
+// The fields that this file serves for each event, and the values that are legal in them.
+const ANSWER = {
+  SESSION_START: { name: "SessionStart", top: COMMON, own: { additionalContext: isText } },
+  PROMPT_SUBMIT: {
+    name: "UserPromptSubmit",
+    top: { ...COMMON, ...BLOCKS },
+    own: { additionalContext: isText },
+  },
+  PRE_TOOL: {
+    name: "PreToolUse",
+    top: { ...COMMON, decision: among("approve", "block"), reason: isText },
+    own: {
+      additionalContext: isText,
+      permissionDecision: among("allow", "deny", "ask", "defer"),
+      permissionDecisionReason: isText,
+      updatedInput: isObject,
+    },
+  },
+  STOP: { name: "Stop", top: { ...COMMON, ...BLOCKS }, own: { additionalContext: isText } },
+};
+
+// Each served field that the object states, or the first one with an illegal value. An unknown
+// field says nothing.
+function readAnswer(kind, value) {
+  const { name, top, own } = ANSWER[kind];
+  const wrong = (field) => ({ type: "WRONG", cause: { type: "WRONG_FIELD", field } });
+  const found = {};
+  const take = (from, readers, prefix) => {
+    for (const [key, isLegal] of Object.entries(readers)) {
+      if (!Object.hasOwn(from, key)) continue;
+      if (!isLegal(from[key])) return wrong(prefix + key);
+      found[key] = from[key];
+    }
+    return { type: "FIELDS", fields: found };
+  };
+  const outer = take(value, top, "");
+  if (outer.type === "WRONG" || !Object.hasOwn(value, "hookSpecificOutput")) return outer;
+  const inner = value.hookSpecificOutput;
+  if (!isObject(inner)) return wrong("hookSpecificOutput");
+  if (inner.hookEventName !== name) return wrong("hookSpecificOutput.hookEventName");
+  return take(inner, own, "hookSpecificOutput.");
+}
+
+// --- Hooks: what follows from the results --------------------------------------------------------
+
+const label = ({ name, plugin }) => `Hook "${name}" of plugin "${plugin}"`;
+
+// Claude Code saves a longer text in a file and passes on its path. This file saves nothing.
+export const MOST_CHARACTERS = 10_000;
+
+function capped(hook, source) {
+  const characters = [...source.trim()];
+  if (characters.length <= MOST_CHARACTERS) return characters.join("");
+  const kept = characters.slice(0, MOST_CHARACTERS).join("");
+  const counts = `${characters.length} characters, and the limit is ${MOST_CHARACTERS}`;
+  return `${kept}\n[xchg cut this text. ${label(hook)} gave ${counts}.]`;
+}
+
+function describe(cause) {
+  switch (cause.type) {
+    case "SYSTEM_ERROR":
+      return `the system could not run it (${cause.cause.message})`;
+    case "SIGNALLED":
+      return `the signal ${cause.signal} ended it${after(cause.stderr)}`;
+    case "TIMED_OUT":
+      return `it did not end within ${cause.seconds} s${survivors(cause.group)}`;
+    case "SESSION_ENDED":
+      return `the session ended while it ran${survivors(cause.group)}`;
+    case "ABORTED":
+      return `an interrupt came before it ended${survivors(cause.group)}`;
+    case "TOOL_CALL_UNREADABLE":
+      return `TOOL_CALL_UNREADABLE, ${cause.what}`;
+    case "FILE_URL_UNREADABLE":
+      return `FILE_URL_UNREADABLE, the path is no URL of a local file (${cause.cause.message})`;
+    case "FILE_PATH_UNCERTAIN":
+      return (
+        "FILE_PATH_UNCERTAIN, this file does not exist yet under any spelling that Pi tries. " +
+        "Create it first, and edit it in a later call, once you have the result of the first"
+      );
+    case "TOO_MUCH_OUTPUT":
+      return `it wrote more than ${MOST_OUTPUT} bytes${survivors(cause.group)}`;
+    case "FAILED_EXIT":
+      return `it ended with the exit code ${cause.exit}${after(cause.stderr)}`;
+    case "NOT_ONE_OBJECT":
+      return `its output starts as JSON and is not one JSON object (${cause.cause.message})`;
+    case "WRONG_FIELD":
+      return `its output has no legal value in ${cause.field}`;
+    default:
+      throw impossible(cause.type);
+  }
+}
+
+const after = (stderr) => (stderr.trim() === "" ? "" : `: ${stderr.trim()}`);
+
+function survivors(group) {
+  switch (group.type) {
+    case "REACHED":
+    case "GONE":
+      return "";
+    case "NOT_REACHED":
+      return `, and its processes still run (${group.cause.message})`;
+    default:
+      throw impossible(group.type);
+  }
+}
+
+// What one hook wants, as texts of these kinds: BLOCK is its own refusal, FAILED a failure,
+// UNSERVED an answer that this file cannot follow, ASK a question to the user, END the end of the
+// turn, CONTEXT a text for the model, and SHOW one for the user.
+function wishes(kind, hook, result) {
+  const wish = (type, source, absent) => ({
+    type,
+    text: capped(hook, source.trim() === "" ? absent : source),
+  });
+  const failed = (cause) => [wish("FAILED", `${label(hook)} failed: ${describe(cause)}`, "")];
+  const refusal = (source) => wish("BLOCK", source, `${label(hook)} gave no reason.`);
+  switch (result.type) {
+    case "SYSTEM_ERROR":
+    case "SIGNALLED":
+    case "TIMED_OUT":
+    case "TOO_MUCH_OUTPUT":
+    case "SESSION_ENDED":
+    case "ABORTED":
+      return failed(result);
+    case "NO_PAYLOAD":
+      return failed(result.cause);
+    case "RAN":
+      break;
+    default:
+      throw impossible(result.type);
+  }
+  const { exit, stdout, stderr } = result;
+  const output = readOutput(stdout);
+  const refuses = exit === 2 && !(output.type === "EMPTY" && missesScript(kind, stderr));
+  const plain = (source) => {
+    if (refuses) return [refusal(stderr)];
+    if (exit !== 0) return failed({ type: "FAILED_EXIT", exit, stderr });
+    const reads = kind === "PROMPT_SUBMIT" || kind === "SESSION_START";
+    return reads && source !== "" ? [wish("CONTEXT", source, "")] : [];
+  };
+  switch (output.type) {
+    case "EMPTY":
+      return plain("");
+    case "TEXT":
+      return plain(output.text);
+    case "OPENED":
+      // Before a tool a half answer can be a refusal, so it does not pass as a text.
+      return kind === "PRE_TOOL" && !refuses ? failed(output.cause) : plain(output.text);
+    case "BROKEN":
+      return refuses ? [refusal(stderr)] : failed(output.cause);
+    case "OBJECT":
+      break;
+    default:
+      throw impossible(output.type);
+  }
+  const answer = readAnswer(kind, output.value);
+  switch (answer.type) {
+    case "WRONG":
+      return refuses ? [refusal(stderr)] : failed(answer.cause);
+    case "FIELDS": {
+      // The fields alone decide, except that no field takes back the exit code 2.
+      const wanted = wishesOfFields(hook, answer.fields, wish, refusal);
+      return refuses && !wanted.some(({ type }) => type === "BLOCK")
+        ? [refusal(stderr), ...wanted.filter(({ type }) => type !== "UNSERVED")]
+        : wanted;
+    }
+    default:
+      throw impossible(answer.type);
+  }
+}
+
+// An interpreter that does not find its script also exits with 2. Claude Code takes that for a
+// failure on these events, where a refusal would stop each prompt or never let the model stop.
+function missesScript(kind, stderr) {
+  switch (kind) {
+    case "PROMPT_SUBMIT":
+    case "STOP":
+      return /no such file|can't open/i.test(stderr);
+    case "SESSION_START":
+    case "PRE_TOOL":
+      return false;
+    default:
+      throw impossible(kind);
+  }
+}
+
+function wishesOfFields(hook, fields, wish, refusal) {
+  const wanted = [];
+  const unserved = (what) =>
+    wish("UNSERVED", `HOOK_OUTPUT_UNSUPPORTED: ${label(hook)} answered with ${what}.`, "");
+  if (fields.decision === "block") wanted.push(refusal(fields.reason ?? ""));
+  const reason = fields.permissionDecisionReason ?? "";
+  const defers = fields.permissionDecision === "defer";
+  if (Object.hasOwn(fields, "permissionDecision")) {
+    switch (fields.permissionDecision) {
+      case "deny":
+        wanted.push(refusal(reason));
+        break;
+      case "defer":
+        wanted.push(unserved("the decision defer, and Pi cannot resume a call"));
+        break;
+      case "ask":
+        wanted.push(wish("ASK", reason, `${label(hook)} asks.`));
+        break;
+      case "allow":
+        break;
+      default:
+        throw impossible(fields.permissionDecision);
+    }
+  }
+  if (Object.hasOwn(fields, "updatedInput") && !defers) wanted.push(unserved("updatedInput"));
+  if (fields.continue === false) {
+    wanted.push(wish("END", fields.stopReason ?? "", `${label(hook)} ended the turn.`));
+  }
+  for (const [type, key] of [
+    ["CONTEXT", "additionalContext"],
+    ["SHOW", "systemMessage"],
+  ]) {
+    if (Object.hasOwn(fields, key) && fields[key].trim() !== "") {
+      wanted.push(wish(type, fields[key], ""));
+    }
+  }
+  return wanted;
+}
+
+const paragraphs = (...texts) => texts.flat().join("\n\n");
+
+// The one outcome of an event from the results of all hooks of this plugin, in the order of the
+// data file. So the hook that ends first decides nothing by that.
+export function decide(kind, runs) {
+  const all = { BLOCK: [], FAILED: [], UNSERVED: [], ASK: [], END: [], CONTEXT: [], SHOW: [] };
+  for (const { hook, result } of runs) {
+    for (const wanted of wishes(kind, hook, result)) all[wanted.type].push(wanted.text);
+  }
+  const { BLOCK, FAILED, UNSERVED, ASK, END, CONTEXT, SHOW } = all;
+  const context = paragraphs(CONTEXT);
+  const end = paragraphs(END);
+  const shown = [...SHOW, ...FAILED];
+  switch (kind) {
+    case "PRE_TOOL": {
+      // A hook that failed is a guard that did not decide, so the call does not run.
+      const reasons = [...BLOCK, ...FAILED, ...UNSERVED];
+      if (reasons.length > 0) {
+        return { type: "BLOCK", reason: paragraphs(reasons, CONTEXT), end, shown: SHOW };
+      }
+      return ASK.length > 0
+        ? { type: "ASK", question: paragraphs(ASK), context, end, shown: SHOW }
+        : { type: "RUN", context, end, shown: SHOW };
+    }
+    case "PROMPT_SUBMIT":
+      return BLOCK.length + END.length > 0
+        ? { type: "REFUSE", shown: [...shown, ...BLOCK, ...END] }
+        : { type: "ACCEPT", context, shown };
+    case "SESSION_START":
+      // Nothing can stop the start of a session.
+      return { type: "START", context, shown: [...shown, ...BLOCK, ...END] };
+    case "STOP":
+      if (END.length > 0) return { type: "SETTLE", shown: [...shown, ...END] };
+      return BLOCK.length + CONTEXT.length > 0
+        ? { type: "CONTINUE", reason: paragraphs(BLOCK, CONTEXT), shown }
+        : { type: "SETTLE", shown };
+    default:
+      throw impossible(kind);
+  }
+}
+
+// --- Hooks: the handlers -------------------------------------------------------------------------
+
+const MOST_CONTINUATIONS = 8;
+
+// A context that Pi has replaced throws on each use. Standard error still works then.
+function tell(ctx, message) {
+  try {
+    if (ctx.hasUI) {
+      ctx.ui.notify(message, "warning");
+      return;
+    }
+  } catch (cause) {
+    console.error(`${message}\n(Pi did not show this: ${cause})`);
+    return;
+  }
+  console.error(message);
+}
+
+// Shows the status of a hook while its command runs.
+async function withStatus(ctx, hook, run) {
+  switch (hook.status.type) {
+    case "UNSTATED":
+      return run();
+    case "TEXT":
+      ctx.ui.setStatus(hook.key, hook.status.text);
+      try {
+        return await run();
+      } finally {
+        ctx.ui.setStatus(hook.key, undefined);
+      }
+    default:
+      throw impossible(hook.status.type);
+  }
+}
+
+async function resultOf(ctx, hook, call, context) {
+  switch (call.type) {
+    case "PAYLOAD":
+      return withStatus(ctx, hook, () => runHook(hook, call.payload, context));
+    case "NO_PAYLOAD":
+      return call;
+    default:
+      throw impossible(call.type);
+  }
+}
+
+// The outcome of an event of Pi. The hooks of one call run together. The calls of one event,
+// which are the items of an edit, come one after the other, up to the first that a hook blocks.
+async function outcomeOf(kind, hooks, event, ctx, { root, owner }) {
+  const session = sessionOf(ctx);
+  if (kind === "PRE_TOOL") pinPath(hooks, event, session.cwd);
+  const context = { root, cwd: session.cwd, owner, signal: ctx.signal };
+  const runs = [];
+  let outcome = decide(kind, runs);
+  for (const call of payloadsFor(event, session)) {
+    const selected = hooks.filter((hook) => selects(hook, call));
+    const results = selected.map((hook) => resultOf(ctx, hook, call, context));
+    for (const [i, result] of (await Promise.all(results)).entries()) {
+      runs.push({ hook: selected[i], result });
+    }
+    outcome = decide(kind, runs);
+    if (outcome.type === "BLOCK") break;
+  }
+  return outcome;
+}
+
+function serveHooks(pi, { root, plugin, hooks }) {
+  const own = { root: resolve(fileURLToPath(root)), owner: Symbol(plugin) };
+  const stated = hooks.flatMap(({ name, bindings: { bindings: items } }) =>
+    items.map((item, i) => ({ ...item, plugin, name, key: `xchg/${plugin}/${name}/${i}` })),
+  );
+  const message = (customType, content, display) => ({ customType, content, display });
+
+  // Registers a handler that never rejects: `broken` is what an error in it becomes.
+  const handle = (type, act, broken) =>
+    pi.on(type, async (event, ctx) => {
+      try {
+        return await act(event, ctx);
+      } catch (cause) {
+        return broken(ctx, `xchg could not serve ${type} for plugin "${plugin}": ${cause}`);
+      }
+    });
+  // Registers a handler that gets the outcome of these hooks, unless there is none.
+  const serve = (type, kind, selected, act, broken = tell) => {
+    if (selected.length === 0) return;
+    const decided = async (event, ctx) => {
+      const outcome = await outcomeOf(kind, selected, event, ctx, own);
+      for (const shown of outcome.shown) tell(ctx, shown);
+      return act(outcome, event, ctx);
+    };
+    handle(type, decided, broken);
+  };
+  const of = (kind) => stated.filter(({ event }) => event === kind);
+
+  const starts = of("SESSION_START");
+  const starting = (sourcesOfEvent) =>
+    starts.filter((hook) => sourcesOfEvent.some((source) => startsOn(hook, source)));
+  const begin = ({ context }) => {
+    if (context === "") return;
+    // Without `triggerTurn: false`, a message while the model works would start another turn.
+    pi.sendMessage(message(CONTEXT_MESSAGE, context, false), { triggerTurn: false });
+  };
+  const sourcesAtStart = SOURCES.filter((source) => source !== "COMPACT");
+  serve("session_start", "SESSION_START", starting(sourcesAtStart), begin);
+  serve("session_compact", "SESSION_START", starting(["COMPACT"]), begin);
+
+  const prompts = of("PROMPT_SUBMIT");
+  // The context of the prompt that Pi has accepted and not started yet.
+  let waiting = "";
+  serve("input", "PROMPT_SUBMIT", prompts, (outcome, event) => {
+    waiting = "";
+    switch (outcome.type) {
+      case "REFUSE":
+        return { action: "handled" };
+      case "ACCEPT":
+        if (event.streamingBehavior === undefined) {
+          waiting = outcome.context;
+        } else if (outcome.context !== "") {
+          // Such a prompt joins a queue and starts nothing, so its context goes before it.
+          pi.sendMessage(message(CONTEXT_MESSAGE, outcome.context, false), {
+            deliverAs: event.streamingBehavior,
+          });
+        }
+        return undefined;
+      default:
+        throw impossible(outcome.type);
+    }
+  });
+  if (prompts.length > 0) {
+    handle(
+      "before_agent_start",
+      ({ messageType }) => {
+        if (messageType !== "user" || waiting === "") return undefined;
+        const context = waiting;
+        waiting = "";
+        return { message: message(CONTEXT_MESSAGE, context, false) };
+      },
+      tell,
+    );
+  }
+
+  const guards = of("PRE_TOOL");
+  // What a call that runs still has to do with its result, by the ID of the call.
+  const owed = new Map();
+  const block = (reason) => ({ block: true, reason });
+  const endTurn = (ctx, reason) => {
+    tell(ctx, reason);
+    ctx.abort();
+  };
+  serve(
+    "tool_call",
+    "PRE_TOOL",
+    guards,
+    async (outcome, event, ctx) => {
+      // A model can use an ID again after a call that had no result.
+      owed.delete(event.toolCallId);
+      switch (outcome.type) {
+        case "BLOCK":
+          if (outcome.end !== "") {
+            // Pi gives the model no reason for a call in a turn that ends, so the user gets it.
+            tell(ctx, outcome.reason);
+            endTurn(ctx, outcome.end);
+          }
+          return block(outcome.reason);
+        case "ASK":
+          if (!ctx.hasUI) {
+            return block(`No user can answer here, so this call does not run. ${outcome.question}`);
+          }
+          if (!(await ctx.ui.confirm(`[plugin:${plugin}] Run this tool call?`, outcome.question))) {
+            return block(`The user declined this call. ${outcome.question}`);
+          }
+          break;
+        case "RUN":
+          break;
+        default:
+          throw impossible(outcome.type);
+      }
+      if (outcome.context !== "" || outcome.end !== "") owed.set(event.toolCallId, outcome);
+      return undefined;
+    },
+    (_ctx, reason) => block(reason),
+  );
+  if (guards.length > 0) {
+    handle(
+      "tool_result",
+      (event, ctx) => {
+        if (!owed.has(event.toolCallId)) return undefined;
+        const { context, end } = owed.get(event.toolCallId);
+        owed.delete(event.toolCallId);
+        if (end !== "") endTurn(ctx, end);
+        if (context === "") return undefined;
+        const content = [...event.content, { type: "text", text: context }];
+        // Pi drops the structured content of a result whose content changes alone.
+        return event.structuredContent === undefined
+          ? { content }
+          : { content, structuredContent: event.structuredContent };
+      },
+      tell,
+    );
+  }
+
+  serve("agent_before_settle", "STOP", of("STOP"), (outcome, event, ctx) => {
+    switch (outcome.type) {
+      case "SETTLE":
+        return undefined;
+      case "CONTINUE":
+        if (continuations(ctx.sessionManager.getBranch()).inARow >= MOST_CONTINUATIONS) {
+          const limit = `${MOST_CONTINUATIONS} times in a row`;
+          tell(ctx, `Stop hooks made the model continue ${limit}, so xchg lets it stop now.`);
+          return undefined;
+        }
+        return {
+          entries: [
+            ...event.entries,
+            { type: "custom_message", ...message(STOP_MESSAGE, outcome.reason, true) },
+          ],
+          continue: true,
+        };
+      default:
+        throw impossible(outcome.type);
+    }
+  });
+
+  // Pi waits for no command of a session that it ends or replaces.
+  if (stated.length > 0) {
+    handle("session_shutdown", ({ reason }) => endCommandsOf(own.owner, reason), tell);
+  }
 }

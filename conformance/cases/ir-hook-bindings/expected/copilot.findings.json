@@ -1,0 +1,44 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Copilot catalogs name an owner; used the name"
+  },
+  {
+    "plugin": "kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "rules.md",
+    "detail": "Copilot plugins here do not register INSTRUCTION components"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/conduct.hooks.json:bindings[0]",
+    "detail": "SOURCES_WIDENED STARTUP RESUME CLEAR COMPACT to EVERY: the hook runs on every session source"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/conduct.hooks.json:bindings[1]",
+    "detail": "TOOLS_NOT_PROVEN NOT_STATED to EXACT: the hook can start for other tools; FAILURE_BLOCKS EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent blocks the tool call on the target and not on the source, and no run covers a timeout or a signal"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/guard.hooks.json:bindings[1]",
+    "detail": "TOOLS_NOT_PROVEN NOT_STATED to EXACT: the hook can start for other tools; FAILURE_BLOCKS EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent blocks the tool call on the target and not on the source, and no run covers a timeout or a signal"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/route.hooks.json:bindings[0]",
+    "detail": "STATUS_NOT_WRITTEN \"Reading the prompt\": the target shows no status message for the hook"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/route.hooks.json:bindings[1]",
+    "detail": "SOURCES_WIDENED STARTUP RESUME to EVERY: the hook runs on every session source"
+  }
+]

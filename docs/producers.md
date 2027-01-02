@@ -1,0 +1,64 @@
+# Generate from a description
+
+Use this page if a program of yours creates plugins for several hosts.
+You write one JSON file, the IR, and xchg writes the tree of each host.
+
+```sh
+bin/xchg ingest  --from claude --source ./market > market.ir.json
+bin/xchg project --to codex --ir market.ir.json --source ./market --out ./market-codex
+```
+
+`ingest` prints the IR of a marketplace that you already have. Use it as your first example.
+`--source` is the directory that the paths in the IR start from.
+
+## Choose how a plugin gets its files
+
+| `source.type` | Use it when |
+| --- | --- |
+| `LOCAL` | The plugin has its own directory. |
+| `COMPOSED` | The plugin is a list of files from different directories, such as skills that several plugins share. |
+| `REMOTE` | The plugin is in another repository. Only its own host gets it. |
+
+[`conformance/cases/composed-basic`](../conformance/cases/composed-basic) is a small complete example of `COMPOSED`.
+
+## State each fact
+
+The IR has no defaults for facts that change behavior. You must state:
+
+- for a skill: `invocation` (`IMPLICIT`, `EXPLICIT_ONLY`, or `MODEL_ONLY`) and `governs`, which can be empty;
+- for an agent: `description`, `tools`, `model`, `skills`, and `apps`.
+
+```json
+{"kind": "SKILL", "name": "deliver", "path": "skills/deliver", "invocation": "EXPLICIT_ONLY",
+ "governs": [{"action": "COMMAND", "pattern": "\\bgit\\s+push\\b", "example": "git push -u origin topic"}]}
+```
+
+`governs` names the file edits (`EDIT`) and shell commands (`COMMAND`) that the skill has the procedure for.
+`pattern` is a [portable regular expression](evaluation.md#portable-regular-expressions). `example` is one line that it must find.
+xchg puts these facts in `skill.json` beside `SKILL.md`, so your own hooks can read them. No host uses that file.
+
+A `HOOK_BINDINGS` component states hooks without a hook file. Claude, Codex, and Copilot each get their own hook
+file for it. Amp and Pi get no file, and a `DROPPED` finding for each component. A finding about one hook names the
+path and the binding, such as `hooks/guard.hooks.json:bindings[0]`.
+[`conformance/cases/ir-hook-bindings`](../conformance/cases/ir-hook-bindings) is an example.
+
+## Check your file
+
+With [Pkl](https://pkl-lang.org) 0.32 or later, you can check a file without xchg:
+
+```sh
+pkl eval -p input=file:///absolute/path/market.ir.json schema/Check.pkl
+```
+
+| Document | Schema | Check |
+| --- | --- | --- |
+| IR | [`schema/Ir.pkl`](../schema/Ir.pkl) | `schema/Check.pkl` |
+| `xchg-lock.json` | [`schema/Lock.pkl`](../schema/Lock.pkl) | `schema/CheckLock.pkl` |
+| `skill.json` | [`schema/SkillFacts.pkl`](../schema/SkillFacts.pkl) | `schema/CheckSkillFacts.pkl` |
+
+The schema version of the IR changes when a required fact is added. xchg refuses a file with an earlier version.
+
+## Get the same bytes each time
+
+The same IR and files always give the same tree. xchg reads no clock and no Git state.
+To record where a tree came from, state `provenance` in the IR. xchg copies it to `xchg-lock.json`.

@@ -1,24 +1,12 @@
 // The factory of extension.mjs in a package, and the form of the file itself.
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-const EXTENSION = new URL("../../src/xchg/piruntime/extension.mjs", import.meta.url);
-const DOCUMENTS = new URL("../../conformance/pi-extension/", import.meta.url);
+import { EXTENSION, event, installed, plugin, script } from "./support.mjs";
 
-// The module at its place in a package, with these files next to it.
-async function installed(t, files) {
-  const root = mkdtempSync(join(tmpdir(), "pi-runtime-"));
-  t.after(() => rmSync(root, { recursive: true }));
-  mkdirSync(join(root, "xchg"));
-  const copy = join(root, "xchg", "extension.mjs");
-  copyFileSync(EXTENSION, copy);
-  for (const [name, data] of Object.entries(files)) writeFileSync(join(root, "xchg", name), data);
-  return { root, module: await import(pathToFileURL(copy).href) };
-}
+const DOCUMENTS = new URL("../../conformance/pi-extension/", import.meta.url);
 
 // A host that records each use of it.
 function host() {
@@ -32,13 +20,37 @@ function host() {
 
 const document = (name) => readFileSync(new URL(name, DOCUMENTS));
 
-test("a valid data file registers nothing yet", async (t) => {
-  const data = document("valid/every-field.json");
-  const { root, module } = await installed(t, { "plugin.json": data });
-  const { uses, pi } = host();
-  assert.equal(module.default(pi), undefined);
-  assert.deepEqual(uses, []);
-  assert.equal(module.read(data).value.root.href, pathToFileURL(`${root}/`).href);
+for (const name of ["valid/mcp-only.json"]) {
+  test(`the factory registers nothing for ${name}, which has no hook and no instruction`, async (t) => {
+    const data = document(name);
+    const { root, module } = await installed(t, { "plugin.json": data });
+    const { uses, pi } = host();
+    assert.equal(module.default(pi), undefined);
+    assert.deepEqual(uses, []);
+    assert.equal(module.read(data).value.root.href, pathToFileURL(`${root}/`).href);
+  });
+}
+
+const only = (...names) => ({ sources: { type: "ONLY", names } });
+for (const [kind, fields, types] of [
+  ["SESSION_START", {}, ["session_start", "session_compact"]],
+  ["SESSION_START", only("STARTUP", "FORK"), ["session_start"]],
+  ["SESSION_START", only("COMPACT"), ["session_compact"]],
+  ["PROMPT_SUBMIT", {}, ["input", "before_agent_start"]],
+  ["PRE_TOOL", {}, ["tool_call", "tool_result"]],
+  ["STOP", {}, ["agent_before_settle"]],
+]) {
+  test(`the factory registers ${types.join(" and ")} for ${kind}`, async (t) => {
+    const { handlers, did } = await plugin(t, kind, [script("exit 0", fields)]);
+    assert.deepEqual([...handlers.keys()], [...types, "session_shutdown"]);
+    assert.deepEqual([did.sent, did.shown], [[], []]);
+  });
+}
+
+// A replay of an event whose handler is absent would prove nothing.
+test("the host of these tests answers nothing for an event without a handler", async (t) => {
+  const { replay } = await plugin(t, "STOP", [script("exit 2")]);
+  assert.equal(await replay(event("tool_call write")), undefined);
 });
 
 for (const [name, refusal] of [
@@ -93,6 +105,8 @@ test("the file imports only from node:", () => {
   assert.doesNotMatch(source, /\brequire\b|\bcreateRequire\b|\bgetBuiltinModule\b/);
 });
 
-test("the file holds no absolute path", () => {
-  assert.doesNotMatch(source, /["'`](?:file:|\/\w|[A-Za-z]:[\\/])|\/(?:home|root|tmp|Users)\//);
+test("the file holds no absolute path but that of the shell", () => {
+  assert.equal(source.split('"/bin/sh"').length, 2);
+  const others = source.replace('"/bin/sh"', "");
+  assert.doesNotMatch(others, /["'`](?:file:|\/\w|[A-Za-z]:[\\/])|\/(?:home|root|tmp|Users)\//);
 });

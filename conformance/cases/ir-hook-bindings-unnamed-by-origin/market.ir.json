@@ -1,0 +1,62 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 6,
+  "origin": "copilot",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "version": "1.0.0",
+      "description": "Hooks at a path that the manifest of the origin cannot name.",
+      "components": [
+        {
+          "kind": "INSTRUCTION",
+          "name": "rules",
+          "path": "rules.md"
+        },
+        {
+          "kind": "HOOK_BINDINGS",
+          "name": "turns",
+          "path": "hooks/turns.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "SESSION_START",
+                "payload": "CAMEL_CASE",
+                "sources": {
+                  "type": "EVERY"
+                },
+                "command": "echo start"
+              },
+              {
+                "event": "PRE_TOOL",
+                "payload": "CAMEL_CASE",
+                "tool": "SHELL",
+                "command": "echo shell"
+              },
+              {
+                "event": "STOP",
+                "payload": "SNAKE_CASE",
+                "command": "echo stop",
+                "timeout": 5
+              }
+            ]
+          }
+        }
+      ],
+      "extensions": {
+        "copilot": {
+          "manifest": {
+            "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
+          }
+        }
+      }
+    }
+  ]
+}

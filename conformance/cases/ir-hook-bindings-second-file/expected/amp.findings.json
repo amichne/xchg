@@ -1,0 +1,20 @@
+[
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "claude.manifest.hooks",
+    "detail": "No amp field holds this claude value"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "hooks/hooks.json",
+    "detail": "amp registers no hook from a bundle, so no file there has these 2 hooks"
+  },
+  {
+    "plugin": "kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "hooks/native.json",
+    "detail": "Amp bundles do not register HOOKS components"
+  }
+]

@@ -1,21 +1,10 @@
-# Evaluation: a standalone marketplace exchange
+# Design and evidence
 
-This document asks whether Slopsentral's marketplace representation, projection, and
-host mapping can become an independent tool. The tool would also ingest native
-marketplaces, normalize them, and reproject them to sibling hosts. It records the
-decision, the evidence behind it, and the next slices.
+This page is for people who change xchg. It records the rules that each host module follows, the runs
+that support them, and the gaps. To use xchg, read the [README](../README.md) and
+[What changes in a conversion](conversion.md).
 
-## Verdict
-
-It is feasible, and the split is clean. About half of Slopsentral's projector is
-generic: host manifest shapes, layout, payload copying, root-variable rewriting,
-provenance sealing, and atomic publication. The rest is Slopsentral policy: its
-source graph, routing evidence, category heuristics, generated adapter text, and
-the Amp and Pi entrypoints. The generic half moves here. The policy half stays in
-Slopsentral and reaches xchg through IR extensions.
-
-Ingestion adds one new requirement: **projection is lossy, so every loss must be
-explicit**. xchg reports each one as a finding. Nothing is dropped silently.
+Projection is lossy, so **every loss must be explicit**. xchg reports each one as a finding.
 
 ## What v0 proves
 
@@ -60,18 +49,6 @@ reprojecting the locked output was byte-identical.
 None of this shows that a host loads the output. `bin/live` shows it for the hooks of Claude,
 Codex, and Copilot: see [Live runs](#live-runs). `claude plugin validate` and the discovery of
 skills, agents, and MCP servers remain separate evidence.
-
-## Coupling inventory
-
-| Slopsentral owner | Generic | Slopsentral-specific |
-| --- | --- | --- |
-| `tools/projection/Targets.pkl` | Codex, Claude, and Copilot manifest shapes | `license = "UNLICENSED"` default |
-| `tools/projection/Project.pkl` | Layout roots, reference targets, hook path rewriting, catalogs | Category from tags, brand colors, acronym titles, default prompts, `AGENTS.md` adapter text, the instruction-injector special case for Claude |
-| `tools/projection/Schema.pkl`, `Decode.pkl` | Reference kinds, safe paths, digests, plan shape | `RESOURCE` paths tied to `skills/*/scripts` and `schemas/` |
-| `tools/projection/materialize.py` | Copy plans, conflict detection, digests, seal check | `source/` prefix, Pi inventory |
-| `tools/projection/publish_directory.py` | Exclusive atomic rename | — (ported as `src/xchg/publish.py`) |
-| `tools/projection/source-graph.mjs` | — | Catalog closure, AJV validation, routing evidence |
-| `tools/projection/Amp.pkl`, `Pi.pkl` | Host catalog shapes | Generated JavaScript and TypeScript entrypoints |
 
 ## Design
 
@@ -213,7 +190,7 @@ eight codes:
 | `DROPPED` | A value has no slot on the target, such as the skills that an agent preloads on Codex or the model of another host, or the target cannot hold a hook |
 | `REFERENCE_ONLY` | The files are in the output, but the target does not register them, such as the agent files that xchg writes for Codex; or, on the same host, a `skills` manifest value is copied and the skills under it are unread |
 | `OMITTED` | A whole plugin is absent, such as a GitHub source on Codex |
-| `REWRITTEN` | Payload bytes changed, such as a root variable, merged hook files, a skill's invocation policy, its `skill.json`, or the header of an agent file; or a hook that the target file holds can do something else there |
+| `REWRITTEN` | Payload bytes changed or gave way to hooks of the IR, such as a root variable, merged hook files, a skill's invocation policy, its `skill.json`, or the header of an agent file; or a hook that the target file holds can do something else there |
 | `UNSUPPORTED` | The target cannot apply a policy, such as `MODEL_ONLY` on Codex, or `Grep` without `Glob` for an agent on Copilot; the nearest one was written |
 | `DUPLICATE_NAME` | Two plugins register a skill under the same name, which only `check` reports; or an aggregate package of Pi has the agent or the skill of another plugin under the same name |
 | `UNREAD` | xchg does not model a value of a registered hook file; only `check` reports it |
@@ -242,26 +219,19 @@ A document that breaks one of these rules is rejected, and the Python types refu
 | --- | --- |
 | The component states at least one binding | `EMPTY_HOOKS` |
 | No other component of the plugin has its path | `DUPLICATE_HOOKS` |
+| No entry of `files` in a `COMPOSED` plugin has its path | `OUTPUT_CONFLICT` |
 | The nested document has the type `HOOK_BINDINGS` and version 3 | `UNSUPPORTED_HOOK_BINDINGS` |
 | The component has no `source`, in a `COMPOSED` plugin too, and no other unknown field | `UNKNOWN_FIELD` |
 
-No projection writes the kind yet. Each one, also to the origin host, rejects an IR that has it with
-`UNSUPPORTED_COMPONENT` before it makes a file, so no hook is lost in silence. No ingest gives the
-kind, so `check` does not meet it. It projects too, so it would reject with the same code.
+A projection writes the hooks for its target, as
+[Bindings in a projection](#bindings-in-a-projection) says. No ingest gives the kind, so nothing
+changes for `check` of a tree. An IR document with the kind projects to every host, also to its origin.
 
 The IR does not check that the origin host can state each binding. An IR from Claude can hold the
 payload `CAMEL_CASE`, which no Claude hook gets. `SourceBindings` has that rule
-([Hooks without a hook file](#hooks-without-a-hook-file)), and a projection must take the bindings
+([Hooks without a hook file](#hooks-without-a-hook-file)), and every projection takes the bindings
 through it. The rule reads the table of native names. A schema module reads no file, so a Pkl copy
 of the rule would be a second author, and the two contracts could then disagree on a document.
-
-The projection step has two more cases to decide, which the IR accepts:
-
-- The origin `amp`. `SourceBindings` has no side for Amp, so a projection must reject such an IR
-  with a named code.
-- A `COMPOSED` plugin whose `files` list names the path of a `HOOK_BINDINGS` component.
-  `DUPLICATE_HOOKS` compares components only, so the document decodes, and two writers would then
-  claim one path.
 
 **Invocation policy.** Ingest parses the policy once from the file that the host reads:
 SKILL.md frontmatter, or `agents/openai.yaml` for Codex. Later steps use only the typed
@@ -2321,8 +2291,8 @@ kept bindings. A `case.json` with `rejects` names the code with which the source
 Two functions in `src/xchg/hooktranslate.py` take several sources of hooks. `translate_files` writes
 the file of a host, and `serve` gives bindings for an `Extension`, a target that xchg is to serve
 without a hook file. Its only member is `PI`. Both decide each entry in the same way. A source is a
-`SourceFile`, which a projection uses today, or `SourceBindings`, which states the bindings and their
-origin. No projection calls `serve` or gives `SourceBindings` yet: a projection to Pi still writes
+`SourceFile`, for a `HOOKS` component, or `SourceBindings`, for a `HOOK_BINDINGS` component, which
+states the bindings and their origin. No projection calls `serve` yet: a projection to Pi still writes
 `native.ts`, and its hooks are outside this function.
 
 A `SourceBindings` exists only when its origin can state each of its bindings. For a host that is what
@@ -2498,7 +2468,7 @@ order of the files. So no hook is lost because of another file.
 
 | Target | One hook file | Several hook files |
 | --- | --- | --- |
-| Claude | is translated at its path | become `hooks/hooks.json` |
+| Claude | is translated at its path | become `hooks/hooks.json`. From Claude itself, see [below](#hook-files-of-the-origin) |
 | Codex | is translated at its path | are each translated at their path |
 | Copilot | becomes `hooks.json` | become `hooks.json` |
 
@@ -2551,9 +2521,10 @@ a path. The page about the plugin manifest of each vendor is the evidence:
   `extensions`, `mcpServers`, and `lspServers`.
 
 Claude and Codex want each path to start with `./`. A path without it still keeps its file, and the
-manifest gets the value as the IR spells it. In `hooks` of Codex such a path rejects, because Codex 0.180.0
-ignores it. No page that was read states these fields for Amp and
-Pi, and no projection to them asks for the fields.
+manifest gets the value as the IR spells it. For [bindings](#bindings-in-a-projection) from Claude such a
+path in `hooks` rejects, because no run shows that Claude loads it. In `hooks` of Codex such a path
+rejects, because Codex 0.180.0 ignores it. No page that was read states these fields for Amp and Pi, and
+no projection to them asks for the fields.
 
 The same rewrite applies to an MCP file, and to a source file that stays beside a merged document.
 It changes only the strings that name the variable, and every other byte of the file stays. When
@@ -2574,7 +2545,9 @@ this value on every host other than the origin. A path stays when the projection
 for the target there, or when it is another file of the plugin, because the author of the IR wrote
 that one for the target. Every other path is removed and reported as `DROPPED`. That includes a
 source hook file that only lies beside `hooks.json`, because it has the names of the origin. An
-inline value names no file and stays.
+inline value names no file. When the projection writes its own `hooks` value, that one replaces the
+value, and a `DROPPED` finding for `<host>.manifest.hooks` has the value that is gone. Without one, the
+inline value stays.
 
 Both hooks of `copilot-basic` are dropped for Claude and Codex: one has a PowerShell command, and
 the other reads a camelCase payload.
@@ -2598,11 +2571,116 @@ no hook. Every path that a manifest or a catalog entry names in a path field of 
 When the two hosts have different root variables, no projected hook file or MCP file names the one
 of the source.
 
+### Bindings in a projection
+
+A `HOOK_BINDINGS` component has no file in the source. Each projection, whatever its target, gives its
+bindings to `translate_files` as `SourceBindings`, in the order of the components and beside the files of
+`HOOKS` components. Nothing renders them to the form of the origin first. `Builder` in
+`src/xchg/hosts/base.py` makes this list for every target. The matcher that the origin would write for
+a tool is what a finding compares with the matcher of the target.
+
+| Target | File | Manifest |
+| --- | --- | --- |
+| Claude | one hook component: its path; several: `hooks/hooks.json`; from Claude itself see [below](#hook-files-of-the-origin) | `hooks` for another path than the default |
+| Codex | one file for each component, at its path | `hooks` lists them, or the plugin has the mark of the default place |
+| Copilot | `hooks.json`; from Copilot itself the path of the component | `hooks`, except in an Agent Plugins manifest |
+| Amp, Pi | none | none |
+
+Hook components are those of both kinds, so a plugin can mix them. Every written file has the mode
+0644 and the root variable of the target. A projection to the origin writes what `render` writes for
+that host, with the hooks grouped by event, and has no finding for them.
+
+A component with bindings has a file only on a host that registers it. So nothing stays at its path
+beside `hooks/hooks.json` or `hooks.json`, or on Amp or Pi. A target that can hold none of the
+bindings gets no file either, and its manifest names none.
+
+| Case | Finding or rejection |
+| --- | --- |
+| A hook is kept and can do something else on the target | `REWRITTEN`, `<path>:bindings[<index>]`, each difference |
+| The target cannot hold a hook | `DROPPED`, `<path>:bindings[<index>]`, the reason |
+| The target is Amp or Pi | one `DROPPED` for each component, `<path>`, with the number of its hooks |
+| A `LOCAL` plugin stores a file at the path | The file is not copied. `REWRITTEN`, `<path>`, when it has other bytes than the origin would get for the bindings. For Pi that is every file |
+| A kept `hooks` value names a path at which the projection writes no file | `DROPPED`, also on the origin host |
+| The origin is Amp, or it cannot state a binding | rejects with `UNSUPPORTED_HOOK_ORIGIN`, for every target |
+| A directory in `files` of a `COMPOSED` plugin holds a file at the path | rejects with `OUTPUT_CONFLICT`. The IR sees only the entry of `files`, so a projection decides |
+| The path is a directory of the plugin, or is below one of its files | rejects with `OUTPUT_CONFLICT` |
+| The path is inside `.git` | rejects with `UNSAFE_PATH` |
+| The origin would not load the hooks from there | rejects for every target, see below |
+| The origin or the target finds a component of another kind at the path, such as a skill | rejects with `MISPLACED_HOOKS` |
+| Any host reads a manifest, a generated entrypoint, a marketplace file, `.mcp.json`, `.lsp.json` or `mcp.json` at the path | rejects with `MISPLACED_HOOKS`, for every target |
+
+A target must not run a hook that the origin does not load. So `admit_bindings` in
+`src/xchg/hosts/base.py` asks the rule of the origin, with the manifest that the IR keeps for it, before a
+projection to any host. The code is the one of a projection to the origin:
+
+| Origin | Rejects | Code |
+| --- | --- | --- |
+| Claude | The catalog entry is the manifest, and its inline hooks replace every hook file, or the path of a hook component is not `hooks/hooks.json` | `INVALID_EXTENSION` |
+| Claude, Copilot | The plugin stores a hook file at a place that the origin loads by itself, and no component stands for it | `STORED_HOOKS` |
+| Claude, Codex, Copilot | The kept `hooks` value of the manifest loads other files than the hook components say | `INVALID_EXTENSION` |
+| Codex | The mark of the default place contradicts the path, or xchg does not model the kept `hooks` value | `INVALID_EXTENSION` |
+| Copilot | The Agent Plugins manifest cannot name the path, its version is not supported, or Copilot reads another manifest first | `UNSUPPORTED_MANIFEST` |
+| Copilot | The mark of the default place contradicts the path | `INVALID_EXTENSION` |
+| Copilot | The plugin has a second hook component | `INVALID_SHAPE` |
+| Copilot | The catalog entry has `hooks` beside a file at the default place | `UNDECIDABLE_HOOKS` |
+| Copilot | Copilot also loads a root `hooks.json` in the portable form | `UNSUPPORTED_HOOKS` |
+
+When the extension of the origin keeps a `hooks` value for the manifest, `kept_hooks` in
+`src/xchg/discovery.py` says which files the origin loads because of it. They must be exactly the paths
+of the hook components, of both kinds. An inline value, a path that no component has, and a component
+that the value does not name all reject. So does a spelling that xchg cannot say the origin loads: for
+Claude and Codex a path without `./`. Copilot takes both spellings. Claude also loads `hooks/hooks.json`
+whatever the value is, so the value need not name that one. An Agent Plugins manifest of Copilot has no
+`hooks` field, so a value there says nothing.
+
+Claude's ingest accepts a manifest hook path without `./`, and the admission of bindings rejects it, until
+a run of the real Claude shows which spelling it loads.
+
+The rule asks about the path of each component. So a Claude plugin without a `plugin.json` cannot have
+two of them, although a projection to Claude merges several into the one file that it loads.
+
+A hook file must not become a manifest or a list of servers either. `readers` in the same module has the
+places of all five hosts, also those that only Copilot reads, such as `.plugin/plugin.json`. The rule of
+the origin comes first: from Copilot, bindings at `.plugin/plugin.json` reject with
+`UNSUPPORTED_MANIFEST`, because Copilot would read them in place of its manifest. From another origin
+they are `MISPLACED_HOOKS`.
+
+Pi has no hook file and no manifest value about hooks, so its only rule is the one of `SourceBindings`.
+For the target Claude the rule about the catalog entry holds too. The step does not cover a `HOOKS`
+component: an ingest gives one only for a file that the origin loads, but an IR by hand can state another
+one, and only a projection to the origin then reports or rejects it.
+
+The Claude rule follows [Hooks of a Claude entry](#hooks-of-a-claude-entry). Beside a `plugin.json`
+inline hooks replace single events, which gives the same finding as for a file.
+
+The findings about a changed payload file do not speak of bindings, because there is no such file:
+`Merged`, `Translated`, and the one about a root variable appear for `HOOKS` files only. In a mix their
+number counts the files. A stored hook file that the target would load beside the written one rejects
+with `STORED_HOOKS`, as in every projection.
+
+#### Hook files of the origin
+
+A projection to the origin registers each hook as often as the origin loaded it. This holds for files,
+for bindings, and for a mix:
+
+- Codex gets one file for each component, and its manifest lists each path once.
+- Copilot loads the hooks of one component, which has its file at its path.
+- Claude gets each component at its path when its manifest can register them so. That is when the kept
+  `hooks` value loads exactly the files of the components, and then the value stays as it is. Without
+  such a value it is when one component only is not at `hooks/hooks.json`, and then `hooks` names it. So
+  the default file and a second one that the manifest names come back with their bytes. The
+  `ir-hook-bindings-second-file` case has both.
+- Any other set of several components for Claude becomes `hooks/hooks.json`. A kept value then loses each
+  path whose hooks are in that document, with a `DROPPED` finding, because Claude would run them twice.
+
+No host ran the files of the cases `ir-hook-bindings*`. They come from the same writer as the hook
+files that the runs cover.
+
 ### Hook files in the cases
 
 Amp is outside this model because it registers no hook file, so its hooks stay
 `REFERENCE_ONLY`. Pi is outside it because a generated `native.ts` registers its hooks in
-code. Amp's 12 hook files and Pi's 10 hook files in the cases are therefore not in the table.
+code. Amp's 14 hook files and Pi's 12 hook files in the cases are therefore not in the table.
 
 This is what every other hook file under `conformance/cases` reads as, with the host whose
 tree holds it. A Copilot tree also carries its origin's hook files in the origin's shape.
@@ -2615,9 +2693,9 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 36 | 29 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
-| Codex | 39 | 29 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
-| Copilot | 19 | 17 | `POWERSHELL` 2 |
+| Claude | 55 | 48 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
+| Codex | 56 | 46 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
+| Copilot | 36 | 34 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -2695,6 +2773,34 @@ The files that reject are not in these totals.
 | `ir-entry-hooks/input/source/kept.json` | 1 | 1 | none |
 | `ir-entry-hooks/input/source/stored.json` | 1 | 1 | none |
 | `ir-hidden-hooks/input/source/hooks.json` | 1 | 1 | none |
+| `ir-hook-bindings/expected/claude/plugins/kit/hooks/hooks.json` | 7 | 7 | none |
+| `ir-hook-bindings/expected/codex/kit/hooks/conduct.hooks.json` | 3 | 3 | none |
+| `ir-hook-bindings/expected/codex/kit/hooks/guard.hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings/expected/codex/kit/hooks/route.hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings/expected/copilot/.github/plugin/kit/hooks.json` | 7 | 7 | none |
+| `ir-hook-bindings-beside-file/expected/claude/kit/hooks/hooks.json` | 3 | 3 | none |
+| `ir-hook-bindings-beside-file/expected/claude/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-beside-file/expected/codex/.agents/plugins/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-beside-file/expected/codex/.agents/plugins/kit/hooks/review.hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings-beside-file/expected/copilot/.github/plugin/kit/hooks/native.json` | none | none | rejects with `INVALID_SHAPE` |
+| `ir-hook-bindings-beside-file/expected/copilot/.github/plugin/kit/hooks.json` | 3 | 3 | none |
+| `ir-hook-bindings-beside-file/input/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-camel-case/expected/claude/plugins/kit/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-camel-case/expected/codex/.agents/plugins/kit/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-camel-case/expected/copilot/kit/hooks/turns.json` | 3 | 3 | none |
+| `ir-hook-bindings-in-directory/input/source/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-second-file/expected/claude/kit/hooks/hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings-second-file/expected/claude/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-second-file/expected/codex/.agents/plugins/kit/hooks/hooks.json` | 2 | 2 | none |
+| `ir-hook-bindings-second-file/expected/codex/.agents/plugins/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-second-file/expected/copilot/.github/plugin/kit/hooks/native.json` | none | none | rejects with `INVALID_SHAPE` |
+| `ir-hook-bindings-second-file/expected/copilot/.github/plugin/kit/hooks.json` | 3 | 3 | none |
+| `ir-hook-bindings-second-file/input/kit/hooks/native.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-default/input/kit/hooks/hooks.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-file/expected/claude/plugins/kit/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-file/expected/codex/kit/hooks/turns.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-file/expected/copilot/.github/plugin/kit/hooks.json` | 1 | 1 | none |
+| `ir-hook-bindings-stored-file/input/kit/hooks/turns.json` | 1 | 1 | none |
 | `ir-shared-hook-file/expected/claude/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file/input/.agents/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file-bare-path/expected/claude/plugins/review-kit/kit.json` | 0 | 0 | none |
@@ -2744,7 +2850,9 @@ xchg will serve the hooks, instructions, and MCP servers of a plugin on Pi with 
 owns. The extension is one JavaScript file with the same bytes in every package, and a data file,
 `xchg/plugin.json`, that says what one plugin gives to it. This section is the contract of the data
 file. The JavaScript file is `src/xchg/piruntime/extension.mjs`. It reads and checks the data file,
-and serves nothing from it yet. No projection ships either file yet, and no run of Pi covers them.
+[adds its instructions to the system prompt](#what-the-pi-extension-does-with-an-instruction), and
+[runs its hooks](#what-the-pi-extension-does-with-a-hook). It serves no MCP server yet. No
+projection ships either file yet.
 
 `schema/PiExtension.pkl` is the contract, schema version 1, and `src/xchg/piextension.py` has the
 types and the only Python codec. `read` in the JavaScript file is the third reader. All three give
@@ -2913,6 +3021,252 @@ takes the grammar from `JSON.parse` and then walks the same text for what that h
 | `1.0` or `1e0` for an integer | gives 1 |
 
 Python and Pkl refuse each of these files. U+FFFD itself is legal.
+
+## What the Pi extension does with an instruction
+
+The extension puts the texts of the instructions into the system prompt of each run, as one section
+of their plugin. `conformance/pi-extension/instructions.json` is the contract: each case has the
+files of the instructions and what Pi then has.
+
+- The section is named `xchg-` and the plugin. Pi takes only lower-case letters, digits, `_`, and `-`
+  there, so each other character and `_` become their code in hexadecimal between two `_`. `My.Craft`
+  has the section `xchg-_4d_y_2e__43_raft`, and no other name of a plugin has it.
+- The texts come in the order of the data file, with an empty line between two. A byte order mark
+  goes, and so do spaces, tabs, carriage returns and line feeds around a text. Other white space
+  stays. A file without text adds nothing.
+- Two packages can have a plugin with the same name, as those of two marketplaces. The section then
+  holds the texts of both, in the order in which Pi loads them. A
+  text that the section already has as whole paragraphs does not come again.
+- Pi records the section once in a session, and again when it changes. An extension that
+  puts a whole prompt in place of that of Pi makes Pi ignore every section. After such an extension
+  the texts follow its prompt, unless it already holds them. Before it, that extension decides what it keeps.
+- A [child session](#events-of-pi) gets no instruction. Its agent has its own.
+- The extension reads the files when Pi loads it, so a change of a file counts from the next load,
+  such as a `/reload`. When a file is absent or is no UTF-8, the extension throws. Pi then does not
+  start. A `/reload` goes on without the extension: Pi names the error, and the session has neither
+  the instructions nor **the hooks** of that plugin. The same holds for a data file that the
+  extension refuses.
+
+Runs by hand with the real Pi 1.12.0 in print mode, on 2027-01-01, had the section in both requests of
+one prompt, with the texts of two packages that have one name of a plugin, and with equal texts
+once. With an absent file, Pi ended with 1 before a request. No run covers a replaced prompt, a
+child, a reload, or a second prompt in a session. What this section says about them is from the
+source of that version: `core/system-prompt.js`, `core/extensions/runner.js`, `core/agent-session.js` and
+`main.js`.
+
+## What the Pi extension does with a hook
+
+The extension runs the command of a hook as Claude Code runs it, and turns the answer into what Pi
+can do. Its tests replay events to it, and run real shell scripts.
+
+Three runs by hand with the real Pi 1.12.0 in print mode, a fake provider, and one package cover this
+much, on 2027-01-01. A package with one hook for each event got `SessionStart`, `UserPromptSubmit`,
+`PreToolUse`, and `Stop`, in this order. A guard of `write` that ends with 2 kept the file from the
+disk, and the next request to the model held its stderr. `SIGTERM` during a guard that sleeps for 60
+seconds ended Pi within a second, with the exit code 143, and no process of the guard stayed. A
+process that a guard left in its group ended with Pi. No test repeats these runs yet.
+
+`conformance/pi-extension/hooks` is the contract of this section, for each reader that is to do the
+same. `payloads.json` states what a command gets for an event of Pi, and `decisions` what Pi gets
+for a result of the command, with one file for each event. `recorded.json` holds the events that Pi
+1.12.0 gave in lab runs on 2027-01-01. `from-source.json` holds those that no run recorded, with
+shapes from the type declarations of that version. `test_pi_hook_contract.py` checks the form of the
+cases, and the tests of the extension run each of them. The rules for processes and for files on
+disk are behavior of the shipped JavaScript file, and `tests/piruntime/hooks.test.mjs` tests them
+there.
+
+In a case, a text is one string or a list of its parts. `FILL` is a part that repeats, and
+`SYSTEM_TEXT` a message of the system or of its JSON parser, which can be any. `{cwd}`, `{parent}`,
+and `{home}` at the start of a text are the directory of the session, the one above it, and that of
+the user. Each whole text is part of the contract, so another reader gives the same words. The hooks
+of a case are `hook-0`, `hook-1`, and so on, of a plugin `craft`, and the texts hold these names. A
+case without `user` has one that agrees to a question, and a case without `history` has a session
+without entries. `abandoned` holds the entries of a branch that the user left: it starts after the
+first entry of `active`, and Pi wrote it before the rest of `active`. Several `results` are those of
+hooks in the order of the data file, and the first hook ends last. `row` is the row of a table
+below.
+
+The rules for the answer are those of the page `https://code.claude.com/docs/en/hooks.md`, read on
+2027-01-01. Each case in `decisions` names the lines of that page, and says in `ownRule` where the
+page states no rule or xchg differs from it. They are what the vendor documents, and no run of
+Claude here confirms them.
+
+### Events of Pi
+
+| Event | Pi event | Fields of the payload |
+| --- | --- | --- |
+| `SESSION_START` | `session_start`, and `session_compact` for `COMPACT` | `source` |
+| `PROMPT_SUBMIT` | `input`; `before_agent_start` adds the context | `prompt` |
+| `PRE_TOOL` | `tool_call`; `tool_result` adds the context | `tool_name`, `tool_input`, `tool_use_id` |
+| `STOP` | `agent_before_settle` with the outcome `completed` | `stop_hook_active`, `last_assistant_message` |
+
+Each payload also has `session_id`, `transcript_path`, `cwd`, and `hook_event_name` with the name of
+Claude Code, such as `PreToolUse`. The transcript is the session file of Pi, in the form of Pi. The
+path is empty for a session that Pi does not save. The factory registers handlers only for the
+events that the hooks and the instructions of the data file need.
+
+- Sources: `startup` is `STARTUP`, `resume` is `RESUME`, `new` is `CLEAR`, and `fork` is `FORK`. A
+  `startup` whose session already holds a message is `RESUME`, because Pi reports that for a session
+  that its command line resumes. That counts a message on an abandoned branch too, because the
+  session is the same one. A `reload` runs no hook.
+- An input that an extension sends runs no hook.
+- `write` is `Write`, and `bash` is `Bash` with its timeout in milliseconds. `edit` is one `Edit`
+  for each item of `edits`. Another tool runs no hook. `file_path` is the file that Pi changes, see
+  [below](#the-file-of-a-call).
+- `stop_hook_active` is true when a stop hook of any xchg extension made the model continue since
+  the last prompt. This field, `last_assistant_message`, and the limit of continuations come from
+  the active branch of the session alone.
+- In a child session only `PRE_TOOL` hooks run. A child is a process with `PI_SUBAGENT_CHILD=1`, or
+  a session whose file is in the directory that has the name of its parent's file. The second is how
+  `pi-subagents` 0.91.0 stores its sessions, which it does not document.
+
+The hooks of one call run at the same time, as on Claude Code. The items of an `edit` come one after
+the other, up to the first that a hook blocks. The outcome follows from all results in the order of
+the data file, so it does not depend on which hook ends first.
+
+### The file of a call
+
+The extension finds the file by the rule of Pi 1.12.0, read from its `paths.js`, `path-utils.js`,
+`write.js`, and `edit.js`. No run compares the two, and another version of Pi can have another rule.
+
+- For both tools, `~` and a path that starts with `~/` are in the home directory, a path that starts
+  with `file://` is the path of that URL, and each other path starts at the directory of the
+  session. `write` takes this place and no other spelling.
+- `edit` takes the first spelling that names an entry, also a link without a target. It tries the
+  path as written; with U+202F before `AM.` or `PM.`; in the form NFD; with U+2019 for each `'`; and
+  with both of the last two. Then it tries the same five with a plain space for each Unicode space.
+  For a `file://` URL it changes the decoded segments. At an error other than `ENOENT` it stops.
+- When `edit` finds another spelling than the written one, the extension puts the found path into
+  the call. So an entry that appears after the hooks ran does not give the call another file.
+- When there are other spellings and none names an entry, the call blocks with
+  `FILE_PATH_UNCERTAIN`. A URL that names no local file blocks with `FILE_URL_UNREADABLE`.
+- This also blocks an `edit` that could succeed. Pi asks about all parallel calls of one answer
+  before it runs any. So with `write it's.txt` and `edit it's.txt` in one answer, the file does not
+  exist yet when the hooks see the `edit`. The reason tells the model to create the file first, and
+  to edit it in a later call.
+- A hook gets the path of a symbolic link and not its target, and `edit` and `write` change the
+  target. A guard that protects a file by its path has to resolve the links itself.
+- A call without the input that its tool needs blocks with `TOOL_CALL_UNREADABLE`: an `edit` without
+  a path, without an item, or with an item without both texts; a `write` without a path or content;
+  a `bash` without a command or with a timeout that is no number. These three blocks need a hook for
+  the tool.
+- Two differences stay. When another process, or another call of the same answer, removes the found
+  file before `edit` looks, `edit` can take a later spelling. And an extension that runs after this
+  one can change the call.
+
+### Results of a command
+
+| Result | `PRE_TOOL` | `PROMPT_SUBMIT` | `SESSION_START` | `STOP` |
+| --- | --- | --- | --- | --- |
+| Exit 0 without output | runs | continues | continues | stops |
+| Exit 0 with a text | runs, text not used | text is context | text is context | stops, text not used |
+| Exit 0 with `{}` or only unknown fields | runs | continues | continues | stops |
+| Exit 2 | blocks, the model reads stderr | refused, the user reads stderr | the user reads stderr | continues with stderr |
+| `additionalContext` | follows the result of the tool | context | context | continues with it |
+| `systemMessage` | the user reads it | the user reads it | the user reads it | the user reads it |
+| `decision: "block"` | blocks with `reason` | refused, the user reads `reason` | not used | continues with `reason` |
+| `continue: false` | runs, then the turn ends | refused | the user reads `stopReason` | stops |
+| `permissionDecision: "deny"` | blocks with its reason | | | |
+| `permissionDecision: "ask"` | asks the user, and blocks where no user can answer | | | |
+| `permissionDecision: "defer"`, `updatedInput` | blocks with `HOOK_OUTPUT_UNSUPPORTED` | | | |
+| `permissionDecision: "allow"`, `decision: "approve"` | runs | | | |
+| Failure | blocks | the user reads the cause, continues | the user reads the cause, continues | the user reads the cause, stops |
+
+- Output is JSON only when it is one object with nothing but whitespace around it. Its fields then
+  decide with every exit code. With exit 2 the refusal also stays, except that `continue: false`
+  lets the model stop. A reason in the JSON takes the place of stderr.
+- Of several decisions, a refusal wins over `ask`, and `ask` over `allow`. The reason holds each
+  refusal. Each `additionalContext` is delivered, and for a blocked call it follows the reason.
+- A guard must print the JSON alone. After a line of text, `"deny"` is part of a plain text, and the
+  call runs, as on Claude Code. Before one, it is a failure, and the call blocks.
+- "The user reads" is a notification of Pi, or standard error in a session without a user interface.
+- An unknown field is not used. A `hookSpecificOutput` must name its event in `hookEventName`.
+- After 8 continuations in a row without a tool call, the model stops, and the user reads that. The
+  continuations of all xchg extensions count together.
+- A turn that ends at a blocked call gives the model the text of Pi in place of the reason, so the
+  user reads the reason.
+
+### Failures
+
+| Failure | When |
+| --- | --- |
+| `SYSTEM_ERROR` | The command does not start |
+| `SIGNALLED` | A signal ends it |
+| `TIMED_OUT` | Its time is over |
+| `SESSION_ENDED` | Its session ends first |
+| `ABORTED` | The user interrupts the turn. Pi reports that at no `STOP` |
+| `TOO_MUCH_OUTPUT` | It writes more than 1 MiB to both streams together |
+| `FAILED_EXIT` | It ends with a code other than 0 and 2, and without one valid object |
+| `NOT_ONE_OBJECT` | It ends with such a code or 0, and its JSON is not one object |
+| `WRONG_FIELD` | It ends with such a code or 0, and a field of its JSON has no legal value |
+
+**A hook that fails before a tool blocks the call on Pi.** The reason names the hook and the cause.
+Claude Code lets the call run unless the hook sets `onFailure`. This is a decision of xchg: a guard
+that did not decide allows nothing. Two texts also fail only before a tool, where Claude Code reads
+them as plain text: one that starts with `{` and does not end with `}`, and lines of JSON objects
+that set no field. An error in the extension itself blocks the call too. In each other event the
+user reads the cause, and Pi continues.
+
+An interpreter that does not find its script ends with 2. As on Claude Code, that is a failure and
+no refusal for `PROMPT_SUBMIT` and `STOP`, when the command printed nothing and its stderr says
+`No such file` or `can't open`.
+
+### Process
+
+- The command runs with `/bin/sh -c` in the directory of the session, and gets the payload on
+  standard input. It inherits the whole environment of Pi, and that includes the provider keys that
+  Pi holds. `XCHG_PLUGIN_ROOT`, `PLUGIN_ROOT`, and `CLAUDE_PLUGIN_ROOT` are the directory of the
+  plugin, and `CLAUDE_PROJECT_DIR` is the directory of the session.
+- The contract of the hook bindings states no default for an absent `timeout`. The extension takes
+  those of Claude Code: 30 seconds for `PROMPT_SUBMIT`, and 600 for the other events. At the end of
+  the time it kills the process group of the command.
+- The extension also kills the groups of its commands when Pi reports `session_shutdown`, and when
+  the process of Pi exits. That includes the group of a command that has ended and left a process in
+  the background, such as a server that a `SESSION_START` hook starts. A command still survives when
+  Pi ends without an exit of Node: by `SIGKILL`, by a crash of Node itself, or by a signal that Pi
+  does not handle, such as `SIGINT` in print mode.
+- An interrupt of the turn, as by Esc, kills the group too. Pi gives `ctx.signal` to a handler while
+  the model or its tools work. That covers each `tool_call`, a `session_compact` between two
+  requests of a turn, and an `input` that joins a running turn. The call then blocks. After the
+  other two Pi continues. Esc while the hook of a prompt runs ends the hook, and Pi accepts the
+  prompt; for a prompt after Esc the hook runs and decides, also while the old turn winds down.
+- Pi 1.12.0 gives no signal to `agent_before_settle`, and none to a `session_compact` before the
+  first request of a turn, after its last one, or by `/compact`. An interrupt does not stop those
+  hooks. To quit or to change the session, Pi first waits for such a handler, and only then reports
+  `session_shutdown`. So it stalls until the hooks end: for each plugin at most the longest timeout
+  of its hooks for the event, which is 600 seconds without a stated one, and the plugins come one
+  after the other. A second `SIGTERM` ends the print mode at once.
+- Pi waits for no hook of `session_start`, or of an `input` outside a turn. `session_shutdown` ends
+  them.
+- A process that leaves the group with `setsid` survives the timeout, an interrupt, and the end of
+  Pi.
+- When the shell of a command has ended and its group is empty, the extension sends that group no
+  signal again, because the system can give its ID to another program. It looks at the end of the
+  shell, and then each half second until the group is empty. One case remains: a group becomes empty
+  and the system gives out its ID again between two looks. The extension then takes the new group for
+  the old one, and a later kill reaches it. While Pi is suspended, as by Ctrl+Z, that time is longer.
+- A reload of Pi ends the commands that run. What an ended command left in its group stays, because
+  the session goes on and no hook of its start runs again. It then ends when the process of Pi exits,
+  and not with the session.
+- A text of a hook has at most 10,000 characters. Claude Code saves a longer one to a file and gives
+  the model the path. The extension saves nothing: it keeps the first 10,000 characters and adds a
+  line with the whole number and the limit. The page states the limit for context, `systemMessage`,
+  and plain output. The extension applies it to reasons and causes too.
+
+### Not served
+
+- `updatedInput` and `defer`.
+- Events that the hook bindings do not model, such as `PostToolUse`.
+- `CLAUDE_ENV_FILE` and `CLAUDE_PLUGIN_DATA`, which the extension does not set. A value that Pi
+  itself has stays.
+- The transcript in the form of Claude Code, and fields that Pi cannot give, such as
+  `permission_mode`, `prompt_id`, and `agent_id`.
+- `suppressOriginalPrompt`, `terminalSequence`, `initialUserMessage`, `sessionTitle`, `watchPaths`,
+  and `reloadSkills`.
+- A hook that leaves a process in the background with its output open. Claude Code waits for at most
+  10 seconds after the command ends. The extension waits until the time of the hook is over, and the
+  hook then fails.
+- Windows, and the PowerShell tool of Pi.
 
 ## Live runs
 
@@ -3394,13 +3748,15 @@ An answer that does not say plainly where it ends counts as broken off. The modu
 the rules do not depend on the build of Python:
 
 - A line ends with CR LF and has at most 65536 bytes. A bare LF breaks the answer.
-- A head has a status line of HTTP/1, at most 100 header lines, and a blank line. Each header line is a name
+- A head has a status line of HTTP/1.1, at most 100 header lines, and a blank line. Each header line is a name
   from the characters of an RFC 9110 token, a colon, and a value without CR, LF, or NUL. A value that goes
-  on in the next line breaks the answer. At most 100 interim answers, such as `100 Continue`, can come first.
+  on in the next line breaks the answer. At most 100 interim answers, such as `100 Continue`, can come first. `101` is no interim
+  answer but a status other than 200.
 - `Transfer-Encoding` is `chunked` or absent. An extension after the size of a chunk is ignored. Trailers
   follow the rules of header lines, with the blank line, and are ignored too.
-- Without chunks, `Content-Length` is one number of at most 19 digits. Without either, the document ends with
-  the connection, so a cut one shows only as invalid JSON.
+- Without chunks, `Content-Length` is one number of at most 19 digits. Equal repeats of it count as one.
+- An answer without chunks and without a length counts as broken off. The end of the connection does not
+  show whether the document is whole, also over TLS.
 - A length, or a chunk, that does not fit under 64 MiB is refused before its bytes are read.
 
 The tests use a server on `127.0.0.1`. No run has asked the real registry yet, so neither the limits nor these
@@ -3979,7 +4335,7 @@ hand-written JSON Schema.
 
 Pkl expresses the IR's constraints directly. Examples are identities, normalized
 relative paths, closed component kinds, the discriminated source union, and unique
-plugin names. Slopsentral already uses Pkl for the same purpose.
+plugin names.
 
 Caveat: Pkl checks constraints when it evaluates a value, not when host-language
 code compiles. Generated bindings such as `pkl-gen-go` carry the *shape*: structs,
@@ -4027,15 +4383,10 @@ stays in code.
 
 ## Provenance
 
-Slopsentral seals a projection in two phases. It evaluates the plan, digests the
-materialized payloads, then evaluates again with those digests and checks that
-nothing moved. That design follows from a Pkl plan that must name digests it
-cannot compute itself. xchg computes the files in code, so one pass is enough:
-it projects every file, then digests the final bytes into the lock.
+xchg projects every file, then digests the final bytes into the lock, in one pass.
+Three rules define the lock:
 
-Three choices differ from Slopsentral's `marketplace-lock.json`:
-
-- **Per-file digests, not per component.** A component-level lock depends on what
+- **Each file has a digest.** A component-level lock depends on what
   the target registers. Codex does not register Claude agents, so re-ingesting a
   Codex projection finds fewer components than the IR that produced it. Per-file
   digests are host-neutral, name the exact file that drifted, and catch added files.
@@ -4150,10 +4501,7 @@ edited tree on purpose, delete its lock.
 - **Claude custom paths.** Custom `commands`, `agents`, and `skills` paths, and
   inline `hooks` or `mcpServers` objects, are kept only as extensions. A custom `skills`
   path is carried unread by a Claude-to-Claude projection.
-- **Codex agents.** Slopsentral's `agents/*.toml` files are copied but not modeled.
-- **Provenance.** Ported as `xchg-lock.json`; see [Provenance](#provenance).
-  Slopsentral's `sourcePath` mapping from authored source to plugin paths is not
-  carried. It belongs to the Slopsentral adapter slice.
+- **Codex agents.** An `agents/*.toml` file in a Codex tree is copied, and ingest gives no `AGENT` component for it.
 - **Copilot conventions.** All of the following are taken from Slopsentral's published
   `.github/plugin` tree. Runs of Copilot CLI cover only the places of
   [hook files](#default-places-of-hook-files) and [agents](#agents-that-copilot-registers):
@@ -4165,14 +4513,10 @@ edited tree on purpose, delete its lock.
   - An agent file of another host gets the header that
     [Facts of an agent](#facts-of-an-agent) describes.
 
-  The lock at `.github/plugin/xchg-lock.json` is new: Slopsentral writes no lock
-  for Copilot.
 - **Hook translation from or to Amp or Pi.** `hookformat.py` converts the shape of a
   file. Only command hooks cross between the Claude and Copilot formats. The core
   fields are the command, matcher, and timeout. Anything else, such as Codex
   `statusMessage` or Copilot `powershell`, is reported as `DROPPED`.
-  Slopsentral drops these fields from its Copilot `hooks.json` today without
-  reporting them.
 - **Formatting.** Round trips are equal as JSON, not byte for byte.
 - **Instructions.** `INSTRUCTION` is an IR kind. Claude, Codex, and Copilot have no
   native instruction registration, so they report it as `REFERENCE_ONLY`.
@@ -4183,28 +4527,9 @@ edited tree on purpose, delete its lock.
 
 ## Next slices
 
-Each slice is one pull request with its own fixtures.
-
-1. **Provenance.** Done: a host-neutral `xchg-lock.json`, verified on ingest.
-2. **Copilot host.** Done: ingest, projection, and hook-format translation.
-3. **Composition and instructions.** Done: `COMPOSED` plugins, component sources,
-   support `files`, the `INSTRUCTION` kind, and lock `sources`.
-4. **Amp and Pi hosts.** Done. Pi's hook runtime stays a Slopsentral file that the
-   IR names.
-5. **Slopsentral adapter.**
-   - **Shadow: done** (amichne/slopsentral#184). xchg is public. Slopsentral
-     pins it by commit, emits IR from its source graph, and its CI compares
-     xchg's projection of every harness with the native output against a
-     reviewed baseline. The only differences:
-     - the lock is renamed;
-     - Pi omits Slopsentral's empty root `AGENTS.md` and `native-inventory.json`;
-     - Pi hook files hold raw commands.
-   - **Cutover: pending approval.** Publish xchg's trees and delete
-     `tools/projection`. This changes what Slopsentral delivers to users, so it
-     needs the owner's explicit go-ahead.
-6. **Git source mapping.** Map Claude `github` and `url` sources to their Codex
+1. **Git source mapping.** Map Claude `github` and `url` sources to their Codex
    equivalents where one exists.
-7. **Go port.** Generate structs from `Ir.pkl` with `pkl-gen-go`. Port `jsonvalue`,
+2. **Go port.** Generate structs from `Ir.pkl` with `pkl-gen-go`. Port `jsonvalue`,
    `ir`, the hosts, and `publish`, in that order. Run the same `conformance/`
    directory. `golang.org/x/sys/unix` exposes the exclusive rename calls on Darwin
    and Linux. The port is done when the Go binary passes every case and the Python

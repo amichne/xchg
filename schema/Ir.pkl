@@ -311,6 +311,12 @@ const function ownHookPaths(components: List<Component>): Boolean =
     .filterIsInstance(HookBindings)
     .every((hooks) -> components.count((c) -> c.path == hooks.path) == 1)
 
+/// Whether no support file has the path of a `HookBindings`.
+const function freeHookPaths(components: List<Component>, files: List<FileRef>): Boolean =
+  components
+    .filterIsInstance(HookBindings)
+    .every((hooks) -> files.every((file) -> file.path != hooks.path))
+
 class Plugin {
   name: Identity
   source: Source
@@ -335,7 +341,11 @@ class Plugin {
     preloadsOwnSkills(toList()),
     ownHookPaths(toList())
   )
-  files: Listing<FileRef>(isEmpty || source is ComposedSource)
+  /// No file has the path of a `HookBindings`.
+  files: Listing<FileRef>(
+    isEmpty || source is ComposedSource,
+    freeHookPaths(components.toList(), toList())
+  )
   /// Host-owned values keyed by host, then by section, kept for lossless return. Pkl code writes
   /// each key as an entry: `extensions { ["claude"] { … } }`.
   extensions: Mapping<String, Any>

@@ -1,0 +1,60 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 6,
+  "origin": "claude",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "version": "1.0.0",
+      "description": "The default file of Claude beside one that its manifest names.",
+      "components": [
+        {
+          "kind": "INSTRUCTION",
+          "name": "rules",
+          "path": "rules.md"
+        },
+        {
+          "kind": "HOOK_BINDINGS",
+          "name": "hooks",
+          "path": "hooks/hooks.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "STOP",
+                "payload": "SNAKE_CASE",
+                "command": "echo bound"
+              },
+              {
+                "event": "PRE_TOOL",
+                "payload": "SNAKE_CASE",
+                "tool": "FILE_EDIT",
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/review.sh\"",
+                "timeout": 10,
+                "status": "Checking the edit"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "HOOKS",
+          "name": "native",
+          "path": "hooks/native.json"
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "manifest": {
+            "hooks": "./hooks/native.json"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -8,18 +8,14 @@ from typing import TYPE_CHECKING, override
 import pytest
 from support import ROOT
 
-from xchg import ir
-from xchg.cli import main
 from xchg.hookbinding import Command, Payload, Stop
-from xchg.hosts import HOSTS
 from xchg.hosts.codex import Codex
-from xchg.ir import HookBindings, Hooks, Instruction, Kind, LocalSource, Marketplace, Plugin
-from xchg.jsonvalue import Rejected, load
+from xchg.ir import HookBindings, Hooks, Instruction, LocalSource, Marketplace, Plugin
+from xchg.jsonvalue import Rejected
 from xchg.normal import check
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
+    from xchg import ir
     from xchg.paths import Root
 
 CASE = ROOT / "conformance/cases/ir-hook-bindings"
@@ -63,29 +59,6 @@ def test_components_at_two_paths_are_legal_and_only_bindings_have_no_source() ->
     assert [field.name for field in fields(HookBindings)] == ["name", "path", "bindings"]
 
 
-@pytest.mark.parametrize("target", HOSTS)
-@pytest.mark.parametrize("origin", HOSTS)
-def test_no_projection_writes_the_kind(origin: str, target: str) -> None:
-    """Also the one to the origin host, and also when nothing else is in the plugin."""
-    document = load((CASE / "market.ir.json").read_bytes(), "market")
-    market = replace(ir.decode(document), origin=origin)
-    (plugin,) = market.plugins
-    alone = replace(market, plugins=(replace(plugin, components=(GUARD,)),))
-    for source in (market, alone):
-        with pytest.raises(Rejected) as rejection:
-            _ = HOSTS[target].project(source, CASE / "input")
-        assert rejection.value.code == "UNSUPPORTED_COMPONENT"
-        assert Kind.HOOK_BINDINGS.value in rejection.value.message
-
-
-@pytest.mark.parametrize("target", HOSTS)
-def test_a_refused_projection_writes_nothing(target: str, tmp_path: Path) -> None:
-    out = tmp_path / "out"
-    arguments = ("--ir", str(CASE / "market.ir.json"), "--source", str(CASE / "input"))
-    assert main(["project", "--to", target, *arguments, "--out", str(out)]) == 1
-    assert list(tmp_path.iterdir()) == []
-
-
 class Binding(Codex):
     """A host whose ingest states the hooks of a plugin as bindings, as no host does yet."""
 
@@ -99,7 +72,7 @@ class Binding(Codex):
         return replace(market, plugins=plugins)
 
 
-def test_check_refuses_the_kind_with_the_code_of_the_projection() -> None:
-    with pytest.raises(Rejected) as rejection:
-        _ = check(Binding(), ROOT / "conformance/cases/codex-basic/input")
-    assert rejection.value.code == "UNSUPPORTED_COMPONENT"
+def test_check_passes_for_a_host_that_gives_the_kind() -> None:
+    """Its projection writes the hooks, and the ingest of the result states them again."""
+    checked = check(Binding(), ROOT / "conformance/cases/codex-basic/input")
+    assert [plugin.of(HookBindings) for plugin in checked.market.plugins] == [(GUARD,)]

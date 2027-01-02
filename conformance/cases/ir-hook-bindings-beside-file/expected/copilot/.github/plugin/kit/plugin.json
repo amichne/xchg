@@ -1,0 +1,6 @@
+{
+  "name": "kit",
+  "version": "1.0.0",
+  "description": "Hooks in a file and hooks that no file states.",
+  "hooks": "./hooks.json"
+}

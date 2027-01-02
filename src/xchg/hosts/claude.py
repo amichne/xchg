@@ -18,13 +18,19 @@ from xchg.claudehooks import Manifest, NoManifest
 from xchg.discovery import (
     CLAUDE_AGENTS,
     CLAUDE_HOOKS,
+    CLAUDE_LSP,
+    CLAUDE_MANIFEST,
     CLAUDE_MCP,
     CLAUDE_SKILLS,
     ClaudeHooks,
     HookFile,
+    KeptFiles,
+    KeptOther,
     Named,
+    NoKeptHooks,
     component_at,
     found,
+    kept_hooks,
 )
 from xchg.findings import Code
 from xchg.hosts.base import (
@@ -41,10 +47,10 @@ from xchg.hosts.base import (
     agent_at,
     claude_manifest,
     common,
+    hook_paths,
     kept_keys,
     locked,
     manifest_fields,
-    not_projected,
     plugin_from,
     redundant_fields,
     section,
@@ -86,10 +92,11 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
+    from xchg.discovery import KeptHooks
     from xchg.paths import Root
 
 CATALOG = CLAUDE.layout.catalog
-MANIFEST = ".claude-plugin/plugin.json"
+MANIFEST = CLAUDE_MANIFEST
 JOINED = frozenset({"agents", "commands", "hooks", "outputStyles", "skills", "themes"})
 """The fields of an entry that Claude joins to a `plugin.json`. Its `strict` is about these only."""
 
@@ -101,7 +108,7 @@ class DefaultServers(Enum):
     """
 
     MCP = CLAUDE_MCP
-    LSP = ".lsp.json"
+    LSP = CLAUDE_LSP
 
 
 class Servers(Enum):
@@ -331,14 +338,49 @@ class Claude:
     def _hooks(
         self, build: Builder, plugin: Plugin, payload: Payload, entry: JsonObject
     ) -> RegisteredHooks:
-        """The hook file that Claude registers, if any. Several files become one document."""
-        hooks = {component.path for component in plugin.of(Hooks)}
+        """The hook files that Claude registers. Several components become one document, unless
+        each is a file that Claude loaded from there.
+        """
+        hooks = hook_paths(plugin)
         if len(hooks) <= 1:
             return build.register_hooks(plugin, payload, InPlace.IN_PLACE, entry)
         if CLAUDE_HOOKS in payload.files and CLAUDE_HOOKS not in hooks:
             raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {CLAUDE_HOOKS} is not a hook")
-        detail = f"Merged {len(hooks)} hook files into Claude's single hooks document"
+        if _has_own_files(build, plugin):
+            return build.register_hooks(plugin, payload, InPlace.IN_PLACE, entry)
+        merged = len({component.path for component in plugin.of(Hooks)})
+        named = "1 hook file" if merged == 1 else f"{merged} hook files"
+        detail = f"Merged {named} into Claude's single hooks document"
         return build.register_hooks(plugin, payload, OneDocument(CLAUDE_HOOKS, detail), entry)
+
+
+def _keeps_files(build: Builder, plugin: Plugin) -> KeptHooks:
+    """What the value that the IR keeps says about the files that Claude loaded as the origin."""
+    manifest = claude_manifest(plugin)
+    if build.market.origin != CLAUDE.name or isinstance(manifest, NoManifest):
+        return KeptOther()
+    return kept_hooks(CLAUDE.name, manifest)
+
+
+def _has_own_files(build: Builder, plugin: Plugin) -> bool:
+    """Whether a manifest from before, or one path in a new one, registers each file by itself."""
+    paths = hook_paths(plugin)
+    match _keeps_files(build, plugin):
+        case KeptFiles() as kept:
+            return not kept.differing(paths)
+        case NoKeptHooks():
+            return len(paths - {CLAUDE_HOOKS}) == 1
+        case KeptOther():
+            return False
+
+
+def _registered_files(build: Builder, plugin: Plugin, hooks: RegisteredHooks) -> JsonObject:
+    """The `hooks` field that xchg writes. A kept value that names the same files stays as it is."""
+    match _keeps_files(build, plugin):
+        case KeptFiles() as kept if not kept.differing(hook_paths(plugin)):
+            return {}
+        case KeptFiles() | NoKeptHooks() | KeptOther():
+            return _hook_file(hooks.paths)
 
 
 def _named(manifest: Manifest, entry: JsonObject) -> Named:
@@ -359,10 +401,11 @@ def _manifest(
     before = claude_manifest(plugin)
     withheld = sorted(path for path, fate in payload.agents.items() if fate is Fate.WITHHELD)
     servers = _server_file(plugin)
-    registration = {**_hook_file(hooks.paths), **servers}
+    registration = {**_registered_files(build, plugin, hooks), **servers}
     match before:
         case dict():
             manifest = {**manifest_fields(plugin), **registration}
+            build.note_replaced_hooks(plugin, hooks, registration)
             manifest.update(without(hooks.manifest, set(manifest)))
         case NoManifest() if not withheld:
             entry.update(servers)
@@ -383,7 +426,7 @@ def _manifest(
 
 
 def _hook_file(hooks: tuple[str, ...]) -> JsonObject:
-    """The field of `plugin.json` for a hook file, of which there is at most one.
+    """The field of `plugin.json` for a hook file, of which at most one is not at the default.
 
     An entry gets no such field, because Claude refuses a path there.
     """
@@ -531,10 +574,8 @@ def _unregistered_reason(component: Component, payload: Payload, hooks: str | No
             registered = payload.agents[path] is Fate.REGISTERED
         case Command():
             registered = component_at(CLAUDE.name, component.kind, path, Named()) == path
-        case Hooks():
+        case Hooks() | HookBindings():
             return hooks
-        case HookBindings():
-            raise not_projected(component)
         case Mcp():
             registered = True
         case Instruction():
