@@ -25,6 +25,18 @@
   },
   {
     "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "skills/deploy",
+    "detail": "No amp list shows display_name, short_description of a skill"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "skills/review",
+    "detail": "No amp list shows display_name, short_description of a skill"
+  },
+  {
+    "plugin": "release-kit",
     "code": "REWRITTEN",
     "subject": "skills/deploy/SKILL.md",
     "detail": "States the skill's invocation policy as EXPLICIT_ONLY"

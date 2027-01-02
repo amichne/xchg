@@ -17,6 +17,7 @@ from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
+from xchg import https
 from xchg.hostrecord import ActionsRun, Commit, Instant, LiveHost, Version, advance, output_path
 from xchg.hostrecordjson import decode_record, encode_output, encode_record
 from xchg.jsonvalue import Rejected, array, dumps, load, member, obj, text
@@ -41,7 +42,7 @@ if TYPE_CHECKING:
     from xchglive.releases import Excluded, Listing
     from xchglive.transcript import Transcript
 
-    type Fetch = Callable[[str], registry.Fetched | registry.Failure]
+    type Fetch = Callable[[str], https.Fetched | https.Failure]
     type Clock = Callable[[], Instant]
 
 LIVE = Path(__file__).resolve().parents[2] / "conformance/live"
@@ -341,16 +342,16 @@ def _document(host: LiveHost, pin: Pin, files: Mapping[LiveHost, Path], fetch: F
     if host in files:
         return _read(files[host], "LISTING")
     match fetch(pin.package):
-        case registry.Fetched(data):
+        case https.Fetched(data):
             return data
         case (
             (
-                registry.Unreachable()
-                | registry.Insecure()
-                | registry.HttpStatus()
-                | registry.TooLarge()
-                | registry.TimedOut()
-                | registry.BrokenOff()
+                https.Unreachable()
+                | https.Insecure()
+                | https.HttpStatus()
+                | https.TooLarge()
+                | https.TimedOut()
+                | https.BrokenOff()
             ) as failure
         ):
             raise Rejected("REGISTRY_UNAVAILABLE", str(failure))

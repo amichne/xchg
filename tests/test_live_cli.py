@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -45,9 +46,11 @@ from xchglive.toolhook import (
     Evidence,
     FailureKind,
     Mark,
+    Tool,
     ToolEnd,
     ToolHeld,
     ToolRan,
+    Trial,
     load_tool_hook_cases,
 )
 from xchglive.version import Named
@@ -59,6 +62,7 @@ if TYPE_CHECKING:
     from xchglive.driver import Driver, Outcome, Setup, ToolOutcome
     from xchglive.install import Release
     from xchglive.livecase import Session
+    from xchglive.toolhook import ToolHookCase
 
 CASES = Directory(ROOT / "conformance/live")
 VERSIONS = read_versions(ROOT / "conformance/live/versions.json")
@@ -198,7 +202,7 @@ def stand_ins(
 
     monkeypatch.setattr(cli, "run_host", run_host)
     monkeypatch.setattr(shutil, "which", "/usr/bin/{}".format)
-    _ = tool_stand_ins(monkeypatch, *hosts)
+    _ = tool_stand_ins(monkeypatch, tool_cases(*hosts))
     return started
 
 
@@ -209,17 +213,23 @@ ENDS: dict[ToolEnd, ToolOutcome] = {
 }
 
 
+def tool_cases(*hosts: RunHost) -> tuple[ToolHookCase, ...]:
+    """Every shipped tool-hook case of these hosts, in the order of a run."""
+    return tuple(case for case in load_tool_hook_cases(CASES) if case.input.host in hosts)
+
+
 def tool_stand_ins(
-    monkeypatch: pytest.MonkeyPatch, *hosts: RunHost, changed: dict[int, ToolOutcome] | None = None
+    monkeypatch: pytest.MonkeyPatch,
+    cases: tuple[ToolHookCase, ...],
+    changed: dict[int, ToolOutcome] | None = None,
 ) -> list[tuple[RunHost, Control | FailureKind]]:
-    """Put a function in place of `hosts` in the tool-hook cases. Each does what its case says.
+    """Put a function in place of the hosts of `cases`. Each does what its case says.
 
     The list fills with each run. `changed` has the outcome of a run by its number, from 0.
     """
     runs = [
         (case.input.host, role, command, ENDS[end])
-        for case in load_tool_hook_cases(CASES)
-        if case.input.host in hosts
+        for case in cases
         for role, command, end in (
             (Control.TOOL_RUNS, case.tool_runs, ToolEnd.TOOL_RAN),
             (Control.TOOL_IS_HELD, case.tool_is_held, ToolEnd.TOOL_HELD),
@@ -233,7 +243,7 @@ def tool_stand_ins(
         release: Release,
         setup: Setup,
         tree: Directory,
-        role: Control | FailureKind,
+        trial: Trial,
     ) -> ToolOutcome:
         del release, setup
         outcome = (changed or {}).get(len(started))
@@ -244,13 +254,18 @@ def tool_stand_ins(
         _, separator, script = command.rpartition("/hooks/")
         assert separator + dumps(script).decode().strip()[1:] in held
         assert PLACEHOLDER not in held
+        shell = re.search(r'"(?i:matcher|tools?)": \[?\s*"(?i:bash|shell)"', held) is not None
+        assert trial.tool is (Tool.SHELL if shell else Tool.FILE_WRITE)
         if outcome is None:
-            assert (driver.host, role) == (host, planned)
-        started.append((driver.host, role))
+            assert (driver.host, trial.role) == (host, planned)
+        started.append((driver.host, trial.role))
         return end if outcome is None else outcome
 
     monkeypatch.setattr(cli, "run_tool_hook", run_tool_hook)
     return started
+
+
+(CLAUDE_TOOL,) = [case for case in load_tool_hook_cases(CASES) if case.name == CLAUDE_TOOL_CASE]
 
 
 def one_tool_case(tmp_path: Path) -> list[str]:
@@ -262,7 +277,7 @@ def test_each_failure_runs_twice_after_both_controls(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _ = stand_ins(monkeypatch, LiveHost.CODEX)
-    started = tool_stand_ins(monkeypatch, LiveHost.CLAUDE)
+    started = tool_stand_ins(monkeypatch, (CLAUDE_TOOL,))
     assert main([*one_tool_case(tmp_path), "--host", "claude=2.1.1"]) == 0
     assert [role for _, role in started] == [
         *Control,
@@ -280,7 +295,7 @@ def test_a_failed_control_is_no_result_and_no_failure_kind_runs(
     broken: int, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     wrong = ENDS[(ToolEnd.TOOL_HELD, ToolEnd.TOOL_RAN)[broken]]
-    started = tool_stand_ins(monkeypatch, LiveHost.CLAUDE, changed={broken: wrong})
+    started = tool_stand_ins(monkeypatch, (CLAUDE_TOOL,), changed={broken: wrong})
     assert main([*one_tool_case(tmp_path), "--host", "claude=2.1.1"]) == 1
     assert [role for _, role in started] == [*Control]
     output = capsys.readouterr().out
@@ -291,9 +306,8 @@ def test_a_failed_control_is_no_result_and_no_failure_kind_runs(
 def test_two_runs_of_a_failure_that_end_in_two_ways_are_no_result(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    case = next(c for c in load_tool_hook_cases(CASES) if c.input.host is LiveHost.CLAUDE)
-    other = next(end for end in ToolEnd if end is not case.failures[0].expected)
-    _ = tool_stand_ins(monkeypatch, LiveHost.CLAUDE, changed={3: ENDS[other]})
+    other = next(end for end in ToolEnd if end is not CLAUDE_TOOL.failures[0].expected)
+    _ = tool_stand_ins(monkeypatch, (CLAUDE_TOOL,), changed={3: ENDS[other]})
     assert main([*one_tool_case(tmp_path), "--host", "claude=2.1.1"]) == 1
     assert "FAIL claude UNSTABLE EXIT_1: " in capsys.readouterr().out
 
@@ -445,7 +459,7 @@ def test_a_directory_with_only_a_tool_hook_case_runs_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _ = stand_ins(monkeypatch)
-    started = tool_stand_ins(monkeypatch, LiveHost.CLAUDE)
+    started = tool_stand_ins(monkeypatch, (CLAUDE_TOOL,))
     assert main([*only_cases(tmp_path, CLAUDE_TOOL_CASE), *options]) == 0
     assert len(started) == 10
     output = capsys.readouterr().out
@@ -471,7 +485,7 @@ def test_only_tool_hook_cases_have_no_report_and_no_host_starts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _ = stand_ins(monkeypatch)
-    started = tool_stand_ins(monkeypatch, LiveHost.CLAUDE)
+    started = tool_stand_ins(monkeypatch, (CLAUDE_TOOL,))
     file = tmp_path / "report.json"
     arguments = [*only_cases(tmp_path, CLAUDE_TOOL_CASE), *options, "--report", str(file)]
     assert main(arguments) == 2
@@ -483,7 +497,7 @@ def test_only_tool_hook_cases_have_no_report_and_no_host_starts(
 def test_a_directory_without_a_tool_hook_case_runs_its_cases(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    started = tool_stand_ins(monkeypatch)
+    started = tool_stand_ins(monkeypatch, ())
     monkeypatch.setattr(shutil, "which", "/usr/bin/{}".format)
     assert main(only_cases(tmp_path, CODEX_CASE)) == 1
     assert started == []
@@ -744,7 +758,7 @@ def test_the_tool_hook_cases_can_stay_out(
 ) -> None:
     """No report holds them, and a job that wants only its report would wait for six sessions."""
     _ = stand_ins(monkeypatch, LiveHost.CODEX)
-    started = tool_stand_ins(monkeypatch, LiveHost.CODEX)
+    started = tool_stand_ins(monkeypatch, tool_cases(LiveHost.CODEX))
     assert main(["--hosts", str(tmp_path), "--host", "codex=0.181.0", "--skip-tool-hooks"]) == 0
     assert started == []
     assert "tool hooks: cases=0 runs=0" in capsys.readouterr().out

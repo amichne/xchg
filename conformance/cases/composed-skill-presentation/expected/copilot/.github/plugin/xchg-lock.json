@@ -1,0 +1,23 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "copilot",
+  "marketplace": "workshop",
+  "plugins": [
+    {
+      "name": "craft",
+      "path": ".github/plugin/craft",
+      "files": {
+        "plugin.json": "sha256:bed7d6e46061c5b4312fe496d3b0b17e68e4ddc5299af0017c62b3f25337f2f1",
+        "skills/deploy/SKILL.md": "sha256:5327ed74f5100e94ea93a2fc3671c7edc6387e9927c0a102853c4af44ccc0c3c",
+        "skills/deploy/agents/openai.yaml": "sha256:71f52acfdff3304ff11b757b5adae36db7d52ffc343bb96ddbb6b3acb5067dd5",
+        "skills/tag/SKILL.md": "sha256:ee89c3b738ac473d362fdfbec5db7373193b63c7a727bef6b2e3dbca54743fc1"
+      },
+      "executables": [],
+      "sources": {
+        "skills/deploy": "source/deploy",
+        "skills/tag": "source/tag"
+      }
+    }
+  ]
+}

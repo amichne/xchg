@@ -1,5 +1,6 @@
 {
   "host": "codex",
+  "tool": "SHELL",
   "controls": {
     "TOOL_RUNS": "\"$PLUGIN_ROOT/hooks/exit.sh\" 0",
     "TOOL_IS_HELD": "\"$PLUGIN_ROOT/hooks/block.sh\""

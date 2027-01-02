@@ -1,0 +1,45 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 9,
+  "origin": "codex",
+  "name": "workshop",
+  "owner": {
+    "name": "Workshop Maintainers"
+  },
+  "plugins": [
+    {
+      "name": "craft",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "description": "Ship releases.",
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "deploy",
+          "path": "skills/deploy",
+          "source": "source/deploy",
+          "invocation": "IMPLICIT",
+          "governs": [],
+          "presentation": {
+            "displayName": "Deploy",
+            "shortDescription": "Ship a release",
+            "defaultPrompt": "Use $deploy to ship \"main\"."
+          }
+        },
+        {
+          "kind": "SKILL",
+          "name": "tag",
+          "path": "skills/tag",
+          "source": "source/tag",
+          "invocation": "IMPLICIT",
+          "governs": [],
+          "presentation": {
+            "displayName": "Tag"
+          }
+        }
+      ]
+    }
+  ]
+}

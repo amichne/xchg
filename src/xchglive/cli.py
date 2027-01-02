@@ -36,6 +36,7 @@ from xchglive.report import CaseRun, HostReport, Report, conclude, encode
 from xchglive.runhost import UnrecordedHost
 from xchglive.toolhook import (
     Control,
+    Trial,
     load_tool_hook_cases,
     tree_with,
 )
@@ -212,8 +213,9 @@ def _run_tool_hook_case(
         with tempfile.TemporaryDirectory(dir=setup.scratch, prefix="tree-") as folder:
             tree = Path(folder) / "market"
             publish(tree_with(case.input, command), tree)
+            trial = Trial(case.tool, role)
             outcome = run_tool_hook(
-                driver_of(case.input.host), release, setup, Directory(tree), role
+                driver_of(case.input.host), release, setup, Directory(tree), trial
             )
         results.tool_call(role, outcome)
         return outcome
