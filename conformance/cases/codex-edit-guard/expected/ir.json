@@ -23,9 +23,21 @@
       "description": "Check each file edit before it runs.",
       "components": [
         {
-          "kind": "HOOKS",
+          "kind": "HOOK_BINDINGS",
           "name": "edits.hooks",
-          "path": "hooks/edits.hooks.json"
+          "path": "hooks/edits.hooks.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "PRE_TOOL",
+                "payload": "SNAKE_CASE",
+                "tool": "FILE_EDIT",
+                "command": "${XCHG_PLUGIN_ROOT}/hooks/guard.sh"
+              }
+            ]
+          }
         }
       ],
       "extensions": {

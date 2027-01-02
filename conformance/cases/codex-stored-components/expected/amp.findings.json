@@ -25,8 +25,8 @@
   },
   {
     "plugin": "release-kit",
-    "code": "REFERENCE_ONLY",
+    "code": "DROPPED",
     "subject": "hooks/hooks.json",
-    "detail": "Amp bundles do not register HOOKS components"
+    "detail": "amp registers no hook from a bundle, so no file there has this hook"
   }
 ]

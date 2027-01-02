@@ -11,6 +11,7 @@ from support import ALL_CASES, INGEST_CASES, ROOT, case_spec, market
 from xchg import ir
 from xchg.findings import Code
 from xchg.hosts import HOSTS
+from xchg.hosts.base import hook_components
 from xchg.jsonvalue import Rejected, dumps
 from xchg.nativehooks import HookHost, SpellingOnly, Unmodeled, parse
 from xchg.normal import check
@@ -124,7 +125,7 @@ def unmodeled(case: Path) -> set[tuple[str, str, str]]:
     host = HookHost(case_spec(case)[0])
     found: set[tuple[str, str, str]] = set()
     for plugin in market(case).plugins:
-        for hooks in plugin.of(ir.Hooks):
+        for hooks in hook_components(plugin):
             assert isinstance(plugin.source, ir.LocalSource)
             data = (case / "input" / plugin.source.path / hooks.path).read_bytes()
             for item in parse(host, data):
@@ -149,7 +150,9 @@ def test_check_reports_exactly_the_entries_that_the_model_cannot_read(case: Path
 def test_the_cases_have_an_unread_entry_after_the_first_hook_file() -> None:
     """Without one, the test above could not tell when `check` reads only the first file."""
     files = {
-        case.name: [hooks.path for plugin in market(case).plugins for hooks in plugin.of(ir.Hooks)]
+        case.name: [
+            hooks.path for plugin in market(case).plugins for hooks in hook_components(plugin)
+        ]
         for case in HOSTED
     }
     assert any(

@@ -13,9 +13,10 @@ from support import CASES, ROOT, case_spec, market, pkl_eval, tree
 
 from xchg.findings import Code
 from xchg.hosts import HOSTS
-from xchg.hosts.base import Place, decide_place
+from xchg.hosts.base import Place, decide_place, hook_components
 from xchg.ir import (
     ComposedSource,
+    HookBindings,
     Hooks,
     Instruction,
     LocalSource,
@@ -249,7 +250,7 @@ def test_another_host_gets_the_same_plugin_in_its_conventional_directory(
     [again] = HOSTS[target].ingest(Memory(projection.files)).plugins
     assert again.source == LocalSource(directory)
     # Copilot merges hook files into one document, so that component moves inside the plugin.
-    kinds = () if target == "claude" else (Hooks,)
+    kinds = () if target == "claude" else (Hooks, HookBindings)
     bare = [
         replace(
             each,
@@ -260,7 +261,7 @@ def test_another_host_gets_the_same_plugin_in_its_conventional_directory(
         for each in (plugin, again)
     ]
     assert bare[0] == bare[1]
-    assert len(again.of(Hooks)) == 1
+    assert len(hook_components(again)) == 1
 
     _ = shutil.copytree(root / "agent-tools", tmp_path / ".agents/plugins/compass")
     moved = replace(plugin, source=LocalSource(".agents/plugins/compass"))

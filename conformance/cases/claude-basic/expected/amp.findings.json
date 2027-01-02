@@ -62,6 +62,12 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
+    "subject": "hooks/hooks.json",
+    "detail": "amp registers no hook from a bundle, so no file there has this hook"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
     "subject": "keywords",
     "detail": "Amp bundles have no such field"
   },
@@ -91,20 +97,8 @@
   },
   {
     "plugin": "review-kit",
-    "code": "REFERENCE_ONLY",
-    "subject": "hooks/hooks.json",
-    "detail": "Amp bundles do not register HOOKS components"
-  },
-  {
-    "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": ".mcp.json",
-    "detail": "${CLAUDE_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified"
-  },
-  {
-    "plugin": "review-kit",
-    "code": "REWRITTEN",
-    "subject": "hooks/hooks.json",
     "detail": "${CLAUDE_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified"
   }
 ]

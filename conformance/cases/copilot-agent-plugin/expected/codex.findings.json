@@ -34,11 +34,5 @@
     "code": "DROPPED",
     "subject": "copilot.manifest.$schema",
     "detail": "No codex field holds this copilot value"
-  },
-  {
-    "plugin": "review-kit",
-    "code": "REWRITTEN",
-    "subject": "com.github.copilot/hooks/hooks.json",
-    "detail": "Translated copilot hooks to the claude format"
   }
 ]

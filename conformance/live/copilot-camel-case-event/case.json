@@ -43,7 +43,7 @@
       "finding": {
         "plugin": "pair",
         "code": "DROPPED",
-        "subject": "hooks.json:preToolUse[0]"
+        "subject": "hooks.json:bindings[1]"
       }
     },
     {
@@ -56,7 +56,7 @@
       "finding": {
         "plugin": "pair",
         "code": "DROPPED",
-        "subject": "hooks.json:preToolUse[0]"
+        "subject": "hooks.json:bindings[1]"
       }
     }
   ],

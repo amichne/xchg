@@ -21,7 +21,10 @@ COMPONENTS = {
     "Agents": ("agents/critic.md", "---\nname: critic\ndescription: Find gaps.\n---\nLook.\n"),
     "Hooks": (
         "hooks/hooks.json",
-        json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}}),
+        json.dumps(
+            {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}}, indent=2
+        )
+        + "\n",
     ),
     "MCP servers": (".mcp.json", json.dumps({"mcpServers": {"notes": {"command": "notes"}}})),
     "Commands": ("commands/ship.md", "---\ndescription: Ship it.\n---\nShip.\n"),
@@ -76,3 +79,6 @@ def test_files_only_in_the_readme_is_what_a_conversion_reports(tmp_path: Path, t
     projected = HOSTS[target].project(HOSTS["claude"].ingest(tmp_path), tmp_path)
     unregistered = {f.subject for f in projected.findings if f.code is Code.REFERENCE_ONLY}
     assert {name: path in unregistered for name, (path, _) in COMPONENTS.items()} == stated
+    lost = {f.subject for f in projected.findings if f.code is Code.DROPPED}
+    absent = {row[0]: row[column] == "No" for row in table if row[0] in COMPONENTS}
+    assert {name: path in lost for name, (path, _) in COMPONENTS.items()} == absent

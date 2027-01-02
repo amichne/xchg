@@ -17,9 +17,20 @@
       "description": "Review helpers.",
       "components": [
         {
-          "kind": "HOOKS",
+          "kind": "HOOK_BINDINGS",
           "name": "hooks",
-          "path": "com.github.copilot/hooks/hooks.json"
+          "path": "com.github.copilot/hooks/hooks.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "STOP",
+                "payload": "SNAKE_CASE",
+                "command": "echo loaded"
+              }
+            ]
+          }
         }
       ],
       "extensions": {

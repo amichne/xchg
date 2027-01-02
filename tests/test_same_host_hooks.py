@@ -142,7 +142,7 @@ def test_claude_gets_a_second_file_back_as_it_was(
     assert manifest(projection, "claude")["hooks"] == "./" + NATIVE
     assert not [f for f in projection.findings if f.subject.startswith(("hooks/", "claude."))]
     again = HOSTS["claude"].ingest(Memory(projection.files))
-    assert {hooks.path for hooks in again.plugins[0].of(Hooks)} == {DEFAULT, NATIVE}
+    assert {hooks.path for hooks in again.plugins[0].of(HookBindings)} == {DEFAULT, NATIVE}
     _ = (tmp_path / "again").mkdir()
     for path, file in projection.files.items():
         place = tmp_path / "again" / path

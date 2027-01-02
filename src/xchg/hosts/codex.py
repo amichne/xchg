@@ -33,6 +33,7 @@ from xchg.hosts.base import (
     Projection,
     Redundant,
     SkillsScan,
+    bind_hooks,
     codex_check_kept_hooks,
     codex_modeled_hooks,
     codex_unmodeled,
@@ -103,20 +104,21 @@ class Codex:
     def ingest(self, root: Root) -> Marketplace:
         raw = obj(load(read_required(root, CATALOG), CATALOG), CATALOG)
         extras = without(raw, {"name", "plugins"})
+        name = identity(raw.get("name"), CATALOG + ".name")
         market = Marketplace(
             origin=CODEX.name,
-            name=identity(raw.get("name"), CATALOG + ".name"),
+            name=name,
             extensions={"codex": {"marketplace": extras}} if extras else {},
             plugins=unique(
                 tuple(
-                    self._plugin(root, obj(entry, f"{CATALOG}.plugins[{i}]"))
+                    self._plugin(root, name, obj(entry, f"{CATALOG}.plugins[{i}]"))
                     for i, entry in enumerate(array(raw.get("plugins"), CATALOG + ".plugins"))
                 )
             ),
         )
         return locked(root, CODEX, market)
 
-    def _plugin(self, root: Root, entry: JsonObject) -> Plugin:
+    def _plugin(self, root: Root, market: str, entry: JsonObject) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
         source = obj(entry.get("source"), f"{name}.source")
         if source.get("source") != "local":
@@ -153,13 +155,14 @@ class Codex:
         manifest_extras = without(manifest, consumed)
         if manifest_extras:
             extension["manifest"] = manifest_extras
-        return plugin_from(
+        plugin = plugin_from(
             name,
             LocalSource(path),
             shared,
             tuple(components),
             {"codex": extension} if extension else {},
         )
+        return bind_hooks(market, CODEX, plugin, manifest, files)
 
     def project(self, market: Marketplace, root: Path) -> Projection:
         build = Builder(CODEX, market)
