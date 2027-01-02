@@ -5,7 +5,12 @@
   "outcomes": [
     {
       "position": 0,
-      "outcome": "SAME"
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "REPEATED_COMMAND",
+        "where": "PreToolUse[0].hooks[0].command"
+      }
     },
     {
       "position": 1,
@@ -22,12 +27,7 @@
     },
     {
       "position": 3,
-      "outcome": "DROPPED",
-      "reason": {
-        "type": "UNMODELED",
-        "feature": "REPEATED_COMMAND",
-        "where": "PreToolUse[0].hooks[3].command"
-      }
+      "outcome": "SAME"
     }
   ]
 }

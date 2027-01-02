@@ -117,9 +117,15 @@ def several(random: Random, *pools: list[Sample]) -> list[Sample]:
     for event, entry in (random.choice(random.choice(pools)) for _ in range(60)):
         fields = obj(entry, event)
         hook: Json = array(fields["hooks"], event)[0]
-        hooks = [random.choice((hook, lost)) for _ in range(random.randrange(2, 5))]
+        hooks = [random.choice((_numbered(hook, i), lost)) for i in range(random.randrange(2, 5))]
         found.append((event, {**fields, "hooks": hooks}))
     return found
+
+
+def _numbered(hook: Json, i: int) -> Json:
+    """The hook with a command of its own, because equal ones in an entry are one hook."""
+    fields = obj(hook, "hook")
+    return {**fields, "command": f"{fields['command']} #{i}"} if "command" in fields else fields
 
 
 def samples(host: HookHost) -> list[list[Sample]]:

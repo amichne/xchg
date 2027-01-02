@@ -20,7 +20,7 @@ from xchg.hooktranslate import (
 )
 from xchg.hosts.base import NoHookFile, component_file, decide_place
 from xchg.jsonvalue import Json, JsonObject, Rejected
-from xchg.nativehooks import HookHost, Unmodeled
+from xchg.nativehooks import Feature, HookHost, Unmodeled
 from xchg.paths import Memory, utf8
 
 if TYPE_CHECKING:
@@ -91,6 +91,12 @@ class _Unread:
     reason: Unmodeled
 
     def finding(self) -> Finding:
+        if self.reason.feature is Feature.REPEATED_COMMAND:
+            detail = (
+                f"{ReasonCode.UNMODELED} {self.reason.feature}: this command comes again in the "
+                "entry, and only the last one can convert"
+            )
+            return Finding(self.plugin, Code.UNREAD, self.subject, detail)
         what = f"{ReasonCode.UNMODELED} {self.reason.feature}: xchg does not model this"
         elsewhere = "so a projection to another host with hook files drops"
         match self.part:

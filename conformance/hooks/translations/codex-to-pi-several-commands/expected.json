@@ -6,14 +6,15 @@
       "event": "PRE_TOOL",
       "payload": "SNAKE_CASE",
       "tool": "SHELL",
-      "command": "\"${XCHG_PLUGIN_ROOT}/hooks/first.sh\""
+      "command": "\"${XCHG_PLUGIN_ROOT}/hooks/second.sh\"",
+      "timeout": 5
     },
     {
       "event": "PRE_TOOL",
       "payload": "SNAKE_CASE",
       "tool": "SHELL",
-      "command": "\"${XCHG_PLUGIN_ROOT}/hooks/second.sh\"",
-      "timeout": 5
+      "command": "\"${XCHG_PLUGIN_ROOT}/hooks/first.sh\"",
+      "timeout": 9
     }
   ]
 }

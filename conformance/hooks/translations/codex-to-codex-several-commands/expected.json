@@ -6,7 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${PLUGIN_ROOT}/hooks/first.sh\""
+            "command": "\"${PLUGIN_ROOT}/hooks/second.sh\"",
+            "timeout": 5
           }
         ]
       },
@@ -15,8 +16,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${PLUGIN_ROOT}/hooks/second.sh\"",
-            "timeout": 5
+            "command": "\"${PLUGIN_ROOT}/hooks/first.sh\"",
+            "timeout": 9
           }
         ]
       }

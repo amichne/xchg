@@ -862,17 +862,19 @@ def test_a_file_of_another_shape_rejects(host: HookHost, document: bytes, code: 
 
 
 @pytest.mark.parametrize("host", [CLAUDE, CODEX])
-def test_a_repeated_command_of_an_entry_is_no_second_binding(host: HookHost) -> None:
-    """Claude runs the command once and Codex runs it twice, and no binding says how often."""
-    found = parse(host, grouped("Stop", run("same"), run("other"), run("same", timeout=9)))
-    assert [type(entry) for entry in found] == [SpellingOnly, SpellingOnly, Unmodeled]
-    assert found[2] == Unmodeled(Feature.REPEATED_COMMAND, "Stop[0].hooks[2].command")
+def test_only_the_last_of_equal_commands_in_an_entry_is_a_binding(host: HookHost) -> None:
+    """Claude runs the last one, and Codex runs each one. No binding says how often."""
+    first = Unmodeled(Feature.REPEATED_COMMAND, "Stop[0].hooks[0].command")
+    found = parse(host, grouped("Stop", run("same", timeout=1), run("other"), run("same")))
+    assert found == (first, *parse(host, grouped("Stop", run("other"), run("same"))))
+    # The one that runs on Claude has a part that no binding states.
+    lost = parse(host, grouped("Stop", run("same"), run("same", other=1)))
+    assert lost == (first, Unmodeled(Feature.EXTRA_FIELD, "Stop[0].hooks[1].other"))
 
 
-def test_a_command_beside_one_that_no_binding_states_is_not_repeated() -> None:
-    """The first one is lost, so the second one is the only run that is left."""
-    found = parse(CLAUDE, grouped("Stop", run("same", other=1), run("same")))
-    assert [type(entry) for entry in found] == [Unmodeled, SpellingOnly]
+def test_equal_commands_with_another_condition_are_two_hooks() -> None:
+    found = parse(CLAUDE, grouped("Stop", run("same"), run("same", **{"if": "Bash(*)"})))
+    assert [type(entry) for entry in found] == [SpellingOnly, Unmodeled]
 
 
 @pytest.mark.parametrize(

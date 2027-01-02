@@ -2632,14 +2632,24 @@ These limits apply:
   An event without an entry is not written.
 - An entry with several commands gives a binding for each, and the target file has an entry for each. The
   host of the source starts each one: Claude Code 2.1.358 and Codex 0.180.0 ran both commands of a
-  `PreToolUse` entry in the [tool-hook cases](#a-hook-that-fails-before-a-tool) on 2027-01-02. No run covers
-  two commands that answer one event in different ways. The hook file itself stays a file in the IR, because
-  `render` would write another layout.
-- The second of two equal commands in one entry is `UNMODELED REPEATED_COMMAND`, also with another timeout or
-  status. Runs by hand with `bin/live` on 2027-01-02 had such an entry for each of the four modeled events. Claude
-  Code 2.1.358 ran the command once. Codex 0.180.0, Copilot 1.0.129 and Pi 1.12.0 ran it twice. So the
-  target runs it once, which loses a run only from Codex. Two entries with equal commands still run twice
-  on a target of Claude, although Claude runs them once too.
+  `PreToolUse` entry in the [tool-hook cases](#a-hook-that-fails-before-a-tool) on 2027-01-02. In the cases
+  one command passes and the other blocks. No run covers two that answer with different JSON. The hook file
+  itself stays a file in the IR, because `render` would write another layout.
+- Of equal commands in one entry only the last one converts, also when they have another timeout or status. Each
+  one before it is `UNMODELED REPEATED_COMMAND`. Another `if` makes another hook. These are runs by hand with
+  `bin/live` on 2027-01-02, with two equal commands for each of the four modeled events, in one entry and in
+  two:
+
+  | Host | The equal commands that ran |
+  | --- | --- |
+  | Claude Code 2.1.358 | the last one, in one entry and in two |
+  | Codex 0.180.0 | each one |
+  | Copilot 1.0.129 and Pi 1.12.0, which got an entry or a binding for each | each one |
+
+  That it is the last one is from `PreToolUse` with the timeouts 1 and 60 in both orders and a command that
+  takes 4 seconds. So a conversion from Claude runs what Claude runs, and one from Codex loses a run, with
+  the finding. Equal commands in two entries convert without this rule and without a finding: from Claude they
+  run twice on another host, and to Claude they run once.
 - `Same` has no finding, although the translator writes its own layout and the target's spelling of
   each matcher.
 - A stored hook file that the source does not register is copied, unless the target would load it.

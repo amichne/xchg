@@ -39,6 +39,7 @@ from xchg.nativehooks import (
     Coverage,
     Documentation,
     Exact,
+    Feature,
     Field,
     HookHost,
     Located,
@@ -1479,6 +1480,11 @@ def _shown_variable(difference: VariableDifference) -> str:
 
 def _shown_reason(reason: Unmodeled | NotWritten) -> str:
     match reason:
+        case Unmodeled(feature=Feature.REPEATED_COMMAND as feature):
+            return (
+                f"{ReasonCode.UNMODELED} {feature}: this command comes again in the entry, and "
+                "only the last one can convert"
+            )
         case Unmodeled(feature=feature):
             return (
                 f"{ReasonCode.UNMODELED} {feature}: xchg cannot translate this part, "

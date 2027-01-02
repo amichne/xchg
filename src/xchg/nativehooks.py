@@ -44,7 +44,7 @@ from xchg.hookformat import Format, timeout
 from xchg.jsonvalue import Rejected, array, dumps, exact, load, member, obj, string, text
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Iterator, Sequence
+    from collections.abc import Iterable, Iterator, Sequence
 
     from xchg.hookbinding import Binding, SessionSources
     from xchg.hooktranslate import HookSide
@@ -1028,8 +1028,8 @@ class Feature(StrEnum):
     POWERSHELL = "POWERSHELL"
     NO_COMMAND = "NO_COMMAND"
     REPEATED_COMMAND = "REPEATED_COMMAND"
-    """A command that stands before it in the same native entry. Claude runs the two once, Codex
-    runs each one, and a binding runs on every host once."""
+    """A command that comes again in the same native entry. Claude runs only the last one, Codex runs
+    each one, and a binding runs once on every host."""
     ROOT_VARIABLE = "ROOT_VARIABLE"
     """The command names a root variable outside the forms of `hookbinding.Word` for its host."""
     TIMEOUT = "TIMEOUT"
@@ -1187,24 +1187,26 @@ def _commands(raw: JsonObject, event: str, place: _Place, table: Names) -> tuple
     for i, hook in enumerate(hooks):
         alone: JsonObject = {**raw, "hooks": [hook]}
         spot = place.under(f".hooks[{i}]").spot
-        read = [
-            part.entry.binding.command for part in parts if not isinstance(part.entry, Unmodeled)
-        ]
-        entry = _once(_apart(_entry(alone, event, place, table, i)), read, spot)
+        entry = _apart(_entry(alone, event, place, table, i))
+        if not isinstance(entry, Unmodeled) and _is_repeated(hooks, i):
+            entry = Unmodeled(Feature.REPEATED_COMMAND, f"{spot}.command")
         # The place of a reason about one command has the index of it, so an equal one is about all.
         if not isinstance(entry, Unmodeled) or all(part.entry != entry for part in parts):
             parts.append(Located(spot, alone, entry))
     return tuple(parts)
 
 
-def _once(entry: Entry, before: Collection[Command], spot: str) -> Entry:
-    """The entry, unless its command is one of those before it."""
-    match entry:
-        case Exact() | SpellingOnly() | Respelled():
-            repeated = entry.binding.command in before
-            return Unmodeled(Feature.REPEATED_COMMAND, f"{spot}.command") if repeated else entry
-        case Unmodeled():
-            return entry
+def _is_repeated(hooks: Sequence[Json], i: int) -> bool:
+    """Whether the same command comes again in the entry. The condition is a part of a hook."""
+
+    def stated(hook: Json) -> tuple[Json, Json] | None:
+        match hook:
+            case {"type": "command", "command": str(command)}:
+                return command, hook.get("if")
+            case _:
+                return None
+
+    return (this := stated(hooks[i])) is not None and this in map(stated, hooks[i + 1 :])
 
 
 def _apart(entry: Entry) -> Entry:

@@ -92,6 +92,20 @@ def hook_file(hooks: Json) -> bytes:
     return dumps({"hooks": hooks})
 
 
+def test_check_says_that_only_the_last_of_equal_commands_can_convert(tmp_path: Path) -> None:
+    hook: Json = {"type": "command", "command": "true"}
+    data = hook_file({"Stop": [{"hooks": [hook, hook]}]})
+    source = codex_tree(tmp_path, "hooks/session.hooks.json", data)
+    found = [f for f in check(HOSTS["codex"], source).findings if f.code is Code.UNREAD]
+    assert [(f.subject, f.detail) for f in found] == [
+        (
+            "hooks/session.hooks.json:Stop[0].hooks[0].command",
+            "UNMODELED REPEATED_COMMAND: this command comes again in the entry, and only the last "
+            "one can convert",
+        )
+    ]
+
+
 @pytest.mark.parametrize(
     ("data", "code"),
     [
