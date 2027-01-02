@@ -1,0 +1,2445 @@
+{
+  "cases": [
+    {
+      "name": "write",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "tool_call write"
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Write",
+            "tool_input": {
+              "file_path": "{cwd}/b.txt",
+              "content": "new\n"
+            },
+            "tool_use_id": "call_5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "tool_call edit"
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Edit",
+            "tool_input": {
+              "file_path": "{cwd}/a.txt",
+              "old_string": "beta",
+              "new_string": "gamma"
+            },
+            "tool_use_id": "call_4"
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit with two items",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "edit with two items"
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Edit",
+            "tool_input": {
+              "file_path": "{cwd}/a.txt",
+              "old_string": "beta",
+              "new_string": "gamma"
+            },
+            "tool_use_id": "call_4"
+          },
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Edit",
+            "tool_input": {
+              "file_path": "{cwd}/a.txt",
+              "old_string": "one",
+              "new_string": "two"
+            },
+            "tool_use_id": "call_4"
+          }
+        ]
+      }
+    },
+    {
+      "name": "bash, with the timeout in milliseconds",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "tool_call bash"
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo hi; exit 3",
+              "timeout": 10000
+            },
+            "tool_use_id": "call_6"
+          }
+        ]
+      }
+    },
+    {
+      "name": "bash without a timeout",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call bash",
+        "input": {
+          "command": "echo hi"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Bash",
+            "tool_input": {
+              "command": "echo hi"
+            },
+            "tool_use_id": "call_6"
+          }
+        ]
+      }
+    },
+    {
+      "name": "read, which no hook matches",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "tool_call read"
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "read, and a hook for the shell",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "tool_call read"
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "write, and a hook for the shell",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "tool_call write"
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "bash, and a hook for file edits",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "tool_call bash"
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "write to the path ~/a b.txt",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "path": "~/a b.txt",
+          "content": "new\n"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Write",
+            "tool_input": {
+              "file_path": "{home}/a b.txt",
+              "content": "new\n"
+            },
+            "tool_use_id": "call_5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "write to the path ~",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "path": "~",
+          "content": "new\n"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Write",
+            "tool_input": {
+              "file_path": "{home}",
+              "content": "new\n"
+            },
+            "tool_use_id": "call_5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "write to the path ~//c/",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "path": "~//c/",
+          "content": "new\n"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Write",
+            "tool_input": {
+              "file_path": "{home}/c",
+              "content": "new\n"
+            },
+            "tool_use_id": "call_5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "write to the path ~a",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "path": "~a",
+          "content": "new\n"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Write",
+            "tool_input": {
+              "file_path": "{cwd}/~a",
+              "content": "new\n"
+            },
+            "tool_use_id": "call_5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "write to the path ../up.txt",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "path": "../up.txt",
+          "content": "new\n"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Write",
+            "tool_input": {
+              "file_path": "{parent}/up.txt",
+              "content": "new\n"
+            },
+            "tool_use_id": "call_5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "write to the path ./c/../d.txt",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "path": "./c/../d.txt",
+          "content": "new\n"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Write",
+            "tool_input": {
+              "file_path": "{cwd}/d.txt",
+              "content": "new\n"
+            },
+            "tool_use_id": "call_5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "write to the path /e/../f",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "path": "/e/../f",
+          "content": "new\n"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Write",
+            "tool_input": {
+              "file_path": "/f",
+              "content": "new\n"
+            },
+            "tool_use_id": "call_5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "write to the path file:///g%20h",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "path": "file:///g%20h",
+          "content": "new\n"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Write",
+            "tool_input": {
+              "file_path": "/g h",
+              "content": "new\n"
+            },
+            "tool_use_id": "call_5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an edit without an item",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call edit",
+        "input": {
+          "path": "a.txt",
+          "edits": []
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "BLOCKED",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: TOOL_CALL_UNREADABLE, edit has no item"
+      }
+    },
+    {
+      "name": "an edit without an item, and a hook for another tool",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call edit",
+        "input": {
+          "path": "a.txt",
+          "edits": []
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "an edit without a list",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call edit",
+        "input": {
+          "path": "a.txt"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "BLOCKED",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: TOOL_CALL_UNREADABLE, edit has no item"
+      }
+    },
+    {
+      "name": "an edit without a list, and a hook for another tool",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call edit",
+        "input": {
+          "path": "a.txt"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "an item without a new text",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call edit",
+        "input": {
+          "path": "a.txt",
+          "edits": [
+            {
+              "oldText": "a",
+              "newText": "b"
+            },
+            {
+              "oldText": "a"
+            }
+          ]
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "BLOCKED",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: TOOL_CALL_UNREADABLE, an item of edit has no old or new text"
+      }
+    },
+    {
+      "name": "an item without a new text, and a hook for another tool",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call edit",
+        "input": {
+          "path": "a.txt",
+          "edits": [
+            {
+              "oldText": "a",
+              "newText": "b"
+            },
+            {
+              "oldText": "a"
+            }
+          ]
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "an edit without a path",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call edit",
+        "input": {
+          "edits": [
+            {
+              "oldText": "beta",
+              "newText": "gamma"
+            }
+          ]
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "BLOCKED",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: TOOL_CALL_UNREADABLE, edit has no path"
+      }
+    },
+    {
+      "name": "an edit without a path, and a hook for another tool",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call edit",
+        "input": {
+          "edits": [
+            {
+              "oldText": "beta",
+              "newText": "gamma"
+            }
+          ]
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "a write without a path",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "content": "new\n"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "BLOCKED",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: TOOL_CALL_UNREADABLE, write has no path"
+      }
+    },
+    {
+      "name": "a write without a path, and a hook for another tool",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "content": "new\n"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "a write with an empty path",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "path": "",
+          "content": "new\n"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "BLOCKED",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: TOOL_CALL_UNREADABLE, write has no path"
+      }
+    },
+    {
+      "name": "a write with an empty path, and a hook for another tool",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "path": "",
+          "content": "new\n"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "a write without content",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "path": "b.txt",
+          "content": 1
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "BLOCKED",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: TOOL_CALL_UNREADABLE, write has no content"
+      }
+    },
+    {
+      "name": "a write without content, and a hook for another tool",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "path": "b.txt",
+          "content": 1
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "a bash call without a command",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call bash",
+        "input": {
+          "command": "",
+          "timeout": 10
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "BLOCKED",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: TOOL_CALL_UNREADABLE, bash has no command"
+      }
+    },
+    {
+      "name": "a bash call without a command, and a hook for another tool",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call bash",
+        "input": {
+          "command": "",
+          "timeout": 10
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "a bash call with another timeout",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call bash",
+        "input": {
+          "command": "echo hi",
+          "timeout": "10"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "BLOCKED",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: TOOL_CALL_UNREADABLE, the timeout of bash is no number"
+      }
+    },
+    {
+      "name": "a bash call with another timeout, and a hook for another tool",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call bash",
+        "input": {
+          "command": "echo hi",
+          "timeout": "10"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "an edit of a file without an entry",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call edit",
+        "input": {
+          "path": "it's gone.txt",
+          "edits": [
+            {
+              "oldText": "beta",
+              "newText": "gamma"
+            }
+          ]
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "BLOCKED",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: FILE_PATH_UNCERTAIN, this file does not exist yet under any spelling that Pi tries. Create it first, and edit it in a later call, once you have the result of the first"
+      }
+    },
+    {
+      "name": "an edit of a file without an entry, and a hook for another tool",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call edit",
+        "input": {
+          "path": "it's gone.txt",
+          "edits": [
+            {
+              "oldText": "beta",
+              "newText": "gamma"
+            }
+          ]
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "a write to a URL of no file",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "path": "file:///a%2Fb",
+          "content": "new\n"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "BLOCKED",
+        "reason": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: FILE_URL_UNREADABLE, the path is no URL of a local file (",
+          {
+            "type": "SYSTEM_TEXT"
+          },
+          ")"
+        ]
+      }
+    },
+    {
+      "name": "a write to a URL of no file, and a hook for another tool",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call write",
+        "input": {
+          "path": "file:///a%2Fb",
+          "content": "new\n"
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "an edit of a URL of no file",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call edit",
+        "input": {
+          "path": "file:///a%2Fb",
+          "edits": [
+            {
+              "oldText": "beta",
+              "newText": "gamma"
+            }
+          ]
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "BLOCKED",
+        "reason": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: FILE_URL_UNREADABLE, the path is no URL of a local file (",
+          {
+            "type": "SYSTEM_TEXT"
+          },
+          ")"
+        ]
+      }
+    },
+    {
+      "name": "an edit of a URL of no file, and a hook for another tool",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "SHELL"
+      },
+      "event": {
+        "type": "CHANGED",
+        "name": "tool_call edit",
+        "input": {
+          "path": "file:///a%2Fb",
+          "edits": [
+            {
+              "oldText": "beta",
+              "newText": "gamma"
+            }
+          ]
+        }
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "session_start startup with 2 entries is startup, for every source",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "EVERY"
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start startup"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "model change",
+          "thinking level change"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "SessionStart",
+            "source": "startup"
+          }
+        ]
+      }
+    },
+    {
+      "name": "session_start startup with 2 entries is startup, for this source",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "ONLY",
+          "names": [
+            "STARTUP"
+          ]
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start startup"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "model change",
+          "thinking level change"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "SessionStart",
+            "source": "startup"
+          }
+        ]
+      }
+    },
+    {
+      "name": "session_start startup with 3 entries is resume, for every source",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "EVERY"
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start startup"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "model change",
+          "thinking level change",
+          "user"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "SessionStart",
+            "source": "resume"
+          }
+        ]
+      }
+    },
+    {
+      "name": "session_start startup with 3 entries is resume, for this source",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "ONLY",
+          "names": [
+            "RESUME"
+          ]
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start startup"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "model change",
+          "thinking level change",
+          "user"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "SessionStart",
+            "source": "resume"
+          }
+        ]
+      }
+    },
+    {
+      "name": "session_start resume with 3 entries is resume, for every source",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "EVERY"
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start resume"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "model change",
+          "thinking level change",
+          "user"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "SessionStart",
+            "source": "resume"
+          }
+        ]
+      }
+    },
+    {
+      "name": "session_start resume with 3 entries is resume, for this source",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "ONLY",
+          "names": [
+            "RESUME"
+          ]
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start resume"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "model change",
+          "thinking level change",
+          "user"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "SessionStart",
+            "source": "resume"
+          }
+        ]
+      }
+    },
+    {
+      "name": "session_start new with 2 entries is clear, for every source",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "EVERY"
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start new"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "model change",
+          "thinking level change"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "SessionStart",
+            "source": "clear"
+          }
+        ]
+      }
+    },
+    {
+      "name": "session_start new with 2 entries is clear, for this source",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "ONLY",
+          "names": [
+            "CLEAR"
+          ]
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start new"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "model change",
+          "thinking level change"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "SessionStart",
+            "source": "clear"
+          }
+        ]
+      }
+    },
+    {
+      "name": "session_start fork with 3 entries is fork, for every source",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "EVERY"
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start fork"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "model change",
+          "thinking level change",
+          "user"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "SessionStart",
+            "source": "fork"
+          }
+        ]
+      }
+    },
+    {
+      "name": "session_start fork with 3 entries is fork, for this source",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "ONLY",
+          "names": [
+            "FORK"
+          ]
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start fork"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "model change",
+          "thinking level change",
+          "user"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "SessionStart",
+            "source": "fork"
+          }
+        ]
+      }
+    },
+    {
+      "name": "session_compact with 3 entries is compact, for every source",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "EVERY"
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_compact"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "model change",
+          "thinking level change",
+          "user"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "SessionStart",
+            "source": "compact"
+          }
+        ]
+      }
+    },
+    {
+      "name": "session_compact with 3 entries is compact, for this source",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "ONLY",
+          "names": [
+            "COMPACT"
+          ]
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_compact"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "model change",
+          "thinking level change",
+          "user"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "SessionStart",
+            "source": "compact"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a startup whose messages are all on an abandoned branch is resume",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "EVERY"
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start startup"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "model change",
+          "thinking level change"
+        ],
+        "abandoned": [
+          "user",
+          "assistant"
+        ]
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "SessionStart",
+            "source": "resume"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a source that the hook does not name",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "ONLY",
+          "names": [
+            "CLEAR",
+            "COMPACT"
+          ]
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start startup"
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "session_start reload",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "EVERY"
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start reload"
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "a prompt",
+      "hook": {
+        "event": "PROMPT_SUBMIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "input"
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "UserPromptSubmit",
+            "prompt": "do the steps"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an input of an extension",
+      "hook": {
+        "event": "PROMPT_SUBMIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "input of an extension"
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "a prompt in a session without a file",
+      "hook": {
+        "event": "PROMPT_SUBMIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "input"
+      },
+      "session": "without a file",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "",
+            "cwd": "{cwd}",
+            "hook_event_name": "UserPromptSubmit",
+            "prompt": "do the steps"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a prompt in a fork, which is no child",
+      "hook": {
+        "event": "PROMPT_SUBMIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "input"
+      },
+      "session": "fork",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-30-00-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "UserPromptSubmit",
+            "prompt": "do the steps"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stop_hook_active after a prompt",
+      "hook": {
+        "event": "STOP"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "agent_before_settle"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "user",
+          "assistant"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "Stop",
+            "stop_hook_active": false,
+            "last_assistant_message": "first stop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stop_hook_active after a stop message",
+      "hook": {
+        "event": "STOP"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "agent_before_settle"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "user",
+          "assistant",
+          "stop message",
+          "assistant"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "Stop",
+            "stop_hook_active": true,
+            "last_assistant_message": "first stop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stop_hook_active after a stop message and a tool",
+      "hook": {
+        "event": "STOP"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "agent_before_settle"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "user",
+          "stop message",
+          "toolResult",
+          "assistant"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "Stop",
+            "stop_hook_active": true,
+            "last_assistant_message": "first stop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stop_hook_active after a later prompt",
+      "hook": {
+        "event": "STOP"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "agent_before_settle"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "user",
+          "stop message",
+          "assistant",
+          "user",
+          "assistant"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "Stop",
+            "stop_hook_active": false,
+            "last_assistant_message": "first stop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stop_hook_active after a message of another extension",
+      "hook": {
+        "event": "STOP"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "agent_before_settle"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "user",
+          "assistant",
+          "custom_message entry",
+          "assistant"
+        ],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "Stop",
+            "stop_hook_active": false,
+            "last_assistant_message": "first stop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stop_hook_active after a stop message on an abandoned branch",
+      "hook": {
+        "event": "STOP"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "agent_before_settle"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "user",
+          "assistant"
+        ],
+        "abandoned": [
+          "assistant",
+          "stop message",
+          "assistant"
+        ]
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "Stop",
+            "stop_hook_active": false,
+            "last_assistant_message": "first stop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stop_hook_active after a stop message on the active branch beside an abandoned prompt",
+      "hook": {
+        "event": "STOP"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "agent_before_settle"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "user",
+          "stop message",
+          "assistant"
+        ],
+        "abandoned": [
+          "assistant",
+          "user",
+          "assistant"
+        ]
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "Stop",
+            "stop_hook_active": true,
+            "last_assistant_message": "first stop"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the last answer of an abandoned branch is not that of the turn",
+      "hook": {
+        "event": "STOP"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "agent_before_settle"
+      },
+      "session": "parent",
+      "history": {
+        "active": [
+          "user"
+        ],
+        "abandoned": [
+          "assistant"
+        ]
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "Stop",
+            "stop_hook_active": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "settle aborted",
+      "hook": {
+        "event": "STOP"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "settle aborted"
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "settle error",
+      "hook": {
+        "event": "STOP"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "settle error"
+      },
+      "session": "parent",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "session_start startup in a foreground child",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "EVERY"
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start startup"
+      },
+      "session": "foreground child",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "session_compact in a foreground child",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "EVERY"
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_compact"
+      },
+      "session": "foreground child",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "input in a foreground child",
+      "hook": {
+        "event": "PROMPT_SUBMIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "input"
+      },
+      "session": "foreground child",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "agent_before_settle in a foreground child",
+      "hook": {
+        "event": "STOP"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "agent_before_settle"
+      },
+      "session": "foreground child",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "tool_call write in a foreground child",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "tool_call write"
+      },
+      "session": "foreground child",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-793a-70ca-bb9f-15f941b30685",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425/65cb6c6a-d0f7-44e7-b4b7-d9a95c765d4f/run-0/session.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Write",
+            "tool_input": {
+              "file_path": "{cwd}/b.txt",
+              "content": "new\n"
+            },
+            "tool_use_id": "call_5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "session_start startup in a background child",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "EVERY"
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start startup"
+      },
+      "session": "background child",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "session_compact in a background child",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "EVERY"
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_compact"
+      },
+      "session": "background child",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "input in a background child",
+      "hook": {
+        "event": "PROMPT_SUBMIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "input"
+      },
+      "session": "background child",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "agent_before_settle in a background child",
+      "hook": {
+        "event": "STOP"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "agent_before_settle"
+      },
+      "session": "background child",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "tool_call write in a background child",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "tool_call write"
+      },
+      "session": "background child",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-7e01-73b2-aa60-b3de79242499",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425/0b0ac5f6-749d-4e27-b804-82d57c26fe7b/run-0/session.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Write",
+            "tool_input": {
+              "file_path": "{cwd}/b.txt",
+              "content": "new\n"
+            },
+            "tool_use_id": "call_5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "session_start startup in a child by its environment",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "EVERY"
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_start startup"
+      },
+      "session": "child by its environment",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "session_compact in a child by its environment",
+      "hook": {
+        "event": "SESSION_START",
+        "sources": {
+          "type": "EVERY"
+        }
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "session_compact"
+      },
+      "session": "child by its environment",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "input in a child by its environment",
+      "hook": {
+        "event": "PROMPT_SUBMIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "input"
+      },
+      "session": "child by its environment",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "agent_before_settle in a child by its environment",
+      "hook": {
+        "event": "STOP"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "agent_before_settle"
+      },
+      "session": "child by its environment",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": []
+      }
+    },
+    {
+      "name": "tool_call write in a child by its environment",
+      "hook": {
+        "event": "PRE_TOOL",
+        "tool": "FILE_EDIT"
+      },
+      "event": {
+        "type": "RECORDED",
+        "name": "tool_call write"
+      },
+      "session": "child by its environment",
+      "history": {
+        "active": [],
+        "abandoned": []
+      },
+      "expected": {
+        "type": "RUNS",
+        "payloads": [
+          {
+            "session_id": "01a2d280-74b0-717b-8b2d-415eeffa0425",
+            "transcript_path": "/lab/out/kd1/home/agent/sessions/--lab-run-kd1-work--/2027-01-01T18-26-03-568Z_01a2d280-74b0-717b-8b2d-415eeffa0425.jsonl",
+            "cwd": "{cwd}",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Write",
+            "tool_input": {
+              "file_path": "{cwd}/b.txt",
+              "content": "new\n"
+            },
+            "tool_use_id": "call_5"
+          }
+        ]
+      }
+    }
+  ]
+}

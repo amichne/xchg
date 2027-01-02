@@ -1,0 +1,1733 @@
+{
+  "event": "PRE_TOOL",
+  "cases": [
+    {
+      "name": "exit 0 and no output",
+      "row": "Exit 0 without output",
+      "rule": {
+        "page": [
+          884
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "exit 0 and a text",
+      "row": "Exit 0 with a text",
+      "rule": {
+        "page": [
+          884,
+          908
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "note\n",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "exit 0 and stderr",
+      "row": "Exit 0 without output",
+      "rule": {
+        "page": [
+          910
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "",
+          "stderr": "broken\n"
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "a JSON array",
+      "row": "Exit 0 with a text",
+      "rule": {
+        "page": [
+          902
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "[1]",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "exit 2",
+      "row": "Exit 2",
+      "rule": {
+        "page": [
+          884,
+          1128,
+          1130,
+          1147,
+          1133
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "",
+          "stderr": "broken\n"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "broken",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "exit 2 and a text",
+      "row": "Exit 2",
+      "rule": {
+        "page": [
+          884,
+          917
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "note",
+          "stderr": "broken\n"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "broken",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "exit 2 and no stderr",
+      "row": "Exit 2",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" gave no reason.",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "exit 2 of an interpreter without its script",
+      "row": "Exit 2",
+      "rule": {
+        "page": [
+          890
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "",
+          "stderr": "python3: can't open file 'a.py'\n"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "python3: can't open file 'a.py'",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "another exit code",
+      "row": "FAILED_EXIT",
+      "rule": {
+        "page": [
+          884
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 1,
+          "stdout": "",
+          "stderr": "broken\n"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: it ended with the exit code 1: broken",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "another exit code and a text",
+      "row": "FAILED_EXIT",
+      "rule": {
+        "page": [
+          884,
+          1680
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 1,
+          "stdout": "note",
+          "stderr": "broken\n"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: it ended with the exit code 1: broken",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "a signal",
+      "row": "SIGNALLED",
+      "rule": {
+        "page": [
+          874
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "SIGNALLED",
+          "signal": "SIGTERM"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: the signal SIGTERM ended it",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "a command that the system cannot start",
+      "row": "SYSTEM_ERROR",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "SYSTEM_ERROR"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: the system could not run it (",
+          {
+            "type": "SYSTEM_TEXT"
+          },
+          ")"
+        ],
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "the end of the time",
+      "row": "TIMED_OUT",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "TIMED_OUT",
+          "seconds": 1
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: it did not end within 1 s",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "the end of the session",
+      "row": "SESSION_ENDED",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "SESSION_ENDED"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: the session ended while it ran",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "an interrupt while the command runs",
+      "row": "ABORTED",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "ABORTED"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: an interrupt came before it ended",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "more than 1 MiB of output",
+      "row": "TOO_MUCH_OUTPUT",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": [
+            {
+              "type": "FILL",
+              "text": "a",
+              "times": 1048577
+            }
+          ],
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: it wrote more than 1048576 bytes",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "invalid JSON",
+      "row": "NOT_ONE_OBJECT",
+      "rule": {
+        "page": [
+          883,
+          904
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"a\": }",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: its output starts as JSON and is not one JSON object (",
+          {
+            "type": "SYSTEM_TEXT"
+          },
+          ")"
+        ],
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "invalid JSON with exit 2",
+      "row": "Exit 2",
+      "rule": {
+        "page": [
+          883,
+          923
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "{\"a\": }",
+          "stderr": "broken\n"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "broken",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "JSON that does not end",
+      "row": "NOT_ONE_OBJECT",
+      "rule": {
+        "page": [
+          902
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"decision\":",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: its output starts as JSON and is not one JSON object (",
+          {
+            "type": "SYSTEM_TEXT"
+          },
+          ")"
+        ],
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "lines of JSON that are a log",
+      "row": "NOT_ONE_OBJECT",
+      "rule": {
+        "page": [
+          903
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"level\":1}\n{\"level\":2}",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: its output starts as JSON and is not one JSON object (",
+          {
+            "type": "SYSTEM_TEXT"
+          },
+          ")"
+        ],
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "an answer after a line of JSON",
+      "row": "NOT_ONE_OBJECT",
+      "rule": {
+        "page": [
+          903
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"level\":1}\n{\"decision\":\"block\"}",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: its output starts as JSON and is not one JSON object (",
+          {
+            "type": "SYSTEM_TEXT"
+          },
+          ")"
+        ],
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "a field of a wrong type",
+      "row": "WRONG_FIELD",
+      "rule": {
+        "page": [
+          883,
+          1199
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"continue\":\"no\",\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: its output has no legal value in continue",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "the fields of another event",
+      "row": "WRONG_FIELD",
+      "rule": {
+        "page": [
+          883,
+          1199
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"Setup\"}}",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: its output has no legal value in hookSpecificOutput.hookEventName",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "an empty object",
+      "row": "Exit 0 with {} or only unknown fields",
+      "rule": {
+        "page": [
+          882
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{}",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "an unknown field",
+      "row": "Exit 0 with {} or only unknown fields",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"a\":1}",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "additionalContext",
+      "row": "additionalContext",
+      "rule": {
+        "page": [
+          1294,
+          1693,
+          1460,
+          3201
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"fact\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "fact",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "additionalContext with another exit code",
+      "row": "additionalContext",
+      "rule": {
+        "page": [
+          882
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 1,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"fact\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "fact",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "additionalContext with exit 2",
+      "row": "additionalContext",
+      "rule": {
+        "page": [
+          922
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"fact\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "broken\n\nfact",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "systemMessage",
+      "row": "systemMessage",
+      "rule": {
+        "page": [
+          1206
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"systemMessage\":\"look\",\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "",
+        "notified": [
+          "look"
+        ],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "decision block",
+      "row": "decision: \"block\"",
+      "rule": {
+        "page": [
+          2253,
+          1691,
+          1334,
+          3199
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"decision\":\"block\",\"reason\":\"why\",\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "why",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "decision block with another exit code",
+      "row": "decision: \"block\"",
+      "rule": {
+        "page": [
+          882
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 1,
+          "stdout": "{\"decision\":\"block\",\"reason\":\"why\",\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "why",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "decision block with exit 2",
+      "row": "decision: \"block\"",
+      "rule": {
+        "page": [
+          917
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "{\"decision\":\"block\",\"reason\":\"why\",\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "why",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "continue false",
+      "row": "continue: false",
+      "rule": {
+        "page": [
+          1203,
+          1204,
+          1334,
+          921
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"continue\":false,\"stopReason\":\"enough\",\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "",
+        "notified": [
+          "enough"
+        ],
+        "endsTurn": true,
+        "asked": []
+      }
+    },
+    {
+      "name": "continue false with exit 2",
+      "row": "continue: false",
+      "rule": {
+        "page": [
+          921
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "{\"continue\":false,\"stopReason\":\"enough\",\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "broken",
+        "notified": [
+          "broken",
+          "enough"
+        ],
+        "endsTurn": true,
+        "asked": []
+      }
+    },
+    {
+      "name": "continue false without a reason",
+      "row": "continue: false",
+      "rule": {
+        "page": [
+          1204
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"continue\":false,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "",
+        "notified": [
+          "Hook \"hook-0\" of plugin \"craft\" ended the turn."
+        ],
+        "endsTurn": true,
+        "asked": []
+      }
+    },
+    {
+      "name": "deny",
+      "row": "permissionDecision: \"deny\"",
+      "rule": {
+        "page": [
+          2219,
+          2220
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"why\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "why",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "deny with another exit code",
+      "row": "permissionDecision: \"deny\"",
+      "rule": {
+        "page": [
+          882
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 1,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"why\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "why",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "deny without a reason",
+      "row": "permissionDecision: \"deny\"",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" gave no reason.",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "deny with exit 2",
+      "row": "permissionDecision: \"deny\"",
+      "rule": {
+        "page": [
+          917
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"why\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "why",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "deny and continue false",
+      "row": "permissionDecision: \"deny\"",
+      "rule": {
+        "page": [
+          1203
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"continue\":false,\"stopReason\":\"enough\",\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"why\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "why",
+        "notified": [
+          "why",
+          "enough"
+        ],
+        "endsTurn": true,
+        "asked": []
+      }
+    },
+    {
+      "name": "allow",
+      "row": "permissionDecision: \"allow\", decision: \"approve\"",
+      "rule": {
+        "page": [
+          2219
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"why\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "allow with another exit code",
+      "row": "permissionDecision: \"allow\", decision: \"approve\"",
+      "rule": {
+        "page": [
+          882
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 1,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"why\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "allow with exit 2",
+      "row": "Exit 2",
+      "rule": {
+        "page": [
+          882,
+          922
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"why\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "broken",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "decision approve",
+      "row": "permissionDecision: \"allow\", decision: \"approve\"",
+      "rule": {
+        "page": [
+          2252
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"decision\":\"approve\",\"reason\":\"why\",\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "ask, and the user agrees",
+      "row": "permissionDecision: \"ask\"",
+      "rule": {
+        "page": [
+          2219
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"why\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "user": "AGREES",
+      "expected": {
+        "type": "RUN",
+        "context": "",
+        "notified": [],
+        "endsTurn": false,
+        "asked": [
+          "why"
+        ]
+      }
+    },
+    {
+      "name": "ask, and the user declines",
+      "row": "permissionDecision: \"ask\"",
+      "rule": {
+        "page": [
+          1215
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"continue\":false,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"why\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "user": "DECLINES",
+      "expected": {
+        "type": "BLOCK",
+        "reason": "The user declined this call. why",
+        "notified": [],
+        "endsTurn": false,
+        "asked": [
+          "why"
+        ]
+      }
+    },
+    {
+      "name": "ask, and no user can answer",
+      "row": "permissionDecision: \"ask\"",
+      "rule": {
+        "page": [
+          2220
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"why\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "user": "ABSENT",
+      "expected": {
+        "type": "BLOCK",
+        "reason": "No user can answer here, so this call does not run. why",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "ask with exit 2",
+      "row": "Exit 2",
+      "rule": {
+        "page": [
+          882,
+          922
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"why\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "broken",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "defer",
+      "row": "permissionDecision: \"defer\", updatedInput",
+      "rule": {
+        "page": [
+          2219
+        ],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"defer\",\"permissionDecisionReason\":\"why\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "HOOK_OUTPUT_UNSUPPORTED: Hook \"hook-0\" of plugin \"craft\" answered with the decision defer, and Pi cannot resume a call.",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "defer with updatedInput",
+      "row": "permissionDecision: \"defer\", updatedInput",
+      "rule": {
+        "page": [
+          2221
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"defer\",\"permissionDecisionReason\":\"why\",\"updatedInput\":{}}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "HOOK_OUTPUT_UNSUPPORTED: Hook \"hook-0\" of plugin \"craft\" answered with the decision defer, and Pi cannot resume a call.",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "updatedInput",
+      "row": "permissionDecision: \"defer\", updatedInput",
+      "rule": {
+        "page": [
+          2221
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"updatedInput\":{\"a\":1}}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "HOOK_OUTPUT_UNSUPPORTED: Hook \"hook-0\" of plugin \"craft\" answered with updatedInput.",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "updatedInput with allow",
+      "row": "permissionDecision: \"defer\", updatedInput",
+      "rule": {
+        "page": [
+          2221
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"why\",\"updatedInput\":{}}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "HOOK_OUTPUT_UNSUPPORTED: Hook \"hook-0\" of plugin \"craft\" answered with updatedInput.",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "updatedInput with deny",
+      "row": "permissionDecision: \"deny\"",
+      "rule": {
+        "page": [
+          2224
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"why\",\"updatedInput\":{}}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "why\n\nHOOK_OUTPUT_UNSUPPORTED: Hook \"hook-0\" of plugin \"craft\" answered with updatedInput.",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "updatedInput with exit 2",
+      "row": "Exit 2",
+      "rule": {
+        "page": [
+          922
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 2,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"updatedInput\":{}}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "broken",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "a decision that does not exist",
+      "row": "WRONG_FIELD",
+      "rule": {
+        "page": [
+          883
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"maybe\",\"permissionDecisionReason\":\"why\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: its output has no legal value in hookSpecificOutput.permissionDecision",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "a refusal after a line of text does nothing",
+      "row": "Exit 0 with a text",
+      "rule": {
+        "page": [
+          902,
+          1187
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "log\n{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\"}}\n",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "a refusal before a line of text fails, and so blocks",
+      "row": "NOT_ONE_OBJECT",
+      "rule": {
+        "page": [
+          1187
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\"}}\nlog\n",
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": [
+          "Hook \"hook-0\" of plugin \"craft\" failed: its output starts as JSON and is not one JSON object (",
+          {
+            "type": "SYSTEM_TEXT"
+          },
+          ")"
+        ],
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "two hooks: deny wins over allow",
+      "row": "permissionDecision: \"deny\"",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"no\"}}",
+          "stderr": "broken"
+        },
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"yes\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "no",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "two hooks: deny wins in the other order",
+      "row": "permissionDecision: \"deny\"",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"yes\"}}",
+          "stderr": "broken"
+        },
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"no\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "no",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "two hooks: deny wins over ask",
+      "row": "permissionDecision: \"deny\"",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"sure?\"}}",
+          "stderr": "broken"
+        },
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"no\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "no",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "two hooks: defer wins over ask",
+      "row": "permissionDecision: \"defer\", updatedInput",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"defer\",\"permissionDecisionReason\":\"\"}}",
+          "stderr": "broken"
+        },
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"sure?\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "HOOK_OUTPUT_UNSUPPORTED: Hook \"hook-0\" of plugin \"craft\" answered with the decision defer, and Pi cannot resume a call.",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "two hooks: a failure wins over allow",
+      "row": "FAILED_EXIT",
+      "rule": {
+        "page": [
+          884
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 1,
+          "stdout": "",
+          "stderr": "broken\n"
+        },
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"yes\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "Hook \"hook-0\" of plugin \"craft\" failed: it ended with the exit code 1: broken",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "two hooks: each refusal is in the reason",
+      "row": "permissionDecision: \"deny\"",
+      "rule": {
+        "page": [],
+        "ownRule": "UNSTATED"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"one\"}}",
+          "stderr": "broken"
+        },
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"two\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "BLOCK",
+        "reason": "one\n\ntwo",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "two hooks: each context arrives",
+      "row": "additionalContext",
+      "rule": {
+        "page": [
+          1298
+        ],
+        "ownRule": "NONE"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"one\"}}",
+          "stderr": "broken"
+        },
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"two\"}}",
+          "stderr": "broken"
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": "one\n\ntwo",
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    },
+    {
+      "name": "a context over 10000 characters is cut",
+      "row": "additionalContext",
+      "rule": {
+        "page": [
+          1189
+        ],
+        "ownRule": "DIFFERS"
+      },
+      "results": [
+        {
+          "type": "RAN",
+          "exit": 0,
+          "stdout": [
+            "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"",
+            {
+              "type": "FILL",
+              "text": "é",
+              "times": 10001
+            },
+            "\"}}"
+          ],
+          "stderr": ""
+        }
+      ],
+      "expected": {
+        "type": "RUN",
+        "context": [
+          {
+            "type": "FILL",
+            "text": "é",
+            "times": 10000
+          },
+          "\n[xchg cut this text. Hook \"hook-0\" of plugin \"craft\" gave 10001 characters, and the limit is 10000.]"
+        ],
+        "notified": [],
+        "endsTurn": false,
+        "asked": []
+      }
+    }
+  ]
+}
