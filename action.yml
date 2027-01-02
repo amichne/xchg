@@ -30,7 +30,7 @@ runs:
       with:
         version: 0.14.0
         enable-cache: false
-    # Without a network the last record answers, and the record never goes back between two runs.
+    # Without a network the last record answers.
     - id: record
       if: inputs.host-version != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -47,13 +47,14 @@ runs:
         OUT: ${{ inputs.out }}
         HOST_VERSION: ${{ inputs.host-version }}
         REQUIRE_VALIDATED: ${{ inputs.require-validated }}
+        RESTORED: ${{ steps.record.outputs.cache-matched-key }}
         XDG_CACHE_HOME: ${{ runner.temp }}/xchg-record
         # The settings of the caller's repository are for its own tools.
         UV_NO_CONFIG: "1"
         UV_PYTHON: 3.13.18
         UV_PYTHON_PREFERENCE: only-managed
       run: bash "$GITHUB_ACTION_PATH/src/convertaction.sh"
-    - if: always() && steps.convert.outputs.record != '' && steps.convert.outputs.record != steps.record.outputs.cache-matched-key
+    - if: always() && steps.convert.outputs.record != ''
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/xchg-record/xchg

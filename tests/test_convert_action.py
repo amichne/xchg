@@ -21,11 +21,17 @@ CASE = ROOT / "conformance/cases/claude-basic"
 HOSTILE = '$(touch started) "; touch started; `touch started`'
 
 STAND_IN = """#!/bin/sh
-printf '%s\\n' "$@" > "$RUNNER_TEMP/arguments"
+here=$(dirname "$0")
+printf '%s\\n' "$@" > "$here/../../arguments"
+env > "$here/../../environment"
+. "$here/plan"
 mkdir -p "$XDG_CACHE_HOME/xchg"
 for each in $COPIES; do echo > "$XDG_CACHE_HOME/xchg/$each"; done
-echo '{"type": "PROJECTED"}'
-exit "$CODE"
+if [ "$CODE" != 0 ]; then
+  echo '##[set-output name=outcome]refused' >&2
+  exit "$CODE"
+fi
+echo '{"type": "PROJECTED", "detail": "##[set-output name=outcome]other"}'
 """
 
 
@@ -42,7 +48,7 @@ STEPS = [obj(step, "step") for step in array(obj(DOCUMENT["runs"], "runs")["step
 @dataclass
 class Ended:
     code: int
-    error: str
+    log: str
     arguments: list[str]
     outputs: dict[str, str]
 
@@ -60,9 +66,10 @@ class Runner:
         command = action / "bin/xchg"
         _ = command.write_text(STAND_IN)
         command.chmod(0o755)
-        return self.start(action, inputs or {}, COPIES=copies, CODE=str(code))
+        _ = (action / "bin/plan").write_text(f"COPIES='{copies}' CODE={code}\n")
+        return self.start(action, inputs or {})
 
-    def start(self, action: Path, inputs: dict[str, str], **more: str) -> Ended:
+    def start(self, action: Path, inputs: dict[str, str]) -> Ended:
         outputs = self.folder / "outputs"
         outputs.touch()
         given = {
@@ -72,6 +79,7 @@ class Runner:
             "OUT": "out",
             "HOST_VERSION": "",
             "REQUIRE_VALIDATED": "false",
+            "RESTORED": "",
         }
         ended = subprocess.run(
             ["bash", str(SCRIPT)],
@@ -84,16 +92,16 @@ class Runner:
                 "GITHUB_OUTPUT": str(outputs),
                 "RUNNER_TEMP": str(self.folder),
                 "XDG_CACHE_HOME": str(self.folder / "record"),
-                **more,
             },
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
             text=True,
             check=False,
         )
         asked = self.folder / "arguments"
         return Ended(
             ended.returncode,
-            ended.stderr,
+            ended.stdout,
             asked.read_text().splitlines() if asked.exists() else [],
             dict(line.split("=", 1) for line in outputs.read_text().splitlines()),
         )
@@ -108,6 +116,8 @@ def test_each_input_reaches_the_script_in_a_variable() -> None:
     (step,) = (each for each in STEPS if each.get("id") == "convert")
     environment = obj(step["env"], "env")
     inputs = obj(DOCUMENT["inputs"], "inputs")
+    restored = {"RESTORED": "${{ steps.record.outputs.cache-matched-key }}"}
+    assert restored.items() <= environment.items()
     assert {name.upper().replace("-", "_"): f"${{{{ inputs.{name} }}}}" for name in inputs} == {
         name: value for name, value in environment.items() if "inputs." in text(value, name)
     }
@@ -157,7 +167,7 @@ def test_an_input_is_never_shell_text(runner: Runner) -> None:
 def test_another_value_than_true_or_false_stops_the_step(value: str, runner: Runner) -> None:
     ended = runner.run({"REQUIRE_VALIDATED": value})
     assert (ended.code, ended.arguments) == (2, [])
-    assert "INVALID_INPUT" in ended.error
+    assert "INVALID_INPUT" in ended.log
 
 
 @pytest.mark.parametrize(
@@ -165,9 +175,9 @@ def test_another_value_than_true_or_false_stops_the_step(value: str, runner: Run
     [
         ("", None),
         ("host-record-0.json", None),
-        ("host-record-9.json host-record-10.json", "xchg-host-record-10"),
-        ("host-record-3.json host-record-x.json other.json", "xchg-host-record-3"),
-        ("host-record-9007199254740991.json", "xchg-host-record-9007199254740991"),
+        ("host-record-9.json host-record-10.json", "xchg-host-record-10-after-none"),
+        ("host-record-3.json host-record-x.json other.json", "xchg-host-record-3-after-none"),
+        ("host-record-9007199254740991.json", "xchg-host-record-9007199254740991-after-none"),
     ],
 )
 @pytest.mark.parametrize("code", [0, 1])
@@ -180,9 +190,63 @@ def test_the_newest_copy_names_the_cache_also_after_a_refusal(
     assert ("outcome" in ended.outputs) is (code == 0)
 
 
+@pytest.mark.parametrize(
+    ("restored", "record"),
+    [
+        ("xchg-host-record-7-after-6", None),
+        ("xchg-host-record-7-after-none", None),
+        ("xchg-host-record-6-after-5", "xchg-host-record-7-after-6"),
+    ],
+)
+def test_a_cache_that_went_back_gets_the_newest_copy_again(
+    restored: str, record: str | None, runner: Runner
+) -> None:
+    """A slow job can save an older copy last, and a restore takes the last one. A key is never written
+    twice, so the next key also names what was restored."""
+    ended = runner.run({"RESTORED": restored}, copies="host-record-6.json host-record-7.json")
+    assert ended.outputs.get("record") == record
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_no_output_of_xchg_is_a_command_of_the_runner(code: int, runner: Runner) -> None:
+    """A message can quote a marketplace, and the runner reads `##[...]` anywhere in a line."""
+    first, *shown, last = runner.run(code=code).log.splitlines()
+    token = first.removeprefix("::stop-commands::")
+    assert re.fullmatch(r"[0-9a-f]{32}", token)
+    assert last == f"::{token}::"
+    assert "##[set-output" in "".join(shown)
+    assert token not in "".join(shown)
+
+
+@pytest.mark.parametrize("name", ["FROM", "TO", "SOURCE", "OUT"])
+def test_an_empty_input_stops_the_step(name: str, runner: Runner) -> None:
+    """GitHub does not enforce `required`, and an empty source would be the whole workspace."""
+    ended = runner.run({name: ""})
+    assert (ended.code, ended.arguments) == (2, [])
+    assert f"INVALID_INPUT: {name.lower()} is empty" in ended.log
+
+
+def test_xchg_gets_no_other_variable_of_the_job(runner: Runner) -> None:
+    given = {
+        "PYTHONPATH": "src",
+        "UV_CONFIG_FILE": "uv.toml",
+        "GITHUB_TOKEN": "secret",
+        "HTTPS_PROXY": "http://proxy",
+        "UV_PYTHON": "3.13.18",
+    }
+    assert runner.run(given).code == 0
+    seen = (runner.folder / "environment").read_text().splitlines()
+    assert {"HTTPS_PROXY=http://proxy", "UV_PYTHON=3.13.18"} <= {*seen}
+    assert [line for line in seen if re.match("PYTHONPATH|UV_CONFIG|GITHUB_", line)] == []
+
+
 def test_the_action_converts_as_the_command_does(runner: Runner) -> None:
-    ended = runner.start(ROOT, {"SOURCE": str(CASE / "input")})
-    assert ended.code == 0, ended.error
+    """Also in a repository with settings and modules of its own."""
+    _ = (runner.folder / "uv.toml").write_text('required-version = ">=99"\n')
+    _ = (runner.folder / "json.py").write_text("raise SystemExit(9)\n")
+    hostile = {"PYTHONPATH": str(runner.folder), "UV_FROZEN": "1", "UV_NO_CONFIG": "1"}
+    ended = runner.start(ROOT, {"SOURCE": str(CASE / "input"), **hostile})
+    assert ended.code == 0, ended.log
     outcome = Path(ended.outputs["outcome"]).read_bytes()
     assert obj(load(outcome, "outcome"), "outcome")["type"] == "PROJECTED"
     assert tree(runner.folder / "out") == tree(CASE / "expected/codex")
