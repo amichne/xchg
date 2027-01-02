@@ -278,7 +278,7 @@ def test_a_lost_server_of_another_file_takes_its_name_too() -> None:
 
 
 SERVERS: JsonObject = {
-    "plain": {"command": "index", "args": ["$PLUGIN_ROOTS", "$HOME"], "env": {"A": "!x"}},
+    "plain": {"command": "index", "args": ["$1", "$HOME"], "env": {"A": "!x"}},
     "rooted": {"command": "${PLUGIN_ROOT}/bin/x", "args": [], "env": {"A": "${PLUGIN_ROOT}"}},
     "inside": {"command": "./x", "args": [], "env": {}, "cwd": "${PLUGIN_ROOT}/bin"},
     "at-root": {"command": "./x", "args": [], "env": {}, "cwd": "${PLUGIN_ROOT}"},
@@ -341,6 +341,7 @@ def test_a_host_reads_back_the_servers_that_are_written_for_it(
         ("XCHG_PLUGIN_ROOT", False, False),
         ("CLAUDE_PLUGIN_ROOT", True, False),
         ("CLAUDE_PROJECT_DIR", True, False),
+        ("PLUGIN_ROOTS", True, False),
         ("PATH", True, True),
     ],
 )
@@ -352,6 +353,65 @@ def test_a_server_that_needs_a_variable_of_pi_is_lost(
     assert isinstance(found, Read)
     assert (write(HostName.CLAUDE, found.servers).losses == ()) is claude
     assert (write(HostName.CODEX, found.servers).losses == ()) is codex
+
+
+def shell(name: str, env: JsonObject) -> bytes:
+    return dumps({"index": {"command": "sh", "args": ["-c", f"exec x ${name}"], "env": env}})
+
+
+@pytest.mark.parametrize(
+    ("host", "name", "same"),
+    [
+        (HostName.CLAUDE, "CLAUDE_PLUGIN_ROOT", True),
+        (HostName.CLAUDE, "CLAUDE_PROJECT_DIR", True),
+        (HostName.CLAUDE, "CLAUDE_PLUGIN_DATA", False),
+        (HostName.CLAUDE, "PLUGIN_ROOT", False),
+        (HostName.CLAUDE, "API_TOKEN", True),
+        (HostName.CODEX, "CLAUDE_PLUGIN_ROOT", False),
+        (HostName.CODEX, "PLUGIN_ROOT", False),
+        (HostName.CODEX, "API_TOKEN", False),
+        (HostName.CODEX, "HOME", True),
+    ],
+)
+def test_a_server_whose_text_names_a_variable_that_only_one_host_sets_is_lost(
+    host: HostName, name: str, *, same: bool
+) -> None:
+    found = read(host, shell(name, {}))
+    assert isinstance(found, Read)
+    assert (len(found.servers) == 1) is same
+
+
+@pytest.mark.parametrize("host", [HostName.CLAUDE, HostName.CODEX])
+def test_a_server_can_name_a_variable_of_its_own_environment(host: HostName) -> None:
+    found = read(host, shell("API_TOKEN", {"API_TOKEN": "stated"}))
+    assert isinstance(found, Read)
+    assert len(found.servers) == 1
+
+
+def test_codex_gets_no_server_that_needs_a_variable_of_the_session() -> None:
+    found = read(HostName.PI, shell("API_TOKEN", {}))
+    assert isinstance(found, Read)
+    (lost,) = write(HostName.CODEX, found.servers).losses
+    assert "API_TOKEN" in lost.detail
+    assert write(HostName.CLAUDE, found.servers).losses == ()
+
+
+@pytest.mark.parametrize("host", [HostName.CLAUDE, HostName.CODEX])
+def test_a_variable_in_a_header_is_plain_text(host: Writable) -> None:
+    server: JsonObject = {"type": "http", "url": "http://h/", "headers": {"A": "$PLUGIN_ROOT"}}
+    found = read(HostName.PI, dumps({"index": server}))
+    assert isinstance(found, Read)
+    assert write(host, found.servers).losses == ()
+
+
+def test_a_server_that_is_lost_has_no_finding_for_a_field_of_it() -> None:
+    server: JsonObject = {"command": "x", "cwd": "bin"}
+    found = read(HostName.CLAUDE, dumps({"a-b": server, "a_b": server}))
+    assert isinstance(found, Read)
+    subjects = [":a-b", ":a_b"]
+    assert [loss.subject for loss in distinct({"f": found})["f"].losses] == subjects
+    assert [loss.subject for loss in replaced(found, {}, {"a-b", "a_b"}).losses] == subjects
+    assert [loss.subject for loss in replaced(found, {"g": None}, ()).losses] == subjects
 
 
 def test_a_source_of_the_claude_manifest_replaces_a_server() -> None:

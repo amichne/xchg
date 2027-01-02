@@ -3136,10 +3136,11 @@ cannot start in the same way is `DROPPED`:
 | `${PLUGIN_ROOT}` in a text | `${CLAUDE_PLUGIN_ROOT}` | the server is dropped, because Codex expands nothing there |
 | `cwd` | the server is dropped, because Claude ignores the field | relative to the plugin, such as `.` or `./bin` |
 | `headers` | `headers` | `http_headers` |
-| `$PLUGIN_ROOT` or another variable of a plugin, which a shell in a command can read | kept for `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR`, else the server is dropped | the server is dropped |
+| `$NAME` in `command` or `args`, which a shell there can read | the server is dropped for `XCHG_PLUGIN_ROOT` and `PLUGIN_ROOT` | the server is dropped, except for `HOME`, `PATH`, `PWD` and `TMPDIR` |
 
 A server of Codex 0.180.0 had only `HOME`, `PATH`, `PWD` and `TMPDIR` in its environment. A program that reads a variable of
-the plugin by itself does not say so in the file, so xchg cannot report it.
+the plugin by itself does not say so in the file, so xchg cannot report it. A name that `env` of the server states is
+the same on each host.
 
 The table below has the facts for each row. Copilot and Amp start no server of a plugin that xchg converts, so for
 them the file only gets the root variable of the target.
@@ -3158,11 +3159,12 @@ rules:
 | In the file | Claude | Codex | For Pi |
 | --- | --- | --- | --- |
 | The servers below `mcpServers`, or at the top | both forms run | both forms run | both forms are read |
-| Another name beside `mcpServers` | starts no server | not run | dropped |
+| Another name beside `mcpServers` | starts no server | starts no server | dropped |
 | `cwd` | no effect: the server runs in the directory of the session | inside the directory of the plugin; absent, the directory of the session | dropped from Claude, kept from Codex. Outside the plugin, or with a `~`, the server is dropped |
 | `${CLAUDE_PLUGIN_ROOT}` | expands | stays literal | written as the root of the plugin from Claude |
 | `${NAME}` and `${NAME:-text}` | expand in `args`, `env`, `headers`, and `url` | stay literal | the server is dropped, from either host |
 | `$NAME`, a leading `!` | literal | literal | literal |
+| `$NAME` in `command` or `args` | a shell there gets the variable | as Claude | the server is dropped when only one of the two hosts sets the variable, such as `CLAUDE_PLUGIN_DATA` |
 | A leading `~` or `~/` in `command` or `args` | literal | not run | the server is dropped, because Pi puts the home directory there |
 | `disabled: true` | the server runs | the server runs | dropped, and the server starts |
 | `enabled: false` | the server runs | the server does not run | from Claude dropped, and the server starts. From Codex the server is dropped |
@@ -3173,11 +3175,12 @@ rules:
 | A server name with a space or a `.` | runs | does not run with a space | the server is dropped, because Pi refuses the name |
 
 Claude joins the servers of `mcpServers` in `plugin.json` with those of `.mcp.json`. For one name it starts the server of
-the manifest, which can be inline or in a file that the manifest names. Claude 2.1.358 started these on 2027-01-02, in all
-three forms: an object, a path, and a list of both. So Pi does not get a server of `.mcp.json` whose name the manifest
-states too. When xchg cannot read a file that the manifest names, Pi gets no server of `.mcp.json`, because each can have
+the manifest, which can be inline or in a file that the manifest names. In a plugin without `plugin.json`, `mcpServers` of
+the catalog entry has this effect. Claude 2.1.358 started these on 2027-01-02, in all
+three forms: an object, a path, and a list of both. So Pi does not get a server of `.mcp.json` whose name
+`mcpServers` states too. When xchg cannot read a file that the field names, Pi gets no server of `.mcp.json`, because each can have
 that name. An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
-claude.manifest.mcpServers` says so, without the names.
+claude.manifest.mcpServers` says so, without the names. An object in the manifest of Codex has the same result.
 
 Pi gets none of the servers of one plugin whose names it takes for equal. A server that was lost counts too when it is in
 another file with exactly the same name.
@@ -3191,8 +3194,8 @@ plugin that loads gets its server, and the second plugin has a `DUPLICATE_NAME` 
 These limits apply:
 
 - A server with a variable of the user, such as `${API_TOKEN}`, does not start on Pi. Add it to the `mcp.json` of Pi.
-- A server on Claude gets `CLAUDE_PLUGIN_DATA`, and Pi has no such directory. A server that needs it can fail.
-- Pi gives a server the whole environment of its process. What Claude and Codex withhold was not run.
+- A server on Claude gets `CLAUDE_PLUGIN_DATA`, and Pi has no such directory. A program that reads it by itself can fail.
+- Pi gives a server the whole environment of its process. What Claude withholds was not run.
 - One MCP file can have at most 256 servers for Pi. More reject the conversion with a named code.
 - From the code of Pi 1.12.0 and without a run: what it does with `cwd`, with a leading `~`, and with a server of the same
   name in its `mcp.json`. A reload and a change of the session had no run either.

@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING
 
 from xchg import agentfile, hookformat, mcpservers, piextension, pisubagents
 from xchg.agentfile import Instructions, NoInstructions
+from xchg.claudehooks import NoManifest
 from xchg.discovery import CLAUDE_MCP, PACKAGE, PI_DATA, PI_EXTENSION, HostName, Named
 from xchg.discovery import PI_ENTRYPOINT as ENTRYPOINT
 from xchg.findings import Code
@@ -44,6 +45,7 @@ from xchg.hosts.base import (
     Projection,
     Redundant,
     ServedPayload,
+    claude_manifest,
     common,
     component_file,
     hook_components,
@@ -755,15 +757,22 @@ def _read_servers(
 def _beside_manifest(
     plugin: Plugin, payload: ServedPayload, path: str, found: mcpservers.Read
 ) -> mcpservers.Read:
-    """The servers of `.mcp.json` that the manifest of Claude does not replace."""
+    """The servers of `.mcp.json` that `mcpServers` of the plugin does not replace.
+
+    Claude reads that field in the catalog entry only when the plugin has no manifest.
+    """
     if path != CLAUDE_MCP:
         return found
     files: dict[str, bytes | None] = {
         other: data for other, data in payload.hooks.servers.items() if other != path
     }
     inline: set[str] = set()
-    manifest = section(plugin.extensions, HostName.CLAUDE.value, "manifest") or {}
-    stated = manifest.get("mcpServers")
+    match claude_manifest(plugin):
+        case NoManifest():
+            source = section(plugin.extensions, HostName.CLAUDE.value, "entry") or {}
+        case manifest:
+            source = manifest
+    stated = source.get("mcpServers")
     for item in stated if isinstance(stated, list) else [stated]:
         match item:
             case dict():

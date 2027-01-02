@@ -15,7 +15,7 @@
     "plugin": "index-kit",
     "code": "DROPPED",
     "subject": ".mcp.json:index",
-    "detail": "Pi does not get this server: Claude starts the server with this name that plugin.json states"
+    "detail": "Pi does not get this server: Claude starts the server with this name that its `mcpServers` field states"
   },
   {
     "plugin": "index-kit",

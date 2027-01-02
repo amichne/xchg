@@ -42,6 +42,9 @@ _TEMPLATE = "${"
 type Writable = Literal[HostName.CLAUDE, HostName.CODEX]
 """The hosts that start the servers of an MCP file in a plugin."""
 
+type Started = Literal[HostName.CLAUDE, HostName.CODEX, HostName.PI]
+"""The hosts on which a server of a plugin runs, from a file or from the extension."""
+
 _VARIABLE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 
 
@@ -175,14 +178,20 @@ def _lost_names(read: Read) -> set[str]:
 def _without(read: Read, names: Collection[str], why: str) -> Read:
     """The servers that have another name. Each other one is lost with this reason."""
     kept = tuple(server for server in read.servers if server.name.text not in names)
-    lost = [server.name.text for server in read.servers if server.name.text in names]
-    return Read(kept, (*read.losses, *(Lost(f":{name}", why) for name in lost)))
+    gone = [server for server in read.servers if server.name.text in names]
+    return Read(kept, (*_beside(read, gone), *(Lost(f":{s.name.text}", why) for s in gone)))
+
+
+def _beside(read: Read, gone: Collection[McpServer]) -> tuple[Left | Lost | Replaced, ...]:
+    """The losses without those of the fields of the servers that are gone."""
+    fields = tuple(f":{server.name.text}." for server in gone)  # no such name has a dot
+    return tuple(loss for loss in read.losses if not loss.subject.startswith(fields))
 
 
 def replaced(read: Read, by: Mapping[str, bytes | None], inline: Collection[str]) -> Read:
-    """What remains of `.mcp.json` of a Claude plugin beside the sources that its manifest names.
+    """What remains of `.mcp.json` of a Claude plugin beside the sources of `mcpServers`.
 
-    Claude 2.1.358 joins them, and for one name it starts the server of the manifest. `by` has each
+    Claude 2.1.358 joins them, and for one name it starts the server of `mcpServers`. `by` has each
     named file, or none for one that xchg does not have. A file that xchg cannot read can state any
     name, so each server is then in doubt.
     """
@@ -191,14 +200,15 @@ def replaced(read: Read, by: Mapping[str, bytes | None], inline: Collection[str]
         found = None if data is None else _stated_servers(data)
         if found is None:
             why = f"xchg cannot read {path}, which can state a server with this name too"
-            return Read((), (*read.losses, *(Lost(f":{s.name.text}", why) for s in read.servers)))
+            return _without(read, {s.name.text for s in read.servers}, why)
         names |= found.keys()
-    why = "Claude starts the server with this name that plugin.json states"
+    why = "Claude starts the server with this name that its `mcpServers` field states"
+    gone = [server for server in read.servers if server.name.text in names]
     losses = (
         Replaced(loss.subject, why) if loss.subject.removeprefix(":") in names else loss
-        for loss in read.losses
+        for loss in _beside(read, gone)
     )
-    again = (Replaced(f":{s.name.text}", why) for s in read.servers if s.name.text in names)
+    again = (Replaced(f":{server.name.text}", why) for server in gone)
     return Read(tuple(s for s in read.servers if s.name.text not in names), (*losses, *again))
 
 
@@ -234,7 +244,7 @@ def _unrepeated(read: Read, times: Mapping[str, int]) -> Read:
         for server in again
     )
     kept = tuple(server for server in read.servers if server not in again)
-    return Read(kept, (*read.losses, *lost))
+    return Read(kept, (*_beside(read, again), *lost))
 
 
 def encode(servers: tuple[McpServer, ...]) -> bytes:
@@ -292,14 +302,7 @@ def _server_of(host: Writable, server: McpServer) -> JsonObject | _Why:
             stated = _claude_server(server)
         case HostName.CODEX:
             stated = _codex_server(server)
-    unset = None if isinstance(stated, _Why) else _unset(host, _without_root(server))
-    if unset is not None:
-        return _Why(f"a text of it names the variable {unset}, which {host} does not set")
-    return stated
-
-
-def _without_root(server: McpServer) -> JsonObject:
-    return obj(_with_root(_native(server), ""), "server")
+    return stated if isinstance(stated, _Why) else _unlike(HostName.PI, host, stated) or stated
 
 
 def _claude_server(server: McpServer) -> JsonObject | _Why:
@@ -333,29 +336,53 @@ def _codex_server(server: McpServer) -> JsonObject | _Why:
             return {"url": url.text, "http_headers": _native(server)["headers"]}
 
 
-_SET_ON_PI = frozenset(
-    {"XCHG_PLUGIN_ROOT", "PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR"}
-)
-_SET_ON: Mapping[Writable, frozenset[str]] = {
-    HostName.CLAUDE: frozenset({"CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR"}),
-    HostName.CODEX: frozenset(),
-}
-"""The variables of a plugin in the environment of a server. Codex 0.180.0 gives it only `HOME`,
-`PATH`, `PWD` and `TMPDIR`."""
+class _Given(Enum):
+    """Where the value of a variable in the environment of a server comes from."""
+
+    PLUGIN = "PLUGIN"
+    SESSION = "SESSION"
+    NOWHERE = "NOWHERE"
 
 
-def _unset(host: Writable, value: Json) -> str | None:
-    """A variable that a text of the server names, and that only Pi sets for it."""
+_OF_CLAUDE = frozenset({"CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA", "CLAUDE_PROJECT_DIR"})
+_OF_PI = frozenset({"XCHG_PLUGIN_ROOT", "PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR"})
+_OF_CODEX = frozenset({"HOME", "PATH", "PWD", "TMPDIR"})
+"""All that Codex 0.180.0 gives a server. It has no variable of the plugin."""
+
+
+def _given(host: Started, name: str) -> _Given:
+    match host:
+        case HostName.CODEX:
+            return _Given.SESSION if name in _OF_CODEX else _Given.NOWHERE
+        case HostName.CLAUDE:
+            own = _OF_CLAUDE
+        case HostName.PI:
+            own = _OF_PI
+    if name in own:
+        return _Given.PLUGIN
+    return _Given.NOWHERE if name in _OF_CLAUDE | _OF_PI else _Given.SESSION
+
+
+def _unlike(origin: Started, target: Started, server: JsonObject) -> _Why | None:
+    """Why a shell in the command can get another value on the target than on the origin."""
+    env = server.get("env")
+    own = env if isinstance(env, dict) else {}
+    for name in _variables([server.get("command"), server.get("args")]):
+        if name not in own and _given(origin, name) is not _given(target, name):
+            return _Why(f"a text of it names ${name}, which {origin} and {target} do not set alike")
+    return None
+
+
+def _variables(value: Json) -> list[str]:
     match value:
         case str():
-            names = _SET_ON_PI - _SET_ON[host]
-            return next((name for name in _VARIABLE.findall(value) if name in names), None)
+            return _VARIABLE.findall(value)
         case list():
-            return next((name for item in value if (name := _unset(host, item))), None)
+            return [name for item in value for name in _variables(item)]
         case dict():
-            return _unset(host, list(value.values()))
+            return _variables(list(value.values()))
         case None | bool() | int() | float():
-            return None
+            return []
 
 
 def _with_root(value: Json, root: str) -> Json:
@@ -499,10 +526,14 @@ def _around(text: str, root: str | None) -> list[str]:
 
 
 def _claude(_name: str, raw: JsonObject) -> JsonObject | _Why:
-    return raw
+    return _unlike(HostName.CLAUDE, HostName.PI, raw) or raw
 
 
 def _codex(_name: str, raw: JsonObject) -> JsonObject | _Why:
+    return _unlike(HostName.CODEX, HostName.PI, raw) or _enabled(raw)
+
+
+def _enabled(raw: JsonObject) -> JsonObject | _Why:
     match raw.get("enabled", True):
         case True:
             rest = {key: value for key, value in raw.items() if key != "enabled"}

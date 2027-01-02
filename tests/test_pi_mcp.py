@@ -167,8 +167,37 @@ def test_a_server_that_the_manifest_of_claude_states_too_is_lost(tmp_path: Path)
     found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
     (lost,) = (one for one in found.findings if one.subject == ".mcp.json:x")
     assert lost.code is Code.DROPPED
-    assert "plugin.json" in lost.detail
+    assert "`mcpServers` field" in lost.detail
     assert list(json.loads(found.files[".pi/tools/a/.mcp.json"].data)["mcpServers"]) == ["y"]
+
+
+@pytest.mark.parametrize("named", [False, True], ids=["object", "path"])
+def test_a_catalog_entry_replaces_a_server_when_there_is_no_manifest(
+    tmp_path: Path, *, named: bool
+) -> None:
+    """Claude then reads `mcpServers` of the entry beside `.mcp.json`, and the entry wins."""
+    root = claude_market(tmp_path, ("a", {"x": {**RUN, "cwd": "bin"}, "y": RUN}))
+    (root / "a/.claude-plugin/plugin.json").unlink()
+    _ = (root / "a/more.json").write_bytes(dumps({"mcpServers": {"x": RUN}}))
+    path = root / ".claude-plugin/marketplace.json"
+    market = json.loads(path.read_bytes())
+    market["plugins"][0]["mcpServers"] = "./more.json" if named else {"x": {"command": "other"}}
+    _ = path.write_bytes(dumps(market))
+    found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
+    assert list(json.loads(found.files[".pi/tools/a/.mcp.json"].data)["mcpServers"]) == ["y"]
+    assert [f.subject for f in found.findings if f.subject.startswith(".mcp.json:")] == [
+        ".mcp.json:x"
+    ]
+
+
+def test_a_catalog_entry_says_nothing_beside_a_manifest(tmp_path: Path) -> None:
+    root = claude_market(tmp_path, ("a", {"x": RUN}))
+    path = root / ".claude-plugin/marketplace.json"
+    market = json.loads(path.read_bytes())
+    market["plugins"][0]["mcpServers"] = {"x": {"command": "other"}}
+    _ = path.write_bytes(dumps(market))
+    found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
+    assert list(json.loads(found.files[".pi/tools/a/.mcp.json"].data)["mcpServers"]) == ["x"]
 
 
 def test_an_mcp_file_that_the_data_file_cannot_name_stays_a_file(tmp_path: Path) -> None:
