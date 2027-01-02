@@ -117,7 +117,8 @@ CLAUDE_LOST: list[tuple[JsonObject, str]] = [
     ({**RUN, "args": ["${user_config.key}"]}, "${"),
     ({**RUN, "args": ["${TOKEN-x}"]}, "${"),
     ({**RUN, "env": {"A": "${PLUGIN_ROOT}"}}, "${"),
-    ({**WEB, "headers": {"A": "${CLAUDE_PLUGIN_ROOT}"}}, "${"),
+    ({**RUN, "args": ["${CLAUDE_PROJECT_DIR:-.}"]}, "${"),
+    ({**RUN, "args": ["${CLAUDE_PLUGIN_ROOT:-.}"]}, "${"),
     ({**WEB, "url": "ftp://example.com/${A}"}, "INVALID_URL"),
     ({"command": "~/bin/x"}, "INVALID_TEXT"),
     ({**RUN, "args": ["~"]}, "INVALID_TEXT"),
@@ -221,6 +222,22 @@ def test_a_codex_server_that_pi_cannot_have_is_lost_with_the_reason(
     (loss,) = found.losses
     assert isinstance(loss, Lost)
     assert detail in loss.detail
+
+
+def test_a_field_that_codex_ignores_loses_no_server() -> None:
+    web: JsonObject = {"url": "https://example.com/mcp", "headers": {"A": "${TOKEN}"}}
+    found = read_one(CODEX, web)
+    assert len(found.servers) == 1
+    assert [loss.subject for loss in found.losses] == [":index.headers"]
+
+
+def test_claude_puts_the_directory_of_the_plugin_into_each_text_of_a_url_server() -> None:
+    root = "${CLAUDE_PLUGIN_ROOT}"
+    found = read_one(CLAUDE, {**WEB, "url": f"https://h/?{root}", "headers": {"A": root}})
+    (server,) = found.servers
+    assert isinstance(server, Http)
+    assert server.url.text == f"https://h/?{ROOT}"
+    assert read(PI, encode(found.servers)) == found
 
 
 def test_codex_starts_a_server_that_says_enabled_or_disabled() -> None:
@@ -530,8 +547,8 @@ CODEX_TAKES: JsonObject = {
     "bearer": {"url": "https://example.com", "bearer_token_env_var": "TOKEN"},
     "header": {
         "url": "https://example.com",
-        "http_headers": {"X-Team": "tools"},
-        "env_http_headers": {"X-Key": "KEY"},
+        "http_headers": {"X-Mode": "fast", "X-Team": "tools"},
+        "env_http_headers": {"X-Key": "KEY", "X-Mode": "MODE"},
     },
 }
 
@@ -550,7 +567,7 @@ def test_codex_takes_a_whole_value_from_a_variable_of_the_user() -> None:
         "header": {
             "type": "http",
             "url": "https://example.com",
-            "headers": {"X-Key": "${KEY}", "X-Team": "tools"},
+            "headers": {"X-Key": "${KEY}", "X-Team": "tools", "X-Mode": "${MODE:-fast}"},
         },
     }
     found = read(CLAUDE, dumps(native), HostName.CODEX)
@@ -578,7 +595,11 @@ def test_a_variable_that_codex_takes_goes_to_claude_and_back() -> None:
             "header": {
                 "type": "http",
                 "url": "https://example.com",
-                "headers": {"X-Key": "${KEY:-}", "X-Team": "tools"},
+                "headers": {
+                    "X-Key": "${KEY:-}",
+                    "X-Mode": "${MODE:-fast}",
+                    "X-Team": "tools",
+                },
             },
         }
     }
@@ -595,7 +616,7 @@ def test_a_variable_that_codex_takes_goes_to_claude_and_back() -> None:
         {**RUN, "env": {"A": "${CLAUDE_PROJECT_DIR}"}},
         {**WEB, "url": "https://example.com/${A}"},
         {**WEB, "headers": {"X-Key": "a ${KEY}"}},
-        {**WEB, "headers": {"X-Key": "${KEY:-x}"}},
+        {**WEB, "headers": {"X-Key": "${CLAUDE_PLUGIN_ROOT}"}},
         {**WEB, "headers": {"X-Key": "${CLAUDE_PROJECT_DIR}"}},
     ],
 )
@@ -624,7 +645,7 @@ def test_a_variable_that_codex_takes_wins_over_a_stated_header_and_not_over_env(
     assert isinstance(web, Http)
     assert isinstance(run, Stdio)
     assert {n.text: v.text for n, v in web.headers.entries} == {
-        "X-Key": "${KEY:-}",
+        "X-Key": "${KEY:-y}",
         "Authorization": "Bearer ${TOKEN:-}",
     }
     assert {n.text: v.text for n, v in run.env.entries} == {"KEY": "own"}

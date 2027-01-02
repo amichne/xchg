@@ -3184,7 +3184,7 @@ rules:
 | Another name beside an `mcpServers` object | starts no server | starts no server | dropped |
 | Another name beside `mcpServers: null` | not run | starts the server | Pi starts no server of the file |
 | `cwd` | no effect: the server runs in the directory of the session | inside the directory of the plugin; absent, the directory of the session | dropped from Claude, kept from Codex. Outside the plugin, or with a `~`, the server is dropped |
-| `${CLAUDE_PLUGIN_ROOT}` | expands | stays literal | written as the root of the plugin from Claude |
+| `${CLAUDE_PLUGIN_ROOT}` | expands | stays literal | written as the root of the plugin from Claude, also in a URL and a header |
 | `${NAME}` and `${NAME:-text}` | expand in `command`, `args`, `env`, `headers`, and `url` | stay literal | the extension expands them from Claude. From Codex the server is dropped |
 | `env_vars`, `env_http_headers`, `bearer_token_env_var` | not run | the server gets the variable of the user | a value with `${NAME:-}` |
 | `$NAME`, a leading `!` | literal | literal | literal |
@@ -3238,11 +3238,12 @@ Claude 2.1.358 and Codex 0.180.0 on 2027-01-02 gave these rules:
 | `${NAME-x}`, `${NAME:=x}`, `${NAME:+x}`, `${ NAME }`, `${1}`, `${A.B}`, `${}` | stay as they are |
 | A name that only `env` of the server states | stays as it is |
 | `${CLAUDE_PROJECT_DIR}` | the directory of the session |
+| `${CLAUDE_PROJECT_DIR:-text}` | the text. xchg drops the server |
 
 | On Codex | Result |
 | --- | --- |
 | `"env_vars": ["NAME"]`, or an entry `{"name": "NAME", "source": "local"}` | the process gets the variable. A name in `env` wins |
-| `"env_http_headers": {"X-Key": "NAME"}` | the header has the value, and wins over `http_headers`. Without a value, or with an empty one, there is no such header |
+| `"env_http_headers": {"X-Key": "NAME"}` | the header has the value, and wins over `http_headers`. Without a value, or with an empty one, the header has the text of `http_headers`, or there is none |
 | `"bearer_token_env_var": "NAME"` | the header `Authorization: Bearer <value>`, which wins over `http_headers`. Without a value, or with an empty one, the server does not start |
 
 So xchg converts between these forms:
@@ -3251,20 +3252,26 @@ So xchg converts between these forms:
 | --- | --- |
 | `"env": {"NAME": "${NAME}"}` | `"env_vars": ["NAME"]` |
 | `"headers": {"X-Key": "${NAME}"}` | `"env_http_headers": {"X-Key": "NAME"}` |
+| `"headers": {"X-Key": "${NAME:-text}"}` | the same, and `"http_headers": {"X-Key": "text"}` |
 | `"headers": {"Authorization": "Bearer ${NAME}"}` | `"bearer_token_env_var": "NAME"` |
-| A variable at any other place, or with a text after `:-` | the server is dropped |
+| A variable at any other place, or with another text after `:-` | the server is dropped |
 
 From Codex the value is `${NAME:-}`, so an absent variable gives an empty text and not the name itself. Where Codex then
 leaves out the header, or does not start the server, Claude and Pi send an empty value. In the other direction Claude sends the
-literal `${NAME}`. A server that needs the variable works on no host without it.
+literal `${NAME}`. For an empty variable with a text after `:-`, Codex sends the text, and Claude and Pi send an empty header. A
+URL that still has a `${NAME}` starts no server on Pi, and Claude sends it. A server that needs the variable works on no host
+without it.
 
 A plugin and its conversion ran on both hosts on 2027-01-02, from Claude to Codex and back. The variable came to the process,
 the header, and the bearer token with the same value on each host. The same day the real Pi 1.12.0 ran a package that xchg
-converted from Claude. Each form above came to the process server and to the server at a URL as in the table for Claude.
+converted from Claude. The process server got each
+form as in the table for Claude, and the server at a URL got a set variable in the URL and in a header, and an absent one in a header.
 
 The extension takes the values from the environment of Pi when a session starts. `${CLAUDE_PROJECT_DIR}` is the directory of the
 session there. When a value makes a text illegal, such as a command that starts with `~/` or a URL of another scheme, the
-server does not start, and the message names the field without the value. Another variable of a plugin, such as
+server does not start, and the message names the field without the value. From the source of Pi 1.12.0 and without a run: its
+command `/mcp` shows the command with its arguments, or the URL, and so a secret that a variable puts there. A header and a
+value in `env` are safer places. Another variable of a plugin, such as
 `${CLAUDE_PLUGIN_DATA}` or `${user_config.key}`, drops the server. So does a `${` that starts none of the two forms.
 
 These limits apply to all servers:
@@ -3547,13 +3554,13 @@ pattern in all three readers:
 | `name` of a server | `ServerName` | ASCII letters, digits, `_`, and `-`, the only ones that Pi takes | 128 | `INVALID_NAME` | no |
 | `plugin` | `PluginName` | an identity of the IR: ASCII letters, digits, `.`, `_`, `-`, the first a letter or a digit | 128 | `INVALID_NAME` | no |
 | `path`, `source`, and the `path` in a `cwd` | `PluginPath` | a normalized path below the directory of the plugin: no `/` at the start or the end, no empty, `.`, or `..` segment, no backslash, `%`, `?`, `#`, or control character, no space at an end of the path, no `:` or `\|` in the first segment, no `XCHG_PLUGIN_ROOT` | 1024 | `UNSAFE_PATH` | no |
-| `command` | `Program` | no NUL, and not only spaces, tabs, and line breaks; no `~` alone or `~/` at the start | 4096 | `INVALID_TEXT` | yes |
-| an item of `args` | `Argument` | no NUL; no `~` alone or `~/` at the start; an empty text is a legal argument | 32768 | `INVALID_TEXT` | yes |
+| `command` | `Program` | no NUL, and not only spaces, tabs, and line breaks; each `${` starts a [variable](#variables-of-a-server); no `~` alone or `~/` at the start | 4096 | `INVALID_TEXT` | yes |
+| an item of `args` | `Argument` | no NUL; each `${` starts a variable; no `~` alone or `~/` at the start; an empty text is a legal argument | 32768 | `INVALID_TEXT` | yes |
 | a name in `env` | `EnvName` | `[A-Za-z_][A-Za-z0-9_]*`, except the reserved names below | 256 | `INVALID_ENV` | no |
-| a value in `env` | `EnvValue` | no NUL | 32768 | `INVALID_ENV` | yes |
-| `url` | `Url` | see below | 8000 | `INVALID_URL` | no |
+| a value in `env` | `EnvValue` | no NUL; each `${` starts a variable | 32768 | `INVALID_ENV` | yes |
+| `url` | `Url` | see below | 8000 | `INVALID_URL` | yes |
 | a name in `headers` | `HeaderName` | a token of RFC 9110, except the reserved names below; `A` and `a` are one name, and it occurs once | 256 | `INVALID_HEADER`, `DUPLICATE_NAME` | no |
-| a value in `headers` | `HeaderValue` | tab, U+0020 to U+007E, and U+0080 to U+00FF, each as one byte; so no CR, LF, or NUL | 8192 | `INVALID_HEADER` | no |
+| a value in `headers` | `HeaderValue` | tab, U+0020 to U+007E, and U+0080 to U+00FF, each as one byte; so no CR, LF, or NUL; each `${` starts a variable | 8192 | `INVALID_HEADER` | yes |
 
 A longer text refuses with `TOO_LONG`, and a list or an object with more than 256 entries with
 `TOO_MANY`. The bound comes before the pattern, except that Pkl reads `plugin` with the pattern of
@@ -3591,16 +3598,27 @@ refuses, because a secret does not belong in a generated file, and so does a fra
 server gets. An IPv6 address, a dot at the end of a name, and a name outside ASCII are outside the
 contract.
 
-In a text that the last column marks with "yes", the runtime puts the absolute path of the plugin's
-directory in place of each `${XCHG_PLUGIN_ROOT}`, and changes nothing else. These are `command`,
-each item of `args`, and each value in `env`. The design did not name the texts, so the contract has
-the smallest set: what a process gets. The runtime expands no other spelling and no other variable:
-`$XCHG_PLUGIN_ROOT`, `${CLAUDE_PLUGIN_ROOT}`, and `${TOKEN}` stay as they are. So a projection must
-write the neutral variable in place of the root variable of a host. Two rules follow for a
-projection:
+A URL with a variable has another rule, because only its value decides: it has printable ASCII without a space, and starts with
+`http://`, `https://`, or a variable. The runtime holds the URL with the values to the rule above, and starts no server
+with another one.
 
-- A `${VAR}` in a `url` refuses, because a brace is not legal there.
-- A `${VAR}` in the value of a header is legal and stays literal text, so the server gets it as it is.
+#### Variables of a server
+
+In a text that the last column marks with "yes", the runtime puts the absolute path of the plugin's
+directory in place of each `${XCHG_PLUGIN_ROOT}`. These are `command`, each item of `args`, each value in `env`, the `url`, and
+the value of each header. There are two forms of a variable:
+
+| Form | The runtime puts there |
+| --- | --- |
+| `${NAME}` | the value in the environment of Pi, also an empty one. Without a value the text stays as it is |
+| `${NAME:-text}` | the value, or the text when there is none. The text has no brace and no NUL |
+
+`NAME` has the pattern of a name in `env`. `CLAUDE_PROJECT_DIR` is the directory of the session. The runtime replaces each one
+once, so a `${…}` in a value stays. Another text after `${` refuses, and a `$NAME` without braces stays as it is. What `env` of the server
+states has no effect on its texts. So a projection must write the neutral variable in place of the root variable of a host.
+
+After that, the runtime holds `command`, `args`, `env`, `url`, and the headers to the rules for a text without a variable, except for the
+length. Otherwise the server does not start, and the message names the field without the value.
 
 The `cwd` of a server has three states:
 
@@ -3675,7 +3693,7 @@ source of that version: `core/system-prompt.js`, `core/extensions/runner.js`, `c
 The extension registers each server of the data file when a session starts, and Pi 1.12.0 starts it, lists its tools, and
 ends it with the session. Without a stated `cwd`, the server runs in the directory of the session. Pi treats a value
 of `env` and `headers` as a template: it expands `$NAME` and `${NAME}`, and it runs a value that starts with `!` as a shell
-command. So the extension writes `$$` for each `$` and `$!` for a leading `!`, and the server gets the text of the data file.
+command. So the extension writes `$$` for each `$` and `$!` for a leading `!` after it has replaced the variables, and the server gets that text.
 A `STDIO` server also gets the four reserved variables of `env`.
 
 When Pi refuses a server, for example because another package has its name, the user gets the message `MCP server "index" of

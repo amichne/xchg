@@ -57,9 +57,11 @@ _SHOWN: Mapping[Started, str] = {
 _VARIABLE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 _NAMED = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-[^{}]*)?\}")
 """`${NAME}` or `${NAME:-text}`, in place of which Claude and the extension on Pi put a value."""
-_WHOLE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-)?\}")
+_WHOLE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^{}]*))?\}")
 """A value that is only a variable, which Codex takes by its name."""
 _BEARER = "Bearer "
+_PROJECT = "${CLAUDE_PROJECT_DIR}"
+"""The directory of the session. With a text after `:-` Claude takes that text, and Pi would not."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -294,8 +296,8 @@ def _native(server: McpServer) -> JsonObject:
                 case Inside(path=path):
                     return {**result, "cwd": f"{_PI_ROOT}/{path.text}"}
         case Http(url=url, headers=headers):
-            stated = sorted((n.text, v.text) for n, v in headers.entries)
-            return {"type": "http", "url": url.text, "headers": dict[str, Json](stated)}
+            stated = sorted((n.text, _rooted(v.text)) for n, v in headers.entries)
+            return {"type": "http", "url": _rooted(url.text), "headers": dict[str, Json](stated)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -360,14 +362,14 @@ def _claude_server(server: McpServer) -> JsonObject | _Why:
                 "Claude starts each server in the directory of the session, not in its `cwd`"
             )
         case Http():
-            return _native(server)
+            return obj(_with_root(_native(server), "${CLAUDE_PLUGIN_ROOT}"), "server")
 
 
 def _codex_server(server: McpServer) -> JsonObject | _Why:
     match server:
         case Stdio(cwd=cwd):
             stated = _native(server)
-            env = _taken(obj(stated["env"], "env"), lambda name, value: _named_alone(value, name))
+            env = _taken(obj(stated["env"], "env"), _own_variable)
             native: JsonObject = {
                 "command": stated["command"],
                 "args": stated["args"],
@@ -383,25 +385,21 @@ def _codex_server(server: McpServer) -> JsonObject | _Why:
                     return {**native, "cwd": "."}
                 case Inside(path=path):
                     return {**native, "cwd": f"./{path.text}"}
-        case Http(url=url):
+        case Http():
+            url = _native(server)["url"]
             stated = obj(_native(server)["headers"], "headers")
-            headers = _taken(stated, lambda _, value: _named_alone(value))
-            tokens = [
-                name
-                for key, value in headers.texts.items()
-                if key.lower() == "authorization" and isinstance(value, str)
-                if value.startswith(_BEARER) and (name := _named_alone(value[len(_BEARER) :]))
-            ]
-            rest: JsonObject = {
-                key: value
-                for key, value in headers.texts.items()
-                if not (tokens and key.lower() == "authorization")
+            tokens = _taken(stated, _token)
+            headers = _taken(tokens.texts, _header_variable)
+            other = {
+                key: text for key, value in stated.items() if (text := _other(key, value, headers))
             }
-            if _has_dollar_brace([url.text, rest]):
+            rest: JsonObject = {**headers.texts, **other}
+            if _has_dollar_brace([url, rest]):
                 return _Why(_CODEX_TEXT)
-            token: JsonObject = {"bearer_token_env_var": tokens[0]} if tokens else {}
+            names = list(tokens.variables.values())
+            token: JsonObject = {"bearer_token_env_var": names[0]} if names else {}
             return {
-                "url": url.text,
+                "url": url,
                 "http_headers": rest,
                 "env_http_headers": dict[str, Json](headers.variables),
                 **token,
@@ -428,12 +426,29 @@ def _taken(stated: JsonObject, name_of: Callable[[str, Json], str | None]) -> _T
     return _Taken({key: value for key, value in stated.items() if key not in found}, found)
 
 
-def _named_alone(value: Json, name: str | None = None) -> str | None:
-    """The variable of the user that is the whole value, if it has this name."""
+def _header_variable(_header: str, value: Json) -> str | None:
+    """The variable of the user that is the whole value."""
     found = _WHOLE.fullmatch(value) if isinstance(value, str) else None
-    if found is None or not _is_of_user(found[1]) or name not in (None, found[1]):
+    return found[1] if found is not None and _is_of_user(found[1]) else None
+
+
+def _own_variable(name: str, value: Json) -> str | None:
+    """The name of an entry of `env` that only passes its own variable on."""
+    return name if value in (f"${{{name}}}", f"${{{name}:-}}") and _is_of_user(name) else None
+
+
+def _token(header: str, value: Json) -> str | None:
+    """The variable with the bearer token. Codex starts no server when it has no value."""
+    if header.lower() != "authorization" or not isinstance(value, str):
         return None
-    return found[1]
+    found = _WHOLE.fullmatch(value.removeprefix(_BEARER)) if value.startswith(_BEARER) else None
+    return found[1] if found is not None and not found[2] and _is_of_user(found[1]) else None
+
+
+def _other(header: str, value: Json, headers: _Taken) -> str | None:
+    """The text that a header has when its variable has no value."""
+    found = _WHOLE.fullmatch(value) if isinstance(value, str) else None
+    return found[2] if found is not None and header in headers.variables else None
 
 
 class _Given(Enum):
@@ -576,8 +591,7 @@ def _server(
             stated = _stated(name, changed, dialect.stdio, dialect.root, target)
             base: JsonObject = {"args": [], "env": {}}
         case Transport.HTTP as transport:
-            # That Claude puts the directory of the plugin into a URL or a header had no run.
-            stated = _stated(name, changed, dialect.http, None, target)
+            stated = _stated(name, changed, dialect.http, dialect.root, target)
             base = {"headers": {}}
     if isinstance(stated, _Why):
         return stated
@@ -637,7 +651,8 @@ def _has_template(value: Json, root: str | None) -> bool:
 
 def _unlike_named(found: re.Match[str]) -> str:
     """Nothing for a variable that is alike, and the text itself for another one."""
-    return "" if _is_of_user(found[1]) or found[1] == "CLAUDE_PROJECT_DIR" else found[0]
+    alike = _is_of_user(found[1]) or found[0] == _PROJECT
+    return "" if alike else found[0]
 
 
 def _neutral(value: Json, root: str | None) -> Json:
@@ -662,7 +677,8 @@ def _claude(raw: JsonObject, target: Started) -> JsonObject | _Why:
 
 
 def _codex(raw: JsonObject, target: Started) -> JsonObject | _Why:
-    if any(_has_dollar_brace(value) for value in raw.values()):
+    read_by_codex = _CODEX.stdio.taken.keys() | _CODEX.http.taken.keys()
+    if any(_has_dollar_brace(value) for key, value in raw.items() if key in read_by_codex):
         return _Why(f"a text of it has a {_TEMPLATE}, which Codex leaves as it is")
     named = _with_named(raw)
     if isinstance(named, _Why):
@@ -685,7 +701,7 @@ def _has_dollar_brace(value: Json) -> bool:
 def _with_named(raw: JsonObject) -> JsonObject | _Why:
     """The server of Codex with `${NAME:-}` for each variable that it takes by its name.
 
-    Codex does not send a header without a value, and the other hosts send an empty one.
+    For a header without a value, Codex sends the one in `http_headers`, or none.
     """
     fields = ("env_vars", "env_http_headers", "bearer_token_env_var")
     result: JsonObject = {key: value for key, value in raw.items() if key not in fields}
@@ -736,12 +752,14 @@ def _env_headers(raw: JsonObject) -> JsonObject | None:
     stated = raw.get("env_http_headers", {})
     if not isinstance(stated, dict):
         return None
+    fixed = raw.get("http_headers", {})
+    others = {k.lower(): v for k, v in fixed.items()} if isinstance(fixed, dict) else {}
     result: JsonObject = {}
     for header, value in stated.items():
-        name = _user_name(value)
-        if name is None:
+        name, other = _user_name(value), others.get(header.lower(), "")
+        if name is None or not isinstance(other, str) or not {"{", "}"}.isdisjoint(other):
             return None
-        result[header] = f"${{{name}:-}}"
+        result[header] = f"${{{name}:-{other}}}"
     if "bearer_token_env_var" in raw:
         token = _user_name(raw["bearer_token_env_var"])
         if token is None or "authorization" in {header.lower() for header in result}:
