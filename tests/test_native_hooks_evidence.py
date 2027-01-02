@@ -46,6 +46,7 @@ from xchg.nativehooks import (
     NameTable,
     OfTool,
     Rendered,
+    RepeatedCommand,
     Repository,
     SplitEvent,
     Unmodeled,
@@ -564,7 +565,7 @@ def target(host: HookHost, binding: Binding) -> str:
             cells = (event, entry.get("matcher"))
             noted = [f"({code(note.coverage.value)})" for note in notes]
             return " ".join([code(name) for name in cells if isinstance(name, str)] + noted)
-        case MissingRows() | SplitEvent():
+        case MissingRows() | SplitEvent() | RepeatedCommand():
             return "refused"
 
 

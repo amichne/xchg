@@ -8,7 +8,7 @@ of a row for each set. A name without a row is reported as unmodeled and never g
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from enum import Enum, StrEnum
 from typing import TYPE_CHECKING, ClassVar, Final, Literal
@@ -720,14 +720,14 @@ def _coverage_change(read: ToolName, written: ToolName) -> tuple[Difference, ...
 
 
 class Repeats(Enum):
-    """What a host does with equal commands in one entry. docs/evaluation.md has the runs."""
+    """What a host does with equal commands that one event starts. docs/evaluation.md has the runs."""
 
     LAST_RUNS = "LAST_RUNS"
     EACH_RUNS = "EACH_RUNS"
 
 
 class NoCommand(Enum):
-    """A hook that is no command, or one without a binding."""
+    """A hook that is no command."""
 
     NO_COMMAND = "NO_COMMAND"
 
@@ -1045,8 +1045,7 @@ class Feature(StrEnum):
     POWERSHELL = "POWERSHELL"
     NO_COMMAND = "NO_COMMAND"
     REPEATED_COMMAND = "REPEATED_COMMAND"
-    """A command that comes again in the same native entry. Claude runs only the last one, Codex runs
-    each one, and a binding runs once on every host."""
+    """A command that comes again for the same event on a host that then runs only the last one."""
     ROOT_VARIABLE = "ROOT_VARIABLE"
     """The command names a root variable outside the forms of `hookbinding.Word` for its host."""
     TIMEOUT = "TIMEOUT"
@@ -1138,9 +1137,11 @@ def _read_file(host: HookHost, data: bytes) -> tuple[tuple[Unmodeled, ...], tupl
     extra = tuple(Unmodeled(Feature.EXTRA_FIELD, field) for field in raw if field not in fields)
     entries: list[Located] = []
     for event, items in obj(raw.get("hooks"), f"{file}: hooks").items():
+        parts: list[_Part] = []
         for i, value in enumerate(array(items, f"{file}: {event}")):
             place = _Place(file, f"{event}[{i}]")
-            entries += _commands(obj(value, place.full), event, place, table)
+            parts += _commands(obj(value, place.full), event, place, table)
+        entries += _stated_once(_unrepeated(table.repeats, parts))
     return extra, tuple(entries)
 
 
@@ -1191,59 +1192,118 @@ def _file_fields(raw: JsonObject, form: Format, file: str) -> set[str]:
             return {"version", "hooks"}
 
 
-def _commands(raw: JsonObject, event: str, place: _Place, table: Names) -> tuple[Located, ...]:
-    """One entry for each command. A reason that is about the whole native entry comes once."""
+@dataclass(frozen=True, slots=True)
+class _Part:
+    """One command of an event, before the other ones of the event decide about it."""
+
+    found: Located
+    native: str
+    """The place of the native entry."""
+    command: str
+    """The place of the command."""
+
+
+def _commands(raw: JsonObject, event: str, place: _Place, table: Names) -> Iterator[_Part]:
+    """Each command of a native entry."""
     match table.form:
         case Format.CLAUDE:
             hooks = array(raw.get("hooks"), place.under(".hooks").full)
         case Format.COPILOT:
             hooks = [raw]
     if len(hooks) <= 1:
-        return (Located(place.spot, raw, _entry(raw, event, place, table, 0)),)
-    alone: list[JsonObject] = [{**raw, "hooks": [hook]} for hook in hooks]
-    read = [_apart(_entry(one, event, place, table, i)) for i, one in enumerate(alone)]
-    parts: list[Located] = []
-    for i, entry in enumerate(read):
+        found = Located(place.spot, raw, _entry(raw, event, place, table, 0))
+        yield _Part(found, place.spot, place.under(".hooks[0].command").spot)
+        return
+    for i, hook in enumerate(hooks):
+        alone: JsonObject = {**raw, "hooks": [hook]}
         spot = place.under(f".hooks[{i}]").spot
-        match entry:
-            case Exact() | SpellingOnly() | Respelled():
-                again = _is_repeated(table.repeats, hooks, read, i)
-                one = Unmodeled(Feature.REPEATED_COMMAND, f"{spot}.command") if again else entry
-                parts.append(Located(spot, alone[i], one))
-            case Unmodeled():
-                # The place of a reason about one command has its index. So an equal one is about all.
-                if all(part.entry != entry for part in parts):
-                    parts.append(Located(spot, alone[i], entry))
-    return tuple(parts)
+        found = Located(spot, alone, _apart(_entry(alone, event, place, table, i)))
+        yield _Part(found, place.spot, f"{spot}.command")
 
 
-def _is_repeated(repeats: Repeats, hooks: Sequence[Json], read: Sequence[Entry], i: int) -> bool:
-    """Whether the command comes again in the entry, so that this one does not convert.
-
-    A host that runs only the last one compares the text and the condition. Of a host that runs
-    each one, the last that converts stands for all.
-    """
+def _unrepeated(repeats: Repeats, parts: list[_Part]) -> list[_Part]:
+    """The commands of an event, with a binding for only one of those that the host runs once."""
     match repeats:
         case Repeats.LAST_RUNS:
-            return _command_of(hooks[i]) in map(_command_of, hooks[i + 1 :])
+            return [
+                replace(part, found=replace(part.found, entry=_of_once(parts, i)))
+                for i, part in enumerate(parts)
+            ]
         case Repeats.EACH_RUNS:
-            return _bound_command(read[i]) in map(_bound_command, read[i + 1 :])
+            return parts
 
 
-def _command_of(hook: Json) -> tuple[Json, Json] | NoCommand:
-    match hook:
-        case {"type": "command", "command": str(command)}:
-            return command, hook.get("if")
+def _of_once(parts: list[_Part], i: int) -> Entry:
+    """The entry, or that an equal command runs in its place.
+
+    That is the last one. But one that more starts lead to stays, because the others would lose
+    some of them.
+    """
+    one = parts[i].found
+    match one.entry:
+        case Exact(binding=binding) | SpellingOnly(binding=binding) | Respelled(binding=binding):
+            pass
+        case Unmodeled():
+            return one.entry
+    for j, other in enumerate(part.found for part in parts):
+        if j == i or _command_of(one.item) != _command_of(other.item):
+            continue
+        match other.entry:
+            case Exact(binding=second) | SpellingOnly(binding=second) | Respelled(binding=second):
+                mine, its = _selected(binding), _selected(second)
+                again = mine < its or (j > i and not mine > its and not mine.isdisjoint(its))
+            case Unmodeled():
+                again = j > i and one.item.get("matcher") == other.item.get("matcher")
+        if again:
+            return Unmodeled(Feature.REPEATED_COMMAND, parts[i].command)
+    return one.entry
+
+
+def _command_of(raw: JsonObject) -> tuple[Json, Json] | NoCommand:
+    """The text and the condition of the command in a native entry that has only one."""
+    match raw:
+        case {"hooks": [{"type": "command", "command": str(command), **fields}]}:
+            return command, fields.get("if")
         case _:
             return NoCommand.NO_COMMAND
 
 
-def _bound_command(entry: Entry) -> Command | NoCommand:
-    match entry:
-        case Exact(binding=binding) | SpellingOnly(binding=binding) | Respelled(binding=binding):
-            return binding.command
-        case Unmodeled():
-            return NoCommand.NO_COMMAND
+def meets(one: Binding, other: Binding) -> bool:
+    """Whether one event of the host can start both bindings."""
+    return one.event is other.event and not _selected(one).isdisjoint(_selected(other))
+
+
+def _selected(binding: Binding) -> frozenset[Event | Tool | SessionSource]:
+    """What starts a binding. An event without a choice stands for itself."""
+    match binding:
+        case PreTool(tool=tool):
+            return frozenset({tool})
+        case SessionStart(sources=sources):
+            match sources:
+                case OnlySources(members=members):
+                    return frozenset[Event | Tool | SessionSource](members)
+                case EverySource():
+                    # A host can add a source, so this is more than each source by name.
+                    return frozenset[Event | Tool | SessionSource]({*SessionSource, binding.event})
+        case PromptSubmit() | Stop():
+            return frozenset({binding.event})
+
+
+def _stated_once(parts: Iterable[_Part]) -> list[Located]:
+    """The commands without an equal reason in one native entry, which is about all of it.
+
+    The place of a reason about one command has the index of it.
+    """
+    result: list[_Part] = []
+    for part in parts:
+        match part.found.entry:
+            case Unmodeled() as reason:
+                same = (one for one in result if one.native == part.native)
+                if all(one.found.entry != reason for one in same):
+                    result.append(part)
+            case Exact() | SpellingOnly() | Respelled():
+                result.append(part)
+    return [part.found for part in result]
 
 
 def _apart(entry: Entry) -> Entry:
@@ -1464,7 +1524,16 @@ class SplitEvent:
     payload: Payload
 
 
-type Refused = MissingRows | SplitEvent
+@dataclass(frozen=True, slots=True)
+class RepeatedCommand:
+    """The file already has an equal command that one event starts too, and the host would run only
+    one of the two."""
+
+    host: HookHost
+    event: Event
+
+
+type Refused = MissingRows | SplitEvent | RepeatedCommand
 
 
 @dataclass(frozen=True, slots=True)
@@ -1536,6 +1605,7 @@ class Writer:
         self.host: Final = host
         self._table = names(host)
         self._entries: dict[str, list[Json]] = {}
+        self._placed: list[Binding] = []
 
     def add(self, position: int, binding: Binding) -> Placed | Refused:
         """Put a binding after the others. A note names it by the position that the caller gives."""
@@ -1545,8 +1615,20 @@ class Writer:
         event = stated.trigger.event
         if event in self._entries and event != next(reversed(self._entries)):
             return SplitEvent(self.host, binding.event, binding.payload)
+        if self._holds_again(binding):
+            return RepeatedCommand(self.host, binding.event)
+        self._placed.append(binding)
         self._entries.setdefault(event, []).append(_native(stated, self._table.form))
         return Placed(_notes(position, stated.trigger.matcher))
+
+    def _holds_again(self, binding: Binding) -> bool:
+        match self._table.repeats:
+            case Repeats.LAST_RUNS:
+                return any(
+                    one.command == binding.command and meets(one, binding) for one in self._placed
+                )
+            case Repeats.EACH_RUNS:
+                return False
 
     def data(self) -> bytes:
         hooks: JsonObject = dict(self._entries.items())
@@ -1568,7 +1650,7 @@ def render(host: HookHost, bindings: Sequence[Binding]) -> Rendered | Refused:
     """
     writer = Writer(host)
     rows: list[Row] = []
-    split: list[SplitEvent] = []
+    others: list[SplitEvent | RepeatedCommand] = []
     notes: list[CoverageNote] = []
     for position, binding in enumerate(bindings):
         match writer.add(position, binding):
@@ -1576,12 +1658,12 @@ def render(host: HookHost, bindings: Sequence[Binding]) -> Rendered | Refused:
                 notes += found
             case MissingRows(rows=missing):
                 rows += [row for row in missing if row not in rows]
-            case SplitEvent() as refused:
-                split.append(refused)
+            case (SplitEvent() | RepeatedCommand()) as refused:
+                others.append(refused)
     if rows:
         return MissingRows(host, tuple(rows))
-    if split:
-        return split[0]
+    if others:
+        return others[0]
     return Rendered(writer.data(), tuple(notes))
 
 
@@ -1620,7 +1702,7 @@ def normal_form(host: HookHost, data: bytes) -> tuple[Binding, *tuple[Binding, .
         case Rendered(data=written) if written == data:
             first, *others = bindings
             return (first, *others)
-        case Rendered() | MissingRows() | SplitEvent():
+        case Rendered() | MissingRows() | SplitEvent() | RepeatedCommand():
             return NotNormal.OTHER_BYTES
 
 

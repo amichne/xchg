@@ -5,12 +5,18 @@
   "outcomes": [
     {
       "position": 0,
-      "outcome": "DROPPED",
-      "reason": {
-        "type": "UNMODELED",
-        "feature": "REPEATED_COMMAND",
-        "where": "PreToolUse[0].hooks[0].command"
-      }
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "EXACT",
+          "written": "NARROWER"
+        },
+        {
+          "type": "FAILURE_NOT_MEASURED",
+          "ways": "EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL"
+        }
+      ]
     },
     {
       "position": 1,
@@ -38,18 +44,11 @@
     },
     {
       "position": 3,
-      "outcome": "CHANGED",
-      "differences": [
-        {
-          "type": "TOOLS_NOT_PROVEN",
-          "read": "EXACT",
-          "written": "NARROWER"
-        },
-        {
-          "type": "FAILURE_NOT_MEASURED",
-          "ways": "EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL"
-        }
-      ]
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "REPEATED_COMMAND",
+        "event": "PRE_TOOL"
+      }
     }
   ]
 }

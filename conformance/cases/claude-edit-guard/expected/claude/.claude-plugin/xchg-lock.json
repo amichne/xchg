@@ -10,7 +10,7 @@
       "files": {
         ".claude-plugin/plugin.json": "sha256:46cde58f3d33524c1d92b624b8193ecc0446ab0936242a0c405adb2d5b25ae23",
         "hooks/guard.sh": "sha256:97bb5be74cad4a83798adbfd697788e4ff61199c6fa930f26e61503fadc9123c",
-        "hooks/hooks.json": "sha256:02c2359797fa83d80bba832b271773bfc0e9fa280cf97754789eefe2f0873472"
+        "hooks/hooks.json": "sha256:cae2ba2c9c54da5066fc0ab41bc58968e6d8e3e5d4729ba0ae26f1933ecbf724"
       },
       "executables": [
         "hooks/guard.sh"

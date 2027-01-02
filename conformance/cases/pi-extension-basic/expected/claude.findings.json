@@ -20,6 +20,12 @@
   {
     "plugin": "guard-kit",
     "code": "DROPPED",
+    "subject": "hooks/context.json:bindings[1]",
+    "detail": "REPEATED_COMMAND SESSION_START: claude would run only one of this hook and an equal one, so the target file has no such entry"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "DROPPED",
     "subject": "pi.package.pi-subagents",
     "detail": "No claude field holds this pi value"
   },

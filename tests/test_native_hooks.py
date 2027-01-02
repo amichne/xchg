@@ -25,7 +25,7 @@ from xchg.hookbinding import (
     Tool,
 )
 from xchg.hosts import HOSTS
-from xchg.jsonvalue import Rejected, array, load, obj
+from xchg.jsonvalue import Rejected, array, dumps, load, obj
 from xchg.nativehooks import (
     Coverage,
     CoverageDiffers,
@@ -861,27 +861,75 @@ def test_a_file_of_another_shape_rejects(host: HookHost, document: bytes, code: 
     assert host.value in rejection.value.message
 
 
-@pytest.mark.parametrize("host", [CLAUDE, CODEX])
-def test_only_the_last_of_equal_commands_in_an_entry_is_a_binding(host: HookHost) -> None:
-    """Claude runs the last one, and Codex runs each one. No binding says how often."""
+def test_only_the_last_of_equal_commands_in_an_entry_is_a_binding_of_claude() -> None:
     first = Unmodeled(Feature.REPEATED_COMMAND, "Stop[0].hooks[0].command")
-    found = parse(host, grouped("Stop", run("same", timeout=1), run("other"), run("same")))
-    assert found == (first, *parse(host, grouped("Stop", run("other"), run("same"))))
+    found = parse(CLAUDE, grouped("Stop", run("same", timeout=1), run("other"), run("same")))
+    assert found == (first, *parse(CLAUDE, grouped("Stop", run("other"), run("same"))))
 
 
-def test_an_earlier_command_converts_when_the_last_one_cannot_and_the_host_runs_both() -> None:
-    hooks = grouped("Stop", run("same"), run("same", other=1))
-    last = Unmodeled(Feature.EXTRA_FIELD, "Stop[0].hooks[1].other")
-    first = Unmodeled(Feature.REPEATED_COMMAND, "Stop[0].hooks[0].command")
-    assert parse(CLAUDE, hooks) == (first, last)
-    assert parse(CODEX, hooks) == (*parse(CODEX, grouped("Stop", run("same"), run("x")))[:1], last)
+def test_codex_runs_each_of_equal_commands() -> None:
+    found = parse(CODEX, grouped("Stop", run("same"), run("other"), run("same")))
+    assert [type(entry) for entry in found] == [SpellingOnly] * 3
 
 
-def test_two_spellings_of_the_root_give_equal_commands_where_the_host_expands_both() -> None:
-    hooks = grouped("Stop", run('"${PLUGIN_ROOT}/a"'), run('"${CLAUDE_PLUGIN_ROOT}/a"'))
-    found = parse(CODEX, hooks)
-    assert found[0] == Unmodeled(Feature.REPEATED_COMMAND, "Stop[0].hooks[0].command")
-    assert [type(entry) for entry in found[1:]] == [SpellingOnly]
+REPEATED = Unmodeled(Feature.REPEATED_COMMAND, "PreToolUse[0].hooks[0].command")
+
+
+def entries(event: str, *groups: tuple[str | None, JsonObject]) -> bytes:
+    """One native entry for each matcher and command. None is an entry without a matcher."""
+    native: list[Json] = [
+        {**({} if matcher is None else {"matcher": matcher}), "hooks": [hook]}
+        for matcher, hook in groups
+    ]
+    return dumps({"hooks": {event: native}})
+
+
+def kinds(host: HookHost, data: bytes) -> list[str]:
+    return [
+        entry.feature if isinstance(entry, Unmodeled) else "binding" for entry in parse(host, data)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("event", "first", "last", "expected"),
+    [
+        ("Stop", None, None, ["REPEATED_COMMAND", "binding"]),
+        ("PreToolUse", "Bash", "Bash", ["REPEATED_COMMAND", "binding"]),
+        ("PreToolUse", "Bash", "^Bash$", ["REPEATED_COMMAND", "binding"]),
+        ("PreToolUse", "Bash", "Edit|Write", ["binding", "binding"]),
+        ("SessionStart", "startup", "startup|resume", ["REPEATED_COMMAND", "binding"]),
+        ("SessionStart", "startup|resume", "resume", ["binding", "REPEATED_COMMAND"]),
+        ("SessionStart", None, "startup|resume", ["binding", "REPEATED_COMMAND"]),
+        ("SessionStart", "startup|resume", "resume|clear", ["REPEATED_COMMAND", "binding"]),
+        ("SessionStart", "startup", None, ["REPEATED_COMMAND", "binding"]),
+        ("SessionStart", "startup", "resume", ["binding", "binding"]),
+        # The last one runs for a shell command too. So the first one still starts once there.
+        ("PreToolUse", "Bash", None, ["binding", "MATCHER"]),
+    ],
+)
+def test_one_of_equal_commands_that_one_event_can_start_is_a_binding_of_claude(
+    event: str, first: str | None, last: str | None, expected: list[str]
+) -> None:
+    data = entries(event, (first, run("same", timeout=1)), (last, run("same")))
+    assert kinds(CLAUDE, data) == expected
+
+
+def test_the_last_of_equal_commands_counts_when_no_binding_states_it() -> None:
+    data = entries("PreToolUse", ("Bash", run("same")), ("Bash", run("same", other=1)))
+    assert parse(CLAUDE, data) == (
+        REPEATED,
+        Unmodeled(Feature.EXTRA_FIELD, "PreToolUse[1].hooks[0].other"),
+    )
+
+
+def test_codex_runs_equal_commands_of_two_entries_and_each_one_converts() -> None:
+    data = entries("Stop", (None, run("same")), (None, run("same")))
+    assert kinds(CODEX, data) == ["binding", "binding"]
+
+
+def test_equal_commands_for_two_events_are_two_hooks() -> None:
+    data = dumps({"hooks": {name: [{"hooks": [run("same")]}] for name in ("Stop", "SessionStart")}})
+    assert kinds(CLAUDE, data) == ["binding", "binding"]
 
 
 def test_equal_commands_with_another_condition_are_two_hooks() -> None:

@@ -2145,7 +2145,8 @@ Claude and Codex with the payload only, because both can list the two sources. A
 belongs to a spelling of its event, so a tool before whose call the host never sends the payload is
 named beside that payload. A file states each spelling of an event once, so entries of one spelling
 around another one do not fit into a file in their order. `render` refuses them with `SplitEvent`,
-which names the event and its payload. The two spellings of one event on Copilot are two keys, so a
+which names the event and its payload. It refuses a command that an equal one before it already has for the same
+event on Claude with `RepeatedCommand`. The two spellings of one event on Copilot are two keys, so a
 file can hold both.
 
 `translate` in `src/xchg/hooktranslate.py` takes a source host, a target host, and the source file.
@@ -2157,7 +2158,7 @@ position. One entry that the target cannot hold does not stop the others:
 | `Same` | The target file holds the entry, and the table states no difference in its meaning |
 | `Changed` | The target file holds the entry, but its hook can do something else there; `differences` has at least one of those below |
 | `Dropped` with `Unmodeled` | `parse` found no binding for the entry, and the reason names the feature |
-| `Dropped` with `NotWritten` | The target cannot hold a needed part of the binding, and the reason has the whole refusal, such as each missing row |
+| `Dropped` with `NotWritten` | The target cannot hold a needed part of the binding, and the reason has the whole refusal, such as each missing row or a command that Claude would run once |
 
 | Difference | Meaning |
 | --- | --- |
@@ -2590,7 +2591,7 @@ with the place of the entry:
 | `Same` | none | none |
 | `Changed` | `REWRITTEN` | each difference by its code, with its values |
 | `Dropped` with `Unmodeled` | `DROPPED` | `UNMODELED` and the feature; the subject names the part |
-| `Dropped` with `NotWritten` | `DROPPED` | `MISSING_ROWS` and each row, or `SPLIT_EVENT` and the event |
+| `Dropped` with `NotWritten` | `DROPPED` | `MISSING_ROWS` and each row, or `SPLIT_EVENT` or `REPEATED_COMMAND` and the event |
 
 The codes are those of `case.json` in `conformance/hooks/translations`. A command that names the
 root variable gets the target's spelling, and the file has a `REWRITTEN` finding for that.
@@ -2670,23 +2671,30 @@ These limits apply:
   `PreToolUse` entry in the [tool-hook cases](#a-hook-that-fails-before-a-tool) on 2027-01-02. In the cases
   one command passes and the other blocks. No run covers two that answer with different JSON. The hook file
   itself stays a file in the IR, because `render` would write another layout.
-- Of equal commands in one entry at most one converts, also when they have another timeout or status. Each
-  other one is `UNMODELED REPEATED_COMMAND`. From Claude it is the last one, and when that one has no binding, none
-  converts. From Codex it is the last one that has a binding, and two spellings of the root variable are one
-  command. Another `if` makes another hook. These are runs by hand with
+- Equal commands for one event are one hook where the host runs them once. These are runs by hand with
   `bin/live` on 2027-01-02, with two equal commands for each of the four modeled events, in one entry and in
   two:
 
   | Host | The equal commands that ran |
   | --- | --- |
-  | Claude Code 2.1.358 | the last one, in one entry and in two |
+  | Claude Code 2.1.358 | the last one that the event starts, in one entry and in two |
   | Codex 0.180.0 | each one |
   | Copilot 1.0.129 and Pi 1.12.0, which got an entry or a binding for each | each one |
 
   That it is the last one is from `PreToolUse` with the timeouts 1 and 60 in both orders and a command that
-  takes 4 seconds. So a conversion of one Claude entry runs what Claude runs, and one of a Codex entry loses
-  the repeated runs, with the finding. Equal commands in two entries convert without this rule and without a finding: from Claude they
-  run twice on another host, and to Claude they run once.
+  takes 4 seconds. With the matchers `Bash` and `Bash|Edit`, or `startup` and `startup|resume`, one event starts
+  both and the last one ran. With `Bash` and `Edit` both stay. Another timeout or status makes no second hook, and another
+  `if` does.
+
+  From Claude, a command that an equal one replaces is `UNMODELED REPEATED_COMMAND`, also when the last one has no
+  binding. One difference stays: of two sets of session sources the larger one converts, whichever is last, because
+  the other one would lose starts. When each set has a source that the other one lacks, the last one converts.
+  To Claude, the file has the first of equal commands, and each later one is dropped with `REPEATED_COMMAND`,
+  because Claude would leave one out without a word. Codex, Copilot and Pi get each command of another host than
+  Claude as often as it is stated.
+
+  xchg compares the commands of one hook file of Claude. No run covers equal commands of two hook files or of two
+  plugins, and both convert.
 - `Same` has no finding, although the translator writes its own layout and the target's spelling of
   each matcher.
 - A stored hook file that the source does not register is copied, unless the target would load it.
@@ -2961,7 +2969,7 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 89 | 81 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `UNKNOWN_EVENT` 3 |
+| Claude | 88 | 78 | `EXTRA_FIELD` 3, `REPEATED_COMMAND` 2, `ROOT_VARIABLE` 2, `UNKNOWN_EVENT` 3 |
 | Codex | 65 | 57 | `EXTRA_FIELD` 7, `UNKNOWN_EVENT` 1 |
 | Copilot | 43 | 41 | `POWERSHELL` 2 |
 
@@ -2987,8 +2995,8 @@ The files that reject are not in these totals.
 | `claude-entry-hooks/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-entry-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-entry-hooks-path-without-json/input/kit/hooks/hooks.json` | 1 | 1 | none |
-| `claude-hooks-to-pi/expected/claude/plugins/guard-kit/hooks/hooks.json` | 7 | 6 | `UNKNOWN_EVENT` 1 |
-| `claude-hooks-to-pi/input/plugins/guard-kit/hooks/hooks.json` | 7 | 6 | `UNKNOWN_EVENT` 1 |
+| `claude-hooks-to-pi/expected/claude/plugins/guard-kit/hooks/hooks.json` | 7 | 5 | `REPEATED_COMMAND` 1, `UNKNOWN_EVENT` 1 |
+| `claude-hooks-to-pi/input/plugins/guard-kit/hooks/hooks.json` | 7 | 5 | `REPEATED_COMMAND` 1, `UNKNOWN_EVENT` 1 |
 | `claude-stored-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/claude/plugins/compass/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/codex/agent-tools/hooks/hooks.json` | 1 | 1 | none |
@@ -3089,7 +3097,7 @@ The files that reject are not in these totals.
 | `pi-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `pi-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `pi-basic/expected/copilot/.github/plugin/craft/hooks.json` | 1 | 1 | none |
-| `pi-extension-basic/expected/claude/plugins/guard-kit/hooks/hooks.json` | 6 | 6 | none |
+| `pi-extension-basic/expected/claude/plugins/guard-kit/hooks/hooks.json` | 5 | 5 | none |
 | `pi-extension-basic/expected/codex/.agents/plugins/guard-kit/hooks/context.json` | 4 | 4 | none |
 | `pi-extension-basic/expected/codex/.agents/plugins/guard-kit/hooks/guard.json` | 2 | 2 | none |
 | `pi-extension-basic/expected/copilot/.github/plugin/guard-kit/hooks.json` | 6 | 6 | none |

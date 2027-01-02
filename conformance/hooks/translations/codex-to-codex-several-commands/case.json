@@ -5,12 +5,14 @@
   "outcomes": [
     {
       "position": 0,
-      "outcome": "DROPPED",
-      "reason": {
-        "type": "UNMODELED",
-        "feature": "REPEATED_COMMAND",
-        "where": "PreToolUse[0].hooks[0].command"
-      }
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "EXACT",
+          "written": "NOT_STATED"
+        }
+      ]
     },
     {
       "position": 1,

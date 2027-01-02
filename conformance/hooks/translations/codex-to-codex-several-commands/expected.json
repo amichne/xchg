@@ -6,6 +6,15 @@
         "hooks": [
           {
             "type": "command",
+            "command": "\"${PLUGIN_ROOT}/hooks/first.sh\""
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
             "command": "\"${PLUGIN_ROOT}/hooks/second.sh\"",
             "timeout": 5
           }

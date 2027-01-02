@@ -48,6 +48,7 @@ from xchg.nativehooks import (
     NoTool,
     Placed,
     Rendered,
+    RepeatedCommand,
     Respelled,
     SpellingOnly,
     SplitEvent,
@@ -514,7 +515,7 @@ def place(writer: Writer, position: int, binding: Binding) -> Held | Refused:
     match writer.add(position, binding):
         case Placed(notes=notes):
             return Held(reduced, notes)
-        case SplitEvent() as refused:
+        case (SplitEvent() | RepeatedCommand()) as refused:
             return refused
         case MissingRows(rows=rows) as refused:
             for row in rows:
@@ -528,7 +529,7 @@ def place(writer: Writer, position: int, binding: Binding) -> Held | Refused:
     match writer.add(position, reduced.binding):
         case Placed(notes=notes):
             return Held(reduced, notes)
-        case MissingRows() | SplitEvent() as refused:
+        case (MissingRows() | SplitEvent() | RepeatedCommand()) as refused:
             return refused
 
 
@@ -624,7 +625,7 @@ def _put(
     failure: SameFailure | FailureDifference,
 ) -> _Put | _Lost:
     match _held(target, position, entry.binding):
-        case MissingRows() | SplitEvent() as refused:
+        case (MissingRows() | SplitEvent() | RepeatedCommand()) as refused:
             return _Lost(Dropped(position, NotWritten(entry, refused)))
         case Held(reduced=reduced, notes=notes):
             side = target.host if isinstance(target, Writer) else target
@@ -927,6 +928,7 @@ class ReasonCode(StrEnum):
     UNMODELED = "UNMODELED"
     MISSING_ROWS = "MISSING_ROWS"
     SPLIT_EVENT = "SPLIT_EVENT"
+    REPEATED_COMMAND = "REPEATED_COMMAND"
 
 
 class RowCode(StrEnum):
@@ -1057,6 +1059,8 @@ def _encoded_refusal(refused: Refused) -> JsonObject:
                 "event": event.value,
                 "payload": payload.value,
             }
+        case RepeatedCommand(event=event):
+            return {"type": ReasonCode.REPEATED_COMMAND.value, "event": event.value}
 
 
 def _encoded_row(row: Row) -> JsonObject:
@@ -1107,7 +1111,7 @@ class SourceBindings:
 def _own(side: HookSide, binding: Binding, where: str) -> Exact:
     """A binding as its own side has it, with the coverage of the matcher that the side writes."""
     match _stated_by(side, binding):
-        case MissingRows() | SplitEvent() as refused:
+        case (MissingRows() | SplitEvent() | RepeatedCommand()) as refused:
             raise Rejected(
                 "UNSUPPORTED_HOOK_ORIGIN",
                 f"{where}: {side.value} cannot load this hook: {_shown_refusal(refused)}",
@@ -1483,8 +1487,8 @@ def _shown_reason(reason: Unmodeled | NotWritten) -> str:
     match reason:
         case Unmodeled(feature=Feature.REPEATED_COMMAND as feature):
             return (
-                f"{ReasonCode.UNMODELED} {feature}: this command comes again in the entry, and "
-                "at most one of them converts"
+                f"{ReasonCode.UNMODELED} {feature}: the source runs equal "
+                "commands for one event only once, and this one does not convert"
             )
         case Unmodeled(feature=feature):
             return (
@@ -1504,6 +1508,11 @@ def _shown_refusal(refused: Refused) -> str:
             return (
                 f"{ReasonCode.SPLIT_EVENT} {event} {payload}: the hooks before this one are "
                 "for the same event and then for another one"
+            )
+        case RepeatedCommand(host=host, event=event):
+            return (
+                f"{ReasonCode.REPEATED_COMMAND} {event}: {host.value} would run only one of this "
+                "hook and an equal one"
             )
 
 

@@ -93,15 +93,17 @@ def hook_file(hooks: Json) -> bytes:
 
 
 def test_check_says_that_only_the_last_of_equal_commands_can_convert(tmp_path: Path) -> None:
+    source = tmp_path / "input"
+    _ = shutil.copytree(CASES / "claude-basic/input", source)
     hook: Json = {"type": "command", "command": "true"}
-    data = hook_file({"Stop": [{"hooks": [hook, hook]}]})
-    source = codex_tree(tmp_path, "hooks/session.hooks.json", data)
-    found = [f for f in check(HOSTS["codex"], source).findings if f.code is Code.UNREAD]
+    (file,) = source.rglob("hooks.json")
+    _ = file.write_bytes(hook_file({"Stop": [{"hooks": [hook]}, {"hooks": [hook]}]}))
+    found = [f for f in check(HOSTS["claude"], source).findings if f.code is Code.UNREAD]
     assert [(f.subject, f.detail) for f in found] == [
         (
-            "hooks/session.hooks.json:Stop[0].hooks[0].command",
-            "UNMODELED REPEATED_COMMAND: this command comes again in the entry, and at most one of "
-            "them converts",
+            "hooks/hooks.json:Stop[0].hooks[0].command",
+            "UNMODELED REPEATED_COMMAND: the host runs equal commands for one event only once, "
+            "and this one does not convert",
         )
     ]
 

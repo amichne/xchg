@@ -93,8 +93,8 @@ class _Unread:
     def finding(self) -> Finding:
         if self.reason.feature is Feature.REPEATED_COMMAND:
             detail = (
-                f"{ReasonCode.UNMODELED} {self.reason.feature}: this command comes again in the "
-                "entry, and at most one of them converts"
+                f"{ReasonCode.UNMODELED} {self.reason.feature}: the host runs equal "
+                "commands for one event only once, and this one does not convert"
             )
             return Finding(self.plugin, Code.UNREAD, self.subject, detail)
         what = f"{ReasonCode.UNMODELED} {self.reason.feature}: xchg does not model this"

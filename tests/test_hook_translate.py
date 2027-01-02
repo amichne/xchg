@@ -73,11 +73,13 @@ from xchg.nativehooks import (
     NoRow,
     NoTool,
     Rendered,
+    RepeatedCommand,
     Respelled,
     SplitEvent,
     ToolWithPayload,
     Unmodeled,
     Writer,
+    meets,
     names,
     parse,
     render,
@@ -125,7 +127,7 @@ def several(random: Random, *pools: list[Sample]) -> list[Sample]:
 def _numbered(hook: Json, i: int) -> Json:
     """The hook with a command of its own, because equal ones in an entry are one hook."""
     fields = obj(hook, "hook")
-    return {**fields, "command": f"{fields['command']} #{i}"} if "command" in fields else fields
+    return {**fields, "command": f"{fields['command']} {i}"} if "command" in fields else fields
 
 
 def samples(host: HookHost) -> list[list[Sample]]:
@@ -238,13 +240,17 @@ def test_every_entry_has_one_outcome_at_its_position(source: HookHost, target: H
 def test_an_entry_is_dropped_exactly_when_the_target_lacks_a_needed_row(
     source: HookHost, target: HookHost
 ) -> None:
-    """The reason names every missing part, and an event of a file never splits another one."""
-    refused = 0
+    """The reason names every missing part, and an event of a file never splits another one.
+
+    Claude runs equal commands for one event once, so its file has only the first of them.
+    """
+    refused = repeated = 0
     for data in FILES[source]:
         entries = parse(source, data)
         outcomes = outcomes_of(translate(source, target, data))
         reasons = {found.position: found.reason for found in outcomes if isinstance(found, Dropped)}
         expected: dict[int, Unmodeled | NotWritten] = {}
+        placed: list[Binding] = []
         for position, entry in enumerate(entries):
             if isinstance(entry, Unmodeled):
                 expected[position] = entry
@@ -254,8 +260,17 @@ def test_an_entry_is_dropped_exactly_when_the_target_lacks_a_needed_row(
                 # Only the payload of Copilot is needed and missing, and no file of Copilot names a
                 # source or a status. So no case can state a reason with an optional part in it.
                 assert not any(map(is_optional, rows))
+            elif target is CLAUDE and any(
+                one.command == entry.binding.command and meets(one, entry.binding) for one in placed
+            ):
+                refusal = RepeatedCommand(CLAUDE, entry.binding.event)
+                expected[position] = NotWritten(entry, refusal)
+                repeated += 1
+            else:
+                placed.append(entry.binding)
         assert reasons == expected
     assert bool(refused) is ((source, target) in {(COPILOT, CLAUDE), (COPILOT, CODEX)})
+    assert bool(repeated) is (target is CLAUDE and source is not CLAUDE)
 
 
 @pytest.mark.parametrize(("source", "target"), PAIRS)
