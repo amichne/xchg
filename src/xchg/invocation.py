@@ -10,7 +10,7 @@ that a skill's host-neutral sidecar states with the one that its host reads.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
 from xchg import blockyaml, frontmatter
@@ -21,7 +21,7 @@ from xchg.jsonvalue import Rejected
 from xchg.paths import File
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Container, Mapping
 
 SKILL_FILE = "SKILL.md"
 OPENAI_FILE = "agents/openai.yaml"
@@ -32,6 +32,28 @@ DISABLE_MODEL = "disable-model-invocation"
 USER_INVOCABLE = "user-invocable"
 POLICY = "policy"
 ALLOW_IMPLICIT = "allow_implicit_invocation"
+
+
+@dataclass(frozen=True, slots=True)
+class StatesSkill:
+    """A path that is for the facts of the skill in this directory."""
+
+    directory: str
+
+
+class StatesNoSkill(Enum):
+    """The path is beside no skill, or not at a place where xchg or a host reads its facts."""
+
+    STATES_NO_SKILL = "STATES_NO_SKILL"
+
+
+def stated_skill(path: str, files: Container[str]) -> StatesSkill | StatesNoSkill:
+    """The skill whose facts are read at a path. It can be one that no component names."""
+    for name in STATING_FILES:
+        directory = path.removesuffix(f"/{name}")
+        if directory != path and f"{directory}/{SKILL_FILE}" in files:
+            return StatesSkill(directory)
+    return StatesNoSkill.STATES_NO_SKILL
 
 
 class Encoding(StrEnum):
