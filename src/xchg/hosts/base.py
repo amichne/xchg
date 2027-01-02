@@ -17,6 +17,7 @@ from xchg import (
     copilotheader,
     headerkey,
     hookformat,
+    inlineservers,
     invocation,
     lock,
     mcpservers,
@@ -31,6 +32,7 @@ from xchg.agenttools import EmptyList, NoAgentFile, ToolTable
 from xchg.claudehooks import InlineHooks, Manifest, NoInlineHooks, NoManifest
 from xchg.discovery import (
     CLAUDE_HOOKS,
+    CLAUDE_MCP,
     CODEX_MCP,
     COPILOT_AGENT_PLUGINS_HOOKS,
     COPILOT_AGENTS,
@@ -99,6 +101,7 @@ from xchg.hostservers import (
 )
 from xchg.hostservers import read as read_servers
 from xchg.hostservers import write as write_server
+from xchg.inlineservers import Inline, NotInline
 from xchg.invocation import Encoding
 from xchg.ir import (
     Agent,
@@ -163,7 +166,7 @@ from xchg.skillfacts import SkillFacts
 from xchg.yamltext import Missing, Text, Unread
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Container, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
     from collections.abc import Set as AbstractSet
     from pathlib import Path
 
@@ -646,6 +649,8 @@ class Builder:
     market: Marketplace
     files: dict[str, File] = field(default_factory=dict[str, File])
     findings: list[Finding] = field(default_factory=list[Finding])
+    lifted: dict[str, File] = field(default_factory=dict[str, File])
+    """The `.mcp.json` of each plugin that `plugins` changed, by its name."""
     places: dict[str, Place] = field(init=False)
     """The place of each plugin that has files, by its name."""
 
@@ -667,6 +672,43 @@ class Builder:
             raise Rejected(
                 "OUTPUT_CONFLICT", f"{name} goes to {inner}, which is in {outer}, for {holder}"
             )
+
+    def plugins(self, root: Path) -> Iterator[Plugin]:
+        """Each plugin, with the servers that its manifest states in an MCP file."""
+        for plugin in self.market.plugins:
+            yield self._with_server_file(plugin, root)
+
+    def _with_server_file(self, plugin: Plugin, root: Path) -> Plugin:
+        """A plugin of another host whose `.mcp.json` has each server that the host starts."""
+        origin = CONVENTIONS.get(self.market.origin)
+        if origin is None or origin == self.target or not isinstance(plugin.source, LocalSource):
+            return plugin
+        part = _servers_part(plugin, origin)
+        fields = section(plugin.extensions, origin.name, part) or {}
+        value = fields.get(SERVERS)
+        if not isinstance(origin.hook_host, HookHost) or not isinstance(value, dict | list):
+            return plugin
+        files = read_tree(root, plugin.source.path)
+        if not _can_hold_inline(plugin, origin, fields, files):
+            return plugin
+        subject = f"{origin.name}.{part}.{SERVERS}"
+        match inlineservers.inline(origin.hook_host, subject, value, files):
+            case NotInline():
+                return plugin
+            case Inline(document=document, passed=passed):
+                self.lifted[plugin.name] = File(dumps(document), 0o644)
+        detail = f"{self.target.name} does not read this field, so {CLAUDE_MCP} has its servers"
+        self.note(plugin.name, Code.REWRITTEN, subject, detail)
+        for each in passed:
+            self.note(plugin.name, each.code, each.subject, each.reason)
+        sections = obj(plugin.extensions[origin.name], origin.name)
+        kept: JsonObject = {**sections, part: without(fields, {SERVERS})}
+        added = () if plugin.of(Mcp) else (Mcp("mcp", CLAUDE_MCP),)
+        return replace(
+            plugin,
+            components=(*plugin.components, *added),
+            extensions={**plugin.extensions, origin.name: kept},
+        )
 
     def _place(self, plugin: Plugin) -> Place:
         """Decide the place, and report an authored one that the target cannot name."""
@@ -796,6 +838,8 @@ class Builder:
         """
         if isinstance(plugin.source, LocalSource):
             tree = read_tree(root, plugin.source.path)
+            lifted = self.lifted.get(plugin.name)
+            tree = tree if lifted is None else {**tree, CLAUDE_MCP: lifted}
         elif isinstance(plugin.source, ComposedSource):
             tree = _compose(plugin, root, self.target.name)
             self._note_other_files(plugin)
@@ -2308,6 +2352,34 @@ def section(extensions: JsonObject, host: str, name: str) -> JsonObject | None:
         return None
     value = sections.get(name)
     return value if isinstance(value, dict) else None
+
+
+def _servers_part(plugin: Plugin, origin: Convention) -> str:
+    """The section of an extension whose `mcpServers` the host reads."""
+    alone = origin == CLAUDE and claude_manifest(plugin) is NoManifest.NO_MANIFEST
+    return "entry" if alone else "manifest"
+
+
+def _can_hold_inline(
+    plugin: Plugin, origin: Convention, fields: JsonObject, files: Mapping[str, File]
+) -> bool:
+    """Whether `.mcp.json` can have the inline servers, and the IR does not contradict them.
+
+    The file cannot hold hooks too, because Codex starts none beside servers.
+    """
+    if CLAUDE_MCP in hook_paths(plugin):
+        return False
+    paths = {mcp.path for mcp in plugin.of(Mcp)}
+    match origin.name:
+        case HostName.CLAUDE:
+            return paths == ({CLAUDE_MCP} if CLAUDE_MCP in files else set())
+        case HostName.CODEX:
+            return not paths
+        case HostName.COPILOT:
+            legacy = mcp_place(HostName.COPILOT, fields) is McpPlace.DEFAULT
+            return legacy and paths <= {CLAUDE_MCP}
+        case HostName.AMP | HostName.PI:
+            return False
 
 
 def claude_manifest(plugin: Plugin) -> Manifest:

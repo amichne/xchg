@@ -1,0 +1,24 @@
+{
+  "mcpServers": {
+    "program": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/servers/serve",
+      "args": [
+        "program"
+      ],
+      "env": {
+        "XCHG_LIVE_LOG": "${XCHG_LIVE_LOG}"
+      }
+    },
+    "stored": {
+      "type": "stdio",
+      "command": "sh",
+      "args": [
+        "-c",
+        "basename \"`pwd`\" | sed \"s/work/stored-in-session/\" >> \"`printenv XCHG_LIVE_LOG`.served\"; cat"
+      ],
+      "env": {
+        "XCHG_LIVE_LOG": "${XCHG_LIVE_LOG}"
+      }
+    }
+  }
+}

@@ -12,7 +12,7 @@ from dataclasses import replace
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from xchg import agentlist, agenttools, claudehooks
+from xchg import agentlist, agenttools, claudehooks, inlineservers
 from xchg.agentlist import AGENTS, AgentList, Fate
 from xchg.claudehooks import Manifest, NoManifest
 from xchg.discovery import (
@@ -288,7 +288,7 @@ class Claude:
             catalog["metadata"] = {"description": market.description}
         build.dropped("", market.extensions, Redundant())
         entries: list[Json] = []
-        for plugin in market.plugins:
+        for plugin in build.plugins(root):
             entry = self._project_plugin(build, market, plugin, root)
             if entry is not None:
                 entries.append(entry)
@@ -387,6 +387,14 @@ def _admit_installed(name: str, manifest: Manifest, entry: JsonObject) -> None:
             "UNSUPPORTED_SERVERS",
             f"{name}: Claude installs no plugin whose 'mcpServers' is the path {servers!r}. It "
             "takes a path as './servers.json'",
+        )
+    stated = entry if isinstance(manifest, NoManifest) else manifest
+    wrong = inlineservers.refused(stated.get("mcpServers"))
+    if wrong is not None:
+        raise Rejected(
+            "UNSUPPORTED_SERVERS",
+            f"{name}: Claude installs no plugin whose 'mcpServers' has the server {wrong!r}, "
+            "because it cannot start that one",
         )
 
 

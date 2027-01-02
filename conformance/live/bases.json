@@ -129,6 +129,48 @@
     },
     {
       "host": "claude",
+      "case": "claude-inline-servers",
+      "basis": "sha256:da348c20327bedd087e4cf3e8140b317a8d73eabf06141118ee7d00010561bf0",
+      "frame": {
+        "marketplace": "sha256:a2f533e2d75fcb6046b13bf3147c487c65ddd032c148743808952ad63c9763bf",
+        "entry": "sha256:6c3206b67bcb5b00fa50d1a8a6ce86a7e8dba56a19e1ee3a0ae8ccd74dc97454",
+        "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
+        "hooks": "sha256:b687c34f24d26989c83babde76dd0138cb6d80ae87d302f3e76ad6362c667165",
+        "files": "sha256:e8721cdb006dae463d36a39ddddba193d309a17f703309cf646297cb6143d1fe"
+      },
+      "proves": [
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_DEFAULT_PLACE"
+          ],
+          "manifest": "NOT_NAMED",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:79f009f7fa6f2c49f08aff67470aa6156ba28d5e74889bcafdbacfefdde298dc"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_DEFAULT_PLACE"
+          ],
+          "manifest": "NOT_NAMED",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:72b29e57448e8029913787ffaf8ffd44cce44ec57d2a40e34c5b5c25bf70c1d9"
+        }
+      ]
+    },
+    {
+      "host": "claude",
       "case": "claude-mcp-servers",
       "basis": "sha256:e6abd7802ffdd199c78cfb2d4f5da1c6c85abb7f27fec2da1c89460df91cfe63",
       "frame": {
@@ -880,6 +922,48 @@
             }
           ],
           "form": "sha256:285169fb86b962e422585cedba73e02788feba9548a97a7a5a018db2d4f113b8"
+        }
+      ]
+    },
+    {
+      "host": "codex",
+      "case": "claude-inline-servers",
+      "basis": "sha256:57f0989026b82a34332fe2bc174c0e511e7114fe438cdc6ac050259de8fd0d41",
+      "frame": {
+        "marketplace": "sha256:5542084ef5502a32325ab337dfbddf4e5833fcfa387fc9264b3d2bdc999fd5af",
+        "entry": "sha256:83d63e69155c23525f67a30d0e6e76d82de6329b569a044c6d9885142b5b850f",
+        "manifest": "sha256:cc490ae781d2bbc7dc544353c35e37596f77de20600fda5cc002cca985440946",
+        "hooks": "sha256:445c886018e8444e1f8ccdf3216b3cebed80fefa1e91374c4dd4127cd0b4ac8d",
+        "files": "sha256:e8721cdb006dae463d36a39ddddba193d309a17f703309cf646297cb6143d1fe"
+      },
+      "proves": [
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED"
+          ],
+          "manifest": "PATH_LIST",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:b8bf6d11f13af19724c8dd2203892fcf39946acd9516e133a51d3fa579ac2bba"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED"
+          ],
+          "manifest": "PATH_LIST",
+          "files": [
+            {
+              "place": "hooks/hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:e58433cc34cf64855a46e6d0169cf3eea28bcfbba9417c2bb6764af948c29a16"
         }
       ]
     },
@@ -1757,6 +1841,50 @@
             }
           ],
           "form": "sha256:d6940de3aff13e7d9fbf6d3ee22f139c8fb53396a3bb17de781a7a2ece59890e"
+        }
+      ]
+    },
+    {
+      "host": "copilot",
+      "case": "claude-inline-servers",
+      "basis": "sha256:888f9867b3ad7fe7f3cd05d310b23cd98b44a014748a113f9056b843c56b48b5",
+      "frame": {
+        "marketplace": "sha256:fc23ff9639d2ceed61a62832318903caf73dc46b459a5abba9306d76ab413cbb",
+        "entry": "sha256:fab7477c0ebbe73dae795861ca57bb31d1bc5fdf27af1747e35f5dd9a2896254",
+        "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
+        "hooks": "sha256:9b384dfaf19def0be82b06a84e9510637b500e8fe48b6bdab7a45072af78846c",
+        "files": "sha256:0f3a009d105408a373397035d2fd95b63fe433b849b40d6d89871f4708747dfb"
+      },
+      "proves": [
+        {
+          "event": "SESSION_START",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:b1ddde15150b027f38453bab82dcc2269886253854cdf8fa2774e2d5abea3146"
+        },
+        {
+          "event": "STOP",
+          "places": [
+            "HOOKS_DEFAULT_PLACE_NAMED",
+            "HOOKS_SNAKE_CASE_EVENTS"
+          ],
+          "manifest": "ONE_PATH",
+          "files": [
+            {
+              "place": "hooks.json",
+              "state": "LOADED"
+            }
+          ],
+          "form": "sha256:d7ee5b6aa464571923712e0f3f8f27e05d196e59f5204d6cc994113e25786792"
         }
       ]
     },

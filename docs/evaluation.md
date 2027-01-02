@@ -1667,7 +1667,8 @@ wins over an earlier one. An entry of the named file that Claude cannot start, s
 empty one, does not win: the server of `.mcp.json` started in each of ten runs. The others are an entry
 that is a number, an empty command, `args` that are a text, a number in `env`, and the types `odd`, `local`, and `websocket`. The types
 `ws`, `sse-ide`, `ws-ide`, `sdk`, and `claudeai-proxy` do win, in one run each on 2027-01-02. xchg models none of these five,
-so a server with one is `DROPPED`, and so is the server of `.mcp.json` with its name. Codex starts one server for each name in
+so a server with one is `DROPPED`, and so is the server of `.mcp.json` with its name. The same holds for an empty `url` with
+the type `http` or `sse`, also in one run each. Codex starts one server for each name in
 the whole session, also across plugins.
 
 So the IR has an `MCP` component for `.mcp.json` and for the file that the manifest names, when the host starts it.
@@ -1677,7 +1678,8 @@ Claude's `.mcp.json` comes first. Claude passes over a named file that is absent
 not name it, and a projection to the same host then adds no field.
 
 - **To Claude or Copilot.** They would start a `.mcp.json` that Codex does not start, and no manifest keeps them from that. So the
-  projection rejects with `STORED_SERVERS`. Remove the file, or name it in the manifest.
+  projection rejects with `STORED_SERVERS`. Remove the file, or name it in the manifest. With an object in the manifest it
+  does not reject, because the output then has the servers of the object in that file.
 - **From Claude to Codex or Copilot.** They start one MCP file. When Claude starts two, `.mcp.json` of the output gets the
   servers of both. A name in both is the server of the named file, also when that server cannot run on the target and is
   `DROPPED`. When Claude cannot start the one of the named file, it is the server of `.mcp.json`. A `REWRITTEN` finding says where
@@ -1691,9 +1693,46 @@ An IR document of Claude, Codex, or Copilot without a component for a `.mcp.json
 `STORED_SERVERS` too. A composed plugin has no origin that starts its files, so it rejects only for a target that would start
 the file, which is Claude, Codex, or Copilot. Add an `MCP` component for the file.
 
-Inline servers and a list stay in `extensions`, and no other host gets them. A `DROPPED` finding says so. The same holds
-for `mcpServers` in a catalog entry. Without a `plugin.json`, Claude starts the servers of the entry beside those of
-`.mcp.json`, and the entry wins for one name.
+**Inline servers.** The IR has no component for the servers that a manifest states itself, so the value stays in `extensions`,
+and the same host gets it back as it is. For another host, `Builder.plugins` gives the plugin a `.mcp.json` with each
+server that the origin starts, and then each rule for a file holds. `src/xchg/inlineservers.py` says which ones:
+
+- **Claude.** Those of `.mcp.json`, then those of each item of the value, and a later one wins for one name. An item is an
+  object or a path to a file. Without a `plugin.json`, the value of the catalog entry counts in the same way.
+- **Codex.** Only those of the object. Codex reads no list.
+- **Copilot, legacy manifest.** Those of the object, only without a usable `.mcp.json`.
+
+A finding `REWRITTEN` names the field and each server that another one replaces. That server did not run before, so it is
+no loss. `DROPPED` names a file that the origin passes over. Amp
+gets the file, which it does not load. In these cases the value stays in `extensions` with a
+`DROPPED` finding, and a stored `.mcp.json` that only the target would start still rejects with `STORED_SERVERS`:
+
+- A list has another item, such as a path to a bundle or one with `..`. No run has such an item. Codex and Copilot then
+  still get the servers of `.mcp.json`, also one that a readable item of the list replaces.
+- The manifest of Copilot is an Agent Plugins manifest. No run shows that Copilot starts the servers of its object.
+- `.mcp.json` is a hook file of the plugin. Codex starts no hook of a file that also has servers. A server of this file
+  that an inline one replaces then still goes to the target.
+- The IR has an `MCP` component that the manifest beside the value contradicts.
+
+These runs of Claude 2.1.358 are from 2027-01-02. Of two objects in a list, the server of the later one started. In a list, a file
+in `.claude-plugin/` and a path such as `././named.json` counted, and an absent or broken file was passed over. An
+inline server that Claude cannot read stops the whole plugin with `mcpServers: Invalid input`, so xchg rejects it with
+`UNSUPPORTED_SERVERS`:
+
+| Inline server | Claude 2.1.358 |
+| --- | --- |
+| No `type` and a `url`, no field, a number, or an empty `command` | Does not install the plugin |
+| `args` is a text, has a number, or is `null` | Does not install the plugin |
+| `env` has a number, or `env`, `headers`, or `type` is `null` | Does not install the plugin |
+| `type` is `odd` or `local`, or `stdio` without a `command` | Does not install the plugin |
+| `type` is `http` without a `url`, with a number as `url`, or with a number in `headers` | Does not install the plugin |
+| `command` and `url` without a `type`, a `command` of one space, `type` is `streamable-http`, or a name with a dot and a space | Installs it, and the other server starts |
+| `type` is `http` and `url` is empty | Installs it. In place of a server of `.mcp.json` with its name, neither starts |
+
+In a list and in a catalog entry, these had a run and gave the same: a URL without a `type`, a number, an empty
+`command`, `args` as a text, and the type `odd`. The live case `claude-inline-servers` covers an object and a path in a
+list on Claude, Codex, Copilot, and Pi. The rule for an object of Codex or Copilot comes from the table above, and no
+live case converts one.
 
 ## What each host accepts
 
@@ -3227,12 +3266,10 @@ Claude joins the servers of `mcpServers` in `plugin.json` with those of `.mcp.js
 the manifest, which can be inline or in a file that the manifest names. In a plugin without `plugin.json`, `mcpServers` of
 the catalog entry has this effect. Claude 2.1.358 started these on 2027-01-02, in all
 three forms: an object, a path, and a list of both. So Pi does not get a server of `.mcp.json` whose name
-`mcpServers` states too. When xchg cannot read a file that the field names, Pi gets no server of `.mcp.json`, because each can have
+`mcpServers` states too. [Default places of MCP files](#default-places-of-mcp-files) says how inline servers and a list get to Pi. When xchg cannot read a file that the field names, Pi gets no server of `.mcp.json`, because each can have
 that name. A server that Claude cannot start, such as one with a URL and no `type`, takes no name. One path in `plugin.json` to a file that is
-absent, or one with `..`, changes nothing, because Claude passes over it. A path in a list, in the catalog entry, below `.claude-plugin/`, or not in
-its normal form keeps the doubt, and so does a file that is no JSON, which can be a bundle. These had no run. An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
-claude.manifest.mcpServers` says so, without the names. For a catalog entry without a manifest it is `claude.entry.mcpServers`,
-and for an object in the manifest of Codex it is `codex.manifest.mcpServers`.
+absent, or one with `..`, changes nothing, because Claude passes over it. A path in the catalog entry, below `.claude-plugin/`, or not in
+its normal form keeps the doubt, and so does a file that is no JSON, which can be a bundle. These had no run alone.
 
 Pi gets none of the servers of one plugin whose names it takes for equal. A server that was lost counts too when it is in
 another file with exactly the same name and its host can start it.
@@ -3533,7 +3570,7 @@ These limits apply:
 - The cases show that a server starts, and where. They do not show that the host uses its tools.
 - A server that writes to a relative path writes into the installed plugin when it starts there.
 - [Default places of MCP files](#default-places-of-mcp-files) says which files each host reads.
-- Servers inside a manifest stay in `extensions`, as [Gaps in v0](#gaps-in-v0) says.
+- Servers inside a manifest go into `.mcp.json`, as "Inline servers" in the same section says.
 - Amp reads no MCP file, and gets it with its name of the root variable. For Pi, see
   [MCP servers in a Pi package](#mcp-servers-in-a-pi-package).
 
@@ -5440,7 +5477,7 @@ edited tree on purpose, delete its lock.
   copied hook file keeps its event names and matchers without validation. The `${PLUGIN_ROOT}`
   variable for Codex and Copilot is taken from Slopsentral's current output.
 - **Claude custom paths.** Custom `commands`, `agents`, and `skills` paths, and
-  inline `hooks` or `mcpServers` objects, are kept only as extensions. A custom `skills`
+  inline `hooks` objects, are kept only as extensions. A custom `skills`
   path is carried unread by a Claude-to-Claude projection.
 - **Codex agents.** An `agents/*.toml` file in a Codex tree is copied, and ingest gives no `AGENT` component for it.
 - **Copilot conventions.** All of the following are taken from Slopsentral's published

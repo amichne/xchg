@@ -136,7 +136,6 @@ reason. The usual reasons are:
 - The server uses the SSE transport.
 - The name of the server has a character other than a letter, a digit, `_`, or `-`.
 - The server of a Copilot plugin has a list of permitted `tools` other than `["*"]`.
-- A Claude plugin states the server in `plugin.json` or in the catalog. Move it to `.mcp.json`.
 
 From a Pi package, Claude, Codex, and Copilot get each server by the rules above. Pi gives a server all of its variables, and
 Codex gives it only a few. So name each variable that the server needs in `env_vars` of the Codex file after the conversion.
@@ -144,7 +143,7 @@ Codex gives it only a few. So name each variable that the server needs in `env_v
 A child of `pi-subagents` gets the tools that its agent lists. The built-in `worker` lists none of an MCP server.
 
 Codex and Copilot take one MCP file. When `plugin.json` of Claude names a second one beside `.mcp.json`, their `.mcp.json` gets
-the servers of both, and a finding says so.
+the servers of both, and a finding says so. Servers that `plugin.json` states itself go to `.mcp.json` too, also for Pi.
 
 Claude loads commands, and Pi gets each one as a prompt. To reach every host, write a skill in place of a command.
 
@@ -172,7 +171,7 @@ The entry stays when you convert to the same host. For another host it is `OMITT
 | `UNDECIDABLE_...` | The text at the top of a file has a form that xchg cannot read without a guess. | Use the [plain form](#write-files-that-every-host-reads-the-same-way). |
 | `STORED_HOOKS` | The new host would load a hook file that the source host ignores. In an IR document: the source host loads a hook file that no component names. | Move or delete the file, or add the component. |
 | `STORED_SERVERS` | The new host would start an MCP file that the source host ignores. In an IR document: the source host starts an MCP file that no component names. | Move or delete the file, or add the component. |
-| `UNSUPPORTED_SERVERS` | Claude does not install a plugin whose `mcpServers` is a path without `./`. Or a server of a Copilot plugin has an international domain name that xchg cannot check. | Write the path as `./servers.json`. Write the domain name in small letters, or use another one. |
+| `UNSUPPORTED_SERVERS` | Claude does not install a plugin whose `mcpServers` is a path without `./`, or has a server with a wrong field, such as a `url` without a `type`. Or a server of a Copilot plugin has an international domain name that xchg cannot check. | Write the path as `./servers.json`. Correct the server that the message names. Write the domain name in small letters, or use another one. |
 | `HOST_REGRESSED` | A run on the host version that you named failed. | Use another version of the host. |
 | `HOST_UNVERIFIED` | You used `--require-validated`, and no runs cover the result. | Remove the option, and test the result in the host. |
 | `UNSUPPORTED_HOOKS` | The plugin registers hooks in a form that xchg does not know, or that Claude refuses. | Name one hook file in the manifest. For Claude, start the path with `./` and end it with `.json`, and give each event of inline hooks a list. |

@@ -223,7 +223,7 @@ class Copilot:
         plugin_root = plugin_root if isinstance(plugin_root, str) else None
         build.dropped("", market.extensions, Redundant())
         entries: list[Json] = []
-        for plugin in market.plugins:
+        for plugin in build.plugins(root):
             entry = self._project_plugin(build, plugin, root, plugin_root)
             if entry is not None:
                 entries.append(entry)

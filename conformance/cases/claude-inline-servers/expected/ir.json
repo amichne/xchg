@@ -1,0 +1,61 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 9,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example"
+  },
+  "plugins": [
+    {
+      "name": "index-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/index-kit"
+      },
+      "version": "1.0.0",
+      "description": "Code index",
+      "components": [
+        {
+          "kind": "MCP",
+          "name": "mcp",
+          "path": ".mcp.json"
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "entry": {
+            "description": "Code index"
+          },
+          "manifest": {
+            "mcpServers": [
+              {
+                "index": {
+                  "command": "index-server",
+                  "args": [
+                    "index",
+                    "inline"
+                  ]
+                }
+              },
+              "./servers.json",
+              {
+                "events": {
+                  "type": "ws",
+                  "url": "wss://example.com/events"
+                },
+                "last": {
+                  "command": "index-server",
+                  "args": [
+                    "last",
+                    "inline"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

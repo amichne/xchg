@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "search": {
+      "command": "index-server",
+      "args": [
+        "search",
+        "named"
+      ]
+    }
+  }
+}

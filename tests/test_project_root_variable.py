@@ -20,6 +20,8 @@ from test_project_hooks import (
 )
 
 from xchg import ir
+from xchg.discovery import CLAUDE_MCP
+from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.hosts.base import CONVENTIONS, HookRoute, hook_components, hook_route
 from xchg.jsonvalue import Rejected
@@ -221,7 +223,7 @@ def copies(case: Path, target: str) -> dict[str, tuple[bytes, bytes, Convention]
 
     For a pair of hosts with a route, a hook file is a copy only beside a merged document, and a
     file with MCP servers never is. An MCP file whose servers the extension of Pi starts is written new
-    too, and so is a file with hooks and servers.
+    too, and so is a file with hooks and servers, and one with the servers of a manifest.
     """
     result = projected(case, target)
     if result is None:
@@ -235,6 +237,11 @@ def copies(case: Path, target: str) -> dict[str, tuple[bytes, bytes, Convention]
     registered = {plugin.name: {hooks.path for hooks in hook_components(plugin)} for plugin in read}
     started = {
         (plugin.name, mcp.path) for plugin in read if target == "pi" for mcp in plugin.of(ir.Mcp)
+    }
+    started |= {
+        (each.plugin, CLAUDE_MCP)
+        for each in projection.findings
+        if each.code is Code.REWRITTEN and each.subject.endswith(".manifest.mcpServers")
     }
     return {
         f"{plugin.name}/{component.path}": (authored[component.path].data, file.data, origin)

@@ -414,7 +414,7 @@ class Pi:
         build.dropped("", market.extensions, Redundant())
         entries: list[Json] = []
         packages: list[Packaged] = []
-        for plugin in market.plugins:
+        for plugin in build.plugins(root):
             projected = self._project_plugin(build, market, plugin, root)
             if projected is not None:
                 entry: JsonObject = {"name": plugin.name, "path": projected.path}

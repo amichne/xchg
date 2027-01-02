@@ -1,0 +1,17 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "Example"
+  },
+  "metadata": {
+    "pluginRoot": ".github/plugin"
+  },
+  "plugins": [
+    {
+      "name": "index-kit",
+      "source": "index-kit",
+      "version": "1.0.0",
+      "description": "Code index"
+    }
+  ]
+}

@@ -572,6 +572,10 @@ _NO_URL = "is no URL before Copilot replaces its variables, and it then reads no
 
 
 def _remote(host: HookHost, raw: JsonObject, name: str, transport: Transport) -> Remote:
+    if host is HookHost.CLAUDE and raw.get("url") == "":
+        # Claude takes the entry, and its name from a server of `.mcp.json`.
+        _ = _named_texts(host, raw, "headers", name)
+        raise Rejected(_UNDECIDED, f"{name}.url is empty")
     url = _text(host, text(raw.get("url"), f"{name}.url"))
     match host:
         case HookHost.CLAUDE:

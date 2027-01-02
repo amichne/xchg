@@ -1,0 +1,26 @@
+[
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:events",
+    "detail": "The server is not in the output: events.type is 'ws', a transport of Claude that xchg does not model"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "States the servers in the form of copilot"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json:index",
+    "detail": "The output has the server of claude.manifest.mcpServers[0] with this name, as its host takes that one"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": "claude.manifest.mcpServers",
+    "detail": "copilot does not read this field, so .mcp.json has its servers"
+  }
+]

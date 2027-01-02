@@ -1,0 +1,36 @@
+{
+  "mcpServers": {
+    "index": {
+      "command": "index-server",
+      "args": [
+        "index",
+        "inline"
+      ]
+    },
+    "notes": {
+      "command": "index-server",
+      "args": [
+        "notes",
+        "default"
+      ]
+    },
+    "search": {
+      "command": "index-server",
+      "args": [
+        "search",
+        "named"
+      ]
+    },
+    "events": {
+      "type": "ws",
+      "url": "wss://example.com/events"
+    },
+    "last": {
+      "command": "index-server",
+      "args": [
+        "last",
+        "inline"
+      ]
+    }
+  }
+}
