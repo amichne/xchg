@@ -1,10 +1,10 @@
 // xchg Pi extension, runtime 1. xchg owns this file.
 //
 // It reads `plugin.json` next to itself, which says what one plugin gives to a Pi session, adds the
-// instructions of the file to the system prompt, and runs its hooks. The contracts are three
-// sections in docs/evaluation.md of xchg: "Data file of the Pi extension", "What the Pi extension
-// does with an instruction", and "What the Pi extension does with a hook". `read` is the only reader
-// of the data file here. This file has the same bytes in every package.
+// instructions of the file to the system prompt, runs its hooks, and gives its MCP servers to Pi. The
+// contracts are four sections in docs/evaluation.md of xchg: "Data file of the Pi extension", and
+// "What the Pi extension does with" an instruction, a hook, and an MCP server. `read` is the only
+// reader of the data file here. This file has the same bytes in every package.
 import { spawn } from "node:child_process";
 import { lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -21,6 +21,7 @@ export default function extension(pi) {
   if (!result.ok) throw new RefusedDataFile(result);
   serveInstructions(pi, result.value);
   serveHooks(pi, result.value);
+  serveServers(pi, result.value);
 }
 
 export class RefusedDataFile extends Error {
@@ -203,12 +204,15 @@ function once(named) {
 }
 
 const namesOf = (items, at) => items.map(({ name }, i) => [name, below(below(at, i), "name")]);
+// Pi gives two servers whose names differ only in `-` and `_` the same tool names.
+const namespacesOf = (servers, at) =>
+  namesOf(servers, at).map(([name, place]) => [name.replaceAll("-", "_"), place]);
 
-// A list whose items each have a name of their own.
+// A list of servers that each have a namespace of their own.
 const distinct = (reader) => (value, at) => {
   const result = list(DATA, reader)(value, at);
   if (!result.ok) return result;
-  const names = once(namesOf(result.value, at));
+  const names = once(namespacesOf(result.value, at));
   return names.ok ? result : names;
 };
 
@@ -218,6 +222,7 @@ const ROOT_NAME = "PLUGIN_ROOT";
 const NEUTRAL_NAME = `XCHG_${ROOT_NAME}`;
 const LINE = String.raw`[^\x00-\x1f\x7f-\x9f\u2028\u2029]+`;
 const WITHOUT_NUL = String.raw`[^\x00]*`;
+const NO_HOME = String.raw`(?!~(?:/|(?![^\x00])))`;
 const WHOLE_DOTS = String.raw`\.{0,2}(?![^/])`;
 const OCTET = "(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])";
 const LABEL = "[A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?";
@@ -245,13 +250,19 @@ export const TEXTS = {
     reason: "UNSAFE_PATH",
     reserved: [],
   },
+  ServerName: { pattern: "[A-Za-z0-9_-]+", longest: 128, reason: "INVALID_NAME", reserved: [] },
   Program: {
-    pattern: String.raw`(?![\t\n\r ]*(?![^\x00]))[^\x00]+`,
+    pattern: String.raw`${NO_HOME}(?![\t\n\r ]*(?![^\x00]))[^\x00]+`,
     longest: 4096,
     reason: "INVALID_TEXT",
     reserved: [],
   },
-  Argument: { pattern: WITHOUT_NUL, longest: 32768, reason: "INVALID_TEXT", reserved: [] },
+  Argument: {
+    pattern: NO_HOME + WITHOUT_NUL,
+    longest: 32768,
+    reason: "INVALID_TEXT",
+    reserved: [],
+  },
   EnvName: {
     pattern: "[A-Za-z_][A-Za-z0-9_]*",
     longest: 256,
@@ -299,6 +310,7 @@ function text({ pattern, longest, reason, reserved }) {
 }
 
 const entryName = text(TEXTS.EntryName);
+const serverName = text(TEXTS.ServerName);
 const pluginPath = text(TEXTS.PluginPath);
 
 // An object of texts, as a Map.
@@ -467,14 +479,14 @@ const server = variant(DATA, "type", (at) => refuse("UNKNOWN_TRANSPORT", at), {
     DATA,
     {
       type: checked,
-      name: entryName,
+      name: serverName,
       command: text(TEXTS.Program),
       args: list(DATA, text(TEXTS.Argument)),
       env: pairs(TEXTS.EnvName, TEXTS.EnvValue),
     },
     { cwd },
   ),
-  HTTP: record(DATA, { type: checked, name: entryName, url: text(TEXTS.Url), headers }),
+  HTTP: record(DATA, { type: checked, name: serverName, url: text(TEXTS.Url), headers }),
 });
 
 const version = (number, reason) => (value, at) => {
@@ -510,7 +522,7 @@ function readDocument(value, at) {
   const { instructions, hooks, mcp } = document.value;
   // Pi names a tool after its server, so a name of a server occurs once in the document.
   const servers = mcp.flatMap((file, i) =>
-    namesOf(file.servers, below(below(below(at, "mcp"), i), "servers")),
+    namespacesOf(file.servers, below(below(below(at, "mcp"), i), "servers")),
   );
   const lists = Object.entries({ instructions, hooks, mcp });
   for (const named of [...lists.map(([key, items]) => namesOf(items, below(at, key))), servers]) {
@@ -563,6 +575,67 @@ function sectionOf(plugin) {
   const code = (character) => `_${character.charCodeAt(0).toString(16)}_`;
   return `xchg-${plugin.replace(/[^a-z0-9-]/g, code)}`;
 }
+
+// --- MCP servers ---------------------------------------------------------------------------------
+
+// Pi starts the servers and gives their tools to the model. The start of a session says where it
+// works, so a server is registered then and not in the factory. Pi refuses a name that another
+// package has, and that costs the session one server and no more.
+function serveServers(pi, { root, plugin, mcp }) {
+  const servers = mcp.flatMap((file) => file.servers);
+  if (servers.length === 0) return;
+  const own = resolve(fileURLToPath(root));
+  pi.on("session_start", (_, ctx) => {
+    for (const server of servers) {
+      try {
+        pi.registerMcpServer(server.name, configOf(server, own, ctx.cwd));
+      } catch (cause) {
+        tell(ctx, `MCP server "${server.name}" of plugin "${plugin}" does not start: ${cause}`);
+      }
+    }
+  });
+}
+
+// The server in the form of an entry in `mcp.json` of Pi.
+function configOf(server, root, cwd) {
+  // The replacement is a function, because a directory can have a `$` in its name.
+  const expanded = (text) => text.replaceAll(`\${${NEUTRAL_NAME}}`, () => root);
+  switch (server.type) {
+    case "STDIO":
+      return {
+        command: expanded(server.command),
+        args: server.args.map(expanded),
+        env: literals({ ...variablesOf(root, cwd), ...mapped(server.env, expanded) }),
+        ...directoryOf(server.cwd, root),
+      };
+    case "HTTP":
+      return { url: server.url, headers: literals(mapped(server.headers, (text) => text)) };
+    default:
+      throw impossible(server.type);
+  }
+}
+
+// Without a stated directory, Pi starts the server in the one of the session.
+function directoryOf(cwd, root) {
+  switch (cwd.type) {
+    case "UNSTATED":
+      return {};
+    case "PLUGIN_ROOT":
+      return { cwd: root };
+    case "INSIDE":
+      return { cwd: join(root, cwd.path) };
+    default:
+      throw impossible(cwd.type);
+  }
+}
+
+const mapped = (texts, change) =>
+  Object.fromEntries([...texts].map(([name, text]) => [name, change(text)]));
+
+// Pi puts a variable in place of `$NAME` and `${NAME}` in these values, and runs one that starts with
+// `!` as a shell command. `$$` and `$!` are its escapes.
+const literals = (values) =>
+  mapped(Object.entries(values), (text) => text.replaceAll("$", "$$$$").replace(/^!/, "$$!"));
 
 // --- Hooks: the events of Pi as calls of a hook --------------------------------------------------
 
@@ -956,6 +1029,14 @@ function interruptCountsFrom(event) {
   }
 }
 
+// What a process of the plugin finds in its environment, besides what Pi has.
+const variablesOf = (root, cwd) => ({
+  [NEUTRAL_NAME]: root,
+  [ROOT_NAME]: root,
+  CLAUDE_PLUGIN_ROOT: root,
+  CLAUDE_PROJECT_DIR: cwd,
+});
+
 // Runs the command of a hook to its end, and says how it ended. It never rejects. The signal is
 // that of the turn. Pi has none outside a turn, and then nothing interrupts the command.
 export function runHook(
@@ -976,10 +1057,7 @@ export function runHook(
         detached: true,
         env: {
           ...process.env,
-          [NEUTRAL_NAME]: root,
-          [ROOT_NAME]: root,
-          CLAUDE_PLUGIN_ROOT: root,
-          CLAUDE_PROJECT_DIR: cwd,
+          ...variablesOf(root, cwd),
         },
       });
     } catch (cause) {

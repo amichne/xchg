@@ -1,0 +1,34 @@
+{
+  "review-index": {
+    "command": "./index-server",
+    "args": [
+      "--stdio"
+    ],
+    "cwd": "./bin"
+  },
+  "here": {
+    "command": "./bin/index-server",
+    "cwd": ".",
+    "startup_timeout_sec": 20
+  },
+  "tracker": {
+    "url": "https://example.com/mcp",
+    "http_headers": {
+      "X-Team": "tools"
+    },
+    "headers": {
+      "X-Lost": "1"
+    }
+  },
+  "rooted": {
+    "command": "${CLAUDE_PLUGIN_ROOT}/bin/index-server"
+  },
+  "off": {
+    "command": "index-server",
+    "enabled": false
+  },
+  "outside": {
+    "command": "index-server",
+    "cwd": "/srv"
+  }
+}

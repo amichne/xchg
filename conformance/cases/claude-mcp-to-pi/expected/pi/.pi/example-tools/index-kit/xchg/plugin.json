@@ -1,0 +1,37 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "index-kit",
+  "instructions": [],
+  "hooks": [],
+  "mcp": [
+    {
+      "name": "mcp",
+      "source": ".mcp.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "review-index",
+          "command": "${XCHG_PLUGIN_ROOT}/bin/index-server",
+          "args": [
+            "--data=${XCHG_PLUGIN_ROOT}/data",
+            "$HOME"
+          ],
+          "env": {
+            "INDEX_MODE": "!fast",
+            "INDEX_PRICE": "$5"
+          }
+        },
+        {
+          "type": "HTTP",
+          "name": "tracker",
+          "url": "https://example.com/mcp",
+          "headers": {
+            "X-Team": "tools"
+          }
+        }
+      ]
+    }
+  ]
+}

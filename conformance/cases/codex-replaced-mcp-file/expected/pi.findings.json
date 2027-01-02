@@ -25,8 +25,8 @@
   },
   {
     "plugin": "index-kit",
-    "code": "REFERENCE_ONLY",
+    "code": "REWRITTEN",
     "subject": "servers.json",
-    "detail": "Pi packages do not register MCP"
+    "detail": "The extension starts the servers that xchg/plugin.json and this file now state"
   }
 ]

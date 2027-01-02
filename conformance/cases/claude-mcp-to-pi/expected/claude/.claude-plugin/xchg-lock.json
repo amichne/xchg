@@ -1,0 +1,18 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "index-kit",
+      "path": "index-kit",
+      "files": {
+        ".claude-plugin/plugin.json": "sha256:12566368ab5a252c8373b98bcd46562a52eec1d31b387dd9d641c2962960a74f",
+        ".mcp.json": "sha256:42f47204262d1975d0f8ef47d4b198e864bf7b40c60edc3940559bcdc81e8750",
+        "bin/index-server": "sha256:132b88acd1bf02907da8575ae792af99c5288cda8b1467b3c387d396428cfd04"
+      },
+      "executables": []
+    }
+  ]
+}

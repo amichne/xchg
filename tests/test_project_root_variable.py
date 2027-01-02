@@ -199,7 +199,8 @@ def projected(case: Path, target: str) -> tuple[ir.Marketplace, Projection] | No
 def copies(case: Path, target: str) -> dict[str, tuple[bytes, bytes, Convention]]:
     """Each hook and MCP file that a projection copies with another root variable.
 
-    For a pair of hosts with a route, a hook file is a copy only beside a merged document.
+    For a pair of hosts with a route, a hook file is a copy only beside a merged document. An MCP
+    file whose servers the extension of Pi starts is written new, so it is no copy.
     """
     result = projected(case, target)
     if result is None:
@@ -209,15 +210,17 @@ def copies(case: Path, target: str) -> dict[str, tuple[bytes, bytes, Convention]
     if origin.root_name == written.root_name:
         return {}
     translated = isinstance(hook_route(origin, written), HookRoute)
-    registered = {
-        plugin.name: {hooks.path for hooks in hook_components(plugin)}
-        for plugin in HOSTS[target].ingest(Memory(projection.files)).plugins
+    read = HOSTS[target].ingest(Memory(projection.files)).plugins
+    registered = {plugin.name: {hooks.path for hooks in hook_components(plugin)} for plugin in read}
+    started = {
+        (plugin.name, mcp.path) for plugin in read if target == "pi" for mcp in plugin.of(ir.Mcp)
     }
     return {
         f"{plugin.name}/{component.path}": (authored[component.path].data, file.data, origin)
         for plugin in source.plugins
         for authored in [stored(case / "input", plugin)]
         for component in (*plugin.of(ir.Hooks), *plugin.of(ir.Mcp))
+        if (plugin.name, component.path) not in started
         if isinstance(component, ir.Mcp)
         or not translated
         or (registered[plugin.name] and component.path not in registered[plugin.name])

@@ -1,0 +1,62 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json.note",
+    "detail": "no host reads a name beside 'mcpServers' as a server"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:events",
+    "detail": "Pi does not get this server: its `type`, `command` and `url` state no server that xchg knows"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:in.house",
+    "detail": "Pi does not get this server: INVALID_NAME at $.name: 'in.house' is no ServerName"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:review-index.cwd",
+    "detail": "Pi gets the server without this field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:review-index.disabled",
+    "detail": "Pi gets the server without this field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:signed",
+    "detail": "Pi does not get this server: xchg does not know what the field 'headersHelper' does to it"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:with-token",
+    "detail": "Pi does not get this server: 'headers' has a ${…} that Pi would not replace as the origin does"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "${CLAUDE_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "The extension starts the servers that xchg/plugin.json and this file now state"
+  }
+]

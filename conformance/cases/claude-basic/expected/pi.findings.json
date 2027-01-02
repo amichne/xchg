@@ -43,15 +43,15 @@
   },
   {
     "plugin": "review-kit",
-    "code": "REFERENCE_ONLY",
+    "code": "REWRITTEN",
     "subject": ".mcp.json",
-    "detail": "Pi packages do not register MCP"
+    "detail": "${CLAUDE_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified"
   },
   {
     "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": ".mcp.json",
-    "detail": "${CLAUDE_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified"
+    "detail": "The extension starts the servers that xchg/plugin.json and this file now state"
   },
   {
     "plugin": "review-kit",
