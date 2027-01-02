@@ -19,7 +19,6 @@ import pytest
 from support import ROOT
 from test_host_record import EMPTY, ONE, REGRESSED, TIMED_OUT, TWO, files, row
 from test_live_releases import document
-from test_transcript import Recorder
 
 from xchg.hostrecord import (
     CONTRADICTION,
@@ -50,7 +49,7 @@ from xchglive.recording import read_sides
 from xchglive.registry import Fetched, HttpStatus, Unreachable
 from xchglive.releases import Exclusion, Published
 from xchglive.report import CaseRun, HostReport, conclude
-from xchglive.transcript import MOST_BYTES, HostRan, Transcript, encode
+from xchglive.transcript import MOST_BYTES, HostRan, Recorder, Transcript, encode
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -487,7 +486,7 @@ class Stage:
         self.attempts, self.control = list(attempts), control
         recorder = Recorder(self)
         direct = judge_all(self.record, [RELEASE], SIDES, WORK, recorder)
-        return direct, recorder.transcript(WORK)
+        return direct, recorder.transcript(WORK, LiveHost.CODEX)
 
     def save(self, transcript: Transcript, name: str = "codex.json") -> Path:
         path = self.folder / name
@@ -496,6 +495,7 @@ class Stage:
 
     def publish(self, *transcripts: Path, out: Path | None = None, work: Work = WORK) -> int:
         words = [word for each in transcripts for word in ("--transcript", str(each))]
+        words += ["--chosen", f"codex={NEW}", "--chosen", "codex=0.182.0"]
         job = ["--commit", work.commit.text, "--now", work.ran_at.text, "--run", work.run.url]
         place = ["--record", str(self.checkout), "--out", str(out or self.out)]
         return main(["publish", *place, *job, *words], fetch=no_fetch, clock=no_clock)
@@ -760,6 +760,25 @@ def test_one_bad_transcript_writes_nothing(
         assert printed.err.startswith(f"drift: outcome={expected} {path}: ")
         assert printed.err.count("\n") == 1
     assert tree(stage.folder) == before
+    assert not stage.out.exists()
+
+
+def test_only_a_chosen_version_is_published(
+    stage: Stage, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The job that runs the hosts could name any version, and each one would stay in the record."""
+    _, transcript = stage.ran(matched)
+    (tried,) = transcript.tried
+    other = replace(tried.candidate.release, version=Version("0.183.0"))
+    path = stage.save(
+        replace(
+            transcript,
+            tried=(replace(tried, candidate=replace(tried.candidate, release=other)),),
+        )
+    )
+    assert stage.publish(path) == 1
+    said = f"drift: outcome=NOT_CHOSEN {path}: codex 0.183.0 is no --chosen version\n"
+    assert capsys.readouterr() == ("", said)
     assert not stage.out.exists()
 
 

@@ -16,6 +16,7 @@ from xchg.hosts import HOSTS
 from xchg.hosts.base import Place, decide_place, hook_components
 from xchg.ir import (
     ComposedSource,
+    FileRef,
     HookBindings,
     Hooks,
     Instruction,
@@ -24,10 +25,10 @@ from xchg.ir import (
     Plugin,
     RemoteSource,
 )
-from xchg.jsonvalue import Rejected
+from xchg.jsonvalue import Rejected, dumps
 from xchg.layout import LAYOUTS
 from xchg.normal import check
-from xchg.paths import Memory
+from xchg.paths import Memory, read_tree
 from xchg.publish import publish
 
 if TYPE_CHECKING:
@@ -72,6 +73,48 @@ def test_ingest_rejects_a_plugin_that_git_does_not_store(tmp_path: Path) -> None
         _ = HOSTS["claude"].ingest(claude_market(tmp_path, "vendor/.git/kit"))
     assert outcome.value.code == "UNSAFE_PATH"
     assert "kit" in outcome.value.message
+
+
+IN_GIT = {
+    "component": Plugin(
+        "kit", ComposedSource(), components=(Instruction("notes", ".git/notes.md", "notes.md"),)
+    ),
+    "file": Plugin("kit", ComposedSource(), files=(FileRef(".git/hooks/post-checkout", "n.sh"),)),
+    "directory": Plugin("kit", ComposedSource(), files=(FileRef("lib/.git", "lib"),)),
+}
+
+
+@pytest.mark.parametrize("plugin", IN_GIT.values(), ids=IN_GIT)
+def test_no_part_of_a_plugin_goes_into_a_git_directory(plugin: Plugin) -> None:
+    """Git commits nothing there, and it reads its settings and hooks from there."""
+    with pytest.raises(Rejected) as outcome:
+        _ = Marketplace("codex", "tools", (plugin,))
+    assert outcome.value.code == "UNSAFE_PATH"
+    assert ".git" in outcome.value.message
+
+
+def test_an_ingest_rejects_a_manifest_path_in_a_git_directory(tmp_path: Path) -> None:
+    plugin = tmp_path / ".agents/plugins/kit"
+    (plugin / ".codex-plugin").mkdir(parents=True)
+    manifest: JsonObject = {"name": "kit", "mcpServers": "./.git/mcp.json"}
+    _ = (plugin / ".codex-plugin/plugin.json").write_bytes(dumps(manifest))
+    entry: JsonObject = {
+        "name": "kit",
+        "source": {"source": "local", "path": "./.agents/plugins/kit"},
+    }
+    catalog: JsonObject = {"name": "tools", "plugins": [entry]}
+    _ = (tmp_path / ".agents/plugins/marketplace.json").write_bytes(dumps(catalog))
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["codex"].ingest(tmp_path)
+    assert outcome.value.code == "UNSAFE_PATH"
+
+
+def test_a_tree_read_leaves_out_git_as_a_file_too(tmp_path: Path) -> None:
+    """A submodule has a `.git` file, which names the directory of its repository."""
+    (tmp_path / "kit/lib").mkdir(parents=True)
+    for name in (".git", "lib/.git", "lib/.gitignore"):
+        _ = (tmp_path / "kit" / name).write_text("gitdir: ../.git/modules/kit\n")
+    assert read_tree(tmp_path, "kit").keys() == {"lib/.gitignore"}
 
 
 def test_ingest_accepts_the_nearest_name(tmp_path: Path) -> None:

@@ -152,14 +152,17 @@ const function hostFiles(host: String, name: String): List<String> =
 local const function catalogAndLock(directory: String): List<String> =
   List("\(directory)/marketplace.json", "\(directory)/xchg-lock.json")
 
+/// A path that a projection can write to. Git commits nothing in `.git`, and reads its settings and hooks there.
+typealias StoredPath = RelativePath(!split("/").contains(".git"))
+
 /// Whether `path` is `directory` or is below it.
 const function within(path: String, directory: String): Boolean =
   path == directory || path.startsWith(directory + "/")
 
-/// A plugin directory relative to the marketplace root. Git stores nothing in `.git`.
+/// A plugin directory relative to the marketplace root.
 class LocalSource {
   type: "LOCAL"
-  path: RelativePath(!split("/").contains(".git"))
+  path: StoredPath
 }
 
 /// A host-native source spec, carried verbatim and never fetched. So its plugin has no
@@ -182,7 +185,7 @@ typealias Source = LocalSource | RemoteSource | ComposedSource
 /// required property of that kind's class.
 abstract class Unit {
   name: NonEmpty
-  path: RelativePath
+  path: StoredPath
 }
 
 /// A unit whose bytes are at its path in the source tree.
@@ -297,7 +300,7 @@ typealias Component = Skill | Agent | Command | HookFile | HookBindings | Mcp | 
 
 /// A support file or directory copied into a COMPOSED plugin without registration.
 class FileRef {
-  path: RelativePath
+  path: StoredPath
   source: RelativePath
 }
 

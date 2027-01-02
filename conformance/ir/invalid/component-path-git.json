@@ -1,0 +1,22 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 7,
+  "origin": "claude",
+  "name": "invalid",
+  "plugins": [
+    {
+      "name": "solo",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "components": [
+        {
+          "kind": "INSTRUCTION",
+          "name": "notes",
+          "path": "docs/.git/notes.md",
+          "source": "notes.md"
+        }
+      ]
+    }
+  ]
+}

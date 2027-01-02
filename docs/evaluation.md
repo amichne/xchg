@@ -2707,7 +2707,7 @@ bindings gets no file either, and its manifest names none.
 | The origin is Amp, or it cannot state a binding | rejects with `UNSUPPORTED_HOOK_ORIGIN`, for every target |
 | A directory in `files` of a `COMPOSED` plugin holds a file at the path | rejects with `OUTPUT_CONFLICT`. The IR sees only the entry of `files`, so a projection decides |
 | The path is a directory of the plugin, or is below one of its files | rejects with `OUTPUT_CONFLICT` |
-| The path is inside `.git` | rejects with `UNSAFE_PATH` |
+| The path is inside `.git` | rejects with `UNSAFE_PATH` when the `Marketplace` is built, as for a component or file of every kind |
 | The origin would not load the hooks from there | rejects for every target, see below |
 | The origin or the target finds a component of another kind at the path, such as a skill | rejects with `MISPLACED_HOOKS` |
 | Any host reads a manifest, a generated entrypoint, a marketplace file, `.mcp.json`, `.lsp.json` or `mcp.json` at the path | rejects with `MISPLACED_HOOKS`, for every target |
@@ -3602,7 +3602,8 @@ write into `.github`, the hosts, the directory of `uv`, and each mount that is n
 into the hosts must fail in `run` and succeed in `prepare`. A walk goes eight directories deep and ends
 after 30 seconds. The check `mount-flags` reads `nosuid` and `nodev` of those five mounts from the
 kernel. The last line of a probe that holds is `probe: outcome=HELD checks=17`. The step fails if
-something gets out, or if a check gives no clear answer.
+something gets out, or if a check gives no clear answer. The script and the probe write to standard error,
+so standard output has only what the command says.
 
 The probe shows what the sandbox refuses before a host starts. It does not make a hostile host's result
 true: the hosts of one command run as the same user as `bin/live`, so such a host could change that
@@ -3673,12 +3674,20 @@ it again from the installed files, so a later change of a file that is not hashe
 can run such files: on Codex `codex-code-mode-host`, `rg`, `bwrap`, and the voice libraries, and on Copilot
 the JavaScript of `detect-libc`. Node itself is not in the report either.
 
+With `--report -` the report is alone on standard output, and every other line goes to standard error. A
+run that stops leaves standard output empty. The sandbox has no directory that the caller can read after the
+command, so this is how a report gets out of it.
+
 The report does not hold the peer comparison or a message of a host. Both are in the output. So a run
 can fail while every entry of its report is `MATCHED`.
 
 The tool-hook cases below are not in the report either. With no other case to run, `--report` rejects
 with `REPORT_WITHOUT_RUN` before a host starts. Also, no row of the host record comes from them. So
-a run with such a failure can also fail while every entry of its report is `MATCHED`.
+a run with such a failure can also fail while every entry of its report is `MATCHED`. `--skip-tool-hooks`
+leaves these cases out.
+
+`--identify` with one `--host` prints the `artifact` that a report would have, and starts no host. It does
+not change what a caller may believe: the files are what the install left.
 
 The first run of `codex-default-file` found a defect. Claude completed no hook of the converted tree:
 xchg took the file for a stored file, so the commands still named `$PLUGIN_ROOT`, which Claude does not
@@ -3869,7 +3878,8 @@ other in both ways above, the order tells which code comes first.
 ### New versions of a host
 
 Two modules decide how a new release gets its rows. Both are pure: they take values and give values.
-`bin/drift choose` calls the first one, `bin/drift publish` the second one, and no job calls either yet.
+`bin/drift choose` calls the first one, `bin/drift run` and `bin/drift publish` the second one, and no job
+calls any of them yet.
 
 **Which versions are tried.** `read_listing` in `src/xchglive/releases.py` parses the document of
 `https://registry.npmjs.org/<package>`. `candidates` selects from it at most five for a
@@ -3977,6 +3987,67 @@ does not refuse that. The job gives it a `Bench`, which installs a version, runs
 published output. It has a limit: when it refuses one version, as with `WRONG_REPORT` for files that changed
 after the install, the job loses the rows of the versions before it, and the refused one gets no try.
 
+**Running them.** `bin/drift run` judges the chosen versions of one host on the real host, and writes the
+transcript that the next section describes:
+
+```sh
+bin/drift run --choice choice.json --host codex --record host-record --hosts hosts --python python \
+  --user xchg-live --transcript codex.json --log codex.log --commit "$GITHUB_SHA" --run "$RUN_URL"
+```
+
+- `--choice FILE` is the output of `choose`. The command takes from it the `now`, and the `version` and
+  `publishedAt` of each `chosen` entry of the host. A host that it leaves out gets an empty transcript.
+- `--record DIR` is the checkout of the record branch, as for `publish`.
+- `--hosts DIR` gets one directory for each version, as `codex/0.181.0`. One that is there already stops the
+  command with `HOSTS_NOT_EMPTY`.
+- `--python DIR` and `--user USER` are the arguments `PYTHON` and `USER` of `src/sandbox.sh`.
+- `--transcript FILE` is written again after each version, as a whole. So a job that is killed leaves the
+  versions before the last one.
+- `--log FILE` must be new. It gets everything that the commands below say. That is foreign text, so it is not in the output.
+- `--minutes N` is a limit for the start of another version, and 60 without the option. A version that started is finished, with its control and its repeat. Each of their commands can take 600 seconds, so a job needs a limit well above N: one that is killed first costs no try, and the version comes first again.
+
+The bench in `src/xchglive/bench.py` starts only `bin/live`, and each command is killed after 600 seconds:
+
+1. `--install download` runs outside of the sandbox, because it needs the registry. npm starts no script.
+2. `--install prepare` runs in a sandbox that can write to the directory of this version, and to no other one.
+3. `--identify` prints which files the version has, as the `artifact` of a report. The install script can
+   have written anything there, so a sandbox reads it too, with at most 1 GiB of memory. No host starts.
+4. Each run of the cases has `--skip-tool-hooks`, because no row comes from those cases, and `--report -`.
+
+`sudo` starts a new sandbox for each command of 2 to 4. A host there cannot write to another version, but it can
+read one: the directory of the versions is on the same disk, and its path is no secret.
+
+What can go wrong, and what follows:
+
+| What | The version | The command |
+| --- | --- | --- |
+| npm is older than 11.21.3, or a sandbox with `bin/live --help` fails, or a file cannot be written, before the first version | nothing is tried | `NPM_TOO_OLD`, `SANDBOX_UNUSABLE`, `HOSTS_UNWRITABLE`, or `TRANSCRIPT_UNWRITABLE`, exit code 2 and no JSON document |
+| a sandbox fails later, which `bin/live --help` shows after a command that ends in a wrong way. That sandbox has no file of a host. A sandbox that fails once and then holds costs a try | has no try, and no later version starts | `STOPPED` with `SANDBOX_UNUSABLE`, exit code 1 |
+| `npm` does not get a version in 600 seconds | runs no case, and each one counts as `INCONCLUSIVE` with `FAILED`. That is a try | goes on with `DOWNLOAD_FAILED` in `lost`, and ends as `INCOMPLETE`, exit code 1 |
+| `--identify` gives no artifact, or the version took more than half of the free bytes or files of the disk | as above | goes on with `INSTALL_UNREADABLE` in `lost`, and ends as `INCOMPLETE`, exit code 1 |
+| one of these two happens to a control | has a difference that means nothing without its control, so the case is withheld | the same, and `lost` names the control |
+| the transcript or a directory cannot be written, or a directory cannot be removed | has no try, and no later version starts | `STOPPED` with `TRANSCRIPT_UNWRITABLE`, `HOSTS_UNWRITABLE`, or `HOSTS_NOT_REMOVED`, exit code 1 |
+| `--install prepare` fails | runs all the same, and the run says why it gives no result | goes on |
+| `bin/live` exits with 1 and its report is valid | is judged, because a difference is a result | goes on |
+| a run gives no valid report | each case counts as `INCONCLUSIVE`, with `TIMED_OUT` after 600 seconds and else with `FAILED`. That is a try | goes on, and ends as `INCOMPLETE`, exit code 1 |
+
+A report is valid when it is about this host, version, protocol, and files, has each case once, and has at
+most 48 KiB. Anything else counts as no report. If such a version had no try, it would come first again every
+day, and the versions after it would never run. The same holds for a version that npm does not get: its publisher
+can name a dependency that does not exist. So a registry that fails costs a try too, and after three of them only
+a person can start the version again. The bench removes the files of a version that never runs.
+
+Standard output has one JSON document: the `outcome` (`COMPLETE`, `INCOMPLETE`, or `STOPPED`), the versions in
+`judged` and in `postponed`, each run without a report in `lost` with its code, and for `STOPPED` the version and the code in `stopped`.
+
+What a host can use up is limited: the log takes 1 MiB of each command, and each of the three places in memory
+where a host can write has at most a quarter of it. The memory and the number of its processes have no limit.
+A host that takes all memory can end the job, which then leaves the versions before it.
+
+The command ran on 2027-01-01 on Linux with real binaries: Codex 0.179.0 and 0.180.0, Claude Code 2.1.358, and
+Copilot CLI 1.0.129. `bin/drift publish` confirmed every case of them from the three transcripts. No version has
+differed yet, so a control and a repeat have run only with stand-ins for `sudo` and `npm`.
+
 **From a run to the record.** The job that runs the hosts runs hostile code, so it must not write a row. It
 hands over a transcript, and `bin/drift publish` judges that again through the same `judge_all`, in a job
 that starts no host:
@@ -3996,6 +4067,8 @@ bin/drift publish --record host-record --transcript codex.json --out host-record
 - `--commit`, `--now`, and `--run` are what each new row says about the job. They come from the caller, and a
   transcript that states others rejects with `WRONG_JOB`. The command runs no Git, so it does not check that
   it is that commit.
+- `--chosen HOST=X.Y.Z` is a version that `choose` printed. Repeat it for another one. A transcript with any
+  other version rejects with `NOT_CHOSEN`, so without the option every version does.
 
 A transcript is one JSON document. `src/xchglive/transcript.py` has its types and its one codec. It has a
 `schemaVersion`, the `host`, the `job` (`commit`, `ranAt`, and `run`), and `candidates` in the order in which
@@ -4025,6 +4098,7 @@ here too. These are new:
 | `ANSWER_NOT_ASKED` | a candidate has more than the judgment asks for |
 | `ANSWER_OUT_OF_ORDER` | the next answer is to another question |
 | `STORED_OUTPUT_MISMATCH` | the record does not have the stored output that the transcript says was read |
+| `NOT_CHOSEN` | it has a version that no `--chosen` names |
 | `HOST_REPEATED` | an earlier transcript is about the same host |
 | `OUTPUT_CHANGED` | a file that the command would write is in the record with other bytes |
 
@@ -4050,8 +4124,48 @@ because the judgment no longer asks for its runs.
 
 The replay proves that the judgment is the one of this commit. It does not prove that a host ran. The command
 trusts the artifact and the reports to be what the run produced, so hostile code in that job could forge both,
-and with them a `CONFIRMED` row. It can also swap two runs of one version. The command does not compare the
-versions with the output of `bin/drift choose` either.
+and with them a `CONFIRMED` row. It can also swap two runs of one version. It can do that only for the
+versions in `--chosen`, which come from a job that starts no host.
+
+**The workflow.** `.github/workflows/host-drift.yml` runs the three commands on `main`, and only a person starts
+it. Its input `versions` has exact versions, and without them the rules of `choose` apply. Its input `publish` is
+off unless the person turns it on. Then the last job shows in its artifact what it would push, and pushes nothing.
+
+| Job | What it may do | What it does |
+| --- | --- | --- |
+| `discover` | read the repository | asks the registry, and fixes the time, the versions, and the commit of the record for the other jobs |
+| `run`, one for each host | read the repository | runs the hosts in sandboxes, and leaves a transcript and a log |
+| `publish` | write to the repository | starts no host. It judges the transcripts again, commits the new files, and pushes to `host-record` |
+
+Code of a host runs only in `run`, so these rules keep it from the record:
+
+- `publish` takes from `run` only the transcripts, and it refuses a version that `discover` did not choose.
+- The commit has new plain files below `v1/runs` and `v1/reports`, and a change of `v1/record.json`. Any other
+  change ends the job with `NOT_THE_RECORD`.
+- There is one push. It names the branch and has no force. No step after the download of the transcripts has the
+  token but this one. It ends with `BRANCH_MOVED` when the branch is not where `discover` found it, and Git
+  refuses it when a new commit comes in between. A later run then starts from the new state. A branch that is
+  deleted or moved back between that check and the push would come back; a rule of the repository prevents both.
+- No job uses a cache, and each action has a full commit hash. A job that can write to the cache of `main` could
+  otherwise put code into `publish`.
+- Foreign text, such as a message about a transcript, is only in the artifacts. GitHub reads the log for commands,
+  so the logs of `discover` and `publish` have codes, counts, and exact versions. The artifacts stay for 90 days.
+
+Code that takes over a job of `run` can still forge the reports about each chosen version, also of another host,
+because the three jobs share the place of the artifacts. A forged report can also say that a chosen version has
+the files of an older one and behaves in another way, and the record then doubts the older one.
+
+The workflow never makes the branch `host-record`. Without it the first job fails, because a new branch would
+hide that the old rows are gone. Two rules of the repository protect what the workflow cannot: `main` changes only
+through a pull request, and `host-record` refuses a force-push and a deletion.
+
+`publish` also runs when a job of `run` failed, and then publishes what the others found. It judges one host after
+the other, so a transcript that is refused holds back no other host. It fails after the push when a transcript was
+refused or did not arrive, when a case is withheld, or when a row contradicts the record. A regression does not
+make it fail, because that is a result.
+
+The steps of `publish` are in `src/publishrecord.sh`, and `tests/test_drift_workflow.py` runs them on a repository
+of its own. It also reads the workflow file and checks the rules above.
 
 **What happens with one of them.** `start` in `src/xchglive/continuity.py` gives the first step, and each
 step takes the result that it asks for and gives the next one. A run of a host covers all its cases, so the

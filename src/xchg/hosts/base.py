@@ -814,10 +814,6 @@ class Builder:
         taken = [key for key in tree if not (local and key in bound_paths)]
         for hooks in bound:
             path = PluginPath.of_key(hooks.path)
-            if SKIPPED in path.parts:
-                raise Rejected(
-                    "UNSAFE_PATH", f"{plugin.name}: {path} is inside a {SKIPPED} directory"
-                )
             others = (*taken, *(bound_paths - {hooks.path}))
             for other in map(PluginPath.of_key, others):
                 if other.within(path) or path.within(other):
