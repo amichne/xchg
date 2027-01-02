@@ -3123,7 +3123,9 @@ it takes the extension of xchg.
 Claude and Codex read different fields of a server, as the last table of this section says. So xchg writes an `MCP` component
 of one of them, or of Pi, in the form of the other. `src/xchg/mcpservers.py` does this for each pair. A server that the target
 cannot start as the origin does is `DROPPED` with the reason, and the other servers stay. A file that already has the form of
-the target keeps its bytes. In these cases Claude and Codex get a copy with the root variable of the target:
+the target keeps its bytes. Claude 2.1.358 and Codex 0.180.0 ran a plugin and its conversion on 2027-01-02, in each
+direction. A process server and a server at a URL started on both hosts with the same arguments, environment, directory, and
+header. The servers that xchg dropped did not start on the target. In these cases Claude and Codex get a copy with the root variable of the target:
 
 - The component is a file that xchg cannot read, or a directory.
 - The component is also a hook file.
