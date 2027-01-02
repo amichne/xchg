@@ -4,5 +4,6 @@
   "description": "Release helpers.",
   "author": {
     "name": "Example"
-  }
+  },
+  "displayName": "Release Kit"
 }

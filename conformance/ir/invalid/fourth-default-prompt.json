@@ -1,0 +1,23 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 7,
+  "origin": "claude",
+  "name": "shown",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "presentation": {
+        "defaultPrompts": [
+          "a",
+          "b",
+          "c",
+          "d"
+        ]
+      }
+    }
+  ]
+}

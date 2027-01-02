@@ -1,0 +1,20 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "release-tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "path": ".pi/release-tools/release-kit",
+      "files": {
+        "package.json": "sha256:3d2db2a224ea17f53f353427a75d13d62e36f82cfc818acc9ce46a60064ee1f3",
+        "skills/draft-notes/SKILL.md": "sha256:642628f2d5c966e9592975f28086816e2206742bb0bdced9a31f32ec9d45421f"
+      },
+      "executables": [],
+      "sources": {
+        "skills/draft-notes": "skills/draft-notes"
+      }
+    }
+  ]
+}

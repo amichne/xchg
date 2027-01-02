@@ -20,12 +20,6 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
-    "subject": "claude.entry.category",
-    "detail": "No copilot field holds this claude value"
-  },
-  {
-    "plugin": "review-kit",
-    "code": "DROPPED",
     "subject": "claude.entry.tags",
     "detail": "No copilot field holds this claude value"
   },

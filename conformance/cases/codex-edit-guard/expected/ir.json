@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "origin": "codex",
   "name": "example-tools",
   "extensions": {
@@ -21,6 +21,10 @@
       },
       "version": "0.1.0",
       "description": "Check each file edit before it runs.",
+      "presentation": {
+        "displayName": "Guard Kit",
+        "category": "Productivity"
+      },
       "components": [
         {
           "kind": "HOOK_BINDINGS",
@@ -51,10 +55,8 @@
           },
           "manifest": {
             "interface": {
-              "displayName": "Guard Kit",
               "shortDescription": "Check each file edit before it runs.",
               "longDescription": "Check each file edit before it runs.",
-              "category": "Productivity",
               "capabilities": [
                 "Interactive",
                 "Write"

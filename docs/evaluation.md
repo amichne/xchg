@@ -201,7 +201,7 @@ that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two: `invocation` and 
 `AGENT` has five: `description`, `tools`, `model`, `skills`, and `apps`. A document that omits one, or that
 gives one to another kind, does not decode. Schema version 2 introduced the facts of a skill,
 version 3 the skills of an agent, version 4 its description, tools, and model, version 5 its
-`apps`, and version 6 the kind `HOOK_BINDINGS`. Documents of an earlier version are rejected, because a reader cannot know what they
+`apps`, version 6 the kind `HOOK_BINDINGS`, and version 7 the `presentation` of a plugin. Documents of an earlier version are rejected, because a reader cannot know what they
 left out.
 
 **Hooks as a file or as bindings.** Two kinds hold hooks. `HOOKS` is a file in the form of the
@@ -1730,6 +1730,50 @@ tree for a fact that its host cannot express, and `UNSUPPORTED` reports the loss
 | MODEL_ONLY | true | true | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
 | MODEL_ONLY | true | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
 | MODEL_ONLY | true | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+
+### How a plugin looks in a list
+
+`presentation` of a plugin holds six optional values. It is absent when the plugin states none. No value
+changes what a host loads or runs. The website is not among them, because `homepage` of the plugin is that link.
+
+| `presentation` | Codex | Claude | Copilot | Amp, Pi |
+| --- | --- | --- | --- | --- |
+| `displayName` | `interface.displayName` of the manifest | `displayName` of the manifest | `DROPPED` | `DROPPED` |
+| `category` | `category` of the entry and `interface.category` | `category` of the entry | `category` of the entry | `DROPPED` |
+| `brandColor` | `interface.brandColor` | `DROPPED` | `DROPPED` | `DROPPED` |
+| `defaultPrompts` | `interface.defaultPrompt` | `DROPPED` | `DROPPED` | `DROPPED` |
+| `privacyPolicy` | `interface.privacyPolicyURL` | `DROPPED` | `DROPPED` | `DROPPED` |
+| `termsOfService` | `interface.termsOfServiceURL` | `DROPPED` | `DROPPED` | `DROPPED` |
+
+For Codex, xchg still derives each other key of an `interface` from the shared metadata, and the display
+name and the category too when the plugin does not state them. A `DERIVED` finding says so.
+
+An ingest takes a value into `presentation` only when a projection to the same host gives the same value
+back. Every other value stays in the extension of its host:
+
+- a Codex category that the entry and the `interface` do not both state, with one text;
+- a Codex color that is not `#` and six hexadecimal digits, and a `defaultPrompt` that is one string, or a
+  list of no prompt or of more than three;
+- each other key of an `interface`, such as `logo` or `capabilities`;
+- the `displayName` of a Claude manifest when the entry has one too. Claude shows the one of the entry, so
+  that one is in `presentation`, and another host has a `DROPPED` finding when the two differ.
+
+When a kept value of an extension contradicts the `presentation`, a `DROPPED` finding names the value that the
+output loses, or the one of the `presentation` that the host does not show. A kept value of a catalog entry wins, as it does on the host. Else `presentation` wins.
+
+A `REMOTE` plugin has no `presentation`, because xchg writes it as its host states it. Its category or name
+stays in the extension of that host.
+
+These results come from runs on 2027-01-02, without an account:
+
+| Host | Result |
+| --- | --- |
+| Codex CLI 0.180.0, `plugin/list` and `plugin/read` of its app server | It returns each value of the table. The `category` of the entry wins over the one of the `interface`, and one of the two is enough. A `defaultPrompt` that is one string is a list of one. Of four prompts it returns the first three, and a prompt of 129 characters whole. It returns the color `green` and a link with `ftp://` without a check. |
+| Claude Code 2.1.358, `plugin details` and `plugin validate` | It shows `displayName`, and the one of the entry wins. For `category` in `plugin.json`, `validate` says that Claude ignores it at load time and that it belongs in the entry. No view of the run showed the category of an entry. |
+| Copilot CLI 1.0.129, `plugin marketplace browse`, `plugin list`, and the `/plugin` view | It refuses a marketplace whose entry has a `category` that is not a string. No view showed a category. It ignores `displayName` in the entry and in the manifest. |
+
+No run covers Amp and Pi. That neither has a place for these values comes from the files that xchg writes for
+them. So on Claude and Copilot the category is a value that the host accepts, and no claim that a user sees it.
 
 ## Hook bindings
 

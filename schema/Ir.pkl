@@ -1,4 +1,4 @@
-/// The host-neutral marketplace IR, schema version 6.
+/// The host-neutral marketplace IR, schema version 7.
 ///
 /// This module is the language-neutral contract. Implementations decode IR JSON
 /// into their own types; the conformance suite checks that each one accepts and
@@ -331,6 +331,16 @@ class Plugin {
   repository: NonEmpty?
   license: NonEmpty?
   keywords: Listing<NonEmpty>
+  /// A REMOTE plugin has none: xchg writes it as its host states it, from `extensions`.
+  presentation: Presentation(
+    !(source is RemoteSource),
+    displayName != null
+      || category != null
+      || brandColor != null
+      || !defaultPrompts.isEmpty
+      || privacyPolicy != null
+      || termsOfService != null
+  )?
   /// A COMPOSED plugin's `Placed` components all name a source; any other plugin's never do.
   /// Two skills never share a path: one directory has one invocation policy. Nor do two
   /// agents: one file has one list of preloaded skills. No other component has the path
@@ -355,6 +365,21 @@ class Plugin {
   extensions: Mapping<String, Any>
 }
 
+/// How the plugin looks in the plugin list of a host. No value changes what a host loads or
+/// runs. A projection reports each value that its host has no place for.
+class Presentation {
+  /// The name that a user reads. `Plugin.name` stays the identity.
+  displayName: NonEmpty?
+  category: NonEmpty?
+  brandColor: String(matches(Regex("#[0-9A-Fa-f]{6}")))?
+  /// What a user can ask first. Codex shows three, and no other host shows one.
+  defaultPrompts: Listing<NonEmpty>(length <= 3)
+  /// A link. `Plugin.homepage` is the link to the website.
+  privacyPolicy: NonEmpty?
+  /// A link.
+  termsOfService: NonEmpty?
+}
+
 /// Producer-stated origin of the marketplace. xchg carries it and never invents it.
 class Provenance {
   /// A digest of the producer's source tree, in the producer's own format.
@@ -365,7 +390,7 @@ class Provenance {
 
 class Marketplace {
   type: "XCHG_MARKETPLACE"
-  schemaVersion: Int(this == 6)
+  schemaVersion: Int(this == 7)
   /// The host whose conventions the referenced payload bytes follow.
   origin: Identity
   name: Identity

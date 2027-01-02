@@ -26,12 +26,6 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
-    "subject": "claude.entry.category",
-    "detail": "No pi field holds this claude value"
-  },
-  {
-    "plugin": "review-kit",
-    "code": "DROPPED",
     "subject": "claude.entry.tags",
     "detail": "No pi field holds this claude value"
   },
@@ -40,6 +34,12 @@
     "code": "DROPPED",
     "subject": "claude.manifest.outputStyles",
     "detail": "No pi field holds this claude value"
+  },
+  {
+    "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "presentation.category",
+    "detail": "No pi field holds this value"
   },
   {
     "plugin": "review-kit",

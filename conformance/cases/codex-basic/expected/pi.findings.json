@@ -8,12 +8,6 @@
   {
     "plugin": "notes",
     "code": "DROPPED",
-    "subject": "codex.entry.category",
-    "detail": "No pi field holds this codex value"
-  },
-  {
-    "plugin": "notes",
-    "code": "DROPPED",
     "subject": "codex.entry.policy",
     "detail": "No pi field holds this codex value"
   },
@@ -22,5 +16,29 @@
     "code": "DROPPED",
     "subject": "codex.manifest.interface",
     "detail": "No pi field holds this codex value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.brandColor",
+    "detail": "No pi field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.category",
+    "detail": "No pi field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.defaultPrompts",
+    "detail": "No pi field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.displayName",
+    "detail": "No pi field holds this value"
   }
 ]

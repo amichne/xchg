@@ -1,0 +1,7 @@
+{
+  "type": "CHECKED",
+  "host": "claude",
+  "marketplace": "release-tools",
+  "plugins": 1,
+  "findings": []
+}

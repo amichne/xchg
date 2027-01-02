@@ -26,12 +26,6 @@
   {
     "plugin": "pair",
     "code": "DERIVED",
-    "subject": "entry.category",
-    "detail": "Productivity"
-  },
-  {
-    "plugin": "pair",
-    "code": "DERIVED",
     "subject": "entry.policy",
     "detail": "Codex default policy"
   },
@@ -44,12 +38,6 @@
   {
     "plugin": "pair",
     "code": "DROPPED",
-    "subject": "copilot.entry.category",
-    "detail": "No codex field holds this copilot value"
-  },
-  {
-    "plugin": "pair",
-    "code": "DROPPED",
     "subject": "copilot.entry.strict",
     "detail": "No codex field holds this copilot value"
   },
@@ -57,12 +45,6 @@
     "plugin": "pair",
     "code": "DROPPED",
     "subject": "copilot.entry.tags",
-    "detail": "No codex field holds this copilot value"
-  },
-  {
-    "plugin": "pair",
-    "code": "DROPPED",
-    "subject": "copilot.manifest.category",
     "detail": "No codex field holds this copilot value"
   },
   {

@@ -8,7 +8,7 @@
       "name": "compass",
       "path": "plugins/compass",
       "files": {
-        ".claude-plugin/plugin.json": "sha256:91a8948272989820682b3d40cbff5303646cf8139e851e1a6987e2a90937e361",
+        ".claude-plugin/plugin.json": "sha256:4500944e9f12607cbf3eaa797834092bf5228ef54d3b38c177bf819c4fd0fcdc",
         "README.md": "sha256:cebc51ad12320c74b91f4d1c2fb67517455a2596b21b1bb95f7a9e27968c9be4",
         "hooks/hooks.json": "sha256:1e194fff713c5c6d2f0a8d73b30020414345bbef2eaddcbb46ad2651a9ada370",
         "hooks/start.sh": "sha256:3fbebb33dab5797781d9ef39479cc228327681049e332a0f1813d4ed8d60f625",

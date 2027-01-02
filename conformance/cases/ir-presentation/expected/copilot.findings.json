@@ -1,0 +1,32 @@
+[
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.brandColor",
+    "detail": "No copilot field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.defaultPrompts",
+    "detail": "No copilot field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.displayName",
+    "detail": "No copilot field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.privacyPolicy",
+    "detail": "No copilot field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.termsOfService",
+    "detail": "No copilot field holds this value"
+  }
+]
