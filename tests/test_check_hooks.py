@@ -100,8 +100,8 @@ def test_check_says_that_only_the_last_of_equal_commands_can_convert(tmp_path: P
     assert [(f.subject, f.detail) for f in found] == [
         (
             "hooks/session.hooks.json:Stop[0].hooks[0].command",
-            "UNMODELED REPEATED_COMMAND: this command comes again in the entry, and only the last "
-            "one can convert",
+            "UNMODELED REPEATED_COMMAND: this command comes again in the entry, and at most one of "
+            "them converts",
         )
     ]
 

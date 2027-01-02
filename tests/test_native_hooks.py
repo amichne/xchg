@@ -867,9 +867,21 @@ def test_only_the_last_of_equal_commands_in_an_entry_is_a_binding(host: HookHost
     first = Unmodeled(Feature.REPEATED_COMMAND, "Stop[0].hooks[0].command")
     found = parse(host, grouped("Stop", run("same", timeout=1), run("other"), run("same")))
     assert found == (first, *parse(host, grouped("Stop", run("other"), run("same"))))
-    # The one that runs on Claude has a part that no binding states.
-    lost = parse(host, grouped("Stop", run("same"), run("same", other=1)))
-    assert lost == (first, Unmodeled(Feature.EXTRA_FIELD, "Stop[0].hooks[1].other"))
+
+
+def test_an_earlier_command_converts_when_the_last_one_cannot_and_the_host_runs_both() -> None:
+    hooks = grouped("Stop", run("same"), run("same", other=1))
+    last = Unmodeled(Feature.EXTRA_FIELD, "Stop[0].hooks[1].other")
+    first = Unmodeled(Feature.REPEATED_COMMAND, "Stop[0].hooks[0].command")
+    assert parse(CLAUDE, hooks) == (first, last)
+    assert parse(CODEX, hooks) == (*parse(CODEX, grouped("Stop", run("same"), run("x")))[:1], last)
+
+
+def test_two_spellings_of_the_root_give_equal_commands_where_the_host_expands_both() -> None:
+    hooks = grouped("Stop", run('"${PLUGIN_ROOT}/a"'), run('"${CLAUDE_PLUGIN_ROOT}/a"'))
+    found = parse(CODEX, hooks)
+    assert found[0] == Unmodeled(Feature.REPEATED_COMMAND, "Stop[0].hooks[0].command")
+    assert [type(entry) for entry in found[1:]] == [Respelled]
 
 
 def test_equal_commands_with_another_condition_are_two_hooks() -> None:

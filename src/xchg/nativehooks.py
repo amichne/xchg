@@ -719,9 +719,23 @@ def _coverage_change(read: ToolName, written: ToolName) -> tuple[Difference, ...
             return (CoverageNotStated(),)
 
 
+class Repeats(Enum):
+    """What a host does with equal commands in one entry. docs/evaluation.md has the runs."""
+
+    LAST_RUNS = "LAST_RUNS"
+    EACH_RUNS = "EACH_RUNS"
+
+
+class NoCommand(Enum):
+    """A hook that is no command, or one without a binding."""
+
+    NO_COMMAND = "NO_COMMAND"
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Names:
     form: Format
+    repeats: Repeats
     root: Spellings[Name[str]]
     status: Name[str] | NoRow
     snake_case: EventNames
@@ -874,6 +888,7 @@ _BEFORE_FORK = _only(
 
 _CLAUDE = Names(
     form=Format.CLAUDE,
+    repeats=Repeats.LAST_RUNS,
     root=Spellings(_file("CLAUDE_PLUGIN_ROOT")),
     status=_file("statusMessage"),
     snake_case=EventNames(
@@ -915,6 +930,7 @@ _CLAUDE = Names(
 )
 _CODEX = Names(
     form=Format.CLAUDE,
+    repeats=Repeats.EACH_RUNS,
     root=Spellings(_file("PLUGIN_ROOT"), (_documented("CLAUDE_PLUGIN_ROOT"),)),
     status=_file("statusMessage"),
     snake_case=EventNames(
@@ -954,6 +970,7 @@ _CODEX = Names(
 )
 _COPILOT = Names(
     form=Format.COPILOT,
+    repeats=Repeats.EACH_RUNS,
     root=Spellings(
         _file("PLUGIN_ROOT"),
         (_documented("COPILOT_PLUGIN_ROOT"), _documented("CLAUDE_PLUGIN_ROOT")),
@@ -1183,30 +1200,50 @@ def _commands(raw: JsonObject, event: str, place: _Place, table: Names) -> tuple
             hooks = [raw]
     if len(hooks) <= 1:
         return (Located(place.spot, raw, _entry(raw, event, place, table, 0)),)
+    alone: list[JsonObject] = [{**raw, "hooks": [hook]} for hook in hooks]
+    read = [_apart(_entry(one, event, place, table, i)) for i, one in enumerate(alone)]
     parts: list[Located] = []
-    for i, hook in enumerate(hooks):
-        alone: JsonObject = {**raw, "hooks": [hook]}
+    for i, entry in enumerate(read):
         spot = place.under(f".hooks[{i}]").spot
-        entry = _apart(_entry(alone, event, place, table, i))
-        if not isinstance(entry, Unmodeled) and _is_repeated(hooks, i):
-            entry = Unmodeled(Feature.REPEATED_COMMAND, f"{spot}.command")
-        # The place of a reason about one command has the index of it, so an equal one is about all.
-        if not isinstance(entry, Unmodeled) or all(part.entry != entry for part in parts):
-            parts.append(Located(spot, alone, entry))
+        match entry:
+            case Exact() | SpellingOnly() | Respelled():
+                again = _is_repeated(table.repeats, hooks, read, i)
+                one = Unmodeled(Feature.REPEATED_COMMAND, f"{spot}.command") if again else entry
+                parts.append(Located(spot, alone[i], one))
+            case Unmodeled():
+                # The place of a reason about one command has its index. So an equal one is about all.
+                if all(part.entry != entry for part in parts):
+                    parts.append(Located(spot, alone[i], entry))
     return tuple(parts)
 
 
-def _is_repeated(hooks: Sequence[Json], i: int) -> bool:
-    """Whether the same command comes again in the entry. The condition is a part of a hook."""
+def _is_repeated(repeats: Repeats, hooks: list[Json], read: list[Entry], i: int) -> bool:
+    """Whether the command comes again in the entry, so that this one does not convert.
 
-    def stated(hook: Json) -> tuple[Json, Json] | None:
-        match hook:
-            case {"type": "command", "command": str(command)}:
-                return command, hook.get("if")
-            case _:
-                return None
+    A host that runs only the last one compares the text and the condition. Of a host that runs
+    each one, the last that converts stands for all.
+    """
+    match repeats:
+        case Repeats.LAST_RUNS:
+            return _command_of(hooks[i]) in map(_command_of, hooks[i + 1 :])
+        case Repeats.EACH_RUNS:
+            return _bound_command(read[i]) in map(_bound_command, read[i + 1 :])
 
-    return (this := stated(hooks[i])) is not None and this in map(stated, hooks[i + 1 :])
+
+def _command_of(hook: Json) -> tuple[Json, Json] | NoCommand:
+    match hook:
+        case {"type": "command", "command": str(command)}:
+            return command, hook.get("if")
+        case _:
+            return NoCommand.NO_COMMAND
+
+
+def _bound_command(entry: Entry) -> Command | NoCommand:
+    match entry:
+        case Exact(binding=binding) | SpellingOnly(binding=binding) | Respelled(binding=binding):
+            return binding.command
+        case Unmodeled():
+            return NoCommand.NO_COMMAND
 
 
 def _apart(entry: Entry) -> Entry:

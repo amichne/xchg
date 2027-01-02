@@ -1484,7 +1484,7 @@ def _shown_reason(reason: Unmodeled | NotWritten) -> str:
         case Unmodeled(feature=Feature.REPEATED_COMMAND as feature):
             return (
                 f"{ReasonCode.UNMODELED} {feature}: this command comes again in the entry, and "
-                "only the last one can convert"
+                "at most one of them converts"
             )
         case Unmodeled(feature=feature):
             return (

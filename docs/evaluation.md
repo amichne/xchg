@@ -2652,8 +2652,10 @@ These limits apply:
   `PreToolUse` entry in the [tool-hook cases](#a-hook-that-fails-before-a-tool) on 2027-01-02. In the cases
   one command passes and the other blocks. No run covers two that answer with different JSON. The hook file
   itself stays a file in the IR, because `render` would write another layout.
-- Of equal commands in one entry only the last one converts, also when they have another timeout or status. Each
-  one before it is `UNMODELED REPEATED_COMMAND`. Another `if` makes another hook. These are runs by hand with
+- Of equal commands in one entry at most one converts, also when they have another timeout or status. Each
+  other one is `UNMODELED REPEATED_COMMAND`. From Claude it is the last one, and when that one has no binding, none
+  converts. From Codex it is the last one that has a binding, and two spellings of the root variable are one
+  command. Another `if` makes another hook. These are runs by hand with
   `bin/live` on 2027-01-02, with two equal commands for each of the four modeled events, in one entry and in
   two:
 
@@ -2664,8 +2666,8 @@ These limits apply:
   | Copilot 1.0.129 and Pi 1.12.0, which got an entry or a binding for each | each one |
 
   That it is the last one is from `PreToolUse` with the timeouts 1 and 60 in both orders and a command that
-  takes 4 seconds. So a conversion from Claude runs what Claude runs, and one from Codex loses a run, with
-  the finding. Equal commands in two entries convert without this rule and without a finding: from Claude they
+  takes 4 seconds. So a conversion of one Claude entry runs what Claude runs, and one of a Codex entry loses
+  the repeated runs, with the finding. Equal commands in two entries convert without this rule and without a finding: from Claude they
   run twice on another host, and to Claude they run once.
 - `Same` has no finding, although the translator writes its own layout and the target's spelling of
   each matcher.
