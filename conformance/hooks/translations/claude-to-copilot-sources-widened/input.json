@@ -14,7 +14,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo ready"
+            "command": "echo ready 2"
           }
         ]
       },

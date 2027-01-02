@@ -34,25 +34,30 @@ from xchg.hookbinding import (
     in_order,
 )
 from xchg.hookformat import Format
-from xchg.jsonvalue import Rejected, array, load, obj, text
+from xchg.jsonvalue import Rejected, array, obj, text
 from xchg.nativehooks import (
     Coverage,
     Documentation,
     Exact,
+    Feature,
     Field,
     HookHost,
+    Located,
     MissingRows,
     NoRow,
     NoTool,
     Placed,
     Rendered,
+    RepeatedCommand,
     Respelled,
     SpellingOnly,
     SplitEvent,
+    Starts,
     ToolWithPayload,
     Unmodeled,
     Writer,
     host_variables,
+    located,
     names,
     parse,
     render,
@@ -508,10 +513,10 @@ def place(writer: Writer, position: int, binding: Binding) -> Held | Refused:
     binding exactly as it is to be written, and never leaves out a part itself.
     """
     reduced = Reduced(binding, AsRead.AS_READ, AsRead.AS_READ)
-    match writer.add(position, binding):
+    match writer.add(position, binding, Starts.AS_READ):
         case Placed(notes=notes):
             return Held(reduced, notes)
-        case SplitEvent() as refused:
+        case (SplitEvent() | RepeatedCommand()) as refused:
             return refused
         case MissingRows(rows=rows) as refused:
             for row in rows:
@@ -522,10 +527,19 @@ def place(writer: Writer, position: int, binding: Binding) -> Held | Refused:
                         reduced = _for_every_source(reduced)
                     case OptionalPart.STATUS:
                         reduced = _without_status(reduced)
-    match writer.add(position, reduced.binding):
+    return _put_reduced(writer, position, reduced)
+
+
+def _put_reduced(writer: Writer, position: int, reduced: Reduced) -> Held | Refused:
+    match reduced.sources:
+        case SourcesWidened():
+            starts = Starts.MORE
+        case AsRead():
+            starts = Starts.AS_READ
+    match writer.add(position, reduced.binding, starts):
         case Placed(notes=notes):
             return Held(reduced, notes)
-        case MissingRows() | SplitEvent() as refused:
+        case (MissingRows() | SplitEvent() | RepeatedCommand()) as refused:
             return refused
 
 
@@ -621,7 +635,7 @@ def _put(
     failure: SameFailure | FailureDifference,
 ) -> _Put | _Lost:
     match _held(target, position, entry.binding):
-        case MissingRows() | SplitEvent() as refused:
+        case (MissingRows() | SplitEvent() | RepeatedCommand()) as refused:
             return _Lost(Dropped(position, NotWritten(entry, refused)))
         case Held(reduced=reduced, notes=notes):
             side = target.host if isinstance(target, Writer) else target
@@ -928,6 +942,7 @@ class ReasonCode(StrEnum):
     UNMODELED = "UNMODELED"
     MISSING_ROWS = "MISSING_ROWS"
     SPLIT_EVENT = "SPLIT_EVENT"
+    REPEATED_COMMAND = "REPEATED_COMMAND"
 
 
 class RowCode(StrEnum):
@@ -1058,6 +1073,8 @@ def _encoded_refusal(refused: Refused) -> JsonObject:
                 "event": event.value,
                 "payload": payload.value,
             }
+        case RepeatedCommand(event=event):
+            return {"type": ReasonCode.REPEATED_COMMAND.value, "event": event.value}
 
 
 def _encoded_row(row: Row) -> JsonObject:
@@ -1108,7 +1125,7 @@ class SourceBindings:
 def _own(side: HookSide, binding: Binding, where: str) -> Exact:
     """A binding as its own side has it, with the coverage of the matcher that the side writes."""
     match _stated_by(side, binding):
-        case MissingRows() | SplitEvent() as refused:
+        case (MissingRows() | SplitEvent() | RepeatedCommand()) as refused:
             raise Rejected(
                 "UNSUPPORTED_HOOK_ORIGIN",
                 f"{where}: {side.value} cannot load this hook: {_shown_refusal(refused)}",
@@ -1144,8 +1161,8 @@ class Accounted:
     subject: str
     """The path of the source, with the place of the entry in it.
 
-    The place is the event and the index in a file, or a field that is no event, and `bindings`
-    with the index otherwise.
+    The place is the event and the index in a file, with the index of a command beside others, or a
+    field that is no event, and `bindings` with the index otherwise.
     """
     outcome: Outcome
 
@@ -1260,8 +1277,8 @@ def translate_files(target: HookHost, files: Sequence[SourceHooks]) -> FilesTran
 
     One `Writer` gets the entries grouped by event. The events come in the order in which the
     sources first name them. The entries of one event come in the order of the sources, and then in
-    the order of their source. The order of two sources means nothing across events, so no hook is
-    lost because of another source. Sources that state no hook give a file that states none.
+    the order of their source. The order of two sources means nothing across events, so a hook
+    is lost because of another source only when that one has an equal command. Sources that state no hook give a file that states none.
     """
     writer = Writer(target)
     read = [_entries(source) for source in files]
@@ -1348,7 +1365,7 @@ def _spots(hooks: SourceHooks) -> list[str]:
     """The place of each hook in its source."""
     match hooks:
         case SourceFile():
-            return [spot for spot, _ in _items(hooks)]
+            return [each.spot for each in _items(hooks)]
         case SourceBindings(bindings=bindings):
             return [_binding_spot(i) for i in range(len(bindings))]
 
@@ -1360,20 +1377,16 @@ def _roots(target: HookHost, hooks: SourceHooks, entries: Sequence[Accounted]) -
             return ()
         case SourceFile(host=source):
             form, found = names(source).form, set[str]()
-            for (spot, item), entry in zip(_items(hooks), entries, strict=True):
+            for each, entry in zip(_items(hooks), entries, strict=True):
                 if not isinstance(entry.outcome, Dropped):
-                    found |= _respelled_roots(source, target, _command(form, item, spot))
+                    command = _command(form, each.item, each.spot)
+                    found |= _respelled_roots(source, target, command)
             return tuple(sorted(found))
 
 
-def _items(file: SourceFile) -> list[tuple[str, Json]]:
+def _items(file: SourceFile) -> tuple[Located, ...]:
     """Each entry of an event with its place. `parse` gives them last, and in this order."""
-    hooks = obj(obj(load(file.data, file.path), file.path).get("hooks"), file.path)
-    return [
-        (f"{event}[{i}]", item)
-        for event, items in hooks.items()
-        for i, item in enumerate(array(items, file.path))
-    ]
+    return located(file.host, file.data)
 
 
 def _place(found: Outcome, spot: str) -> str:
@@ -1486,6 +1499,16 @@ def _shown_variable(difference: VariableDifference) -> str:
 
 def _shown_reason(reason: Unmodeled | NotWritten) -> str:
     match reason:
+        case Unmodeled(feature=Feature.REPEATED_COMMAND as feature):
+            return (
+                f"{ReasonCode.UNMODELED} {feature}: the source runs equal "
+                "commands for one event only once, and this one does not convert"
+            )
+        case Unmodeled(feature=Feature.REFUSED_EVENT as feature):
+            return (
+                f"{ReasonCode.UNMODELED} {feature}: the source starts no hook of this event, because "
+                "it refuses a value of the file, so the target file has no such entry"
+            )
         case Unmodeled(feature=feature):
             return (
                 f"{ReasonCode.UNMODELED} {feature}: xchg cannot translate this part, "
@@ -1504,6 +1527,11 @@ def _shown_refusal(refused: Refused) -> str:
             return (
                 f"{ReasonCode.SPLIT_EVENT} {event} {payload}: the hooks before this one are "
                 "for the same event and then for another one"
+            )
+        case RepeatedCommand(host=host, event=event):
+            return (
+                f"{ReasonCode.REPEATED_COMMAND} {event}: the file has an equal command for some of "
+                f"its starts, and {host.value} would not run the two as often as the source does"
             )
 
 

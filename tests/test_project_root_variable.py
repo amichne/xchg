@@ -161,11 +161,11 @@ def test_a_name_in_a_part_that_the_target_does_not_get_cannot_collide(tmp_path: 
 def test_a_field_that_the_merged_document_replaces_cannot_collide(tmp_path: Path) -> None:
     held: dict[str, Json] = {
         "a.json": HOOK,
-        "hooks/hooks.json": {**HOOK, "$PLUGIN_ROOT": 1, "${PLUGIN_ROOT}": 2},
+        "hooks/hooks.json": {**document(CODEX, "false"), "$PLUGIN_ROOT": 1, "${PLUGIN_ROOT}": 2},
     }
     projection = HOSTS["claude"].project(kit(tmp_path, CODEX, held, *held), tmp_path)
     merged = json.loads(files(projection, CLAUDE, "kit")["hooks/hooks.json"])
-    assert merged == {"hooks": {"Stop": [grouped("true"), grouped("true")]}}
+    assert merged == {"hooks": {"Stop": [grouped("true"), grouped("false")]}}
 
 
 def respelled(value: Json, origin: Convention, target: Convention) -> Json:

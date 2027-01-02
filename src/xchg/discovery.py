@@ -216,7 +216,9 @@ def server_files(host: HostName) -> tuple[str, ...]:
             return (CLAUDE_MCP, CLAUDE_LSP)
         case HostName.COPILOT:
             return (COPILOT_AGENT_PLUGINS_MCP,)
-        case HostName.CODEX | HostName.AMP | HostName.PI:
+        case HostName.CODEX:
+            return (CODEX_MCP,)
+        case HostName.AMP | HostName.PI:
             return ()
 
 
@@ -666,7 +668,8 @@ class Named:
 
 def with_manifest(named: Named, host: HostName, manifest: JsonObject) -> Named:
     """`named`, with what the manifest of Codex or Copilot says about the default files."""
-    return replace(named, hooks=hooks_rule(host, manifest), mcp=codex_mcp(manifest))
+    mcp = codex_mcp(manifest) if host is HostName.CODEX else McpPlace.DEFAULT
+    return replace(named, hooks=hooks_rule(host, manifest), mcp=mcp)
 
 
 def codex_mcp(manifest: JsonObject) -> McpPlace:

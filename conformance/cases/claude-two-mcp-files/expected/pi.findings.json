@@ -7,14 +7,26 @@
   },
   {
     "plugin": "index-kit",
-    "code": "REFERENCE_ONLY",
-    "subject": ".mcp.json",
-    "detail": "Pi packages do not register MCP"
+    "code": "DERIVED",
+    "subject": "servers.json",
+    "detail": "xchg/plugin.json has the name 'mcp-2' for 'mcp', because each name there occurs once and can be the name of a file"
   },
   {
     "plugin": "index-kit",
-    "code": "REFERENCE_ONLY",
+    "code": "DROPPED",
+    "subject": ".mcp.json:index",
+    "detail": "Pi does not get this server: Claude starts the server with this name that plugin.json states"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "The extension starts the servers that xchg/plugin.json and this file now state"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
     "subject": "servers.json",
-    "detail": "Pi packages do not register MCP"
+    "detail": "The extension starts the servers that xchg/plugin.json and this file now state"
   }
 ]

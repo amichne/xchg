@@ -18,10 +18,11 @@ from xchg.hosts.pientry import ServersOf, Written
 from xchg.ir import Mcp
 from xchg.jsonvalue import Rejected, dumps
 from xchg.mcpservers import Read, encode, read
-from xchg.paths import File, Memory
+from xchg.paths import File
 from xchg.piextension import PiExtension
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
     from xchg.ir import Marketplace
@@ -100,12 +101,12 @@ def test_two_plugins_with_one_server_name_have_a_finding(tmp_path: Path) -> None
     assert "'a'" in same.detail
 
 
-def test_a_file_without_a_server_for_pi_stays_a_file(tmp_path: Path) -> None:
+def test_a_file_without_a_server_for_pi_has_none_in_the_package(tmp_path: Path) -> None:
     root = claude_market(tmp_path, ("a", {"web": {"type": "sse", "url": "https://example.com"}}))
     found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
     place = ".pi/tools/a/"
     assert PI_DATA not in {path.removeprefix(place) for path in found.files}
-    assert found.files[place + ".mcp.json"].data == (root / "a/.mcp.json").read_bytes()
+    assert json.loads(found.files[place + ".mcp.json"].data) == {"mcpServers": {}}
     codes = {(one.code, one.subject) for one in found.findings}
     assert {(Code.DROPPED, ".mcp.json:web"), (Code.REFERENCE_ONLY, ".mcp.json")} <= codes
 
@@ -117,6 +118,7 @@ def test_a_file_that_another_component_reads_too_is_not_rewritten(tmp_path: Path
     _ = (skill / "SKILL.md").write_text("---\nname: tool\ndescription: Use it.\n---\n")
     _ = shutil.copy(root / "a/.mcp.json", skill / "servers.json")
     ir = HOSTS["claude"].ingest(root)
+    (root / "a/.mcp.json").unlink()
     (plugin,) = ir.plugins
     components = tuple(
         replace(one, path="skills/tool/servers.json") if isinstance(one, Mcp) else one
@@ -206,6 +208,13 @@ def codex_market(root: Path, manifest: JsonObject, files: dict[str, JsonObject])
     return HOSTS["codex"].ingest(root)
 
 
+def stored(root: Path, files: Mapping[str, File]) -> Path:
+    for path, file in files.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        _ = (root / path).write_bytes(file.data)
+    return root
+
+
 @pytest.mark.parametrize(
     "server", [{**RUN, "enabled": False}, {**RUN, "cwd": "/"}], ids=["off", "outside"]
 )
@@ -215,7 +224,7 @@ def test_a_server_that_pi_does_not_get_starts_on_no_later_host(
 ) -> None:
     """Claude passes over `enabled` and `cwd`, so the file of the origin would start it there."""
     market = codex_market(tmp_path, {}, {".mcp": {"off": server}})
-    package = Memory(HOSTS["pi"].project(market, tmp_path).files)
+    package = stored(tmp_path / "pi", HOSTS["pi"].project(market, tmp_path).files)
     found = HOSTS[target].project(HOSTS["pi"].ingest(package), package)
     (path,) = (path for path in found.files if path.endswith("/.mcp.json"))
     assert json.loads(found.files[path].data) == {"mcpServers": {}}
@@ -224,7 +233,7 @@ def test_a_server_that_pi_does_not_get_starts_on_no_later_host(
 def test_an_mcp_file_that_codex_does_not_start_reaches_no_claude(tmp_path: Path) -> None:
     files: dict[str, JsonObject] = {".mcp": {"stored": RUN}, "servers": {"named": RUN}}
     market = codex_market(tmp_path, {"mcpServers": "./servers.json"}, files)
-    package = Memory(HOSTS["pi"].project(market, tmp_path).files)
+    package = stored(tmp_path / "pi", HOSTS["pi"].project(market, tmp_path).files)
     with pytest.raises(Rejected) as outcome:
         _ = HOSTS["claude"].project(HOSTS["pi"].ingest(package), package)
     assert outcome.value.code == "STORED_SERVERS"
@@ -239,7 +248,8 @@ def test_the_manifest_of_claude_says_nothing_of_a_codex_server(tmp_path: Path) -
     }
     market = replace(market, plugins=(replace(plugin, extensions=extensions),))
     found = HOSTS["pi"].project(market, tmp_path)
-    assert list(json.loads(found.files[".pi/tools/a/.mcp.json"].data)["mcpServers"]) == ["x"]
+    (path,) = (path for path in found.files if path.endswith("/.mcp.json"))
+    assert list(json.loads(found.files[path].data)["mcpServers"]) == ["x"]
 
 
 def test_both_mcp_files_of_a_claude_plugin_start(tmp_path: Path) -> None:

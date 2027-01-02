@@ -8,7 +8,7 @@
       },
       {
         "type": "command",
-        "bash": "echo ready"
+        "bash": "echo ready 2"
       },
       {
         "type": "command",

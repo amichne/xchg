@@ -1,0 +1,42 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "index-kit",
+  "instructions": [],
+  "hooks": [],
+  "mcp": [
+    {
+      "name": "mcp",
+      "source": ".mcp.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "notes",
+          "command": "index-server",
+          "args": [
+            "notes",
+            "default"
+          ],
+          "env": {}
+        }
+      ]
+    },
+    {
+      "name": "mcp-2",
+      "source": "servers.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "index",
+          "command": "index-server",
+          "args": [
+            "index",
+            "named"
+          ],
+          "env": {}
+        }
+      ]
+    }
+  ]
+}

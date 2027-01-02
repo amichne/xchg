@@ -1,0 +1,34 @@
+{
+  "source": "codex",
+  "target": "claude",
+  "result": "NOTHING_KEPT",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "REFUSED_EVENT",
+        "where": "PreToolUse[0]"
+      }
+    },
+    {
+      "position": 1,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "HOOK_TYPE",
+        "where": "PreToolUse[0].hooks[1]"
+      }
+    },
+    {
+      "position": 2,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "REFUSED_EVENT",
+        "where": "Stop[0]"
+      }
+    }
+  ]
+}

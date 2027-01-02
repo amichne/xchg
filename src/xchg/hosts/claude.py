@@ -89,7 +89,7 @@ from xchg.jsonvalue import (
     text,
     without,
 )
-from xchg.paths import read_optional, read_required, read_tree, relative
+from xchg.paths import File, read_optional, read_required, read_tree, relative
 from xchg.presentation import labelled
 
 if TYPE_CHECKING:
@@ -238,10 +238,10 @@ class Claude:
             custom = relative(str(manifest["hooks"]))
             hooks += [] if custom in hooks else [custom]
         mcp = found(files, CLAUDE.name, Kind.MCP, named)
-        if isinstance(manifest.get("mcpServers"), str):
+        stated = _named_servers(name, manifest.get("mcpServers"), files)
+        if stated is not None:
             consumed.add("mcpServers")
-            custom = relative(str(manifest["mcpServers"]))
-            mcp += [] if custom in mcp else [custom]
+            mcp += [] if stated in mcp else [stated]
         components: list[Component] = [
             *skills_in(files, named, CLAUDE, name),
             *(
@@ -379,6 +379,27 @@ def _admit_installed(name: str, manifest: Manifest, entry: JsonObject) -> None:
             f"{name}: Claude installs no plugin with this 'hooks' in its {refused.value}. It takes "
             "hooks, a path as './extra.json', or a list of those",
         )
+
+
+def _named_servers(name: str, value: Json, files: Mapping[str, File]) -> str | None:
+    """The MCP file that `plugin.json` names, if Claude starts its servers.
+
+    Claude passes over a file that is absent or no JSON document, so the value then stays as it is.
+    """
+    if not isinstance(value, str):
+        return None
+    if not value.startswith("./"):
+        raise Rejected(
+            "UNSUPPORTED_SERVERS",
+            f"{name}: Claude installs no plugin whose 'mcpServers' is the path {value!r}. It takes "
+            "a path as './servers.json'",
+        )
+    path = relative(value)
+    try:
+        _ = load(files[path].data, path) if path in files else None
+    except Rejected:
+        return None
+    return path if path in files else None
 
 
 def _shared(fields: JsonObject, entry: JsonObject) -> Common:
