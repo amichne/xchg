@@ -1,0 +1,16 @@
+{
+  "name": "workshop-pi-craft",
+  "version": "1.0.0",
+  "description": "Keep each plan short.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [],
+    "extensions": [
+      "./xchg/extension.mjs"
+    ]
+  }
+}

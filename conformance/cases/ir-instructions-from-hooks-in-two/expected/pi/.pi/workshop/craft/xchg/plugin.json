@@ -1,0 +1,44 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "craft",
+  "instructions": [],
+  "hooks": [
+    {
+      "name": "load",
+      "bindings": {
+        "type": "HOOK_BINDINGS",
+        "schemaVersion": 3,
+        "bindings": [
+          {
+            "event": "SESSION_START",
+            "payload": "SNAKE_CASE",
+            "sources": {
+              "type": "ONLY",
+              "names": [
+                "STARTUP",
+                "RESUME",
+                "FORK"
+              ]
+            },
+            "command": "sh \"$XCHG_PLUGIN_ROOT/hooks/load.sh\""
+          },
+          {
+            "event": "SESSION_START",
+            "payload": "SNAKE_CASE",
+            "sources": {
+              "type": "ONLY",
+              "names": [
+                "CLEAR",
+                "COMPACT"
+              ]
+            },
+            "command": "sh \"$XCHG_PLUGIN_ROOT/hooks/load.sh\""
+          }
+        ]
+      }
+    }
+  ],
+  "mcp": []
+}

@@ -89,7 +89,8 @@ A finding about one hook names the file and the position of the hook, such as `h
 file that xchg cannot write back exactly, it names the event, such as `hooks/hooks.json:PreToolUse[0]`.
 
 Pi has no hook file. The converted package has an extension from xchg that runs the hooks and adds the
-instructions of the plugin to the system prompt. On Pi, know these limits:
+instructions of the plugin to the system prompt. A producer can [let a hook deliver them](producers.md)
+instead. On Pi, know these limits:
 
 - A hook gets the payload of Claude Code.
 - In a child of the `pi-subagents` package, only hooks before a tool run, and the instructions are absent.

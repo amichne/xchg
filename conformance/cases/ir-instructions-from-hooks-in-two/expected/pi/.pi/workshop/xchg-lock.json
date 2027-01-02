@@ -1,0 +1,24 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "workshop",
+  "plugins": [
+    {
+      "name": "craft",
+      "path": ".pi/workshop/craft",
+      "files": {
+        "hooks/load.sh": "sha256:c3638255779f60a00ba2a7eb523dae981532a3ab8e1f87cb5aa5d3da6d0a59e6",
+        "instructions/style.md": "sha256:c76e0ff18e400d254bf40bd7724b3691528010d293392b5c7360abc3261b1d08",
+        "package.json": "sha256:138df157bce68d48e788daba5373b1a84bb1f6c02b6eebe74bd781ea0ff406e0",
+        "xchg/extension.mjs": "sha256:a2f93101d5ce6203ebe6c4681f9e8e339cd3bc9cd13a05f3683bcf927ab7f28f",
+        "xchg/plugin.json": "sha256:ffb6449fbb04a10c022d6cf6055c0387658d95c9bdcb5be515938c631f407aab"
+      },
+      "executables": [],
+      "sources": {
+        "hooks/load.sh": "source/load.sh",
+        "instructions/style.md": "source/style.md"
+      }
+    }
+  ]
+}
