@@ -14,7 +14,7 @@ from xchg.jsonvalue import JsonObject, Rejected, dumps, load, obj, texts
 from xchglive.compare import against_origin
 from xchglive.directory import Directory
 from xchglive.feature import Proof
-from xchglive.livecase import Case, ShellCall, load_cases, read_case
+from xchglive.livecase import Case, FileWrite, ShellCall, load_cases, read_case
 from xchglive.runhost import UnrecordedHost
 
 if TYPE_CHECKING:
@@ -50,6 +50,7 @@ def test_a_case_reads_its_parts(tmp_path: Path) -> None:
     case = read(tmp_path, {"session": {"type": "SHELL", "command": "true"}, "differences": [NAMED]})
     assert (case.origin, case.targets) == (LiveHost.CODEX, (LiveHost.CLAUDE,))
     assert case.session == ShellCall("true")
+    assert read(tmp_path, {"session": {"type": "FILE_WRITE"}}).session == FileWrite()
     assert case.differences[0].finding.subject == "hooks.json"
 
 
@@ -65,6 +66,7 @@ def test_a_case_reads_its_parts(tmp_path: Path) -> None:
         ({"expected": {"codex": [RUN], "claude": []}}, "INVALID_CASE"),
         ({"session": {"type": "EDIT"}}, "INVALID_SHAPE"),
         ({"session": {"type": "TEXT", "command": "true"}}, "UNKNOWN_FIELD"),
+        ({"session": {"type": "FILE_WRITE", "path": "a"}}, "UNKNOWN_FIELD"),
         ({"differences": [{**NAMED, "target": "copilot"}]}, "INVALID_CASE"),
         ({"skip": True}, "UNKNOWN_FIELD"),
         ({"unrecorded": {"claude": [RUN]}}, "INVALID_SHAPE"),

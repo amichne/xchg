@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, ClassVar, Protocol, override
 
 from xchg.hostrecord import Observation, StopCode
 from xchg.jsonvalue import Rejected
-from xchglive.livecase import ShellCall, TextAnswer
+from xchglive.livecase import WRITTEN_FILE, FileWrite, ShellCall, TextAnswer
 from xchglive.observation import LOG_VARIABLE, parse_log
 from xchglive.provider import FakeProvider, Progress
 from xchglive.toolhook import TOOL_COMMAND, TOOL_MARK, Evidence, Mark, judge
@@ -332,7 +332,7 @@ def _on_bench[Result](
         return BinaryMissing(binary)
     with (
         tempfile.TemporaryDirectory(dir=setup.scratch, prefix=f"{driver.host}-") as root,
-        FakeProvider(driver.dialect, session) as provider,
+        FakeProvider(driver.dialect, session, Path(root) / "work") as provider,
     ):
         bench = _bench(driver, binary, setup, Path(root), provider.origin)
         found: Result | Stop
@@ -386,6 +386,11 @@ def _observed(
     progress = provider.progress()
     if progress is not Progress.FINISHED:
         return Unfinished(progress)
+    match provider.session:
+        case FileWrite() if not (bench.work / WRITTEN_FILE).is_file():
+            return Failed(f"{driver.host} session", f"no {WRITTEN_FILE}: {provider.call()}")
+        case FileWrite() | ShellCall() | TextAnswer():
+            pass
     hooks = _hooks(driver, bench)
     return hooks if isinstance(hooks, UnreadableLog) else Ran(hooks)
 

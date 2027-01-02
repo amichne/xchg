@@ -36,12 +36,21 @@ class ShellCall:
     command: str
 
 
-type Session = TextAnswer | ShellCall
+@dataclass(frozen=True, slots=True)
+class FileWrite:
+    """The model makes `WRITTEN_FILE` once with the file tool of the host, then answers with a text."""
+
+
+WRITTEN_FILE = "written.txt"
+"""A new file in the directory of the session."""
+
+type Session = TextAnswer | ShellCall | FileWrite
 
 
 class SessionType(StrEnum):
     TEXT = "TEXT"
     SHELL = "SHELL"
+    FILE_WRITE = "FILE_WRITE"
 
 
 class Side(StrEnum):
@@ -183,6 +192,9 @@ def _session(raw: JsonObject, where: str) -> Session:
         case SessionType.SHELL:
             _ = exact(raw, {"type", "command"}, where)
             return ShellCall(text(raw.get("command"), f"{where}.command"))
+        case SessionType.FILE_WRITE:
+            _ = exact(raw, {"type"}, where)
+            return FileWrite()
 
 
 def _run(value: Json, where: str) -> Run:
