@@ -3430,7 +3430,7 @@ bin/drift run --choice choice.json --host codex --record host-record --hosts hos
 - `--transcript FILE` is written again after each version, as a whole. So a job that is killed leaves the
   versions before the last one.
 - `--log FILE` must be new. It gets everything that the commands below say. That is foreign text, so it is not in the output.
-- `--minutes N` is a limit for the start of another version, and 60 without the option. A version that started is finished.
+- `--minutes N` is a limit for the start of another version, and 60 without the option. A version that started is finished, with its control and its repeat. Each of their commands can take 600 seconds, so a job needs a limit well above N: one that is killed first costs no try, and the version comes first again.
 
 The bench in `src/xchglive/bench.py` starts only `bin/live`, and each command is killed after 600 seconds:
 
@@ -3447,9 +3447,9 @@ What can go wrong, and what follows:
 
 | What | The version | The command |
 | --- | --- | --- |
-| npm is older than 11.21.3, or a sandbox with `bin/live --help` fails, before the first version | nothing is tried | `NPM_TOO_OLD` or `SANDBOX_UNUSABLE`, exit code 2 |
-| a sandbox fails later, which `bin/live --help` shows after a command that ends in a wrong way. That sandbox has no file of a host | has no try, and no later version starts | `STOPPED` with `SANDBOX_UNUSABLE`, exit code 1 |
-| `npm` does not get a version in 600 seconds | never runs, and each case counts as `INCONCLUSIVE` with `FAILED`. That is a try | goes on with `DOWNLOAD_FAILED` in `lost`, and ends as `INCOMPLETE`, exit code 1 |
+| npm is older than 11.21.3, or a sandbox with `bin/live --help` fails, or a file cannot be written, before the first version | nothing is tried | `NPM_TOO_OLD`, `SANDBOX_UNUSABLE`, `HOSTS_UNWRITABLE`, or `TRANSCRIPT_UNWRITABLE`, exit code 2 and no JSON document |
+| a sandbox fails later, which `bin/live --help` shows after a command that ends in a wrong way. That sandbox has no file of a host. A sandbox that fails once and then holds costs a try | has no try, and no later version starts | `STOPPED` with `SANDBOX_UNUSABLE`, exit code 1 |
+| `npm` does not get a version in 600 seconds | runs no case, and each one counts as `INCONCLUSIVE` with `FAILED`. That is a try | goes on with `DOWNLOAD_FAILED` in `lost`, and ends as `INCOMPLETE`, exit code 1 |
 | `--identify` gives no artifact, or the version took more than half of the free bytes or files of the disk | as above | goes on with `INSTALL_UNREADABLE` in `lost`, and ends as `INCOMPLETE`, exit code 1 |
 | one of these two happens to a control | has a difference that means nothing without its control, so the case is withheld | the same, and `lost` names the control |
 | the transcript or a directory cannot be written, or a directory cannot be removed | has no try, and no later version starts | `STOPPED` with `TRANSCRIPT_UNWRITABLE`, `HOSTS_UNWRITABLE`, or `HOSTS_NOT_REMOVED`, exit code 1 |

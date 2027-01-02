@@ -196,6 +196,27 @@ def test_a_version_that_npm_does_not_get_is_a_try(
     assert outcomes(record, TWO) == {"Inconclusive"}
 
 
+def test_a_settled_version_that_npm_does_not_get_is_named(
+    leg: Leg, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A person asked for it. Every case has its result, so the judgment asks for no run."""
+    assert leg.run(ONE, plan={ONE: ["matched"]}) == 0
+    _ = leg.publish()
+    leg.again()
+    _ = capsys.readouterr()
+    assert leg.run(ONE, plan={"download fails": [ONE]}) == 1
+    output = printed(capsys)
+    assert output["lost"] == [{"version": ONE, "code": "DOWNLOAD_FAILED"}]
+
+
+def test_hosts_that_cannot_be_written_have_a_code(
+    leg: Leg, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _ = (leg.folder / "hosts").write_text("a file")
+    assert leg.run(ONE) == 2
+    assert "outcome=HOSTS_UNWRITABLE" in capsys.readouterr().err
+
+
 def test_a_control_that_npm_no_longer_gets_holds_up_no_other_version(
     leg: Leg, capsys: pytest.CaptureFixture[str]
 ) -> None:
