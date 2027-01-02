@@ -941,7 +941,9 @@ TAKEN: dict[str, Json] = {
     "unknown field": run("other", strange=None),
     "every field": {
         **run("other", args=["x"], once=True, statusMessage="s", timeout=5),
-        **{"shell": "bash", "async": True, "if": "Bash(ls *)"},
+        "shell": "bash",
+        "async": True,
+        "if": "Bash(ls *)",
     },
     "part of a second": run("other", timeout=0.5),
     "prompt": {"type": "prompt", "prompt": "x"},
