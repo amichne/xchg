@@ -328,7 +328,7 @@ class Plugin {
   repository: NonEmpty?
   license: NonEmpty?
   keywords: Listing<NonEmpty>
-  /// A REMOTE plugin has none: its own files state it, and xchg writes none of them.
+  /// A REMOTE plugin has none: xchg writes it as its host states it, from `extensions`.
   presentation: Presentation(
     !(source is RemoteSource),
     displayName != null

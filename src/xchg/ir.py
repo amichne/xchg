@@ -317,8 +317,8 @@ class Plugin:
         if self.presentation is not None and isinstance(self.source, RemoteSource):
             raise Rejected(
                 "INVALID_SHAPE",
-                f"{self.name}: the files of a REMOTE plugin state its presentation, and xchg "
-                "writes none of them",
+                f"{self.name}: xchg writes a REMOTE plugin as its host states it, so its "
+                "presentation stays in the extension of that host",
             )
 
     def of[C: Component](self, kind: type[C]) -> tuple[C, ...]:

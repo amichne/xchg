@@ -241,12 +241,57 @@ def test_an_entry_that_is_the_manifest_gets_the_name(tmp_path: Path) -> None:
     assert entry(result, "claude")["displayName"] == "Release Kit"
 
 
-def test_another_name_in_the_entry_of_claude_is_reported_as_lost(tmp_path: Path) -> None:
-    root = native("claude", tmp_path, {"displayName": "Shown"}, {"displayName": "Manifest"})
-    market = check(HOSTS["claude"], root).market
-    assert only(market).presentation == Presentation(display_name="Manifest")
-    lost = [f.subject for f in HOSTS["codex"].project(market, root).findings if f.code == "DROPPED"]
-    assert "claude.entry.displayName" in lost
+@pytest.mark.parametrize("manifest", [{}, {"displayName": "Manifest"}, {"displayName": "Shown"}])
+def test_the_name_in_the_entry_of_claude_wins_as_it_does_on_the_host(
+    manifest: JsonObject, tmp_path: Path
+) -> None:
+    root = native("claude", tmp_path, {"displayName": "Shown"}, manifest)
+    checked = check(HOSTS["claude"], root)
+    assert checked.findings == ()
+    assert only(checked.market).presentation == Presentation(display_name="Shown")
+    written = HOSTS["claude"].project(checked.market, root)
+    assert document(written, MANIFEST["claude"]).get("displayName") == manifest.get("displayName")
+    codex = HOSTS["codex"].project(checked.market, root)
+    lost = [f.subject for f in codex.findings if f.code == "DROPPED" and "displayName" in f.subject]
+    other = manifest.get("displayName", "Shown") != "Shown"
+    assert lost == (["claude.manifest.displayName"] if other else [])
+
+
+@pytest.mark.parametrize(
+    ("kept", "lost"),
+    [
+        ({"manifestless": True, "entry": {"displayName": "Old"}}, "presentation.displayName"),
+        ({"entry": {"displayName": "Old"}}, "presentation.displayName"),
+        ({"manifest": {"displayName": "Old"}}, "claude.manifest.displayName"),
+    ],
+)
+def test_a_kept_claude_name_that_the_ir_contradicts_is_reported(
+    kept: JsonObject, lost: str, tmp_path: Path
+) -> None:
+    look = Presentation(display_name="New")
+    result = projected("claude", tmp_path, kit(look, {"claude": kept}), origin="claude")
+    assert [f.subject for f in result.findings if f.code == "DROPPED"] == [lost]
+
+
+def test_a_kept_interface_that_says_the_same_is_no_loss(tmp_path: Path) -> None:
+    kept: JsonObject = {"codex": {"manifest": {"interface": {"displayName": "Same"}}}}
+    result = projected("claude", tmp_path, kit(Presentation(display_name="Same"), kept))
+    assert [f.subject for f in result.findings if f.plugin] == []
+
+
+@pytest.mark.parametrize("interface", [None, {"category": "Kept"}])
+def test_codex_gets_one_category_when_a_kept_entry_contradicts_the_ir(
+    interface: JsonObject | None, tmp_path: Path
+) -> None:
+    kept: JsonObject = {"entry": {"category": "Kept"}}
+    if interface is not None:
+        kept["manifest"] = {"interface": interface}
+    look = Presentation(category="New")
+    result = projected("codex", tmp_path, kit(look, {"codex": kept}))
+    shown = obj(document(result, MANIFEST["codex"])["interface"], "interface")
+    assert (entry(result, "codex")["category"], shown["category"]) == ("Kept", "Kept")
+    lost = [f.subject for f in result.findings if f.code == "DROPPED" and f.plugin]
+    assert lost == ["presentation.category"]
 
 
 def test_copilot_ingest_reads_the_category(tmp_path: Path) -> None:

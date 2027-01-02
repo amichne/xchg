@@ -50,7 +50,6 @@ from xchg.hosts.base import (
     plugin_from,
     redundant_fields,
     section,
-    shown,
     skills_in,
     title,
 )
@@ -84,7 +83,7 @@ from xchg.jsonvalue import (
     without,
 )
 from xchg.paths import File, read_required, read_tree, relative, utf8
-from xchg.presentation import MAX_PROMPTS, is_color
+from xchg.presentation import INTERFACE, INTERFACE_TEXTS, MAX_PROMPTS, in_interface, is_color
 from xchg.yamltext import Missing, Text, Unread
 
 if TYPE_CHECKING:
@@ -241,7 +240,7 @@ class Codex:
             manifest["interface"] = _interface(market, plugin, manifest, entry)
             build.note(plugin.name, Code.DERIVED, "manifest.interface", "From shared metadata")
         else:
-            manifest["interface"] = _stated_interface(build, plugin, manifest["interface"])
+            manifest["interface"] = _stated_interface(build, plugin, entry, manifest["interface"])
         build.put_json(place, MANIFEST, manifest)
         build.report_found(plugin, files, with_manifest(Named(), CODEX.name, manifest), hooks)
         return entry
@@ -398,19 +397,8 @@ def _interface(
     result["capabilities"] = ["Interactive", "Write"] if writes else ["Interactive"]
     if plugin.homepage is not None:
         result["websiteURL"] = plugin.homepage
-    result.update(_displayed(plugin))
+    result.update(_displayed(plugin, entry))
     return result
-
-
-_TEXTS = {
-    "displayName": "displayName",
-    "category": "category",
-    "privacyPolicy": "privacyPolicyURL",
-    "termsOfService": "termsOfServiceURL",
-    "brandColor": "brandColor",
-}
-_INTERFACE = {**_TEXTS, "defaultPrompts": "defaultPrompt"}
-"""The key of an `interface` for each field of a `Presentation`."""
 
 
 _ORDER = (
@@ -429,15 +417,15 @@ _ORDER = (
 """The order that xchg writes. Another key stands after these, in the order of its author."""
 
 
-def _displayed(plugin: Plugin) -> JsonObject:
-    """The stated values of the presentation by the key that Codex has for each."""
-    stated = shown(plugin)
-    return {key: stated[field] for field, key in _INTERFACE.items() if field in stated}
+def _displayed(plugin: Plugin, entry: JsonObject) -> JsonObject:
+    """The stated values by their Codex key. Codex shows the category of the entry."""
+    stated = in_interface(plugin.presentation)
+    return {**stated, "category": entry["category"]} if "category" in stated else stated
 
 
-def _stated_interface(build: Builder, plugin: Plugin, kept: Json) -> Json:
+def _stated_interface(build: Builder, plugin: Plugin, entry: JsonObject, kept: Json) -> Json:
     """The kept `interface` of the plugin with the values that the IR states."""
-    displayed = _displayed(plugin)
+    displayed = _displayed(plugin, entry)
     if not displayed:
         return kept
     lost = "The presentation of the IR states another value"
@@ -460,17 +448,17 @@ def _look(entry: JsonObject, interface: Json) -> tuple[Presentation | None, Json
     """
     if not isinstance(interface, dict):
         return None, interface
-    found = {field: _words(interface.get(key)) for field, key in _TEXTS.items()}
+    found = {field: _words(interface.get(key)) for field, key in INTERFACE_TEXTS.items()}
     category, color = found["category"], found["brandColor"]
     found["category"] = category if category == entry.get("category") else None
     found["brandColor"] = color if color is not None and is_color(color) else None
     stated: JsonObject = {field: value for field, value in found.items() if value is not None}
-    prompts = _prompts(interface.get(_INTERFACE["defaultPrompts"]))
+    prompts = _prompts(interface.get(INTERFACE["defaultPrompts"]))
     if prompts:
         stated["defaultPrompts"] = prompts
     if not stated:
         return None, interface
-    taken = {_INTERFACE[field] for field in stated}
+    taken = {INTERFACE[field] for field in stated}
     return presentation.decode(stated, "interface"), without(interface, taken)
 
 

@@ -24,6 +24,15 @@ FIELDS = frozenset(
         "termsOfService",
     }
 )
+INTERFACE_TEXTS = {
+    "displayName": "displayName",
+    "category": "category",
+    "privacyPolicy": "privacyPolicyURL",
+    "termsOfService": "termsOfServiceURL",
+    "brandColor": "brandColor",
+}
+INTERFACE = {**INTERFACE_TEXTS, "defaultPrompts": "defaultPrompt"}
+"""The key in the `interface` of a Codex manifest for each field."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -67,6 +76,12 @@ def encode(value: Presentation) -> JsonObject:
         ("termsOfService", value.terms_of_service),
     )
     return {key: stated for key, stated in fields if stated is not None}
+
+
+def in_interface(value: Presentation | None) -> JsonObject:
+    """The stated values by their key in the `interface` of a Codex manifest."""
+    stated = {} if value is None else encode(value)
+    return {key: stated[field] for field, key in INTERFACE.items() if field in stated}
 
 
 def decode(value: Json, where: str) -> Presentation:

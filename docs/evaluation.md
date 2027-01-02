@@ -1755,16 +1755,20 @@ back. Every other value stays in the extension of its host:
 - a Codex color that is not `#` and six hexadecimal digits, and a `defaultPrompt` that is one string, or a
   list of no prompt or of more than three;
 - each other key of an `interface`, such as `logo` or `capabilities`;
-- a `displayName` of a Claude entry beside a manifest. Claude shows that one in place of the one in the
-  manifest, so another host gets the name of the manifest, and a `DROPPED` finding when the two differ.
+- the `displayName` of a Claude manifest when the entry has one too. Claude shows the one of the entry, so
+  that one is in `presentation`, and another host has a `DROPPED` finding when the two differ.
 
-A `REMOTE` plugin has no `presentation`, because its own files state it and xchg writes none of them.
+When a kept value of an extension contradicts the `presentation`, a `DROPPED` finding names the one that the
+host does not show. A kept value of a catalog entry wins, as it does on the host. Else `presentation` wins.
+
+A `REMOTE` plugin has no `presentation`, because xchg writes it as its host states it. Its category or name
+stays in the extension of that host.
 
 These results come from runs on 2027-01-02, without an account:
 
 | Host | Result |
 | --- | --- |
-| Codex CLI 0.180.0, `plugin/list` and `plugin/read` of its app server | It returns each value of the table. The `category` of the entry wins over the one of the `interface`, and one of the two is enough. A `defaultPrompt` that is one string is a list of one. Of four prompts it returns the first three. It returns the color `green` and a link with `ftp://` without a check. |
+| Codex CLI 0.180.0, `plugin/list` and `plugin/read` of its app server | It returns each value of the table. The `category` of the entry wins over the one of the `interface`, and one of the two is enough. A `defaultPrompt` that is one string is a list of one. Of four prompts it returns the first three, and a prompt of 129 characters whole. It returns the color `green` and a link with `ftp://` without a check. |
 | Claude Code 2.1.358, `plugin details` and `plugin validate` | It shows `displayName`, and the one of the entry wins. For `category` in `plugin.json`, `validate` says that Claude ignores it at load time and that it belongs in the entry. No view of the run showed the category of an entry. |
 | Copilot CLI 1.0.129, `plugin marketplace browse`, `plugin list`, and the `/plugin` view | It refuses a marketplace whose entry has a `category` that is not a string. No view showed a category. It ignores `displayName` in the entry and in the manifest. |
 

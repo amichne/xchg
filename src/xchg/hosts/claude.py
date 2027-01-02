@@ -373,24 +373,46 @@ class Claude:
 
 
 def _shared(fields: JsonObject, entry: JsonObject) -> Common:
-    """What `fields`, the manifest or the entry in its place, says about the plugin."""
+    """What `fields`, the manifest or the entry in its place, says about the plugin.
+
+    Claude shows the display name of an entry and not the one of its manifest, which then stays
+    in the extension.
+    """
     shared = common(fields)
-    look = labelled(fields.get(DISPLAY_NAME), entry.get("category"))
-    named = look is not None and look.display_name is not None
-    consumed = {DISPLAY_NAME} if named else set[str]()
+    own = _entry_name(entry)
+    look = labelled(own or fields.get(DISPLAY_NAME), entry.get("category"))
+    taken = own is None and look is not None and look.display_name is not None
+    consumed = {DISPLAY_NAME} if taken else set[str]()
     return replace(shared, presentation=look, consumed=shared.consumed | consumed)
 
 
-def _shared_fields(plugin: Plugin) -> JsonObject:
-    """The fields of `plugin.json` that describe the plugin. Claude reads `displayName` there."""
-    return manifest_fields(plugin) | _display_name(plugin)
+def _entry_name(entry: JsonObject) -> str | None:
+    value = entry.get(DISPLAY_NAME)
+    return value if isinstance(value, str) and value else None
 
 
-def _display_name(plugin: Plugin) -> JsonObject:
+def _shared_fields(build: Builder, plugin: Plugin, entry: JsonObject) -> JsonObject:
+    """The fields of `plugin.json` that describe the plugin. The entry can state the name."""
+    name = _display_name(build, plugin, entry)
+    kept = (section(plugin.extensions, CLAUDE.name, "manifest") or {}).get(DISPLAY_NAME)
+    if kept is not None and name.get(DISPLAY_NAME, kept) != kept:
+        detail = "The presentation of the IR states another name"
+        build.note(plugin.name, Code.DROPPED, f"claude.manifest.{DISPLAY_NAME}", detail)
+    return manifest_fields(plugin) | name
+
+
+def _display_name(build: Builder, plugin: Plugin, entry: JsonObject) -> JsonObject:
+    """The stated display name as a field, unless the entry has one, which Claude shows."""
     look = plugin.presentation
     if look is None or look.display_name is None:
         return {}
-    return {DISPLAY_NAME: look.display_name}
+    own = _entry_name(entry)
+    if own is None:
+        return {DISPLAY_NAME: look.display_name}
+    if own != look.display_name:
+        detail = "The kept claude entry states another name, and Claude shows that one"
+        build.note(plugin.name, Code.DROPPED, f"presentation.{DISPLAY_NAME}", detail)
+    return {}
 
 
 def _keeps_files(build: Builder, plugin: Plugin) -> KeptHooks:
@@ -443,12 +465,12 @@ def _manifest(
     registration = {**_registered_files(build, plugin, hooks), **servers}
     match before:
         case dict():
-            manifest = {**_shared_fields(plugin), **registration}
+            manifest = {**_shared_fields(build, plugin, entry), **registration}
             build.note_replaced_hooks(plugin, hooks, registration)
             manifest.update(without(hooks.manifest, set(manifest)))
         case NoManifest() if not withheld:
             entry.update(servers)
-            entry.update(without(_display_name(plugin), entry.keys()))
+            entry.update(_display_name(build, plugin, entry))
             return before
         case NoManifest():
             default = claudehooks.read(before, entry).default
@@ -547,7 +569,7 @@ def _new_manifest(
         reasons = "; ".join(_why_moved(key, value, NOT_JOINED[key]) for key, value in moved.items())
         detail += f". It gets these fields of the entry: {reasons}"
     build.note(plugin.name, Code.DERIVED, MANIFEST, detail)
-    return {**_shared_fields(plugin), **moved, **registration}
+    return {**_shared_fields(build, plugin, entry), **moved, **registration}
 
 
 def _why_moved(key: str, value: Json, evidence: DefaultServers | Unapplied) -> str:

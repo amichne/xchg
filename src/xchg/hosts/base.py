@@ -1942,8 +1942,10 @@ def redundant_fields(plugin: Plugin) -> Redundant:
     copilot = section(plugin.extensions, HostName.COPILOT, "manifest") or {}
     stated = _states_agents(plugin, copilot)
     same: set[_Field] = {(HostName.COPILOT.value, "manifest", COPILOT_AGENTS)} if stated else set()
+    in_interface = presentation.in_interface(plugin.presentation)
     codex = section(plugin.extensions, HostName.CODEX, "manifest") or {}
-    if codex.get("interface") == {}:  # An ingest took each value of it into `presentation`.
+    interface = codex.get("interface")
+    if isinstance(interface, dict) and interface.items() <= in_interface.items():
         same.add((HostName.CODEX.value, "manifest", "interface"))
     return Redundant(result, frozenset(same))
 
