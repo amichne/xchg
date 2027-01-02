@@ -238,9 +238,10 @@ class Claude:
             custom = relative(str(manifest["hooks"]))
             hooks += [] if custom in hooks else [custom]
         mcp = found(files, CLAUDE.name, Kind.MCP, named)
-        if named.mcp is not None:
+        if isinstance(manifest.get("mcpServers"), str):
             consumed.add("mcpServers")
-            mcp.append(named.mcp)
+            custom = relative(str(manifest["mcpServers"]))
+            mcp += [] if custom in mcp else [custom]
         components: list[Component] = [
             *skills_in(files, named, CLAUDE, name),
             *(
@@ -455,9 +456,7 @@ def _registered_files(build: Builder, plugin: Plugin, hooks: RegisteredHooks) ->
 def _named(manifest: Manifest, entry: JsonObject) -> Named:
     """What a manifest and an entry change about where Claude looks."""
     fields: JsonObject = {} if isinstance(manifest, NoManifest) else manifest
-    mcp = fields.get("mcpServers")
     return Named(
-        mcp=relative(mcp) if isinstance(mcp, str) else None,
         claude_agents=agentlist.read(fields, entry),
         claude_hooks=claudehooks.read(manifest, entry),
     )
@@ -523,13 +522,17 @@ def _unloaded(loaded: ClaudeHooks, hooks: tuple[str, ...]) -> str | None:
 
 
 def _server_file(plugin: Plugin) -> JsonObject:
-    """The field of a manifest or an entry for an MCP file that is not at the default path."""
-    mcp = plugin.of(Mcp)
-    if len(mcp) > 1:
-        raise Rejected("INVALID_SHAPE", f"{plugin.name}: Claude accepts one MCP file")
-    if mcp and mcp[0].path != CLAUDE_MCP:
-        return {"mcpServers": "./" + mcp[0].path}
-    return {}
+    """The field of a manifest or an entry for an MCP file that is not at the default path.
+
+    Claude starts the servers of the default file too. For one name the named file wins.
+    """
+    named = [mcp.path for mcp in plugin.of(Mcp) if mcp.path != CLAUDE_MCP]
+    if len(named) > 1:
+        raise Rejected(
+            "INVALID_SHAPE",
+            f"{plugin.name}: xchg names one MCP file beside {CLAUDE_MCP} for Claude",
+        )
+    return {"mcpServers": "./" + named[0]} if named else {}
 
 
 def _list_agents(

@@ -14,6 +14,7 @@ from xchg.discovery import (
     FixedHooks,
     HooksKey,
     HostName,
+    McpPlace,
     Named,
     component_at,
     copilot_agents,
@@ -67,13 +68,14 @@ CLAUDE_FINDS = {
     Kind.HOOKS: {"hooks/hooks.json"},
     Kind.MCP: {".mcp.json"},
 }
-CODEX_LOADS = {Kind.HOOKS: {"hooks/hooks.json"}}
+CODEX_HOOKS = {Kind.HOOKS: {"hooks/hooks.json"}}
+CODEX_LOADS = {**CODEX_HOOKS, Kind.MCP: {".mcp.json"}}
 COPILOT_SCANS = {Kind.AGENT: {"agents/x.md", "agents/SKILL.md"}}
 COPILOT_LOADS = {Kind.HOOKS: {"hooks.json", "hooks/hooks.json"}}
 AGENT_PLUGIN: JsonObject = {"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"}
 NAMED = {"hooks": "./hooks/x.hooks.json"}
 REPLACED = Named(hooks=HooksKey.REPLACES)
-ELSEWHERE = Named(skills="abilities", mcp="mcp.json")
+ELSEWHERE = Named(skills="abilities")
 
 FINDS: list[tuple[HostName, JsonObject, Named, dict[Kind, set[str]]]] = [
     (HostName.CLAUDE, {}, Named(), CLAUDE_FINDS),
@@ -81,10 +83,14 @@ FINDS: list[tuple[HostName, JsonObject, Named, dict[Kind, set[str]]]] = [
         HostName.CLAUDE,
         {"skills": "./abilities", "agents": "./helpers", "mcpServers": "./mcp.json"},
         ELSEWHERE,
-        {**CLAUDE_FINDS, Kind.MCP: set()},
+        CLAUDE_FINDS,
     ),
     (HostName.CODEX, {}, Named(), CODEX_LOADS),
-    (HostName.CODEX, {**NAMED}, REPLACED, {}),
+    (HostName.CODEX, {**NAMED}, REPLACED, {Kind.MCP: {".mcp.json"}}),
+    (HostName.CODEX, {"mcpServers": "./mcp.json"}, Named(mcp=McpPlace.REPLACED), CODEX_HOOKS),
+    (HostName.CODEX, {"mcpServers": None}, Named(), CODEX_LOADS),
+    (HostName.CODEX, {"mcpServers": 5}, Named(), CODEX_LOADS),
+    (HostName.CODEX, {"mcpServers": ["./mcp.json"]}, Named(), CODEX_LOADS),
     (
         HostName.CODEX,
         {"skills": "./abilities"},

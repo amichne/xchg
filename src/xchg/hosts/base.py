@@ -1056,6 +1056,7 @@ class Builder:
         """
         written = self._written(plugin, stored)
         self._refuse_stored_hooks(plugin, written, named, hooks)
+        self._refuse_stored_servers(plugin, written, named)
         registered = {(component.kind, component.path) for component in plugin.components}
         for kind in Kind:
             for path in found(written, self.target.name, kind, named):
@@ -1083,6 +1084,22 @@ class Builder:
                     f"{plugin.name}: {self.target.name} loads hooks from {path} by default, but "
                     "xchg registers no hooks there for the plugin, and "
                     f"{_keeps_no_default(self.target.name, named.hooks)}",
+                )
+
+    def _refuse_stored_servers(
+        self, plugin: Plugin, written: Mapping[str, File], named: Named
+    ) -> None:
+        """Codex starts the default MCP file unless its manifest replaces it, so it is then off."""
+        if self.market.origin != HostName.CODEX.value:
+            return
+        own = {mcp.path for mcp in plugin.of(Mcp)}
+        for path in found(written, self.target.name, Kind.MCP, named):
+            if path not in own:
+                raise Rejected(
+                    "STORED_SERVERS",
+                    f"{plugin.name}: {self.target.name} starts the MCP servers of {path} by "
+                    "default, but Codex does not start them, because the manifest of the plugin "
+                    "states other ones",
                 )
 
     def _written(self, plugin: Plugin, stored: Iterable[str]) -> dict[str, File]:

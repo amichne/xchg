@@ -1,0 +1,39 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 9,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example"
+  },
+  "plugins": [
+    {
+      "name": "index-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/index-kit"
+      },
+      "version": "1.0.0",
+      "description": "Code index",
+      "components": [
+        {
+          "kind": "MCP",
+          "name": "mcp",
+          "path": ".mcp.json"
+        },
+        {
+          "kind": "MCP",
+          "name": "mcp",
+          "path": "servers.json"
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "entry": {
+            "description": "Code index"
+          }
+        }
+      }
+    }
+  ]
+}

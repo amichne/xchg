@@ -1,0 +1,20 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Amp catalogs have no such field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": ".mcp.json",
+    "detail": "Amp bundles do not register MCP components"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "servers.json",
+    "detail": "Amp bundles do not register MCP components"
+  }
+]

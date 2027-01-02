@@ -76,7 +76,11 @@ NOT_A_FILE = (
     "the generated entrypoint reads each instruction as a file, and this one is a directory"
 )
 NOT_LOADED = "Claude does not load the hook file, as the case ir-entry-hooks-to-pi declares"
+NOT_STARTED = (
+    "Codex does not start the MCP file, as the case codex-replaced-mcp-file-to-claude declares"
+)
 REFUSED = {
+    ("codex-replaced-mcp-file", "claude"): NOT_STARTED,
     ("ir-entry-hooks", "pi"): NOT_LOADED,
     ("composed-directories", "amp"): NOT_A_FILE,
     ("composed-directories", "pi"): NOT_A_FILE,

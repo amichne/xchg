@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "index-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": ".mcp.json",
+    "detail": "Copilot plugins here do not register MCP components"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "servers.json",
+    "detail": "Copilot plugins here do not register MCP components"
+  }
+]

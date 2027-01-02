@@ -1,0 +1,18 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "index-kit",
+      "path": ".agents/plugins/index-kit",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:ecd923564682eb31d7307a01b4d69cf4690ffac3f56c7e3a13d65edcb2f77383",
+        ".mcp.json": "sha256:dd9f7c703960c3787b1b11bbb44033ba0a1d8472bbecf11d3bb0f6820045475b",
+        "servers.json": "sha256:ee74b6ec80c98ea9ae0c45906cf83b85d95ea393b26b218b73974cf1c844278d"
+      },
+      "executables": []
+    }
+  ]
+}
