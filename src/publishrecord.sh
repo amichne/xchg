@@ -4,7 +4,8 @@
 #
 #   sh src/publishrecord.sh judge    judge the transcripts again and write the new files
 #   sh src/publishrecord.sh commit   commit them, if they are new files of the record and nothing else
-#   sh src/publishrecord.sh doubt    fail if a case is withheld or contradicts the record
+#   sh src/publishrecord.sh doubt    fail if a case is withheld or contradicts the record, or a
+#                                    transcript was refused
 #
 # The transcripts come from a job that ran hostile code. GitHub reads the log for commands, so the log
 # gets only codes, counts, and exact versions. The directory `publication` has the rest.
@@ -22,26 +23,39 @@ stop() {
     exit 1
 }
 
+# One host after the other, so a transcript that is refused holds back no other host. Each call judges on
+# the record that the one before left.
 judge() {
     mkdir "$FILES"
-    set --
-    for version in $VERSIONS; do set -- "$@" --chosen "$version"; done
     transcripts=0
     for host in claude codex copilot; do
         file="$RUNNER_TEMP/transcripts/transcript-$host/$host.json"
-        if [ -e "$file" ]; then
-            set -- "$@" --transcript "$file"
-            transcripts=$((transcripts + 1))
-        else
+        if [ ! -e "$file" ] && [ ! -L "$file" ]; then
             echo "publish: $host has no transcript"
+            continue
         fi
+        transcripts=$((transcripts + 1))
+        set --
+        # A transcript about another host than its place says has no version that is named here.
+        for version in $VERSIONS; do
+            case "$version" in "$host="*) set -- "$@" --chosen "$version" ;; esac
+        done
+        status=0
+        bin/drift publish --record "$RECORD" --out "$RECORD" --commit "$GITHUB_SHA" --now "$NOW" \
+            --run "$RUN_URL" --transcript "$file" "$@" \
+            > "$FILES/$host.json" 2> "$FILES/$host.log" || status=$?
+        sed -n "s/^drift: outcome=\([A-Z_]*\).*/publish: $host outcome=\1/p" "$FILES/$host.log"
+        # With 1 the transcript is refused and nothing is written. Anything else is no fault of a host.
+        case "$status" in
+            0) ;;
+            1)
+                grep -q '^drift: outcome=' "$FILES/$host.log" || stop "NOT_JUDGED $host"
+                echo "$host" >> "$FILES/refused"
+                ;;
+            *) stop "NOT_JUDGED $host" ;;
+        esac
     done
     [ "$transcripts" -gt 0 ] || stop NO_TRANSCRIPT
-    status=0
-    bin/drift publish --record "$RECORD" --out "$RECORD" --commit "$GITHUB_SHA" --now "$NOW" \
-        --run "$RUN_URL" "$@" > "$FILES/publication.json" 2> "$FILES/publication.log" || status=$?
-    sed -n 's/^drift: outcome=\([A-Z_]*\) .*/publish: outcome=\1/p' "$FILES/publication.log"
-    return "$status"
 }
 
 commit() {
@@ -64,10 +78,18 @@ commit() {
 }
 
 doubt() {
-    withheld=$(jq '[.hosts[].candidates[].cases[] | select(.outcome.type == "WITHHELD")] | length' \
-        "$FILES/publication.json")
-    echo "publish: withheld=$withheld contradicted=$CONTRADICTED"
-    [ "$withheld" = 0 ] && [ "$CONTRADICTED" = 0 ] || stop IN_DOUBT
+    withheld=0
+    for host in claude codex copilot; do
+        if [ -s "$FILES/$host.json" ]; then
+            found=$(jq '[.hosts[].candidates[].cases[] | select(.outcome.type == "WITHHELD")] | length' \
+                "$FILES/$host.json")
+            withheld=$((withheld + found))
+        fi
+    done
+    refused=0
+    if [ -e "$FILES/refused" ]; then refused=$(grep -c '' "$FILES/refused"); fi
+    echo "publish: withheld=$withheld contradicted=$CONTRADICTED refused=$refused"
+    [ "$withheld$CONTRADICTED$refused" = 000 ] || stop IN_DOUBT
 }
 
 case "${1-}" in

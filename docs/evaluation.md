@@ -3568,19 +3568,25 @@ Code of a host runs only in `run`, so these rules keep it from the record:
 - `publish` takes from `run` only the transcripts, and it refuses a version that `discover` did not choose.
 - The commit has new plain files below `v1/runs` and `v1/reports`, and a change of `v1/record.json`. Any other
   change ends the job with `NOT_THE_RECORD`.
-- There is one push. It names the branch, has no force, and is the one step that has the token. Git refuses it
-  when the branch moved after `discover`, and a later run then starts from the new state.
+- There is one push. It names the branch and has no force. No step after the download of the transcripts has the
+  token but this one. It ends with `BRANCH_MOVED` when the branch is not where `discover` found it, and Git
+  refuses it when a new commit comes in between. A later run then starts from the new state.
 - No job uses a cache, and each action has a full commit hash. A job that can write to the cache of `main` could
   otherwise put code into `publish`.
 - Foreign text, such as a message about a transcript, is only in the artifacts. GitHub reads the log for commands,
-  so the log has codes, counts, and exact versions. The artifacts stay for 90 days.
+  so the logs of `discover` and `publish` have codes, counts, and exact versions. The artifacts stay for 90 days.
+
+Code that takes over a job of `run` can still forge the reports about each chosen version, also of another host,
+because the three jobs share the place of the artifacts. A forged report can also say that a chosen version has
+the files of an older one and behaves in another way, and the record then doubts the older one.
 
 The workflow never makes the branch `host-record`. Without it the first job fails, because a new branch would
 hide that the old rows are gone. Two rules of the repository protect what the workflow cannot: `main` changes only
 through a pull request, and `host-record` refuses a force-push and a deletion.
 
-`publish` also runs when a job of `run` failed, and then publishes what the others found. It fails after the push
-when a case is withheld, or when a row contradicts the record. A regression does not make it fail, because that is
+`publish` also runs when a job of `run` failed, and then publishes what the others found. It judges one host after
+the other, so a transcript that is refused holds back no other host. It fails after the push when a transcript was
+refused, when a case is withheld, or when a row contradicts the record. A regression does not make it fail, because that is
 a result.
 
 The steps of `publish` are in `src/publishrecord.sh`, and `tests/test_drift_workflow.py` runs them on a repository

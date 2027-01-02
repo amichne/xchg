@@ -64,18 +64,24 @@ jobs:
           set -f
           words=()
           for version in $VERSIONS; do words+=(--version "$version"); done
-          bin/drift choose --record host-record/v1/record.json "${words[@]}" > choice.json
+          mkdir choice
+          status=0
+          bin/drift choose --record host-record/v1/record.json "${words[@]}" \
+            > choice/choice.json 2> choice/choice.log || status=$?
+          sed -n 's/^drift: outcome=\([A-Z_]*\).*/choose: outcome=\1/p' choice/choice.log
+          [ "$status" -eq 0 ] || exit "$status"
           record=$(git -C host-record rev-parse --verify HEAD)
           {
             echo "record=$record"
             jq -r '"now=\(.now)",
               "versions=\([.hosts[] | .host as $host | .chosen[] | "\($host)=\(.version)"] | join(" "))",
-              "contradicted=\([.hosts[].contradicted[]] | length)"' choice.json
+              "contradicted=\([.hosts[].contradicted[]] | length)"' choice/choice.json
           } | tee -a "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
           name: choice
-          path: choice.json
+          path: choice
           if-no-files-found: error
           retention-days: 90
 
@@ -163,10 +169,23 @@ jobs:
         with:
           version: 0.12.9
           enable-cache: false
+      # By name and one by one: a pattern prints names that the job `run` chose, and it puts a single
+      # match in another place. A host without a transcript leaves the others alone.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
         with:
-          pattern: transcript-*
-          path: ${{ runner.temp }}/transcripts
+          name: transcript-claude
+          path: ${{ runner.temp }}/transcripts/transcript-claude
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: transcript-codex
+          path: ${{ runner.temp }}/transcripts/transcript-codex
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: transcript-copilot
+          path: ${{ runner.temp }}/transcripts/transcript-copilot
       # A message can quote foreign text, and GitHub reads the log for commands. So the log gets the
       # code alone, and the artifact has the rest.
       - name: Judge the transcripts again
@@ -182,14 +201,19 @@ jobs:
         with:
           name: publication
           path: ${{ runner.temp }}/publication
+          overwrite: true # Code that took over the job `run` could use the name first.
           if-no-files-found: error
           retention-days: 90
-      # The one push of this workflow, without force. Git refuses it if the branch moved.
+      # The one push of this workflow, without force. Git refuses it if the branch has new commits. It
+      # would make a deleted branch again, so the branch must still be where `discover` found it.
       - name: Push to host-record
         if: inputs.publish && steps.commit.outputs.changed == 'true'
         env:
           TOKEN: ${{ github.token }}
+          RECORD: ${{ needs.discover.outputs.record }}
         run: |
+          there=$(git ls-remote https://github.com/amichne/xchg.git refs/heads/host-record)
+          [ "${there%%[[:space:]]*}" = "$RECORD" ] || { echo "push: outcome=BRANCH_MOVED"; exit 1; }
           git -C host-record \
             -c credential.helper='!f() { echo username=x-access-token; echo "password=$TOKEN"; }; f' \
             push https://github.com/amichne/xchg.git HEAD:refs/heads/host-record

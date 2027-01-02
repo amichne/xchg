@@ -58,9 +58,13 @@ def option(step: JsonObject, name: str) -> object:
     return obj(step.get("with", {}), "with").get(name)
 
 
-def test_only_a_person_or_the_clock_starts_it() -> None:
+def test_only_a_person_starts_it() -> None:
     """A pull request could bring its own code, and the job that writes would run it."""
-    assert obj(WORKFLOW["on"], "on").keys() <= {"schedule", "workflow_dispatch"}
+    on = obj(WORKFLOW["on"], "on")
+    assert on.keys() == {"workflow_dispatch"}
+    inputs = obj(obj(on["workflow_dispatch"], "dispatch")["inputs"], "inputs")
+    publish = obj(inputs["publish"], "publish")
+    assert (publish["type"], publish["default"]) == ("boolean", "false")
     for job in JOBS.values():
         condition = text(job["if"], "if")
         for part in ("github.repository == 'amichne/xchg'", "github.ref == 'refs/heads/main'"):
@@ -111,16 +115,44 @@ def test_one_push_to_one_branch_without_force() -> None:
     pushes = [(command, step) for command, step in every("run") if re.search(r"\bpush\b", command)]
     ((command, step),) = pushes
     assert step in steps("publish")
-    assert command.split("push", 1)[1].split() == [
-        "https://github.com/amichne/xchg.git",
+    assert command.index('= "$RECORD" ] ||') < command.index(" push https")
+    assert command.split(" push https", 1)[1].split() == [
+        "://github.com/amichne/xchg.git",
         "HEAD:refs/heads/host-record",
     ]
-    assert step["env"] == {"TOKEN": "${{ github.token }}"}
+    assert step["env"] == {
+        "TOKEN": "${{ github.token }}",
+        "RECORD": "${{ needs.discover.outputs.record }}",
+    }
     assert step["if"] == "inputs.publish && steps.commit.outputs.changed == 'true'"
     source = FILE.read_text()
     assert source.count("github.token") == 1
     assert "secrets." not in source
     assert "push" not in re.sub(r"(?m)^#.*$", "", SCRIPT.read_text())
+
+
+def test_a_host_that_fails_holds_back_no_other_result() -> None:
+    condition = text(JOBS["publish"]["if"], "if")
+    assert condition.startswith("!cancelled() && needs.discover.result == 'success' &&")
+    (left,) = (step for step in steps("run") if "upload" in text(step.get("uses", "-"), "uses"))
+    assert left["if"] == "always()"
+    assert option(left, "name") == "transcript-${{ matrix.host }}"
+    got = [step for step in steps("publish") if "download" in text(step.get("uses", "-"), "uses")]
+    assert [(option(each, "name"), option(each, "path")) for each in got] == [
+        (f"transcript-{host}", f"${{{{ runner.temp }}}}/transcripts/transcript-{host}")
+        for host in LiveHost
+    ]
+    assert [each["continue-on-error"] for each in got] == ["true"] * len(LiveHost)
+    assert "transcripts/transcript-$host/$host.json" in SCRIPT.read_text()
+
+
+def test_the_doubt_comes_after_the_push() -> None:
+    commands = [text(step.get("run", "-"), "run") for step in steps("publish")]
+    order = [
+        next(at for at, command in enumerate(commands) if word in command)
+        for word in (" judge", "sh commit", " push https", " doubt")
+    ]
+    assert order == sorted(order)
 
 
 def test_two_runs_never_write_at_once() -> None:
@@ -171,11 +203,16 @@ class Job:
         return ended.stdout
 
     def transcript(self, *attempts: Act, control: Act = matched) -> None:
-        place = self.folder / "transcripts/transcript-codex"
-        place.mkdir(parents=True)
+        """Put it where the job downloads the one of Codex."""
+        place = self.place("codex")
         _ = self.stage.save(
             self.stage.ran(*attempts, control=control)[1], str(place / "codex.json")
         )
+
+    def place(self, host: str) -> Path:
+        found = self.folder / f"transcripts/transcript-{host}"
+        found.mkdir(parents=True)
+        return found
 
     def step(self, name: str, **environment: str) -> tuple[int, str]:
         """The exit code of a step and its log."""
@@ -215,11 +252,11 @@ def test_the_new_files_become_one_commit(job: Job) -> None:
         0,
         [
             "publish: claude has no transcript",
+            "publish: codex outcome=PUBLISHED",
             "publish: copilot has no transcript",
-            "publish: outcome=PUBLISHED",
         ],
     )
-    assert (job.folder / "publication/publication.json").stat().st_size
+    assert (job.folder / "publication/codex.json").stat().st_size
     code, log = job.step("commit")
     changed = job.git("show", "--name-status", "--format=", "HEAD").splitlines()
     assert log == f"publish: outcome=COMMITTED sequence 8, {len(changed)} files\n"
@@ -229,7 +266,7 @@ def test_the_new_files_become_one_commit(job: Job) -> None:
         f"github-actions[bot]|record: sequence 8 from run {WORK.run.url.rpartition('/')[2]}\n"
     )
     assert job.git("status", "--porcelain") == ""
-    assert job.step("doubt") == (0, "publish: withheld=0 contradicted=0\n")
+    assert job.step("doubt") == (0, "publish: withheld=0 contradicted=0 refused=0\n")
 
 
 def test_a_bad_transcript_gives_only_its_code(job: Job) -> None:
@@ -237,17 +274,40 @@ def test_a_bad_transcript_gives_only_its_code(job: Job) -> None:
     path = job.folder / "transcripts/transcript-codex/codex.json"
     _ = path.write_text('{"schemaVersion": 1, "##[error]x": 1}')
     code, log = job.step("judge")
-    assert code == 1
-    assert log.splitlines()[-1] == "publish: outcome=UNKNOWN_FIELD"
+    assert code == 0
+    assert "publish: codex outcome=UNKNOWN_FIELD" in log.splitlines()
     assert "##[" not in log
-    assert "##[error]x" in (job.folder / "publication/publication.log").read_text()
+    assert "##[error]x" in (job.folder / "publication/codex.log").read_text()
     assert job.git("status", "--porcelain") == ""
+    assert job.step("doubt")[0] == 1
+
+
+@pytest.mark.parametrize("name", ["claude", "copilot"])
+def test_a_refused_transcript_holds_back_no_other_host(name: str, job: Job) -> None:
+    job.transcript(matched)
+    good = job.folder / "transcripts/transcript-codex/codex.json"
+    _ = (job.place(name) / f"{name}.json").write_bytes(good.read_bytes())
+    code, log = job.step("judge")
+    assert code == 0
+    assert f"publish: {name} outcome=NOT_CHOSEN" in log
+    assert "publish: codex outcome=PUBLISHED" in log
+    assert job.step("commit")[0] == 0
+    code, log = job.step("doubt")
+    assert (code, log.splitlines()[0]) == (1, "publish: withheld=0 contradicted=0 refused=1")
+
+
+def test_a_damaged_record_stops_the_job(job: Job) -> None:
+    job.transcript(matched)
+    _ = (job.record / "v1/record.json").write_text("{")
+    code, log = job.step("judge")
+    assert (code, log.splitlines()[-1]) == (1, "publish: outcome=NOT_JUDGED codex")
 
 
 def test_a_version_that_nobody_chose_is_refused(job: Job) -> None:
     job.transcript(matched)
     code, log = job.step("judge", VERSIONS="codex=0.180.0")
-    assert (code, log.splitlines()[-1]) == (1, "publish: outcome=NOT_CHOSEN")
+    assert code == 0
+    assert "publish: codex outcome=NOT_CHOSEN" in log
     assert job.git("status", "--porcelain") == ""
 
 
