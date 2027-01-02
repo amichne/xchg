@@ -51,6 +51,8 @@ CLAUDE_SKILLS = "skills"
 CLAUDE_HOOKS = HookPlace.HOOKS.value
 CLAUDE_MCP = ".mcp.json"
 CODEX_MCP = ".mcp.json"
+COPILOT_MCP = (".mcp.json", ".github/mcp.json")
+"""Copilot starts the first one that it can read, and then none that the manifest names."""
 CLAUDE_LSP = ".lsp.json"
 CODEX_HOOKS = HookPlace.HOOKS.value
 COPILOT_AGENTS = "agents"
@@ -215,7 +217,7 @@ def server_files(host: HostName) -> tuple[str, ...]:
         case HostName.CLAUDE:
             return (CLAUDE_MCP, CLAUDE_LSP)
         case HostName.COPILOT:
-            return (COPILOT_AGENT_PLUGINS_MCP,)
+            return (*COPILOT_MCP, COPILOT_AGENT_PLUGINS_MCP)
         case HostName.CODEX:
             return (CODEX_MCP,)
         case HostName.AMP | HostName.PI:
@@ -664,6 +666,8 @@ class Named:
     """For Codex and Copilot. Claude has its own rule, so it does not use this value."""
     mcp: McpPlace = McpPlace.DEFAULT
     """For Codex. Claude always starts its default file, so it does not use this value."""
+    copilot_mcp: tuple[str, ...] = ()
+    """The file that Copilot starts, if any. `mcpservers.copilot_starts` finds it in the contents."""
 
 
 def with_manifest(named: Named, host: HostName, manifest: JsonObject) -> Named:
@@ -762,7 +766,9 @@ def _copilot(kind: Kind, named: Named) -> Location:
             return Files(named.copilot_agents)
         case Kind.HOOKS:
             return _default_hooks(named.hooks, COPILOT_LEGACY_HOOKS)
-        case Kind.COMMAND | Kind.HOOK_BINDINGS | Kind.MCP | Kind.INSTRUCTION:
+        case Kind.MCP:
+            return Files(named.copilot_mcp)
+        case Kind.COMMAND | Kind.HOOK_BINDINGS | Kind.INSTRUCTION:
             return Nowhere()
 
 

@@ -1,0 +1,33 @@
+{
+  "mcpServers": {
+    "review-index": {
+      "command": "${PLUGIN_ROOT}/bin/index-server",
+      "args": [
+        "--host=${INDEX_HOST:-localhost}",
+        "${INDEX_MODE}"
+      ],
+      "env": {},
+      "cwd": "${PLUGIN_ROOT}"
+    },
+    "in-session": {
+      "command": "index-server",
+      "args": [],
+      "env": {
+        "INDEX_KEY": "${INDEX_KEY}"
+      }
+    },
+    "inside": {
+      "command": "./index-server",
+      "args": [],
+      "env": {},
+      "cwd": "${PLUGIN_ROOT}/bin"
+    },
+    "tracker": {
+      "type": "http",
+      "url": "https://example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${INDEX_TOKEN}"
+      }
+    }
+  }
+}

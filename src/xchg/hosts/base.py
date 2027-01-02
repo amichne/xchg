@@ -36,6 +36,7 @@ from xchg.discovery import (
     COPILOT_AGENTS,
     COPILOT_HOOKS,
     COPILOT_MANIFEST,
+    COPILOT_MCP,
     ClaudeAgents,
     CodexDefault,
     CodexEmpty,
@@ -1100,14 +1101,11 @@ class Builder:
     ) -> None:
         """Refuse a default MCP file without a component, if the origin or only the target starts it.
 
-        Amp and Pi start none. Copilot starts the file, although its ingest gives no component, and a
-        finding says so. No host starts the files of a composed plugin before a projection.
+        Amp and Pi start none. No host starts the files of a composed plugin before a projection.
         """
         origin = HostName(self.market.origin)
         own = {mcp.path for mcp in plugin.of(Mcp)}
         local = isinstance(plugin.source, LocalSource)
-        if local and origin is HostName.COPILOT:
-            return
         if local:
             self._refuse_lost_servers(plugin, origin, own, written)
         reason = (
@@ -1127,6 +1125,9 @@ class Builder:
         """Refuse a default MCP file that the origin starts and that no component names."""
         manifest = section(plugin.extensions, origin.value, "manifest") or {}
         kept = with_manifest(Named(), origin, manifest)
+        if origin is HostName.COPILOT:
+            contents = {path: file.data for path, file in written.items()}
+            kept = replace(kept, copilot_mcp=mcpservers.copilot_starts(manifest, contents))
         if own:  # a manifest of Codex names the component
             kept = replace(kept, mcp=McpPlace.REPLACED)
         for path in found(written, origin, Kind.MCP, kept):
@@ -1957,18 +1958,18 @@ class Builder:
         """Write the MCP files of a plugin in the form of the target, and give the other ones.
 
         A host does not start a server from the text of another host as that host does, so a copy is
-        not enough. xchg knows the form of Claude, Codex, and Pi. Pi has no file to write here.
+        not enough. xchg knows the form of each host but Amp, which starts none. Pi has no file to write here.
         """
         servers = [*servers]
         match HostName(origin.name), HostName(self.target.name):
             case (
-                (HostName.CLAUDE | HostName.CODEX | HostName.PI) as first,
-                (HostName.CLAUDE | HostName.CODEX) as host,
+                (HostName.CLAUDE | HostName.CODEX | HostName.COPILOT | HostName.PI) as first,
+                (HostName.CLAUDE | HostName.CODEX | HostName.COPILOT) as host,
             ) if first is not host:
                 authored = {
                     mcp.path: result[mcp.path].data for mcp in servers if mcp.path in result
                 }
-                started = _started_servers(host, plugin)
+                started = started_servers(host, plugin)
                 route = mcpservers.Route(first, host)
                 written = [
                     mcp
@@ -2212,14 +2213,23 @@ def beside_manifest(
     return mcpservers.replaced(found, others, inline)
 
 
-def _started_servers(host: mcpservers.Writable, plugin: Plugin) -> set[str]:
-    """The MCP files of the IR that the target starts. Codex starts one, and a named one wins."""
+def started_servers(host: mcpservers.Writable, plugin: Plugin) -> set[str]:
+    """The MCP files of the IR that the target starts.
+
+    Codex and Copilot start one. On Codex a named one wins, and on Copilot a default one.
+    """
     paths = {mcp.path for mcp in plugin.of(Mcp)}
     match host:
         case HostName.CLAUDE:
             return paths
         case HostName.CODEX:
             return paths - {CODEX_MCP} or paths
+        case HostName.COPILOT:
+            manifest = section(plugin.extensions, HostName.COPILOT.value, "manifest") or {}
+            if copilot_manifest(manifest) is not CopilotManifest.LEGACY:
+                return set()
+            first = [path for path in COPILOT_MCP if path in paths] or sorted(paths)
+            return set(first[:1])
 
 
 def claude_manifest(plugin: Plugin) -> Manifest:

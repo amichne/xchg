@@ -1,0 +1,49 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 9,
+  "origin": "copilot",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example"
+  },
+  "description": "Example tools.",
+  "extensions": {
+    "copilot": {
+      "marketplace": {
+        "metadata": {
+          "description": "Example tools.",
+          "pluginRoot": ".github/plugin"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "index-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".github/plugin/index-kit"
+      },
+      "version": "1.0.0",
+      "description": "Search the review index.",
+      "components": [
+        {
+          "kind": "MCP",
+          "name": "mcp",
+          "path": ".mcp.json"
+        }
+      ],
+      "extensions": {
+        "copilot": {
+          "entry": {
+            "description": "Search the review index.",
+            "version": "1.0.0"
+          },
+          "manifest": {
+            "mcpServers": "./unused.json"
+          }
+        }
+      }
+    }
+  ]
+}

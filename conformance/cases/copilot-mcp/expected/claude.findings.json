@@ -1,0 +1,44 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No claude field holds this copilot value"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:inside",
+    "detail": "claude does not get this server: Claude starts each server in the directory of the session, not in its `cwd`"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:off",
+    "detail": "claude does not get this server: its 'disabled' turns it off, or hides a tool of it, and Claude gets no such field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:one-tool",
+    "detail": "claude does not get this server: its 'tools' turns it off, or hides a tool of it, and Claude gets no such field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:review-index",
+    "detail": "claude does not get this server: Claude starts each server in the directory of the session, not in its `cwd`"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": "copilot.manifest.mcpServers",
+    "detail": "No claude field holds this copilot value"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "Written with the fields and the root variable that claude reads"
+  }
+]

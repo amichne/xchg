@@ -2,8 +2,8 @@
 
 The shapes follow the Copilot output that Slopsentral publishes today. `docs/evaluation.md` says
 which of them a run of Copilot CLI covers. A plugin keeps `plugin.json` at its root and registers
-one skills directory, a list of agent files, and one `hooks.json` in Copilot's hook format. MCP files
-and commands are copied as reference material.
+one skills directory, a list of agent files, one `hooks.json` in Copilot's hook format, and one MCP
+file. Commands are copied as reference material.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING, assert_never
 
-from xchg import agenttools, copilotheader
+from xchg import agenttools, copilotheader, mcpservers
 from xchg.agentlist import Fate
 from xchg.copilotheader import Doubtful, PassedOver, Registers
 from xchg.discovery import (
@@ -20,10 +20,12 @@ from xchg.discovery import (
     COPILOT_DEFAULT_AGENTS,
     COPILOT_HOOKS,
     COPILOT_MANIFEST,
+    COPILOT_MCP,
     AgentsUndecided,
     CopilotAgents,
     CopilotAgentsRefused,
     CopilotManifest,
+    HostName,
     Named,
     SameId,
     copilot_agent_id,
@@ -68,6 +70,7 @@ from xchg.hosts.base import (
     redundant_fields,
     section,
     skills_in,
+    started_servers,
 )
 from xchg.ir import (
     Agent,
@@ -276,7 +279,11 @@ class Copilot:
         agents = _read(plugin.name, _modeled(plugin.name, manifest), files)
         build.put_json(place, MANIFEST, manifest)
         named = Named(skills=skills.directory, copilot_agents=agents)
-        named = with_manifest(named, COPILOT.name, manifest)
+        contents = {path: file.data for path, file in files.items()}
+        named = replace(
+            with_manifest(named, COPILOT.name, manifest),
+            copilot_mcp=mcpservers.copilot_starts(manifest, contents),
+        )
         build.report_found(plugin, stored, named, hooks)
         return entry
 
@@ -292,6 +299,7 @@ class Copilot:
                 detail = "Copilot registers one skills directory per plugin"
                 build.note(plugin.name, Code.REFERENCE_ONLY, skill.path, detail)
         result.update(_agents_field(build, plugin, payload))
+        result.update(_servers_field(build, plugin))
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:
@@ -347,9 +355,9 @@ def _spelled(place: Place, plugin_root: str | None) -> str:
 def _unregistered_reason(component: Component) -> str | None:
     """Why Copilot never registers this kind, or None for a kind that the manifest can name."""
     match component:
-        case Skill() | Agent() | Hooks() | HookBindings():
+        case Skill() | Agent() | Hooks() | HookBindings() | Mcp():
             return None
-        case Command() | Mcp() | Instruction():
+        case Command() | Instruction():
             return f"Copilot plugins here do not register {component.kind.value} components"
     assert_never(component)
 
@@ -501,6 +509,22 @@ def _registrable(build: Builder, plugin: Plugin, payload: Payload) -> tuple[str,
     return registered
 
 
+def _servers_field(build: Builder, plugin: Plugin) -> JsonObject:
+    """The `mcpServers` field for the one MCP file that Copilot starts."""
+    kept = section(plugin.extensions, COPILOT.name, "manifest") or {}
+    started = started_servers(HostName.COPILOT, plugin)
+    for mcp in plugin.of(Mcp):
+        if mcp.path not in started:
+            reason = (
+                f"Copilot starts the servers of one MCP file, which is {min(started)}"
+                if started
+                else "Copilot starts no MCP server of a plugin with an Agent Plugins manifest"
+            )
+            build.note(plugin.name, Code.REFERENCE_ONLY, mcp.path, reason)
+    named = sorted(started - set(COPILOT_MCP))
+    return {"mcpServers": "./" + named[0]} if named and "mcpServers" not in kept else {}
+
+
 def _lost(path: str, files: Mapping[str, File]) -> str | None:
     """Why the manifest does not list this file, or None for one that Copilot registers."""
     match copilotheader.judge(path, files[path].data):
@@ -588,6 +612,11 @@ def _components(
         consumed.add("hooks")
         path = relative(hooks)
         components.append(Hooks(_stem(path), path))
+    contents = {path: file.data for path, file in files.items()}
+    for path in mcpservers.copilot_starts(manifest, contents):
+        components.append(Mcp("mcp", path))
+        if path not in COPILOT_MCP and manifest.get("mcpServers") == "./" + path:
+            consumed.add("mcpServers")
     return components
 
 

@@ -1,0 +1,74 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "interface.displayName",
+    "detail": "Title-cased marketplace name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No codex field holds this copilot value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "description",
+    "detail": "Codex marketplaces have no such field"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Codex marketplaces have no such field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DERIVED",
+    "subject": "entry.category",
+    "detail": "Productivity"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DERIVED",
+    "subject": "entry.policy",
+    "detail": "Codex default policy"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DERIVED",
+    "subject": "manifest.interface",
+    "detail": "From shared metadata"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:off",
+    "detail": "codex does not get this server: its 'disabled' turns it off, or hides a tool of it, and Codex gets no such field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:one-tool",
+    "detail": "codex does not get this server: its 'tools' turns it off, or hides a tool of it, and Codex gets no such field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:review-index",
+    "detail": "codex does not get this server: Codex replaces no variable in a text of a server. It takes only a whole header, a bearer token, or a variable of the same name from its environment"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": "copilot.manifest.mcpServers",
+    "detail": "No codex field holds this copilot value"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "Written with the fields and the root variable that codex reads"
+  }
+]

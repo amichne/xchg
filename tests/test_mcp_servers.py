@@ -60,9 +60,8 @@ def test_other_names_beside_the_outer_one_are_no_servers() -> None:
     assert [loss.subject for loss in found.losses] == [".other"]
 
 
-@pytest.mark.parametrize("host", [HostName.COPILOT, HostName.AMP])
-def test_xchg_reads_no_file_of_a_host_whose_ir_has_none(host: HostName) -> None:
-    assert isinstance(read(host, dumps({"index": RUN})), NoServers)
+def test_xchg_reads_no_file_of_a_host_whose_ir_has_none() -> None:
+    assert isinstance(read(HostName.AMP, dumps({"index": RUN})), NoServers)
 
 
 @pytest.mark.parametrize("data", [b"// a comment\n{}", b"[]", b'{"mcpServers": []}', b"\xff"])

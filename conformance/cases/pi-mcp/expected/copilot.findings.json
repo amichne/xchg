@@ -7,8 +7,14 @@
   },
   {
     "plugin": "index-kit",
-    "code": "REFERENCE_ONLY",
+    "code": "DROPPED",
+    "subject": ".mcp.json:review-index",
+    "detail": "copilot does not get this server: Copilot puts a variable in place of each $NAME in a text of a server"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
     "subject": ".mcp.json",
-    "detail": "Copilot plugins here do not register MCP components"
+    "detail": "Written with the fields and the root variable that copilot reads"
   }
 ]

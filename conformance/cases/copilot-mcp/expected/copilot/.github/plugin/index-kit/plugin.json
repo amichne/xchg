@@ -1,0 +1,6 @@
+{
+  "name": "index-kit",
+  "version": "1.0.0",
+  "description": "Search the review index.",
+  "mcpServers": "./unused.json"
+}

@@ -1,14 +1,20 @@
 [
   {
     "plugin": "index-kit",
-    "code": "REFERENCE_ONLY",
-    "subject": ".mcp.json",
-    "detail": "Copilot plugins here do not register MCP components"
+    "code": "DROPPED",
+    "subject": ".mcp.json:index",
+    "detail": "copilot does not get this server: Claude starts the server with this name that its `mcpServers` field states"
   },
   {
     "plugin": "index-kit",
     "code": "REFERENCE_ONLY",
     "subject": "servers.json",
-    "detail": "Copilot plugins here do not register MCP components"
+    "detail": "Copilot starts the servers of one MCP file, which is .mcp.json"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "Written with the fields and the root variable that copilot reads"
   }
 ]

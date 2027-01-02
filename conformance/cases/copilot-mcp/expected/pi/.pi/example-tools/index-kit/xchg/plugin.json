@@ -1,0 +1,57 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "index-kit",
+  "instructions": [],
+  "hooks": [],
+  "mcp": [
+    {
+      "name": "mcp",
+      "source": ".mcp.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "review-index",
+          "command": "${XCHG_PLUGIN_ROOT}/bin/index-server",
+          "args": [
+            "--host=${INDEX_HOST:-localhost}",
+            "${INDEX_MODE}"
+          ],
+          "env": {},
+          "cwd": {
+            "type": "PLUGIN_ROOT"
+          }
+        },
+        {
+          "type": "STDIO",
+          "name": "in-session",
+          "command": "index-server",
+          "args": [],
+          "env": {
+            "INDEX_KEY": "${INDEX_KEY}"
+          }
+        },
+        {
+          "type": "STDIO",
+          "name": "inside",
+          "command": "./index-server",
+          "args": [],
+          "env": {},
+          "cwd": {
+            "type": "INSIDE",
+            "path": "bin"
+          }
+        },
+        {
+          "type": "HTTP",
+          "name": "tracker",
+          "url": "https://example.com/mcp",
+          "headers": {
+            "Authorization": "Bearer ${INDEX_TOKEN}"
+          }
+        }
+      ]
+    }
+  ]
+}

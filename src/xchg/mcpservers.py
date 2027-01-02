@@ -17,7 +17,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Literal
 
 from xchg import piextension
-from xchg.discovery import HostName
+from xchg.discovery import COPILOT_MCP, CopilotManifest, HostName, copilot_manifest
 from xchg.hookbinding import NEUTRAL_NAME, VARIABLE
 from xchg.jsonvalue import Json, JsonObject, Rejected, dumps, load, obj
 from xchg.piextension import (
@@ -42,15 +42,16 @@ _PI_ROOT = "${PLUGIN_ROOT}"
 """The directory of the plugin in the file of a Pi package."""
 _TEMPLATE = "${"
 
-type Writable = Literal[HostName.CLAUDE, HostName.CODEX]
+type Writable = Literal[HostName.CLAUDE, HostName.CODEX, HostName.COPILOT]
 """The hosts that start the servers of an MCP file in a plugin."""
 
-type Started = Literal[HostName.CLAUDE, HostName.CODEX, HostName.PI]
+type Started = Literal[HostName.CLAUDE, HostName.CODEX, HostName.COPILOT, HostName.PI]
 """The hosts on which a server of a plugin runs, from a file or from the extension."""
 
 _SHOWN: Mapping[Started, str] = {
     HostName.CLAUDE: "Claude",
     HostName.CODEX: "Codex",
+    HostName.COPILOT: "Copilot",
     HostName.PI: "Pi",
 }
 
@@ -123,6 +124,7 @@ class _Fields:
 
 @dataclass(frozen=True, slots=True)
 class _Dialect:
+    stdio_types: tuple[str | _Absent, ...]
     stdio: _Fields
     http: _Fields
     http_types: tuple[str | _Absent, ...]
@@ -138,20 +140,31 @@ _STDIO_TYPES = (_Absent.ABSENT, "stdio")
 _PROCESS = {"command": "command", "args": "args", "env": "env"}
 _ADDRESS = {"url": "url", "headers": "headers"}
 _CLAUDE_LEFT = frozenset({"cwd", "disabled", "enabled", "timeout", "description"})
+_COPILOT_LEFT = frozenset({"enabled", "timeout", "description"})
 _CODEX_LEFT = frozenset({"disabled", "startup_timeout_sec", "tool_timeout_sec"})
 _CLAUDE = _Dialect(
+    _STDIO_TYPES,
     _Fields(_PROCESS, _CLAUDE_LEFT),
     _Fields(_ADDRESS, _CLAUDE_LEFT),
     ("http", "streamable-http"),
     "${CLAUDE_PLUGIN_ROOT}",
 )
 _CODEX = _Dialect(
+    _STDIO_TYPES,
     _Fields({**_PROCESS, "cwd": "cwd"}, _CODEX_LEFT),
     _Fields({"url": "url", "http_headers": "headers"}, _CODEX_LEFT | {"headers"}),
     (_Absent.ABSENT, "http", "streamable-http", "sse"),
     None,
 )
+_COPILOT = _Dialect(
+    (*_STDIO_TYPES, "local"),
+    _Fields({**_PROCESS, "cwd": "cwd"}, _COPILOT_LEFT),
+    _Fields(_ADDRESS, _COPILOT_LEFT | {"cwd"}),
+    (_Absent.ABSENT, "http", "streamable-http"),
+    _NEUTRAL,  # `_copilot` has put it in place of the three names of Copilot
+)
 _PI = _Dialect(
+    _STDIO_TYPES,
     _Fields({**_PROCESS, "cwd": "cwd"}, frozenset()),
     _Fields(_ADDRESS, frozenset()),
     ("http",),
@@ -166,9 +179,11 @@ def read(host: HostName, data: bytes, target: Started = HostName.PI) -> Read | N
             return _file(_CLAUDE, data, _claude, target)
         case HostName.CODEX:
             return _file(_CODEX, data, _codex, target)
+        case HostName.COPILOT:
+            return _file(_COPILOT, data, _copilot, target)
         case HostName.PI:
             return _file(_PI, data, _pi, target)
-        case HostName.COPILOT | HostName.AMP:
+        case HostName.AMP:
             return NoServers(f"xchg reads no MCP file of {host}")
 
 
@@ -347,6 +362,8 @@ def _server_of(host: Writable, server: McpServer, origin: Started) -> JsonObject
             stated = _claude_server(server)
         case HostName.CODEX:
             stated = _codex_server(server)
+        case HostName.COPILOT:
+            stated = _copilot_server(server)
     if isinstance(stated, _Why):
         return stated
     short: JsonObject = {key: value for key, value in stated.items() if value not in ([], {})}
@@ -406,6 +423,43 @@ def _codex_server(server: McpServer) -> JsonObject | _Why:
             }
 
 
+def _copilot_server(server: McpServer) -> JsonObject | _Why:
+    native = _native(server)
+    if _has_bare_name(native):
+        return _Why("Copilot puts a variable in place of each $NAME in a text of a server")
+    if _any(native, lambda text: _PROJECT in text):
+        return _Why("Copilot has no variable for the directory of the session")
+    match server:
+        case Http():
+            return native
+        case Stdio(cwd=cwd):
+            match cwd:
+                case Unstated():
+                    return {**native, "cwd": "."}
+                case PluginRoot():
+                    return {key: value for key, value in native.items() if key != "cwd"}
+                case Inside():
+                    return native
+
+
+def _has_bare_name(value: Json) -> bool:
+    """Whether a text has a `$NAME` outside the forms with braces, which each host reads alike."""
+    return _any(value, lambda text: _VARIABLE.search(_NAMED.sub(" ", text)) is not None)
+
+
+def _any(value: Json, test: Callable[[str], bool]) -> bool:
+    """Whether a text in the value passes the test."""
+    match value:
+        case str():
+            return test(value)
+        case list():
+            return any(_any(item, test) for item in value)
+        case dict():
+            return any(_any(item, test) for item in value.values())
+        case None | bool() | int() | float():
+            return False
+
+
 _CODEX_TEXT = (
     "Codex replaces no variable in a text of a server. It takes only a whole header, a bearer token, "
     "or a variable of the same name from its environment"
@@ -461,12 +515,14 @@ class _Given(Enum):
 
 _OF_CLAUDE = frozenset({"CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA", "CLAUDE_PROJECT_DIR"})
 _OF_PI = frozenset({"XCHG_PLUGIN_ROOT", "PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR"})
+_OF_COPILOT = frozenset({"PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT"})
+"""Three names for the directory of the plugin."""
 _OF_CODEX = frozenset({"HOME", "PATH", "PWD", "TMPDIR"})
 """All that Codex 0.180.0 gives a server. It has no variable of the plugin."""
 _OPTION = "CLAUDE_PLUGIN_OPTION_"
 """The start of the variables that Claude sets for a hook from `userConfig`. A server had no run."""
 _PLUGIN_NAME = re.compile(
-    rf"(?<!\w)(?<!\$\{{)(?:{'|'.join(sorted(_OF_CLAUDE | _OF_PI))}|{_OPTION}[A-Za-z0-9_]+)(?!\w)",
+    rf"(?<!\w)(?<!\$\{{)(?:{'|'.join(sorted(_OF_CLAUDE | _OF_COPILOT | _OF_PI))}|{_OPTION}[A-Za-z0-9_]+)(?!\w)",
     re.ASCII,
 )
 """The name of a variable of a plugin. One after `${` is a template, which has its own rule."""
@@ -478,6 +534,8 @@ def _given(host: Started, name: str) -> _Given:
             return _Given.SESSION if name in _OF_CODEX else _Given.NOWHERE
         case HostName.CLAUDE:
             own = _OF_CLAUDE
+        case HostName.COPILOT:
+            own = _OF_COPILOT
         case HostName.PI:
             own = _OF_PI
     if name in own or (host is HostName.CLAUDE and name.startswith(_OPTION)):
@@ -604,7 +662,7 @@ def _server(
 
 def _transport(dialect: _Dialect, raw: JsonObject) -> Transport | _Why:
     kind = raw.get("type", _Absent.ABSENT)
-    if "command" in raw and kind in _STDIO_TYPES:
+    if "command" in raw and kind in dialect.stdio_types:
         return Transport.STDIO
     if "url" in raw and kind in dialect.http_types:
         return Transport.HTTP
@@ -636,17 +694,11 @@ def _stated(
 def _has_template(value: Json, root: str | None) -> bool:
     """Whether a text in the value has a `${` that is neither the directory of the plugin nor a
     variable that the origin and the extension on Pi replace alike."""
-    match value:
-        case str():
-            return any(
-                _TEMPLATE in _NAMED.sub(_unlike_named, part) for part in _around(value, root)
-            )
-        case list():
-            return any(_has_template(item, root) for item in value)
-        case dict():
-            return any(_has_template(item, root) for item in value.values())
-        case None | bool() | int() | float():
-            return False
+
+    def test(text: str) -> bool:
+        return any(_TEMPLATE in _NAMED.sub(_unlike_named, part) for part in _around(text, root))
+
+    return _any(value, test)
 
 
 def _unlike_named(found: re.Match[str]) -> str:
@@ -687,15 +739,7 @@ def _codex(raw: JsonObject, target: Started) -> JsonObject | _Why:
 
 
 def _has_dollar_brace(value: Json) -> bool:
-    match value:
-        case str():
-            return _TEMPLATE in value
-        case list():
-            return any(_has_dollar_brace(item) for item in value)
-        case dict():
-            return any(_has_dollar_brace(item) for item in value.values())
-        case None | bool() | int() | float():
-            return False
+    return _any(value, lambda text: _TEMPLATE in text)
 
 
 def _with_named(raw: JsonObject) -> JsonObject | _Why:
@@ -785,6 +829,104 @@ def _enabled(raw: JsonObject) -> JsonObject | _Why:
             return {**rest, "cwd": _directory(cwd.removeprefix("./").removesuffix("/"))}
         case _:
             return _Why("its `cwd` is no text")
+
+
+_BARE_OR_NAMED = re.compile(rf"{_NAMED.pattern}|{_VARIABLE.pattern}")
+
+
+def _copilot(raw: JsonObject, target: Started) -> JsonObject | _Why:
+    """The server with one form of a variable, and with the directory that Copilot gives it."""
+    usual: JsonObject = {"disabled": False, "tools": ["*"]}
+    for key, value in usual.items():
+        if raw.get(key, value) != value:
+            return _Why(
+                f"its {key!r} turns it off, or hides a tool of it, and {_SHOWN[target]} gets no such field"
+            )
+    rest = {key: value for key, value in raw.items() if key not in usual}
+    named: JsonObject = {
+        key: _with_braces(value)
+        if key in _COPILOT.stdio.taken or key in _COPILOT.http.taken
+        else value
+        for key, value in rest.items()
+    }
+    stated, known = list(rest.values()), list(named.values())
+    unset = _any(known, lambda text: _PROJECT in text)
+    if unset or _any(stated, lambda text: NEUTRAL_NAME in text):
+        return _Why(f"a text of it has a {_TEMPLATE} or a $ with a name that Copilot does not set")
+    unlike = _unlike(HostName.COPILOT, target, named)
+    if unlike is not None or "command" not in named:
+        return unlike or named
+    match named.get("cwd", _NEUTRAL):
+        case ".":
+            return {key: value for key, value in named.items() if key != "cwd"}
+        case str() as cwd if cwd == _NEUTRAL or cwd.startswith(_NEUTRAL + "/"):
+            below = cwd.removeprefix(_NEUTRAL).strip("/")
+            return {**named, "cwd": _directory(below)}
+        case _:
+            return _Why("its `cwd` is no directory of the plugin, and not that of the session")
+
+
+def _with_braces(value: Json) -> Json:
+    match value:
+        case str():
+            return _BARE_OR_NAMED.sub(_with_brace, value)
+        case list():
+            return [_with_braces(item) for item in value]
+        case dict():
+            return {key: _with_braces(item) for key, item in value.items()}
+        case None | bool() | int() | float():
+            return value
+
+
+def _with_brace(found: re.Match[str]) -> str:
+    """Copilot always sets the names for the directory of the plugin, so no other text counts."""
+    if (found[1] or found[2]) in _OF_COPILOT:
+        return _NEUTRAL
+    return f"${{{found[2]}}}" if found[2] else found[0]
+
+
+def copilot_starts(manifest: JsonObject, files: Mapping[str, bytes]) -> tuple[str, ...]:
+    """The MCP file that Copilot CLI 1.0.129 starts from a plugin with this manifest, if any.
+
+    It takes the first one that it can read, also when that has no server. An Agent Plugins manifest
+    starts none.
+    """
+    if copilot_manifest(manifest) is not CopilotManifest.LEGACY:
+        return ()
+    stated = manifest.get("mcpServers")
+    named = [stated.removeprefix("./")] if isinstance(stated, str) else []
+    readable = (
+        path for path in (*COPILOT_MCP, *named) if path in files and _taken_whole(files[path])
+    )
+    return tuple(readable)[:1]
+
+
+def _taken_whole(data: bytes) -> bool:
+    """Whether Copilot takes this file. One server with a wrong field spoils it.
+
+    xchg takes a file that it refuses to read itself for one that Copilot can read, and then reads
+    no server of it.
+    """
+    try:
+        document = load(data, "the file")
+    except Rejected as refused:
+        return refused.code != "INVALID_JSON"
+    match document:
+        case {"mcpServers": dict() as servers}:
+            pass
+        case dict() as servers if OUTER not in document:
+            pass
+        case _:
+            return False
+    return not any(_spoils(server) for server in servers.values())
+
+
+def _spoils(server: Json) -> bool:
+    """Whether a server has no form at all. The runs covered such a field of `args`."""
+    if not isinstance(server, dict):
+        return True
+    args = server.get("args", [])
+    return not isinstance(args, list) or not all(isinstance(arg, str) for arg in args)
 
 
 def _pi(raw: JsonObject, _target: Started) -> JsonObject | _Why:

@@ -1,0 +1,38 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No pi field holds this copilot value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:off",
+    "detail": "Pi does not get this server: its 'disabled' turns it off, or hides a tool of it, and Pi gets no such field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:one-tool",
+    "detail": "Pi does not get this server: its 'tools' turns it off, or hides a tool of it, and Pi gets no such field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": "copilot.manifest.mcpServers",
+    "detail": "No pi field holds this copilot value"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "The extension starts the servers that xchg/plugin.json and this file now state"
+  }
+]

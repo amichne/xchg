@@ -1,0 +1,16 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "Example"
+  },
+  "metadata": {
+    "description": "Example tools."
+  },
+  "plugins": [
+    {
+      "name": "index-kit",
+      "source": "./plugins/index-kit",
+      "description": "Search the review index."
+    }
+  ]
+}

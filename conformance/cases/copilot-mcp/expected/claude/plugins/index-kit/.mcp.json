@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "in-session": {
+      "command": "index-server",
+      "env": {
+        "INDEX_KEY": "${INDEX_KEY}"
+      }
+    },
+    "tracker": {
+      "type": "http",
+      "url": "https://example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${INDEX_TOKEN}"
+      }
+    }
+  }
+}

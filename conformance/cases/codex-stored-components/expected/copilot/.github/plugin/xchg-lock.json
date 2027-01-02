@@ -8,7 +8,7 @@
       "name": "release-kit",
       "path": ".github/plugin/release-kit",
       "files": {
-        ".mcp.json": "sha256:1be85e06bfd235ebc36a1513227a9231aae8300a28c3b5700945ec34c89df828",
+        ".mcp.json": "sha256:b920b53b83a311a2653c772894895c92d119d08392ee9ee02bce860cb742bde5",
         "agents/notes/history.md": "sha256:12257d8d66e196c4bd553741f36d4d6cf4d76b802f973988c00766bc6fcfba1b",
         "agents/reviewer.md": "sha256:56705017b60484169532979a4b84046ea2569bca9d0711f29e73e0c4351af971",
         "commands/release/tag.md": "sha256:f341d1b0312f1274c8dcd6445652b75c9992b93ed8236ae16fb0883b45139905",

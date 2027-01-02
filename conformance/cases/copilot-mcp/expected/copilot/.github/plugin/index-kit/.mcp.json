@@ -1,0 +1,43 @@
+{
+  "mcpServers": {
+    "review-index": {
+      "type": "local",
+      "command": "${PLUGIN_ROOT}/bin/index-server",
+      "args": [
+        "--host=${INDEX_HOST:-localhost}",
+        "$INDEX_MODE"
+      ],
+      "tools": [
+        "*"
+      ]
+    },
+    "in-session": {
+      "command": "index-server",
+      "cwd": ".",
+      "env": {
+        "INDEX_KEY": "$INDEX_KEY"
+      }
+    },
+    "inside": {
+      "command": "./index-server",
+      "cwd": "${COPILOT_PLUGIN_ROOT}/bin"
+    },
+    "tracker": {
+      "type": "http",
+      "url": "https://example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${INDEX_TOKEN}"
+      }
+    },
+    "off": {
+      "command": "index-server",
+      "disabled": true
+    },
+    "one-tool": {
+      "command": "index-server",
+      "tools": [
+        "look"
+      ]
+    }
+  }
+}
