@@ -149,8 +149,8 @@ def sudo(folder: Path, arguments: list[str], plan: dict[str, list[str]]) -> int:
 def main() -> int:
     folder, name, arguments = Path(sys.argv[1]), sys.argv[2], sys.argv[3:]
     plan: dict[str, list[str]] = json.loads((folder / "plan.json").read_text())
-    if arguments[:2] == ["config", "get"]:
-        print("undefined" if "old npm" in plan else "all")
+    if arguments == ["--version"]:
+        print("10.9.9" if "old npm" in plan else "11.21.3")
         return 0
     with (folder / "calls").open("a") as calls:
         _ = calls.write(json.dumps([name, *arguments]) + "\n")

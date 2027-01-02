@@ -34,6 +34,9 @@ _PASSED = (
 _NEEDS_SCRIPT = LiveHost.CLAUDE
 """The one package with an install script. It puts the binary of the platform in its place."""
 
+_LEAST_NPM = Version("11.21.3")
+"""It refuses a Git dependency when asked. A setting is no proof: an old npm shows one that it ignores."""
+
 
 @dataclass(frozen=True, slots=True)
 class Pin:
@@ -165,15 +168,20 @@ def check_npm(npm: str, caller: Mapping[str, str]) -> None:
     """An older npm takes an option that it does not know, and goes on without it."""
     with _home() as home:
         ended = subprocess.run(
-            [npm, "config", "get", "allow-git"],
+            [npm, "--version"],
             env=registry_environment(caller, home),
             cwd=home,
             stdout=subprocess.PIPE,
             check=False,
         )
-    if ended.returncode or ended.stdout.strip() not in (b"all", b"none", b"root"):
+    shown = ended.stdout.decode(errors="replace").strip()
+    try:
+        old = ended.returncode != 0 or Version(shown) < _LEAST_NPM
+    except Rejected:
+        old = True
+    if old:
         raise Rejected(
-            "NPM_TOO_OLD", "This npm has no option to refuse a Git dependency; use npm 11.21.3"
+            "NPM_TOO_OLD", f"npm must refuse a Git dependency; use npm {_LEAST_NPM} or later"
         )
 
 
