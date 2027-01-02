@@ -33,7 +33,7 @@ def unread(case: Path) -> list[tuple[str, str, str]]:
 def entry(feature: str) -> str:
     return (
         f"UNMODELED {feature}: xchg does not model this part, so a projection to another host "
-        "with hook files drops the entry"
+        "with hook files drops it"
     )
 
 

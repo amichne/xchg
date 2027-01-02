@@ -896,3 +896,21 @@ def test_each_entry_has_its_place_and_its_own_part_of_the_file() -> None:
         ("Stop[1].hooks[1]", {"hooks": [two]}),
     ]
     assert tuple(each.entry for each in found) == parse(CODEX, data)
+
+
+@pytest.mark.parametrize(
+    ("event", "group", "feature", "where"),
+    [
+        ("Other", {}, Feature.UNKNOWN_EVENT, "Other[0]"),
+        ("Stop", {"matcher": "x"}, Feature.MATCHER, "Stop[0].matcher"),
+        ("Stop", {"matcher": None}, Feature.MATCHER, "Stop[0].matcher"),
+    ],
+)
+def test_a_reason_about_the_whole_entry_comes_once_beside_one_about_a_command(
+    event: str, group: JsonObject, feature: Feature, where: str
+) -> None:
+    prompt: JsonObject = {"type": "prompt", "prompt": "x"}
+    assert parse(CODEX, grouped(event, run("a"), prompt, run("b"), **group)) == (
+        Unmodeled(feature, where),
+        Unmodeled(Feature.HOOK_TYPE, f"{event}[0].hooks[1]"),
+    )

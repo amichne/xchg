@@ -1098,7 +1098,7 @@ class Located:
 def parse(host: HookHost, data: bytes) -> tuple[Entry, ...]:
     """Each command of an event in file order, after each field that belongs to no event.
 
-    A native entry with several commands gives one entry for each, because its host runs them all.
+    A native entry with several commands gives one entry for each, because its host starts each one.
     A file of another shape rejects.
     """
     fields, entries = _read_file(host, data)
@@ -1184,10 +1184,9 @@ def _commands(raw: JsonObject, event: str, place: _Place, table: Names) -> tuple
     for i, hook in enumerate(hooks):
         alone: JsonObject = {**raw, "hooks": [hook]}
         entry = _apart(_entry(alone, event, place, table, i))
-        parts.append(Located(place.under(f".hooks[{i}]").spot, alone, entry))
-    first = parts[0].entry
-    if isinstance(first, Unmodeled) and all(part.entry == first for part in parts):
-        return (Located(place.spot, raw, first),)
+        # The place of a reason about one command has the index of it, so an equal one is about all.
+        if not isinstance(entry, Unmodeled) or all(part.entry != entry for part in parts):
+            parts.append(Located(place.under(f".hooks[{i}]").spot, alone, entry))
     return tuple(parts)
 
 

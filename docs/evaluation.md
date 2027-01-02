@@ -2586,9 +2586,10 @@ These limits apply:
 - A hook file that states no hook, such as `{"hooks": {}}`, stays a registered file that states none.
   An event without an entry is not written.
 - An entry with several commands gives a binding for each, and the target file has an entry for each. The
-  host of the source runs them all: Claude Code 2.1.358 and Codex 0.180.0 ran both commands of such an
-  entry in the [tool-hook cases](#a-hook-that-fails-before-a-tool) on 2027-01-01. The hook file itself stays
-  a file in the IR, because `render` would write another layout.
+  host of the source starts each one: Claude Code 2.1.358 and Codex 0.180.0 ran both commands of a
+  `PreToolUse` entry in the [tool-hook cases](#a-hook-that-fails-before-a-tool) on 2027-01-02. No run covers
+  another event, or an entry that has the same command twice, which the source can run only once. The hook
+  file itself stays a file in the IR, because `render` would write another layout.
 - `Same` has no finding, although the translator writes its own layout and the target's spelling of
   each matcher.
 - A stored hook file that the source does not register is copied, unless the target would load it.
@@ -3711,7 +3712,7 @@ becomes of a tool call when the hook before the tool fails. It has no target and
 scripted model calls the shell tool once, and the command makes a file in the work directory, so the
 harness sees whether the tool ran.
 
-The hook file has two entries on the tool event. The first one, the witness, logs its run and exits with
+The hook file has two commands on the tool event: on Claude and Codex in one entry, on Copilot in two. The first one, the witness, logs its run and exits with
 0. The second one, the guard, gets another command for each run:
 
 - the control `TOOL_RUNS`: the guard exits with 0, and the tool must run;
@@ -3777,7 +3778,7 @@ section says that cloud orchestration does not support command handlers. So it i
 Copilot no page was read, and the run is the only ground too.
 
 An absent command cannot log its run. The witness shows that the event ran, and the controls show that
-the host starts the second entry of the same file. On Claude and Codex nothing shows the start of the
+the host starts the second command of the same file. On Claude and Codex nothing shows the start of the
 absent command itself.
 
 The cases do not cover output over a limit, another signal than `SIGKILL`, a signal that ends a child of the guard's shell, an exit code other than 0, 1, and

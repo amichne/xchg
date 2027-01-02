@@ -110,6 +110,18 @@ def sampled(data: bytes) -> Sample:
     return event, entry
 
 
+def several(random: Random, *pools: list[Sample]) -> list[Sample]:
+    """Entries with two to four hooks, of which some have no binding."""
+    lost: Json = {"type": "prompt", "prompt": "x"}
+    found: list[Sample] = []
+    for event, entry in (random.choice(random.choice(pools)) for _ in range(60)):
+        fields = obj(entry, event)
+        hook: Json = array(fields["hooks"], event)[0]
+        hooks = [random.choice((hook, lost)) for _ in range(random.randrange(2, 5))]
+        found.append((event, {**fields, "hooks": hooks}))
+    return found
+
+
 def samples(host: HookHost) -> list[list[Sample]]:
     """Entries of a host: from bindings, one for each row of its table, and unmodeled ones."""
     random = Random(FIXED)  # noqa: S311 - a fixed seed gives every run the same entries.
@@ -125,7 +137,13 @@ def samples(host: HookHost) -> list[list[Sample]]:
         if at is host
         for payload in of_row(host, row)
     ]
-    return [written, rows, [sampled(data) for at, data, _, _ in UNMODELED if at is host]]
+    unmodeled = [sampled(data) for at, data, _, _ in UNMODELED if at is host]
+    return [
+        written,
+        rows,
+        unmodeled,
+        *([] if host is COPILOT else [several(random, written, rows)]),
+    ]
 
 
 def written_file(host: HookHost, entries: list[Sample], **fields: Json) -> bytes:

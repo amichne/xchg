@@ -1141,8 +1141,8 @@ class Accounted:
     subject: str
     """The path of the source, with the place of the entry in it.
 
-    The place is the event and the index in a file, or a field that is no event, and `bindings`
-    with the index otherwise.
+    The place is the event and the index in a file, with the index of a command beside others, or a
+    field that is no event, and `bindings` with the index otherwise.
     """
     outcome: Outcome
 
