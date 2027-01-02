@@ -145,7 +145,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  # The one job that can write. It starts no host and judges each transcript again.
+  # The one job that can write to the repository. It starts no host and judges each transcript again.
   publish:
     needs: [discover, run]
     if: >-

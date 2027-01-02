@@ -18,20 +18,23 @@ from xchg.hostrecord import (
     Ran,
     Record,
     Regressed,
+    SameArtifact,
     Unstable,
+    Version,
     Withheld,
     WithheldReason,
 )
 from xchg.hostrecordjson import encode_record
 from xchg.jsonvalue import JsonObject, Rejected, array, dumps, load, obj, text
 from xchglive.driftcli import main
-from xchglive.notice import AUTHOR, known, notices
+from xchglive.notice import known, notices
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from xchg.hostrecord import Result, Row
 
+AUTHOR = "github-actions[bot]"
 NO_CONTROL = Withheld(WithheldReason.NO_CONTROL)
 STOP_FEATURE = EventFeature.HOOK_EVENT_STOP
 PLACE = PlaceFeature.HOOKS_MANIFEST_FILE
@@ -62,7 +65,7 @@ def issue(body: str | None, author: str = AUTHOR) -> JsonObject:
 
 def listed(*issues: JsonObject) -> bytes:
     """As `gh api --paginate --slurp` prints them: an array of pages."""
-    return dumps([list(issues), []])
+    return dumps([[], list(issues)])
 
 
 def test_each_host_version_and_scope_has_one_notice() -> None:
@@ -117,7 +120,33 @@ def test_a_contradiction_has_a_notice_beside_the_outcome_that_it_doubts() -> Non
     """It names the version that ran, and not each version of the same binary."""
     assert keys(regressed("a"), of("a", CONTRADICTION, "0.182.0", second=1)) == [
         "codex 0.181.0 REGRESSED HOOK_EVENT_STOP",
-        "codex 0.182.0 WITHHELD",
+        "codex 0.182.0 CONTRADICTED",
+    ]
+
+
+def test_a_try_without_a_result_does_not_hide_a_withheld_one() -> None:
+    """The job that was to open the issue can have failed in between."""
+    assert keys(of("a", NO_CONTROL), of("a", TIMED_OUT, second=1)) == ["codex 0.181.0 WITHHELD"]
+
+
+def test_a_contradiction_is_not_hidden_by_an_earlier_withheld_case() -> None:
+    withheld, contradicted = notices(record(of("b", NO_CONTROL), of("a", CONTRADICTION)))[::-1]
+    assert known(listed(issue(withheld.body))) == {withheld.key}
+    assert contradicted.key == "codex 0.181.0 CONTRADICTED"
+    assert contradicted.title == "codex 0.181.0 contradicts the record"
+    assert "- `a`" in contradicted.body
+
+
+def test_a_result_of_one_file_for_two_versions_has_a_notice_for_each() -> None:
+    copied = replace(
+        regressed("a", version="0.182.0"),
+        result=Concluded(
+            Regressed((STOP,), (), frozenset({STOP_FEATURE})), SameArtifact(Version("0.181.0"))
+        ),
+    )
+    assert keys(regressed("a"), copied) == [
+        "codex 0.181.0 REGRESSED HOOK_EVENT_STOP",
+        "codex 0.182.0 REGRESSED HOOK_EVENT_STOP",
     ]
 
 

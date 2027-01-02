@@ -94,7 +94,7 @@ def test_only_a_person_starts_it() -> None:
         assert "||" not in condition
 
 
-def test_one_job_can_write_and_it_starts_no_host() -> None:
+def test_one_job_can_write_to_the_repository_and_it_starts_no_host() -> None:
     assert WORKFLOW["permissions"] == {}
     assert {name: job["permissions"] for name, job in JOBS.items()} == {
         "discover": {"contents": "read"},
@@ -607,6 +607,20 @@ def test_issues_are_only_for_what_is_published() -> None:
     assert uses == ["actions/checkout", "actions/checkout", "astral-sh/setup-uv"]
     token = {"GH_TOKEN": "${{ github.token }}"}
     assert [step.get("env") for step in steps("notify") if "run" in step] == [token, None, token]
+
+
+def test_the_notices_come_from_every_issue_and_the_published_record(tmp_path: Path) -> None:
+    """Without the closed ones, or the later pages, each run would open an issue again."""
+    program(tmp_path / "bin/gh", 'echo "$*" >> calls; echo listed')
+    program(tmp_path / "bin/drift", 'echo "$*" >> calls; cat "$5"')
+    for name in ("List every issue", "Find what has no issue"):
+        code, _ = bash(command_of("notify", name), tmp_path, RUNNER_TEMP=str(tmp_path))
+        assert code == 0
+    assert (tmp_path / "calls").read_text().splitlines() == [
+        "api --paginate --slurp repos/amichne/xchg/issues?state=all&per_page=100",
+        f"notice --record host-record/v1/record.json --issues {tmp_path}/issues.json",
+    ]
+    assert (tmp_path / "notices.json").read_text() == "listed\n"
 
 
 @pytest.mark.parametrize("fails", [False, True])

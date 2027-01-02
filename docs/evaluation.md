@@ -4165,7 +4165,7 @@ versions in `--chosen`, which come from a job that starts no host.
 
 **The workflow.** `.github/workflows/host-drift.yml` runs the four commands on `main`, and only a person starts
 it. Its input `versions` has exact versions, and without them the rules of `choose` apply. Its input `publish` is
-off unless the person turns it on. Then the last job shows in its artifact what it would push, and pushes nothing.
+off unless the person turns it on. Then the job `publish` shows in its artifact what it would push, and pushes nothing.
 
 | Job | What it may do | What it does |
 | --- | --- | --- |
@@ -4202,8 +4202,9 @@ refused or did not arrive, when a case is withheld, or when a row contradicts th
 make it fail, because that is a result.
 
 `bin/drift notice` gives `notify` its issues, and it reads the whole record each time. There is one issue for each
-host, version, and scope of a regression, and one for the withheld cases of a version. A withheld case that got a
-result later has none, unless a run contradicted the record. An `UNSTABLE` case has none either, because a run of
+host, version, and scope of a regression, and one for the withheld cases of a version. A contradiction has one of its
+own, so an issue about a withheld case does not hide it. A withheld case that got a result later with the same basis
+has none. An `UNSTABLE` case has none either, because a run of
 that version also did what the case expects. An issue that is there, open or closed, is never opened again or
 changed, also when another case joins it later. Only an issue of `github-actions[bot]` counts, because a marker from
 anybody else could hide a regression. The text has names from closed sets, case names, versions, and the page of the

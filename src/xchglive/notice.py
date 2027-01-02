@@ -21,14 +21,14 @@ from xchg.hostrecord import (
     Row,
     Unstable,
     Withheld,
+    WithheldReason,
     current_row,
+    rows_of,
 )
 from xchg.jsonvalue import array, load, obj, text
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
-
-    from xchg.hostrecord import Feature, LiveHost, Record, Version
+    from xchg.hostrecord import Feature, LiveHost, Record, Subject, Version
 
 AUTHOR = "github-actions[bot]"
 """Who opens an issue with the token of a workflow. No other account can use this name."""
@@ -58,7 +58,15 @@ class _Doubt:
     version: Version
 
 
-type _About = _Regression | _Doubt
+@dataclass(frozen=True, slots=True)
+class _Contradiction:
+    """It has an issue of its own, because it puts a result in doubt that the record already has."""
+
+    host: LiveHost
+    version: Version
+
+
+type _About = _Regression | _Doubt | _Contradiction
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,11 +80,12 @@ class _Found:
 def notices(record: Record) -> tuple[Notice, ...]:
     """One for each host, version, and scope of a regression, and one for the withheld cases of a version.
 
+    A contradiction has its own one, so an older withheld case does not hide it.
     `UNSTABLE` has none: a run of that version also did what the case expects.
     """
     found: dict[_About, dict[str, Row]] = {}
     for subject in dict.fromkeys(row.subject for row in record.rows):
-        for each in _standing(current_row(record, subject)):
+        for each in _standing(record, subject):
             _ = found.setdefault(each.about, {}).setdefault(each.said, each.row)
     return tuple(sorted((_notice(*each) for each in found.items()), key=lambda each: each.key))
 
@@ -102,17 +111,21 @@ def known(issues: bytes) -> frozenset[str]:
     return frozenset(key for body in texts for key in _MARKER.findall(body))
 
 
-def _standing(current: Row | Contradicted | NoRow) -> Iterable[_Found]:
-    match current:
+def _standing(record: Record, subject: Subject) -> tuple[_Found, ...]:
+    match current_row(record, subject):
+        case Contradicted(held, by):
+            return (*(_found(held) if isinstance(held, Row) else ()), *_found(by))
+        case Row(result=Inconclusive()):
+            # A withheld row stands over it, as in the verdict, because its issue can be missing.
+            withheld = [row for row in rows_of(record, subject) if isinstance(row.result, Withheld)]
+            return tuple(each for row in withheld[-1:] for each in _found(row))
+        case Row() as row:
+            return _found(row)
         case NoRow():
             return ()
-        case Contradicted(held, by):
-            return (*_standing(held), *_standing_row(by))
-        case Row():
-            return _standing_row(current)
 
 
-def _standing_row(row: Row) -> tuple[_Found, ...]:
+def _found(row: Row) -> tuple[_Found, ...]:
     subject = row.subject
     match row.result:
         case Concluded(outcome):
@@ -122,6 +135,9 @@ def _standing_row(row: Row) -> tuple[_Found, ...]:
                     return (_Found(about, row, f"`{subject.case}`"),)
                 case Confirmed() | Unstable():
                     return ()
+        case Withheld(WithheldReason.RECORD_CONTRADICTED):
+            about = _Contradiction(subject.host, subject.version)
+            return (_Found(about, row, f"`{subject.case}`"),)
         case Withheld(reason):
             about = _Doubt(subject.host, subject.version)
             return (_Found(about, row, f"`{subject.case}`: `{reason}`"),)
@@ -147,6 +163,13 @@ def _notice(about: _About, rows: dict[str, Row]) -> Notice:
             said = (
                 "These cases ran or were to run, and the record does not count what happened. "
                 '"New versions of a host" in `docs/evaluation.md` says what each reason means.',
+            )
+        case _Contradiction():
+            key = f"{name} CONTRADICTED"
+            title = f"{name} contradicts the record"
+            said = (
+                "For these cases, a run had another outcome than the one that the record has for the "
+                "same files. So the record confirms nothing for them, until a person finds the cause.",
             )
     runs = sorted({row.run.url for row in rows.values()})
     parts = (
