@@ -27,6 +27,7 @@ from xchg.jsonvalue import (
     texts,
 )
 from xchg.nativehooks import HookHost
+from xchg.weburl import is_url
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -352,8 +353,13 @@ def _limits(host: HookHost, raw: JsonObject, name: str) -> None:
         case HookHost.COPILOT:
             pass
     timeout = raw.get("timeout", 1)
-    if isinstance(timeout, bool) or not isinstance(timeout, int | float) or timeout <= 0:
-        raise Rejected("INVALID_SHAPE", f"{name}.timeout must be a number above 0")
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, int | float)
+        or timeout <= 0
+        or timeout % 1
+    ):
+        raise Rejected("INVALID_SHAPE", f"{name}.timeout must be a whole number above 0")
     _ = [string(tool, f"{name}.tools") for tool in array(raw.get("tools", []), f"{name}.tools")]
 
 
@@ -524,9 +530,7 @@ def _below(stated: str) -> InPlugin | Elsewhere:
     return Elsewhere(stated) if outside else InPlugin(path)
 
 
-_COPILOT_URL = re.compile(r"https?://[^\s/?#${}]+(?:[/?#]|$)", re.ASCII | re.IGNORECASE)
-"""The start of a URL that Copilot takes. It checks the text before it replaces a variable."""
-_NO_ADDRESS = "has no address before its path, and Copilot then reads no server of the file"
+_NO_URL = "is no URL before Copilot replaces its variables, and it then reads no server"
 
 
 def _remote(host: HookHost, raw: JsonObject, name: str, transport: Transport) -> Remote:
@@ -535,8 +539,8 @@ def _remote(host: HookHost, raw: JsonObject, name: str, transport: Transport) ->
         case HookHost.CLAUDE:
             return Remote(transport, url, _once(name, _named_texts(host, raw, "headers", name)))
         case HookHost.COPILOT:
-            if not _COPILOT_URL.match(text(raw.get("url"), f"{name}.url")):
-                raise Rejected("INVALID_SHAPE", f"{name}.url {_NO_ADDRESS}")
+            if not is_url(text(raw.get("url"), f"{name}.url")):
+                raise Rejected("INVALID_SHAPE", f"{name}.url {_NO_URL}")
             return Remote(transport, url, _once(name, _named_texts(host, raw, "headers", name)))
         case HookHost.CODEX:
             headers = _named_texts(host, raw, "http_headers", name)
@@ -906,8 +910,8 @@ def _write_remote(origin: HookHost, target: HookHost, run: Remote) -> Written | 
     if isinstance(url, LeftOut):
         return url
     match target:
-        case HookHost.COPILOT if not _COPILOT_URL.match(url.text):
-            return LeftOut(f"its url {_NO_ADDRESS}")
+        case HookHost.COPILOT if not is_url(url.text):
+            return LeftOut(f"its url {_NO_URL} of the file")
         case HookHost.CLAUDE | HookHost.COPILOT:
             headers, lost, changed = _plain_headers(route, run.headers)
             entry: JsonObject = {"type": run.transport.value, "url": url.text}

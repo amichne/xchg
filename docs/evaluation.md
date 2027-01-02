@@ -1649,9 +1649,15 @@ Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129 started these server
 Copilot starts the servers of the named file, or those of the object, only without a usable `.mcp.json`: when the file is absent,
 is no JSON object, or has a wrong entry. Each of these made an entry wrong in a run: no command and no URL, an `env` or a
 header that is no text, `args` that are no list of texts, a `cwd` that is no text, an unknown `type`, a `timeout` that is no
-number above 0, `tools` that are no list of texts, and null for one of these or for `disabled`. A URL is wrong when it is empty,
-has no scheme, or has a variable before its path, as in `http://${HOST:-localhost}:8080/x`. So Copilot gets no server with such a
-URL, and the finding `DROPPED` names it. A variable in the path is fine. Three forms do not spoil the file: an entry with an empty command starts nothing and the others
+whole number above 0, `tools` that are no list of texts, and null for one of these or for `disabled`.
+
+A `url` is wrong when it is no URL by the rules of the web, as `new URL` of JavaScript has them. 33 forms had a run. Copilot checks
+the text before it replaces a variable. So `http://${HOST}:8080/x` is fine, and `${BASE}/x`, `http://a:${PORT}/x`, and
+`http://${HOST:-localhost}:8080/x` are wrong. Copilot gets no server with such a URL, and the finding `DROPPED` names it.
+`src/xchg/weburl.py` has the rules. It gave the answer of `new URL` in Node 22 for 41,000 random texts, except for international
+domain names, whose letters it does not check.
+
+Three forms do not spoil the file: an entry with an empty command starts nothing and the others
 start, an empty `cwd` is the directory of the session, and the others start beside an HTTP server with one header in two cases.
 A file without servers, such as `{}`, is usable too.
 

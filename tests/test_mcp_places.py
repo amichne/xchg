@@ -259,8 +259,13 @@ WRONG: dict[str, tuple[JsonObject, str]] = {
     "a tool that is a number": ({"command": "x", "tools": [1]}, OTHER),
     "an empty URL": ({"type": "http", "url": ""}, OTHER),
     "a URL without a scheme": ({"type": "http", "url": "a.example"}, OTHER),
-    "a variable before the path": ({"type": "http", "url": "${BASE}/mcp"}, OTHER),
-    "a variable in the host": ({"type": "http", "url": "http://${HOST:-a}:80/x"}, OTHER),
+    "a timeout with a fraction": ({"command": "x", "timeout": 1.5}, OTHER),
+    "a timeout of 5.0": ({"command": "x", "timeout": 5.0}, DEFAULT),
+    "a variable before the scheme": ({"type": "http", "url": "${BASE}/mcp"}, OTHER),
+    "a default in the host": ({"type": "http", "url": "http://${HOST:-a}:80/x"}, OTHER),
+    "a variable in the port": ({"type": "http", "url": "http://a:${PORT}/x"}, OTHER),
+    "a variable in the host": ({"type": "http", "url": "http://${HOST}:80/x"}, DEFAULT),
+    "another scheme": ({"type": "http", "url": "ftp://a.example/x"}, DEFAULT),
     "a variable in the path": ({"type": "http", "url": "http://a.example/${NAME}"}, DEFAULT),
     "an empty command": ({"command": ""}, DEFAULT),
     "an empty cwd": ({"command": "x", "cwd": ""}, DEFAULT),
@@ -316,7 +321,7 @@ def test_a_mark_rejects_when_copilot_passes_over_the_default_file(tmp_path: Path
     assert refused.value.code == "INVALID_EXTENSION"
 
 
-@pytest.mark.parametrize("url", ["${BASE}/mcp", "https://${HOST}/mcp", "https://a:${PORT}/mcp"])
+@pytest.mark.parametrize("url", ["${BASE}/mcp", "https://${HOST:-a}/mcp", "https://a:${PORT}/mcp"])
 def test_copilot_gets_no_url_that_stops_the_other_servers(url: str, tmp_path: Path) -> None:
     entry: JsonObject = {"type": "http", "url": url}
     data = json.dumps({"mcpServers": {"a": {"command": "x"}, "b": entry}})
