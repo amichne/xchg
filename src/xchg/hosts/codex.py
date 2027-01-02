@@ -16,11 +16,14 @@ from xchg.agentfile import Instructions, NoInstructions
 from xchg.discovery import (
     CODEX_HOOKS,
     CODEX_MANIFEST,
+    CODEX_MCP,
     CodexDefault,
     CodexEmpty,
     CodexPaths,
     CodexUnmodeled,
+    McpPlace,
     Named,
+    codex_mcp,
     found,
     with_manifest,
 )
@@ -153,9 +156,7 @@ class Codex:
         elif hook_paths:
             mark_default(extension, CODEX, manifest)
         components += [Hooks(_stem(hook), hook) for hook in hook_paths]
-        if isinstance(manifest.get("mcpServers"), str):
-            consumed.add("mcpServers")
-            components.append(Mcp("mcp", relative(str(manifest["mcpServers"]))))
+        components += _servers(manifest, files, consumed, extension)
         manifest_extras = without(manifest, consumed)
         if "interface" in manifest_extras:
             manifest_extras["interface"] = interface
@@ -263,11 +264,7 @@ class Codex:
                 )
         if hooks_named(plugin, CODEX) is HooksNamed.STATED and hooks:
             result["hooks"] = ["./" + path for path in hooks]
-        mcp = plugin.of(Mcp)
-        if len(mcp) > 1:
-            raise Rejected("INVALID_SHAPE", f"{plugin.name}: Codex accepts one MCP file")
-        if mcp:
-            result["mcpServers"] = "./" + mcp[0].path
+        result.update(_server_file(build, plugin))
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:
@@ -289,6 +286,57 @@ def _registered_hooks(
             if CODEX_HOOKS in files:
                 raise codex_unmodeled("UNSUPPORTED_HOOKS", where, CodexUnmodeled.IGNORES_VALUE)
             return ()
+
+
+def _servers(
+    manifest: JsonObject, files: Mapping[str, File], consumed: set[str], extension: JsonObject
+) -> list[Mcp]:
+    """The MCP file that Codex starts: the one that the manifest names, or the default one."""
+    named = with_manifest(Named(), CODEX.name, manifest)
+    stated = manifest.get("mcpServers")
+    if isinstance(stated, str) and named.mcp is McpPlace.REPLACED:
+        consumed.add("mcpServers")
+        return [Mcp("mcp", relative(stated))]
+    default = [Mcp("mcp", path) for path in found(files, CODEX.name, Kind.MCP, named)]
+    if default:
+        extension["mcpServers"] = McpPlace.DEFAULT.value
+    return default
+
+
+def _server_file(build: Builder, plugin: Plugin) -> JsonObject:
+    """The field for the MCP file. Codex starts one, and a named one replaces the default one."""
+    paths = [mcp.path for mcp in plugin.of(Mcp)]
+    named = [path for path in paths if path != CODEX_MCP]
+    if len(named) > 1:
+        raise Rejected("INVALID_SHAPE", f"{plugin.name}: Codex accepts one MCP file")
+    if named and len(paths) > 1:
+        reason = f"Codex starts the servers of one MCP file, and the plugin also names {named[0]}"
+        build.note(plugin.name, Code.REFERENCE_ONLY, CODEX_MCP, reason)
+    if _names_no_file(plugin) or not paths:
+        return {}
+    return {"mcpServers": "./" + (named or paths)[0]}
+
+
+def _names_no_file(plugin: Plugin) -> bool:
+    """Whether the IR says that the manifest of Codex leaves the default MCP file in force.
+
+    A mark that the rest of the IR contradicts rejects, so no component stays unregistered.
+    """
+    kept = plugin.extensions.get(CODEX.name)
+    if not isinstance(kept, dict) or "mcpServers" not in kept:
+        return False
+    where = f"{plugin.name}: extensions.codex.mcpServers"
+    if kept["mcpServers"] != McpPlace.DEFAULT.value:
+        raise Rejected("INVALID_EXTENSION", f"{where} must be {McpPlace.DEFAULT.value!r}")
+    manifest = section(plugin.extensions, CODEX.name, "manifest") or {}
+    default = codex_mcp(manifest) is McpPlace.DEFAULT
+    if not default or [mcp.path for mcp in plugin.of(Mcp)] != [CODEX_MCP]:
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{where} says that Codex starts {CODEX_MCP} by default, but the manifest or the "
+            "components of the plugin say something else",
+        )
+    return True
 
 
 def _stem(path: str) -> str:

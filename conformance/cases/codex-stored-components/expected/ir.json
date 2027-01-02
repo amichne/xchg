@@ -41,6 +41,11 @@
               }
             ]
           }
+        },
+        {
+          "kind": "MCP",
+          "name": "mcp",
+          "path": ".mcp.json"
         }
       ],
       "extensions": {
@@ -53,6 +58,7 @@
             "category": "Productivity"
           },
           "hooks": "DEFAULT",
+          "mcpServers": "DEFAULT",
           "manifest": {
             "interface": {}
           }

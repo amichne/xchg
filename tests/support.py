@@ -72,6 +72,13 @@ The plugin stores a hook file where the target loads hooks by default, and has n
 """
 
 
+STORED_SERVERS = {("codex-replaced-mcp-file", "claude")}
+"""Projections that a case does not list and that reject with this code.
+
+Codex does not start the stored MCP file, and Claude would. Another case declares the rejection.
+"""
+
+
 NOT_A_FILE = (
     "the generated entrypoint reads each instruction as a file, and this one is a directory"
 )
@@ -93,6 +100,8 @@ A new entry needs a case that declares the same rejection.
 def declared(case: Path, target: str, code: str) -> bool:
     """Whether a pair of any case and any host may reject with this code."""
     if (case.name, target) in STORED_HOOKS and code == "STORED_HOOKS":
+        return True
+    if (case.name, target) in STORED_SERVERS and code == "STORED_SERVERS":
         return True
     return code in (rejection(case), check_rejection(case), projection_rejection(case))
 

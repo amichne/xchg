@@ -22,5 +22,11 @@
     "code": "DROPPED",
     "subject": "presentation.displayName",
     "detail": "No copilot field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": ".mcp.json",
+    "detail": "Copilot plugins here do not register MCP components"
   }
 ]

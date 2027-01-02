@@ -22,5 +22,11 @@
     "code": "DROPPED",
     "subject": "presentation.displayName",
     "detail": "No pi field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": ".mcp.json",
+    "detail": "Pi packages do not register MCP"
   }
 ]

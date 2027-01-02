@@ -1,0 +1,20 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": ".mcp.json",
+    "detail": "Pi packages do not register MCP"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "servers.json",
+    "detail": "Pi packages do not register MCP"
+  }
+]
