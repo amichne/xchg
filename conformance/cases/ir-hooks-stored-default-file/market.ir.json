@@ -1,0 +1,24 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 6,
+  "origin": "claude",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "version": "1.0.0",
+      "description": "Claude loads a stored file that no component stands for.",
+      "components": [
+        {
+          "kind": "HOOKS",
+          "name": "a",
+          "path": "hooks/a.json"
+        }
+      ]
+    }
+  ]
+}

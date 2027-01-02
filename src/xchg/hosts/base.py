@@ -1519,6 +1519,7 @@ class Builder:
             case DirectHooks(documents=documents):
                 if not documents and not plugin.of(Hooks):
                     return ()
+                _check_nesting(plugin, files, document.path)
                 files[document.path] = self._merged(plugin, origin, files, documents)
             case AuthoredHooks(route=route, sources=sources):
                 translated = self._translated(plugin, route.target, sources)
@@ -2189,13 +2190,20 @@ def admit_bindings(  # noqa: PLR0913
     files: Mapping[str, File],
     named: Named,
 ) -> None:
-    """Refuse bindings that the origin would not load, with the manifest that the IR has for it.
+    """Refuse hooks that the origin would not load, with the manifest that the IR has for it.
+
+    A plugin without bindings has the rules for the kept value and for a stored file, and one with
+    bindings has every rule here.
 
     Otherwise a target would run hooks that the origin never loads. So every projection asks the
     rules that the one to the origin has, and rejects with the same code. `named` says where the
     target finds its components.
     """
     if not plugin.of(HookBindings):
+        if origin is CODEX:
+            codex_check_kept_hooks(plugin)
+        _admit_kept(plugin, origin)
+        _admit_stored(plugin, origin, files)
         return
     match origin.name:
         case HostName.CLAUDE:
@@ -2220,15 +2228,23 @@ def admit_bindings(  # noqa: PLR0913
 
 
 def _admit_kept(plugin: Plugin, origin: Convention) -> None:
-    """Refuse a kept `hooks` value with which the origin loads other files than the components say."""
-    if origin is CLAUDE and claude_manifest(plugin) is NoManifest.NO_MANIFEST:
-        return  # `_claude_loads` has the rule of the catalog entry.
+    """Refuse a kept `hooks` value with which the origin loads other files than the components say.
+
+    Claude's ingest gives one IR with such a value: it models no list and no inline hooks, and keeps
+    them beside the file at the default place. That value says nothing against the one component, and
+    a projection leaves it as it is or reports it.
+    """
+    paths = hook_paths(plugin)
+    if not paths or (origin is CLAUDE and claude_manifest(plugin) is NoManifest.NO_MANIFEST):
+        return  # Here the catalog entry says what Claude loads, and a kept value says nothing.
+    if origin is CLAUDE and not plugin.of(HookBindings) and not paths - {CLAUDE_HOOKS}:
+        return
     manifest = section(plugin.extensions, origin.name, "manifest") or {}
     match kept_hooks(origin.name, manifest):
         case NoKeptHooks():
             return
         case KeptFiles() as kept:
-            differing = sorted(kept.differing(frozenset(hook_paths(plugin))))
+            differing = sorted(kept.differing(paths))
             if not differing:
                 return
             reason = f"differs from the hook components of the plugin at {', '.join(differing)}"
@@ -2244,14 +2260,15 @@ def _admit_kept(plugin: Plugin, origin: Convention) -> None:
 def _admit_stored(plugin: Plugin, origin: Convention, files: Mapping[str, File]) -> None:
     """Refuse a hook file that the origin loads by itself and that no component stands for.
 
-    The origin runs its hooks beside the bindings, and another host would silently not.
+    The origin runs its hooks, and another host would silently not.
     """
     manifest = section(plugin.extensions, origin.name, "manifest") or {}
     entry = section(plugin.extensions, CLAUDE.name, "entry") or {}
     rule = hooks_rule(origin.name, manifest)
     match origin.name:
         case HostName.CODEX | HostName.COPILOT:
-            if rule is HooksKey.ABSENT and hooks_named(plugin, origin) is HooksNamed.STATED:
+            stated = hooks_named(plugin, origin) is HooksNamed.STATED
+            if rule is HooksKey.ABSENT and stated and hook_paths(plugin):
                 rule = HooksKey.REPLACES  # The manifest of the origin names the components.
         case HostName.CLAUDE | HostName.AMP | HostName.PI:
             pass  # No mark of these hosts says that a manifest has no `hooks`.
@@ -2645,16 +2662,23 @@ def _holds(stored: bytes, hooks: SourceBindings) -> bool:
 
 
 def _put_new(plugin: Plugin, files: dict[str, File], document: HookDocument) -> None:
-    """Add a hook file at a path where the source has none. Another step may have put one there.
-
-    A file and a directory cannot have one path, so a file above or below this one is another output
-    at it too.
-    """
-    path = PluginPath.of_key(document.path)
-    placed = (PluginPath.of_key(key) for key in files)
-    if any(path.within(other) or other.within(path) for other in placed):
-        raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: two outputs claim {document.path!r}")
+    """Add a hook file at a path where the source has none. Another step may have put one there."""
+    if document.path in files:
+        raise _two_outputs(plugin, document.path)
+    _check_nesting(plugin, files, document.path)
     files[document.path] = File(document.data, WRITTEN_MODE)
+
+
+def _check_nesting(plugin: Plugin, files: Iterable[str], path: str) -> None:
+    """Refuse a hook file above or below another file, because one path is no file and directory."""
+    own = PluginPath.of_key(path)
+    others = (PluginPath.of_key(other) for other in files if other != path)
+    if any(own.within(other) or other.within(own) for other in others):
+        raise _two_outputs(plugin, path)
+
+
+def _two_outputs(plugin: Plugin, path: str) -> Rejected:
+    return Rejected("OUTPUT_CONFLICT", f"{plugin.name}: two outputs claim {path!r}")
 
 
 def component_file(files: Mapping[str, File], component: Component, plugin: str) -> File:

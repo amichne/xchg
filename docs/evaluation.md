@@ -2687,9 +2687,17 @@ the origin comes first: from Copilot, bindings at `.plugin/plugin.json` reject w
 they are `MISPLACED_HOOKS`.
 
 Pi has no hook file and no manifest value about hooks, so its only rule is the one of `SourceBindings`.
-For the target Claude the rule about the catalog entry holds too. The step does not cover a `HOOKS`
-component: an ingest gives one only for a file that the origin loads, but an IR by hand can state another
-one, and only a projection to the origin then reports or rejects it.
+For the target Claude the rule about the catalog entry holds too.
+
+A plugin without bindings has these rules, also for every target: the one of the kept `hooks` value, the
+one of the mark of the default place, and the one of a stored file that the origin loads by itself.
+Without the first one, a file that the value names and no component has would lose its hooks when xchg
+writes another value, and a component that the value does not name would run on the target and not on
+the origin. Without the last one, a target that does not load the stored file would lose its hooks with
+no finding. The first rule has one exception. Claude's ingest models no list and no inline hooks, and
+keeps them beside the component at `hooks/hooks.json`. Claude loads that file whatever the value is. So
+the value comes back as it was, and another target reports it as `DROPPED`. The other rules do not cover
+a `HOOKS` component: an IR by hand can still state one that the origin does not load by its place.
 
 The Claude rule follows [Hooks of a Claude entry](#hooks-of-a-claude-entry). Beside a `plugin.json`
 inline hooks replace single events, which gives the same finding as for a file.
@@ -2711,8 +2719,8 @@ for bindings, and for a mix:
   such a value it is when one component only is not at `hooks/hooks.json`, and then `hooks` names it. So
   the default file and a second one that the manifest names come back with their bytes. The
   `ir-hook-bindings-second-file` case has both.
-- Any other set of several components for Claude becomes `hooks/hooks.json`. A kept value then loses each
-  path whose hooks are in that document, with a `DROPPED` finding, because Claude would run them twice.
+- Any other set of several components for Claude becomes `hooks/hooks.json`. The manifest then names no
+  hook file, because Claude would run the hooks twice.
 
 No host ran the files of the cases `ir-hook-bindings*`. They come from the same writer as the hook
 files that the runs cover.
@@ -2735,7 +2743,7 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 55 | 48 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
+| Claude | 62 | 55 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
 | Codex | 56 | 46 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
 | Copilot | 36 | 34 | `POWERSHELL` 2 |
 
@@ -2839,6 +2847,13 @@ The files that reject are not in these totals.
 | `ir-hook-bindings-stored-file/expected/codex/kit/hooks/turns.json` | 1 | 1 | none |
 | `ir-hook-bindings-stored-file/expected/copilot/.github/plugin/kit/hooks.json` | 1 | 1 | none |
 | `ir-hook-bindings-stored-file/input/kit/hooks/turns.json` | 1 | 1 | none |
+| `ir-hooks-kept-value-names-a-part/input/kit/hooks/a.json` | 1 | 1 | none |
+| `ir-hooks-kept-value-names-a-part/input/kit/hooks/b.json` | 1 | 1 | none |
+| `ir-hooks-kept-value-names-a-part/input/kit/hooks/hooks.json` | 1 | 1 | none |
+| `ir-hooks-kept-value-names-another-file/input/kit/hooks/a.json` | 1 | 1 | none |
+| `ir-hooks-kept-value-names-another-file/input/kit/hooks/x.json` | 1 | 1 | none |
+| `ir-hooks-stored-default-file/input/kit/hooks/a.json` | 1 | 1 | none |
+| `ir-hooks-stored-default-file/input/kit/hooks/hooks.json` | 1 | 1 | none |
 | `ir-shared-hook-file/expected/claude/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file/input/.agents/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `ir-shared-hook-file-bare-path/expected/claude/plugins/review-kit/kit.json` | 0 | 0 | none |
