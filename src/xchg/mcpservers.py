@@ -554,7 +554,7 @@ _CODEX_ENVIRONMENT = (
 _CODEX_UNSET = (
     ("env_vars", "a variable of env_vars", "does not pass it"),
     ("env_http_headers", "a variable of env_http_headers", "leaves the header out"),
-    ("bearer_token_env_var", "the one of bearer_token_env_var", "does not open the server"),
+    ("bearer_token_env_var", "the variable of bearer_token_env_var", "does not open the server"),
 )
 
 
