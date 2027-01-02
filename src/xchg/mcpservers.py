@@ -224,15 +224,6 @@ def states_none(data: bytes) -> bool:
     return found is not None and not found
 
 
-def is_no_json(data: bytes) -> bool:
-    """Whether the file is no JSON at all, and not one that only xchg refuses to read."""
-    try:
-        _ = load(data, "the file")
-    except Rejected as refusal:
-        return refusal.code == "INVALID_JSON"
-    return False
-
-
 def _stated_servers(data: bytes) -> JsonObject | None:
     """The servers of a file in either layout, or none when xchg cannot read them."""
     try:
