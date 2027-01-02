@@ -70,7 +70,7 @@ from xchg.hosts.base import (
     redundant_fields,
     section,
     skills_in,
-    started_servers,
+    started_files,
 )
 from xchg.ir import (
     Agent,
@@ -282,7 +282,7 @@ class Copilot:
         contents = {path: file.data for path, file in files.items()}
         named = replace(
             with_manifest(named, COPILOT.name, manifest),
-            copilot_mcp=mcpservers.copilot_starts(manifest, contents),
+            copilot_mcp=mcpservers.copilot_starts(plugin.name, manifest, contents),
         )
         build.report_found(plugin, stored, named, hooks)
         return entry
@@ -299,7 +299,7 @@ class Copilot:
                 detail = "Copilot registers one skills directory per plugin"
                 build.note(plugin.name, Code.REFERENCE_ONLY, skill.path, detail)
         result.update(_agents_field(build, plugin, payload))
-        result.update(_servers_field(build, plugin))
+        result.update(_servers_field(build, plugin, payload))
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:
@@ -509,20 +509,28 @@ def _registrable(build: Builder, plugin: Plugin, payload: Payload) -> tuple[str,
     return registered
 
 
-def _servers_field(build: Builder, plugin: Plugin) -> JsonObject:
+def _servers_field(build: Builder, plugin: Plugin, payload: Payload) -> JsonObject:
     """The `mcpServers` field for the one MCP file that Copilot starts."""
-    kept = section(plugin.extensions, COPILOT.name, "manifest") or {}
-    started = started_servers(HostName.COPILOT, plugin)
+    data = {path: file.data for path, file in payload.files.items()}
+    started = next(iter(started_files(HostName.COPILOT, plugin, data)), None)
     for mcp in plugin.of(Mcp):
-        if mcp.path not in started:
+        if mcp.path != started:
             reason = (
-                f"Copilot starts the servers of one MCP file, which is {min(started)}"
-                if started
-                else "Copilot starts no MCP server of a plugin with an Agent Plugins manifest"
+                "Copilot starts no server of it"
+                if started is None
+                else f"Copilot starts the servers of one MCP file, which is {started}"
             )
             build.note(plugin.name, Code.REFERENCE_ONLY, mcp.path, reason)
-    named = sorted(started - set(COPILOT_MCP))
-    return {"mcpServers": "./" + named[0]} if named and "mcpServers" not in kept else {}
+    if started is None or started in COPILOT_MCP:
+        return {}
+    kept = section(plugin.extensions, COPILOT.name, "manifest") or {}
+    stated = kept.get("mcpServers")
+    if isinstance(stated, str) and stated.removeprefix("./") == started:
+        return {}
+    if "mcpServers" in kept:
+        reason = f"The manifest names {started}, the MCP file of the plugin"
+        build.note(plugin.name, Code.DROPPED, "copilot.manifest.mcpServers", reason)
+    return {"mcpServers": "./" + started}
 
 
 def _lost(path: str, files: Mapping[str, File]) -> str | None:
@@ -613,7 +621,7 @@ def _components(
         path = relative(hooks)
         components.append(Hooks(_stem(path), path))
     contents = {path: file.data for path, file in files.items()}
-    for path in mcpservers.copilot_starts(manifest, contents):
+    for path in mcpservers.copilot_starts(plugin, manifest, contents):
         components.append(Mcp("mcp", path))
         if path not in COPILOT_MCP and manifest.get("mcpServers") == "./" + path:
             consumed.add("mcpServers")

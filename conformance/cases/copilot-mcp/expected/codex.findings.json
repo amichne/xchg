@@ -57,7 +57,7 @@
     "plugin": "index-kit",
     "code": "DROPPED",
     "subject": ".mcp.json:review-index",
-    "detail": "codex does not get this server: Codex replaces no variable in a text of a server. It takes only a whole header, a bearer token, or a variable of the same name from its environment"
+    "detail": "codex does not get this server: a text of it has INDEX_MODE, which can be a variable of the environment, and copilot and codex do not set that alike"
   },
   {
     "plugin": "index-kit",

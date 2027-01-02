@@ -258,6 +258,21 @@ def states_none(data: bytes) -> bool:
     return found is not None and not found
 
 
+def is_no_file_of_servers(data: bytes) -> bool:
+    """Whether the file is certainly none of which a host starts a server, such as broken JSON."""
+    try:
+        document = load(data, "the file")
+    except Rejected as refused:
+        return refused.code == "INVALID_JSON" and not data.startswith(b"\xef\xbb\xbf")
+    match document:
+        case {"mcpServers": dict()}:
+            return False
+        case dict():
+            return document.keys() == {OUTER}
+        case list() | str() | None | bool() | int() | float():
+            return True
+
+
 def _stated_servers(data: bytes) -> JsonObject | None:
     """The servers of a file in either layout, or none when xchg cannot read them."""
     try:
@@ -431,15 +446,21 @@ def _copilot_server(server: McpServer) -> JsonObject | _Why:
         return _Why("Copilot has no variable for the directory of the session")
     match server:
         case Http():
-            return native
+            if _address(native) is _Fate.TAKEN:
+                return native
+            return _Why("Copilot reads no URL of this form, and then starts no server of the file")
         case Stdio(cwd=cwd):
-            match cwd:
-                case Unstated():
-                    return {**native, "cwd": "."}
-                case PluginRoot():
-                    return {key: value for key, value in native.items() if key != "cwd"}
-                case Inside():
-                    return native
+            return _in_directory(native, cwd)
+
+
+def _in_directory(native: JsonObject, cwd: Unstated | PluginRoot | Inside) -> JsonObject:
+    match cwd:
+        case Unstated():
+            return {**native, "cwd": "."}
+        case PluginRoot():
+            return {key: value for key, value in native.items() if key != "cwd"}
+        case Inside():
+            return native
 
 
 def _has_bare_name(value: Json) -> bool:
@@ -844,7 +865,7 @@ def _copilot(raw: JsonObject, target: Started) -> JsonObject | _Why:
             )
     rest = {key: value for key, value in raw.items() if key not in usual}
     named: JsonObject = {
-        key: _with_braces(value)
+        key: _with_braces(value, _in_argument if key in {"command", "args"} else _with_brace)
         if key in _COPILOT.stdio.taken or key in _COPILOT.http.taken
         else value
         for key, value in rest.items()
@@ -866,14 +887,14 @@ def _copilot(raw: JsonObject, target: Started) -> JsonObject | _Why:
             return _Why("its `cwd` is no directory of the plugin, and not that of the session")
 
 
-def _with_braces(value: Json) -> Json:
+def _with_braces(value: Json, spell: Callable[[re.Match[str]], str]) -> Json:
     match value:
         case str():
-            return _BARE_OR_NAMED.sub(_with_brace, value)
+            return _BARE_OR_NAMED.sub(spell, value)
         case list():
-            return [_with_braces(item) for item in value]
+            return [_with_braces(item, spell) for item in value]
         case dict():
-            return {key: _with_braces(item) for key, item in value.items()}
+            return {key: _with_braces(item, spell) for key, item in value.items()}
         case None | bool() | int() | float():
             return value
 
@@ -885,48 +906,141 @@ def _with_brace(found: re.Match[str]) -> str:
     return f"${{{found[2]}}}" if found[2] else found[0]
 
 
-def copilot_starts(manifest: JsonObject, files: Mapping[str, bytes]) -> tuple[str, ...]:
+def _in_argument(found: re.Match[str]) -> str:
+    """As above, but without a value the text stays, such as `$NF` for awk."""
+    text = _with_brace(found)
+    return f"${{{found[2]}:-{found[0]}}}" if found[2] and text != _NEUTRAL else text
+
+
+def copilot_starts(
+    plugin: str, manifest: JsonObject, files: Mapping[str, bytes]
+) -> tuple[str, ...]:
     """The MCP file that Copilot CLI 1.0.129 starts from a plugin with this manifest, if any.
 
     It takes the first one that it can read, also when that has no server. An Agent Plugins manifest
-    starts none.
+    starts none. A file of which no run says whether Copilot reads it rejects.
     """
     if copilot_manifest(manifest) is not CopilotManifest.LEGACY:
         return ()
     stated = manifest.get("mcpServers")
     named = [stated.removeprefix("./")] if isinstance(stated, str) else []
-    readable = (
-        path for path in (*COPILOT_MCP, *named) if path in files and _taken_whole(files[path])
-    )
-    return tuple(readable)[:1]
+    for path in (*COPILOT_MCP, *named):
+        if path not in files:
+            continue
+        match _file_taken(files[path]):
+            case _Fate.TAKEN:
+                return (path,)
+            case _Fate.PASSED_OVER:
+                pass
+            case _Why(detail=detail):
+                raise Rejected("UNSUPPORTED_SERVERS", f"{plugin}: {path} {detail}")
+    return ()
 
 
-def _taken_whole(data: bytes) -> bool:
-    """Whether Copilot takes this file. One server with a wrong field spoils it.
+class _Fate(Enum):
+    """What Copilot does with an MCP file, or with one server of it."""
 
-    xchg takes a file that it refuses to read itself for one that Copilot can read, and then reads
-    no server of it.
-    """
+    TAKEN = "TAKEN"
+    PASSED_OVER = "PASSED_OVER"
+
+
+def _file_taken(data: bytes) -> _Fate | _Why:
+    """Whether Copilot takes this file. One server with a wrong field spoils all of it."""
     try:
         document = load(data, "the file")
     except Rejected as refused:
-        return refused.code != "INVALID_JSON"
+        return _unread(data, refused)
     match document:
         case {"mcpServers": dict() as servers}:
             pass
         case dict() as servers if OUTER not in document:
             pass
         case _:
-            return False
-    return not any(_spoils(server) for server in servers.values())
+            return _Fate.PASSED_OVER
+    fates = [_server_taken(name, server) for name, server in servers.items()]
+    if _Fate.PASSED_OVER in fates:
+        return _Fate.PASSED_OVER
+    return next((fate for fate in fates if isinstance(fate, _Why)), _Fate.TAKEN)
 
 
-def _spoils(server: Json) -> bool:
-    """Whether a server has no form at all. The runs covered such a field of `args`."""
-    if not isinstance(server, dict):
-        return True
-    args = server.get("args", [])
-    return not isinstance(args, list) or not all(isinstance(arg, str) for arg in args)
+def _unread(data: bytes, refused: Rejected) -> _Fate | _Why:
+    """What Copilot does with a file that xchg does not read."""
+    try:
+        text = data.decode()
+    except UnicodeDecodeError:
+        return _Why("is no UTF-8 text, and Copilot then starts the MCP servers of no plugin at all")
+    if text.startswith("\ufeff"):
+        return _Why("starts with a byte order mark. Copilot reads it, and xchg does not")
+    if refused.code in {"INVALID_JSON", "NON_FINITE_NUMBER", "LONE_SURROGATE"}:
+        return _Fate.PASSED_OVER
+    return _Why(f"can have servers for Copilot, and xchg does not read it: {refused.message}")
+
+
+_OF_STDIO = (_Absent.ABSENT, "stdio", "local")
+_OF_URL = (_Absent.ABSENT, "http", "streamable-http", "sse")
+_COPILOT_URL = re.compile(
+    rf"(?i:https?)://(?:[A-Za-z0-9._-]|{_NAMED.pattern})+(?::[0-9]{{1,5}})?(?:[/?#].*)?", re.DOTALL
+)
+"""A URL that Copilot reads. A variable before the `://` spoils the file, also with a legal value."""
+
+
+def _server_taken(name: str, server: Json) -> _Fate | _Why:
+    """Whether Copilot takes a server. It checks each field that it knows, and passes over others."""
+    if not isinstance(server, dict) or not name:
+        return _Fate.PASSED_OVER
+    kind = server.get("type", _Absent.ABSENT)
+    process = kind in _OF_STDIO and _is_process(server)
+    address = _address(server) if kind in _OF_URL else _Fate.PASSED_OVER
+    if not _has_legal_switches(server) or (not process and address is _Fate.PASSED_OVER):
+        return _Fate.PASSED_OVER
+    for field in ("auth", "filterMapping"):
+        match server.get(field, {}):
+            case {}:
+                if server.get(field):
+                    return _Why(f"has a server with {field!r}, whose values had no run on Copilot")
+            case _:
+                return _Fate.PASSED_OVER
+    return _Fate.TAKEN if process else address
+
+
+def _is_process(server: JsonObject) -> bool:
+    return (
+        isinstance(server.get("command"), str)
+        and _are_texts(server.get("args", []))
+        and _has_texts(server.get("env", {}))
+        and isinstance(server.get("cwd", ""), str)
+    )
+
+
+def _address(server: JsonObject) -> _Fate | _Why:
+    url = server.get("url")
+    if not isinstance(url, str) or not _has_texts(server.get("headers", {})):
+        return _Fate.PASSED_OVER
+    if _COPILOT_URL.fullmatch(url):
+        return _Fate.TAKEN
+    if re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", url) is None:
+        return _Fate.PASSED_OVER
+    return _Why("has a server with a URL of a form that had no run on Copilot")
+
+
+def _has_legal_switches(server: JsonObject) -> bool:
+    timeout = server.get("timeout", 1)
+    return (
+        isinstance(server.get("disabled", False), bool)
+        and _are_texts(server.get("tools", []))
+        and isinstance(timeout, int | float)
+        and not isinstance(timeout, bool)
+        and timeout > 0
+        and timeout == int(timeout)
+    )
+
+
+def _are_texts(value: Json) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _has_texts(value: Json) -> bool:
+    return isinstance(value, dict) and all(isinstance(item, str) for item in value.values())
 
 
 def _pi(raw: JsonObject, _target: Started) -> JsonObject | _Why:

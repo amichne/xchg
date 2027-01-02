@@ -31,12 +31,10 @@ from xchg.claudehooks import InlineHooks, Manifest, NoInlineHooks, NoManifest
 from xchg.discovery import (
     CLAUDE_HOOKS,
     CLAUDE_MCP,
-    CODEX_MCP,
     COPILOT_AGENT_PLUGINS_HOOKS,
     COPILOT_AGENTS,
     COPILOT_HOOKS,
     COPILOT_MANIFEST,
-    COPILOT_MCP,
     ClaudeAgents,
     CodexDefault,
     CodexEmpty,
@@ -67,6 +65,7 @@ from xchg.discovery import (
     manifests,
     readers,
     registers_agent,
+    started_servers,
     with_manifest,
 )
 from xchg.findings import Code, Finding
@@ -1135,7 +1134,16 @@ class Builder:
         kept = with_manifest(Named(), origin, manifest)
         if origin is HostName.COPILOT:
             contents = {path: file.data for path, file in written.items()}
-            kept = replace(kept, copilot_mcp=mcpservers.copilot_starts(manifest, contents))
+            kept = replace(
+                kept, copilot_mcp=mcpservers.copilot_starts(plugin.name, manifest, contents)
+            )
+            legacy = copilot_manifest(manifest) is CopilotManifest.LEGACY
+            if len(own) > (1 if legacy else 0):
+                raise Rejected(
+                    "STORED_SERVERS",
+                    f"{plugin.name}: copilot does not start the servers of {max(own)}, for which the "
+                    "plugin has an MCP component",
+                )
         if own:  # a manifest of Codex names the component
             kept = replace(kept, mcp=McpPlace.REPLACED)
         for path in found(written, origin, Kind.MCP, kept):
@@ -1976,15 +1984,15 @@ class Builder:
                 (HostName.CLAUDE | HostName.CODEX | HostName.COPILOT) as host,
             ) if first is not host:
                 authored = {
-                    mcp.path: result[mcp.path].data for mcp in servers if mcp.path in result
+                    mcp.path: component_file(result, mcp, plugin.name).data
+                    for mcp in plugin.of(Mcp)
                 }
-                started = started_servers(host, plugin)
+                started = started_files(host, plugin, authored)
                 route = mcpservers.Route(first, host)
                 written = [
                     mcp
                     for mcp in servers
-                    if mcp.path in authored
-                    and mcp.path in started
+                    if mcp.path in started
                     and self._wrote_servers(plugin, route, mcp.path, authored, result)
                 ]
                 return [mcp for mcp in servers if mcp not in written]
@@ -2004,8 +2012,16 @@ class Builder:
     ) -> bool:
         """Write one MCP file. `authored` has each one with the bytes of its author."""
         match mcpservers.read(route.origin, authored[path], route.host):
-            case mcpservers.NoServers():
-                return False
+            case mcpservers.NoServers(detail=detail):
+                if mcpservers.is_no_file_of_servers(authored[path]):
+                    return False
+                where = f"{plugin.name}: {path}"
+                _ = load(authored[path], where)  # a value that xchg refuses has its own code
+                raise Rejected(
+                    "UNSUPPORTED_SERVERS",
+                    f"{plugin.name}: {route.origin} can start a server of {path}, which xchg cannot "
+                    f"write for {route.host}: {detail}",
+                )
             case mcpservers.Read() as found if route.origin is HostName.CLAUDE:
                 found = beside_manifest(plugin, path, found, authored, result)
             case mcpservers.Read() as found:
@@ -2222,23 +2238,20 @@ def beside_manifest(
     return mcpservers.replaced(found, others, inline)
 
 
-def started_servers(host: mcpservers.Writable, plugin: Plugin) -> set[str]:
+def started_files(
+    host: mcpservers.Writable, plugin: Plugin, files: Mapping[str, bytes]
+) -> tuple[str, ...]:
     """The MCP files of the IR that the target starts.
 
-    Codex and Copilot start one. On Codex a named one wins, and on Copilot a default one.
+    Copilot passes over a file that has no server for any host, and takes the next one.
     """
-    paths = {mcp.path for mcp in plugin.of(Mcp)}
-    match host:
-        case HostName.CLAUDE:
-            return paths
-        case HostName.CODEX:
-            return paths - {CODEX_MCP} or paths
-        case HostName.COPILOT:
-            manifest = section(plugin.extensions, HostName.COPILOT.value, "manifest") or {}
-            if copilot_manifest(manifest) is not CopilotManifest.LEGACY:
-                return set()
-            first = [path for path in COPILOT_MCP if path in paths] or sorted(paths)
-            return set(first[:1])
+    paths = [mcp.path for mcp in plugin.of(Mcp)]
+    if host is HostName.COPILOT:
+        manifest = section(plugin.extensions, HostName.COPILOT.value, "manifest") or {}
+        if copilot_manifest(manifest) is not CopilotManifest.LEGACY:
+            return ()
+        paths = [path for path in paths if not mcpservers.is_no_file_of_servers(files[path])]
+    return started_servers(host, paths)
 
 
 def claude_manifest(plugin: Plugin) -> Manifest:

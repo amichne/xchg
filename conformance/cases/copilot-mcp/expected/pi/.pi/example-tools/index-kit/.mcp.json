@@ -4,7 +4,7 @@
       "command": "${PLUGIN_ROOT}/bin/index-server",
       "args": [
         "--host=${INDEX_HOST:-localhost}",
-        "${INDEX_MODE}"
+        "${INDEX_MODE:-$INDEX_MODE}"
       ],
       "env": {},
       "cwd": "${PLUGIN_ROOT}"

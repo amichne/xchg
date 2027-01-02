@@ -159,7 +159,7 @@ def test_copilot_expands_a_variable_with_and_without_braces() -> None:
     assert isinstance(server, Stdio)
     root = "${XCHG_PLUGIN_ROOT}"
     assert [arg.text for arg in server.args] == [
-        *("${KEY}", "${KEY:-d}", "$${KEY}", "$5", "a$", f"{root}/x", root),
+        *("${KEY:-$KEY}", "${KEY:-d}", "$${KEY:-$KEY}", "$5", "a$", f"{root}/x", root),
     ]
     assert {n.text: v.text for n, v in server.env.entries} == {"A": "${KEY}-b", "B": "!x"}
     (web,) = one({**WEB, "url": "https://example.com/$KEY", "headers": {"A": "$KEY"}}).servers
@@ -384,4 +384,180 @@ def test_an_empty_file_that_copilot_takes_first_rejects(tmp_path: Path) -> None:
     assert started(market) == ["a.json"]
     with pytest.raises(Rejected, match=r"a\.json") as outcome:
         _ = HOSTS["copilot"].project(market, tmp_path)
+    assert outcome.value.code == "STORED_SERVERS"
+
+
+GOOD: JsonObject = {"command": "good"}
+
+
+def varied(base: JsonObject, field: str, *values: Json) -> list[tuple[str, Json]]:
+    return [(f"{field} {value!r}", {**base, field: value}) for value in values]
+
+
+SPOILS: list[tuple[str, Json]] = [
+    ("a number", 5),
+    ("null", None),
+    ("a list", []),
+    ("a text", "x"),
+    ("neither", {}),
+    ("only args", {"args": []}),
+    ("no url", {"type": "http"}),
+    *varied({}, "command", 5, ["x"]),
+    *varied(RUN, "args", [5], "x", None),
+    *varied(RUN, "cwd", 5, None),
+    *varied(RUN, "env", "x", None, [], {"A": 5}, {"A": True}, {"A": None}),
+    *varied(RUN, "type", "strange", None, "http"),
+    *varied(WEB, "type", "ws", "stdio"),
+    *varied(WEB, "url", 5, "", "nope", "${NOPE}", "${BASE}/x", "$BASE/x", "${NOPE:-http://h}/x"),
+    *varied(WEB, "headers", "x", None, {"A": 5}),
+    *varied(RUN, "disabled", "x", None),
+    *varied(RUN, "tools", "x", [5], None),
+    *varied(RUN, "timeout", 0, 1.5, -1, "x"),
+    *varied(RUN, "filterMapping", "x"),
+    *(one for name in ("disabled", "tools", "timeout", "auth") for one in varied(WEB, name, "x")),
+]
+
+
+@pytest.mark.parametrize("server", [s[1] for s in SPOILS], ids=[s[0] for s in SPOILS])
+def test_one_server_with_a_wrong_field_spoils_the_file(server: Json, tmp_path: Path) -> None:
+    """Each of these ran beside a good server, and Copilot started that of the next file."""
+    data = dumps({"mcpServers": {"good": GOOD, "bad": server}})
+    files = {".mcp.json": data, ".github/mcp.json": dumps(ONE)}
+    market = HOSTS["copilot"].ingest(copilot_market(tmp_path, {}, files))
+    assert started(market) == [".github/mcp.json"]
+
+
+TAKEN: list[JsonObject] = [
+    {**RUN, "zzz": {"a": 1}, "enabled": 5, "description": 5, "oauth": 5, "source": 5},
+    {"command": ""},
+    {"type": "http", "url": "http://${NOPE}/x"},
+    {**WEB, "url": "http://h/a b"},
+    {**WEB, "command": 5, "args": 5, "cwd": 5},
+    {**RUN, "url": 5, "headers": 5},
+    {**RUN, "type": "http", "url": "https://h/x"},
+    {**RUN, "timeout": 5000},
+    {**RUN, "filterMapping": {}},
+    {**WEB, "auth": {}},
+]
+
+
+@pytest.mark.parametrize("server", TAKEN, ids=str)
+def test_a_field_that_copilot_passes_over_spoils_nothing(
+    server: JsonObject, tmp_path: Path
+) -> None:
+    data = dumps({"mcpServers": {"good": GOOD, "other": server}, "note": "x"})
+    files = {".mcp.json": data, ".github/mcp.json": dumps(ONE)}
+    market = HOSTS["copilot"].ingest(copilot_market(tmp_path, {}, files))
+    assert started(market) == [".mcp.json"]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b'{"mcpServers": {"": {"command": "x"}}}',
+        b'{"good": {"command": "x"}, "note": "x"}',
+        b'// c\n{"mcpServers": {}}',
+        b'{"mcpServers": {},}',
+        b'{"mcpServers": {}, "x": NaN}',
+        b'{"mcpServers": {}, "x": 1e999}',
+        b'{"mcpServers": {}, "x": "\\ud800"}',
+    ],
+    ids=str,
+)
+def test_copilot_passes_over_a_file_that_it_cannot_parse(data: bytes, tmp_path: Path) -> None:
+    files = {".mcp.json": data, ".github/mcp.json": dumps(ONE)}
+    market = HOSTS["copilot"].ingest(copilot_market(tmp_path, {}, files))
+    assert started(market) == [".github/mcp.json"]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b'{"mcpServers": {}, "x": "\xe9"}',
+        b'\xef\xbb\xbf{"mcpServers": {}}',
+        b'{"mcpServers": {"a": {"command": "x", "command": "y"}}}',
+        dumps({"mcpServers": {"a": {**RUN, "filterMapping": {"a": "b"}}}}),
+        dumps({"mcpServers": {"a": {**WEB, "url": "http://user@h/x"}}}),
+    ],
+    ids=str,
+)
+def test_a_file_of_which_xchg_does_not_know_what_copilot_does_rejects(
+    data: bytes, tmp_path: Path
+) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].ingest(copilot_market(tmp_path, {}, {".mcp.json": data}))
+    assert outcome.value.code == "UNSUPPORTED_SERVERS"
+
+
+def test_copilot_gets_no_url_that_would_spoil_the_file() -> None:
+    native: JsonObject = {"web": {**WEB, "url": "${BASE}/mcp"}, "good": GOOD}
+    found = read(HostName.CLAUDE, dumps(native), COPILOT)
+    assert isinstance(found, Read)
+    written = write(COPILOT, found.servers, HostName.CLAUDE)
+    assert load(written.data, "x") == {"mcpServers": {"good": {**GOOD, "cwd": "."}}}
+    assert [loss.subject for loss in written.losses] == [":web"]
+
+
+def test_a_program_gets_its_own_dollar_when_no_variable_has_the_name() -> None:
+    (server,) = one({"command": "awk", "args": ["{print $NF}"], "cwd": "."}).servers
+    assert isinstance(server, Stdio)
+    assert server.args[0].text == "{print ${NF:-$NF}}"
+
+
+@pytest.mark.parametrize("target", ["codex", "copilot"])
+def test_a_file_with_servers_that_xchg_cannot_read_is_not_copied(
+    target: str, tmp_path: Path
+) -> None:
+    root = claude_market(tmp_path, {".claude-plugin/plugin.json": {"name": "kit"}})
+    data = b'{"mcpServers": {"a": {"command": "x", "command": "y"}}}'
+    _ = (root / "kit/.mcp.json").write_bytes(data)
+    market = HOSTS["claude"].ingest(root)
+    with pytest.raises(Rejected, match="twice") as outcome:
+        _ = HOSTS[target].project(market, root)
+    assert outcome.value.code == "DUPLICATE_FIELD"
+
+
+def test_copilot_starts_the_named_file_when_the_default_one_is_broken(tmp_path: Path) -> None:
+    manifest: JsonObject = {"name": "kit", "mcpServers": "./a.json"}
+    root = claude_market(tmp_path, {".claude-plugin/plugin.json": manifest, "a.json": ONE})
+    _ = (root / "kit/.mcp.json").write_bytes(b"{")
+    found = HOSTS["copilot"].project(HOSTS["claude"].ingest(root), root)
+    (path,) = (path for path in found.files if path.endswith("kit/plugin.json"))
+    assert json.loads(found.files[path].data)["mcpServers"] == "./a.json"
+    assert ("REFERENCE_ONLY", ".mcp.json") in {(f.code.value, f.subject) for f in found.findings}
+
+
+def by_hand(root: Path, origin: str, manifest: JsonObject, *paths: str) -> ir.Marketplace:
+    """An IR document with MCP components, and what it keeps for the manifest of Copilot."""
+    (root / "kit").mkdir()
+    for path in paths:
+        _ = (root / "kit" / path).write_bytes(dumps(ONE))
+    servers = tuple(ir.Mcp(path.strip(".").partition(".")[0], path) for path in paths)
+    extensions: JsonObject = {"copilot": {"manifest": manifest}}
+    plugin = ir.Plugin("kit", ir.LocalSource("kit"), components=servers, extensions=extensions)
+    return ir.Marketplace(origin, "tools", (plugin,))
+
+
+@pytest.mark.parametrize("stated", ["./gone.json", ["./a.json"], {"b": RUN}], ids=str)
+def test_the_component_wins_over_a_kept_field(stated: Json, tmp_path: Path) -> None:
+    market = by_hand(tmp_path, "claude", {"mcpServers": stated}, "a.json")
+    found = HOSTS["copilot"].project(market, tmp_path)
+    (path,) = (path for path in found.files if path.endswith("kit/plugin.json"))
+    assert json.loads(found.files[path].data)["mcpServers"] == "./a.json"
+    assert ("DROPPED", "copilot.manifest.mcpServers") in {
+        (f.code.value, f.subject) for f in found.findings
+    }
+
+
+@pytest.mark.parametrize(
+    ("manifest", "paths"),
+    [({"$schema": SCHEMA}, [".mcp.json"]), ({}, [".mcp.json", "a.json"])],
+    ids=["Agent Plugins", "two files"],
+)
+@pytest.mark.parametrize("target", ["claude", "codex", "pi"])
+def test_a_component_that_copilot_does_not_start_rejects(
+    target: str, manifest: JsonObject, paths: list[str], tmp_path: Path
+) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS[target].project(by_hand(tmp_path, "copilot", manifest, *paths), tmp_path)
     assert outcome.value.code == "STORED_SERVERS"

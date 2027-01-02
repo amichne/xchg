@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from enum import Enum, StrEnum
 from itertools import accumulate
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from xchg import copilotheader
 from xchg.copilotheader import Doubtful, PassedOver, Registers
@@ -222,6 +222,26 @@ def server_files(host: HostName) -> tuple[str, ...]:
             return (CODEX_MCP,)
         case HostName.AMP | HostName.PI:
             return ()
+
+
+def started_servers(
+    host: Literal[HostName.CLAUDE, HostName.CODEX, HostName.COPILOT], components: Iterable[str]
+) -> tuple[str, ...]:
+    """The MCP files that the host starts, of those that the components of a plugin name.
+
+    Claude starts its default file beside each named one. On Codex a named file replaces it. Codex
+    takes one named file, so its projection refuses a second one. Copilot starts one file, and a
+    default one comes first.
+    """
+    paths = tuple(dict.fromkeys(components))
+    match host:
+        case HostName.CLAUDE:
+            return paths
+        case HostName.CODEX:
+            return tuple(path for path in paths if path != CODEX_MCP) or paths
+        case HostName.COPILOT:
+            first = [path for path in COPILOT_MCP if path in paths] or sorted(paths)
+            return tuple(first[:1])
 
 
 def readers(path: str, marketplace: str) -> tuple[HostName, ...]:

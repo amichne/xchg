@@ -1655,8 +1655,8 @@ projection to Codex then adds no field.
   projection rejects with `STORED_SERVERS`. Remove the file, or name it in the manifest.
 - **To Codex.** Codex starts one MCP file. It gets the one that the manifest of Claude names, and `.mcp.json` is
   `REFERENCE_ONLY`. Put the servers in one file to keep all of them.
-- **From Amp or Pi.** They start no MCP file of a package. For Amp this had no run. So a stored one rejects with `STORED_SERVERS` for Claude and for
-  Codex, unless it has no server. In a package for Pi that xchg writes, the file has only the servers that Pi starts.
+- **From Amp or Pi.** They start no MCP file of a package. For Amp this had no run. So a stored one rejects with `STORED_SERVERS` for Claude,
+  Codex, and Copilot, unless it has no server. In a package for Pi that xchg writes, the file has only the servers that Pi starts.
 - **To Copilot.** Copilot starts one MCP file, and a default one comes first. When a plugin has `.mcp.json` and a named file,
   the named one is `REFERENCE_ONLY`. A stored file that Copilot would start, or would take in place of the file of a component,
   rejects with `STORED_SERVERS`.
@@ -1669,10 +1669,33 @@ Copilot CLI 1.0.129 takes the first of these that it can read, and then no other
 4. `mcpServers` in the catalog entry
 
 A file without a server counts, and Copilot then starts nothing. It passes over a file that is absent, is no JSON, is a list or
-null, has an `mcpServers` that is no object, or has one server with a wrong field, such as `"args": [5]`. It starts nothing for
-a list in `mcpServers`, for a path outside the plugin, or for a plugin with an Agent Plugins manifest. Ingest gives one `MCP`
-component for the file that Copilot takes. A wrong field other than `args` had no run, so xchg takes such a file for one that
-Copilot reads. When two plugins have a server with one name, Copilot starts only that of the last plugin. No finding says so.
+null, or has an `mcpServers` that is no object. It starts nothing for a list in `mcpServers`, for a path outside the plugin,
+or for a plugin with an Agent Plugins manifest. Ingest gives one `MCP` component for the file that Copilot takes from the first
+three places. A path in the catalog entry stays in `extensions`, with a `DROPPED` finding for each other host. When two plugins
+have a server with one name, Copilot starts only that of the last plugin. No finding says so.
+
+One wrong server spoils its whole file, and Copilot goes on to the next place. Each of these ran beside a good server:
+
+| Field | Spoils the file |
+| --- | --- |
+| The server | is no object, has neither `command` nor `url`, or has an empty name |
+| `type` | another value than `stdio`, `local`, `http`, `streamable-http`, or `sse`, or one that does not fit the other fields |
+| `command`, `cwd` | is no text |
+| `args`, `tools` | is no list of texts |
+| `env`, `headers` | is no object of texts |
+| `url` | is no URL, such as an empty text, or starts with a variable, such as `${BASE}/mcp`, also when the variable has a value |
+| `disabled` | is neither true nor false |
+| `timeout` | is no positive whole number |
+| `auth`, `filterMapping` | is a text. An empty object is legal |
+
+A field that Copilot does not know changes nothing, and neither does a field of the other transport. Copilot takes the last one
+of two fields with one name, and reads a file with a byte order mark. It passes over a file with a comment, a last comma, `NaN`,
+a number out of range, or half of a surrogate pair. A file that is no UTF-8 is worse: Copilot then starts the MCP servers of no
+plugin at all.
+
+Ingest rejects with `UNSUPPORTED_SERVERS` when xchg does not know what Copilot does, or cannot read what it reads: a file that is
+no UTF-8 or has a byte order mark, a repeated field, more than 100 levels, a URL of a form that had no run, and a value in `auth` or
+`filterMapping`.
 
 An IR document of Claude, Codex, or Copilot without a component for a `.mcp.json` that its host starts rejects with
 `STORED_SERVERS` too. A composed plugin has no origin that starts its files, so it rejects only for a target that would start
@@ -3141,11 +3164,12 @@ the target keeps its bytes, when it equals as JSON what xchg would write. Claude
 direction. A process server and a server at a URL started on both hosts with the same arguments, environment, directory, and
 header. The servers that xchg dropped did not start on the target. In these cases Claude and Codex get a copy with the root variable of the target:
 
-- The file is no JSON, or no object of servers, such as one with `mcpServers: null`. xchg then knows none of its servers.
+- No host starts a server of the file, because it is no JSON or no object.
 - The component is also a hook file.
 - Codex does not start the file, because the manifest of Claude names another one.
 
-A file that xchg refuses to read for another reason, such as a repeated field, rejects when it names the root variable. A
+A file that xchg cannot read, and of which a host can start a server, rejects. A repeated field has the code `DUPLICATE_FIELD`, and
+names beside an `mcpServers` that is no object have `UNSUPPORTED_SERVERS`. A
 component that is a directory rejects between Claude, Codex, and Copilot. Between two hosts a server has the form in which Pi gets it. So a server with a
 leading `~`, a name with a `.`, or a URL with a user is lost for each target, also when both hosts can run it. Codex starts one
 server for each name in all plugins, and no finding reports two plugins with one name.
@@ -3171,7 +3195,7 @@ origins:
 | `cwd` | the server is dropped, because Claude ignores the field | relative to the plugin, such as `.` or `./bin` | `${PLUGIN_ROOT}/bin`, and no field for the directory of the plugin |
 | no `cwd` | no field | no field | `"cwd": "."`, the directory of the session |
 | `headers` | `headers` | `http_headers` | `headers` |
-| `${NAME}` and `${NAME:-text}` | the same text | see [Variables of the user](#variables-of-the-user) | the same text. The server is dropped for `${CLAUDE_PROJECT_DIR}` |
+| `${NAME}` and `${NAME:-text}` | the same text | see [Variables of the user](#variables-of-the-user) | the same text. The server is dropped for `${CLAUDE_PROJECT_DIR}`, and for a variable at the start of a URL |
 | `$NAME` in `command` or `args`, which a shell there can read | the server is dropped for `XCHG_PLUGIN_ROOT` and `PLUGIN_ROOT` | the server is dropped, except for `HOME`, `PATH`, `PWD` and `TMPDIR` | the server is dropped, because Copilot replaces it. So is a server with a `$NAME` in another text |
 
 A server of Codex 0.180.0 had only `HOME`, `PATH`, `PWD` and `TMPDIR` in its environment. A program that reads a variable of
@@ -3219,8 +3243,8 @@ Copilot 1.0.129 has these rules, from runs on 2027-01-02:
 | `"cwd": "."` | the directory of the session | no `cwd` |
 | `"cwd": "${PLUGIN_ROOT}/bin"` | a directory of the plugin | kept for Codex and Pi |
 | Another `cwd` | relative to the directory of the session | the server is dropped |
-| `${NAME}`, `${NAME:-text}`, `$NAME` | the value, once, in each text. Without a value it stays | `$NAME` is written as `${NAME}` |
-| `$$NAME` | a `$` and the value | `$${NAME}` |
+| `${NAME}`, `${NAME:-text}`, `$NAME` | the value, once, in each text. Without a value it stays | `$NAME` is written as `${NAME}`, and in `command` and `args` as `${NAME:-$NAME}`, so that `{print $NF}` for awk stays as it is |
+| `$$NAME` | a `$` and the value | a `$` and the form above |
 | `$5` | as it is | as it is |
 | `${NAME-x}` | as it is | the server is dropped |
 | `PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, `COPILOT_PLUGIN_ROOT` | the directory of the plugin | the root variable of the target |

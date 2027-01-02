@@ -8,10 +8,10 @@
       "name": "index-kit",
       "path": ".pi/example-tools/index-kit",
       "files": {
-        ".mcp.json": "sha256:deea635ec4c6329f8162f7c45e0d1e6466376631f643cd2a17f5bfae2d2584ae",
+        ".mcp.json": "sha256:1e3ddd47325b89bbb7450a2e4aecc6d619fa7141773c77df27f8f5fc6157645e",
         "package.json": "sha256:bb4aec9626dabad300533e5198df02facb1bbc7416088eb92d62e86bdb5b37e6",
         "xchg/extension.mjs": "sha256:c8727cfad474dce32ef734c77cfd6a9151f5916b2a860e6724c0814d74db9c6d",
-        "xchg/plugin.json": "sha256:bb8dd9194d18a754c519591871fb4c1c6f2e4af1a47123ef545a31d507adbe9b"
+        "xchg/plugin.json": "sha256:68fa2696d366af31a4f163b8eaa8f72cfc99bf5343808202f7aee3ad56830f34"
       },
       "executables": []
     }
