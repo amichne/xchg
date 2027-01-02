@@ -17,6 +17,7 @@ from xchg.hostcheck import (
     NoQuestion,
     Question,
     hosts_json,
+    listed,
     newest,
     question,
     verified,
@@ -40,6 +41,7 @@ class Command(StrEnum):
     VERIFY = "verify"
     PROJECT = "project"
     CONVERT = "convert"
+    HOSTS = "hosts"
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -77,6 +79,7 @@ def _parser() -> argparse.ArgumentParser:
             "Ingest one host and project another.",
             ("--from", "--to", "--source", "--out"),
         ),
+        (Command.HOSTS, "List the host versions that live runs tried, and the results.", ()),
     ):
         command = commands.add_parser(name, help=summary)
         for flag in flags:
@@ -195,7 +198,7 @@ def _read_ir(path: Path) -> ir.Marketplace:
 
 
 def run(argv: Sequence[str], record: Callable[[], RecordSource]) -> bytes:
-    """Run one command. Only a question about a host version calls `record`."""
+    """Run one command. Only a question about host versions calls `record`."""
     args = _parser().parse_args(argv)
     match Command(args.command):
         case Command.INGEST:
@@ -213,6 +216,8 @@ def run(argv: Sequence[str], record: Callable[[], RecordSource]) -> bytes:
             asked = question(args.host_version, args.need, args.target, record)
             source = _source(args.source)
             outcome = _write(HOSTS[args.origin].ingest(source), source, args, asked)
+        case Command.HOSTS:
+            outcome = listed(record())
     return dumps(outcome)
 
 

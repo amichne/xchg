@@ -4900,8 +4900,8 @@ The tests use scripts that print the lines under "Live runs". No test asks an in
 **Which record.** The workflow "Host drift" publishes the record on the branch `host-record`. With
 `--host-version`, xchg gets `https://raw.githubusercontent.com/amichne/xchg/host-record/v1/record.json` and keeps
 a copy in `$XDG_CACHE_HOME/xchg`, or in `~/.cache/xchg` without that variable. The request names no host, no
-version, and nothing of the tree. `bases.json` always comes from the checkout. Without `--host-version`, xchg makes
-no request and opens none of these files.
+version, and nothing of the tree. `bases.json` always comes from the checkout. Only `xchg hosts` and a
+command with `--host-version` make the request or open these files.
 
 - The copy answers for 24 hours. For a version that it has no row of, it answers for one hour. After that xchg
   asks again, with the `ETag` of the copy, so GitHub sends the record only if it changed.
@@ -4927,6 +4927,30 @@ The outcome has a field `hostRecord` beside `hosts`:
 
 A problem does not change the exit status. On 2027-01-02 a run got the record from GitHub, and the next run
 took the copy. A request with the `ETag` got the status 304.
+
+**All versions.** `xchg hosts` lists each version that has a row, with each live case of the checkout for that
+host. A case that the checkout does not have is not shown. `says` has the kind of each fact that the verdict takes
+from the record for that case:
+
+| `says` | Meaning |
+| --- | --- |
+| `CONFIRMED` | This version, or a copy with the same files, ran the hooks that the case expects |
+| `REGRESSED` | The host did something else than the case expects |
+| `UNSTABLE` | Of two runs, one matched and one differed |
+| `CONTRADICTED` | A run disagreed with the record, so the outcome is in doubt. A `REGRESSED` or `UNSTABLE` outcome stays beside it |
+| `WITHHELD` | A result does not count, because the runner or the record was in doubt |
+| `INCONCLUSIVE` | No run of this version gave a result |
+| `STALE_BASIS` | This version has only rows for another form of the case. If the checkout is old, update xchg |
+| `NOT_RUN` | Nobody tried this case on this version |
+
+A case can say two things. `REGRESSED`, `UNSTABLE`, `CONTRADICTED`, and `WITHHELD` are about the files of the host, so
+they also come from another version with the same files. And a version that was published again has the results of
+both. The list leaves out the features that a regression is about and the reason of a withheld row.
+
+- The list says nothing about a tree. A version with `CONFIRMED` for each case is still `UNVERIFIED` for a tree
+  with a skill. Only `--host-version` compares the tree with the cases.
+- The list takes a copy of the record that is up to 24 hours old. So a new version can be missing, and
+  `--host-version` with that version asks again after one hour.
 
 **What it proves.** Only hooks. A skill, an agent, a command, or any other part is unproven, so a tree with
 one is never `VALIDATED`. "The verdict for a host version" has the whole list.

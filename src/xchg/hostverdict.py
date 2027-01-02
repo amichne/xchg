@@ -49,6 +49,7 @@ from xchg.hostrecord import (
     NoOtherDifference,
     NoRow,
     PlaceFeature,
+    Record,
     Regressed,
     Row,
     Subject,
@@ -78,9 +79,9 @@ from xchg.nativehooks import HookHost, Unmodeled, names, parse
 from xchg.paths import Memory, relative
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Mapping
+    from collections.abc import Callable, Iterable, Iterator, Mapping
 
-    from xchg.hostrecord import Conclusive, Feature, Record, Version, WithheldReason
+    from xchg.hostrecord import Conclusive, Feature, Version, WithheldReason
     from xchg.jsonvalue import Json, JsonObject
     from xchg.nativehooks import Entry
     from xchg.paths import File
@@ -1251,7 +1252,8 @@ def judge(record: Record, bases: Bases, version: Version, used: Used) -> HostVer
             verdict = _unverified([Reason.NO_DRIVER], used.unproven)
         case LiveHost() as host:
             cases = bases.of(host)
-            verdict = _judged(cases, _standings(record, cases, version), used)
+            standings = _standings(record, cases, version, lambda _: record)
+            verdict = _judged(cases, standings, used)
     return HostVerdict(used.host, version, verdict)
 
 
@@ -1346,21 +1348,32 @@ def _crosses(standing: _Standing) -> bool:
 
 
 def _standings(
-    record: Record, cases: tuple[CaseBasis, ...], version: Version
+    record: Record,
+    cases: tuple[CaseBasis, ...],
+    version: Version,
+    of_case: Callable[[str], Record],
 ) -> tuple[tuple[CaseBasis, _Standing], ...]:
     """What the record says of each case, for each binary that a row of this version has.
 
-    Any row of the version shows a binary, whatever its result and its case. A version that was published
-    again has more than one.
+    `of_case` gives the record, or the part of it that has each row of the case. Any row of the version
+    shows a binary, so that comes from the whole record.
     """
-    here = {_subject(version, case) for case in cases}
-    shown = (key_of(row.artifact) for row in record.rows if row.subject in here)
-    keys = tuple(dict.fromkeys(key for key in shown if isinstance(key, ArtifactKey)))
+    keys = _binaries(record, cases, version)
     return tuple(
         (case, standing)
         for case in cases
-        for standing in _of_case(record, _subject(version, case), keys)
+        for standing in _of_case(of_case(case.case), _subject(version, case), keys)
     )
+
+
+def _binaries(
+    record: Record, cases: tuple[CaseBasis, ...], version: Version
+) -> tuple[ArtifactKey, ...]:
+    """Any row of the version shows a binary, whatever its result and its case. A version that was published
+    again has more than one."""
+    here = {_subject(version, case) for case in cases}
+    shown = (key_of(row.artifact) for row in record.rows if row.subject in here)
+    return tuple(dict.fromkeys(key for key in shown if isinstance(key, ArtifactKey)))
 
 
 def _of_case(record: Record, about: Subject, keys: tuple[ArtifactKey, ...]) -> Iterator[_Standing]:
@@ -1562,6 +1575,97 @@ def _concluded(row: Row, outcome: Conclusive) -> Confirmed | Regression | Unstab
 
 def _subject(version: Version, case: CaseBasis) -> Subject:
     return Subject(case.host, version, case.case, case.basis)
+
+
+class Said(StrEnum):
+    """What the record says of one case at one version."""
+
+    CONFIRMED = "CONFIRMED"
+    REGRESSED = "REGRESSED"
+    UNSTABLE = "UNSTABLE"
+    CONTRADICTED = "CONTRADICTED"
+    WITHHELD = "WITHHELD"
+    INCONCLUSIVE = "INCONCLUSIVE"
+    STALE_BASIS = "STALE_BASIS"
+    NOT_RUN = "NOT_RUN"
+
+
+def _said(standing: _Standing) -> Iterator[Said]:
+    """The kind of what stands."""
+    match standing:
+        case Confirmed():
+            yield Said.CONFIRMED
+        case Regression():
+            yield Said.REGRESSED
+        case UnstableCase():
+            yield Said.UNSTABLE
+        case _InDoubt(held):
+            yield Said.CONTRADICTED
+            yield from _still_said(held)
+        case WithheldCase():
+            yield Said.WITHHELD
+        case Reason.INCONCLUSIVE:
+            yield Said.INCONCLUSIVE
+        case Reason.STALE_BASIS:
+            yield Said.STALE_BASIS
+        case Reason.NOT_RUN:
+            yield Said.NOT_RUN
+
+
+def _still_said(held: Confirmed | Regression | UnstableCase | NoRow) -> Iterator[Said]:
+    """A contradiction does not clear what the record knows against the version."""
+    match held:
+        case Regression() | UnstableCase():
+            yield from _said(held)
+        case Confirmed() | NoRow():
+            pass
+
+
+@dataclass(frozen=True, slots=True)
+class KnownVersion:
+    """A version with a row, and the kind of each standing that `judge` takes from the record for it."""
+
+    host: LiveHost
+    version: Version
+    cases: Mapping[str, frozenset[Said]]
+    """Each case of this xchg for the host. One can say two things, such as for two binaries."""
+
+    def to_json(self) -> JsonObject:
+        cases: list[Json] = [
+            {"case": case, "says": [each.value for each in Said if each in said]}
+            for case, said in self.cases.items()
+        ]
+        return {"host": self.host.value, "version": self.version.text, "cases": cases}
+
+
+def known_versions(record: Record, bases: Bases) -> tuple[KnownVersion, ...]:
+    """Each version that has a row, by host and then from the lowest version.
+
+    Each case reads only its own rows. With the whole record for each, a few thousand rows take most of a
+    minute.
+    """
+    parts = {
+        case: Record(record.sequence, tuple(r for r in record.rows if r.subject.case == case))
+        for case in {each.case for each in bases.cases}
+    }
+    return tuple(
+        KnownVersion(
+            host,
+            version,
+            _by_case(_standings(record, bases.of(host), version, parts.__getitem__)),
+        )
+        for host in LiveHost
+        for version in sorted({r.subject.version for r in record.rows if r.subject.host is host})
+    )
+
+
+def _by_case(
+    standings: tuple[tuple[CaseBasis, _Standing], ...],
+) -> Mapping[str, frozenset[Said]]:
+    found: dict[str, frozenset[Said]] = {}
+    for case, standing in standings:
+        found[case.case] = found.get(case.case, frozenset()) | {*_said(standing)}
+    return found
 
 
 class _VerdictType(StrEnum):

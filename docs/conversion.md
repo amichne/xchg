@@ -39,6 +39,10 @@ Runs cover hooks only, so a tree with a skill or an agent is never `VALIDATED`.
 xchg gets the record of these runs from GitHub at most once a day, or once an hour for a version that it does not
 know. It asks each time while a copy on your machine is unreadable. Without a network it takes the last copy, and the next command tries again. `hostRecord` in the output says which record answered and how old it is.
 
+`bin/xchg hosts` lists each version in that record, with the result of each test case. It says nothing
+about your result: only `--host-version` compares it with the cases. "Ask for a host version" in
+[evaluation.md](evaluation.md) explains each result.
+
 The record has no runs yet. Each version is `UNVERIFIED` today, and `--require-validated` always refuses.
 
 ## Skills
