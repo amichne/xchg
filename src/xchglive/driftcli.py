@@ -1,22 +1,25 @@
 """`bin/drift`: the commands of the job that keeps the record of validated host versions.
 
-`choose` prints the versions that the job is to try. It starts no host.
+`choose` prints the versions that the job is to try. `publish` judges the transcripts of the runs and
+writes the files of the record. Neither starts a host.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from xchg.hostrecord import Instant, LiveHost, Version
-from xchg.hostrecordjson import decode_record
-from xchg.jsonvalue import Rejected, dumps, load
-from xchglive import registry
+from xchg.hostrecord import ActionsRun, Commit, Instant, LiveHost, Version, advance, output_path
+from xchg.hostrecordjson import decode_record, encode_output, encode_record
+from xchg.jsonvalue import Rejected, array, dumps, load, obj
+from xchglive import registry, transcript
+from xchglive.continuity import Job
 from xchglive.directory import Directory
 from xchglive.install import read_versions
 from xchglive.livecase import load_cases
@@ -26,11 +29,13 @@ from xchglive.releases import Selection, candidates, named, read_listing
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from xchg.hostrecord import Record, Subject
+    from xchg.hostrecord import Record, Row, Subject
     from xchg.jsonvalue import Json, JsonObject
+    from xchglive.continuity import Judged
     from xchglive.install import Pin
     from xchglive.recording import Side
     from xchglive.releases import Excluded, Listing, Published
+    from xchglive.transcript import Transcript
 
     type Fetch = Callable[[str], registry.Fetched | registry.Failure]
     type Clock = Callable[[], Instant]
@@ -39,6 +44,12 @@ LIVE = Path(__file__).resolve().parents[2] / "conformance/live"
 SCHEMA_VERSION = 1
 LONGEST_NAME = 64
 """The most characters of an excluded name in the output. Every exact version fits."""
+RECORD = PurePosixPath("v1/record.json")
+
+
+class _Command(StrEnum):
+    CHOOSE = "choose"
+    PUBLISH = "publish"
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,7 +168,7 @@ def _parser() -> argparse.ArgumentParser:
         prog="drift", description="Keep the record of validated host versions."
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    choose = commands.add_parser("choose", help="Print the host versions to try as JSON")
+    choose = commands.add_parser(_Command.CHOOSE, help="Print the host versions to try as JSON")
     _ = choose.add_argument(
         "--record", required=True, metavar="FILE", help="The host record that says what ran"
     )
@@ -183,7 +194,41 @@ def _parser() -> argparse.ArgumentParser:
         help="Read the registry document of a host from a file, and ask the registry nothing about "
         "it. Repeat it for another host",
     )
+    _publish_options(
+        commands.add_parser(_Command.PUBLISH, help="Turn transcripts of runs into record files")
+    )
     return parser
+
+
+def _publish_options(publish: argparse.ArgumentParser) -> None:
+    _ = publish.add_argument(
+        "--record",
+        required=True,
+        metavar="DIR",
+        help=f"The checkout of the record branch, with {RECORD}",
+    )
+    _ = publish.add_argument(
+        "--transcript",
+        required=True,
+        action="append",
+        metavar="FILE",
+        help="What a job did with one host. Repeat it for another host",
+    )
+    _ = publish.add_argument(
+        "--out",
+        required=True,
+        metavar="DIR",
+        help="Write the new files here: the directory of --record, or one that has no other file",
+    )
+    _ = publish.add_argument(
+        "--commit", required=True, metavar="SHA", help="The commit of xchg that this command is"
+    )
+    _ = publish.add_argument(
+        "--now", required=True, metavar="INSTANT", help="The time that `choose` printed"
+    )
+    _ = publish.add_argument(
+        "--run", required=True, metavar="URL", help="The Actions run that started the hosts"
+    )
 
 
 def _host(name: str) -> LiveHost:
@@ -262,8 +307,15 @@ def _choose(
             return Picked(named(listing, versions[listing.host]), selection.contradicted)
 
 
-def run(argv: Sequence[str], fetch: Fetch, clock: Clock) -> Choice:
-    args = _parser().parse_args(argv)
+def _sides() -> tuple[Side, ...]:
+    return tuple(side for case in load_cases(Directory(LIVE)) for side in read_sides(case))
+
+
+def _record(path: Path) -> Record:
+    return decode_record(load(_read(path, "RECORD"), "record"))
+
+
+def _chosen(args: argparse.Namespace, fetch: Fetch, clock: Clock) -> Choice:
     request = _request(args.version)
     files = _listings(args.listing)
     wanted = _wanted(request)
@@ -271,9 +323,9 @@ def run(argv: Sequence[str], fetch: Fetch, clock: Clock) -> Choice:
         if host not in wanted:
             raise Rejected("LISTING_UNUSED", f"{host} has a listing and no --version")
     now = clock() if args.now is None else Instant(args.now)
-    record = decode_record(load(_read(Path(args.record), "RECORD"), "record"))
+    record = _record(Path(args.record))
     pins = read_versions(LIVE / "versions.json")
-    sides = tuple(side for case in load_cases(Directory(LIVE)) for side in read_sides(case))
+    sides = _sides()
 
     def choice(host: LiveHost) -> HostChoice:
         pin = pins[host]
@@ -286,13 +338,222 @@ def run(argv: Sequence[str], fetch: Fetch, clock: Clock) -> Choice:
     return Choice(now, record.sequence, tuple(choice(host) for host in wanted))
 
 
+@dataclass(frozen=True, slots=True)
+class Told:
+    """What a transcript said, and the judgment of this command about it."""
+
+    transcript: Transcript
+    judged: Judged
+    new: tuple[Row, ...]
+    """What `judged` adds to the rows of the transcripts before this one."""
+
+
+@dataclass(frozen=True, slots=True)
+class Publication:
+    record: Record
+    files: Mapping[PurePosixPath, bytes]
+    """What the checkout does not have yet, and the record last: then a write that stops in between
+    leaves no row without its output. Empty if nothing is new."""
+    told: tuple[Told, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Refused:
+    """One transcript does not count, so nothing of any transcript is written."""
+
+    path: Path
+    reason: Rejected
+
+
+class _Published(StrEnum):
+    PUBLISHED = "PUBLISHED"
+    UNCHANGED = "UNCHANGED"
+
+
+class _Conflict(StrEnum):
+    HOST_REPEATED = "HOST_REPEATED"
+    OUTPUT_CHANGED = "OUTPUT_CHANGED"
+
+
+def _stored(path: Path) -> bytes | None:
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def _added(checkout: Path, files: Mapping[PurePosixPath, bytes]) -> dict[PurePosixPath, bytes]:
+    """The files that are not there yet. What is there stays as it is."""
+    found = {name: _stored(checkout / name) for name in files}
+    for name, data in found.items():
+        if data is not None and data != files[name]:
+            raise Rejected(_Conflict.OUTPUT_CHANGED, f"{name} is there with other bytes")
+    return {name: files[name] for name, data in found.items() if data is None}
+
+
+def _received(path: Path) -> Transcript | Refused:
+    try:
+        return transcript.decode(transcript.read_file(path))
+    except Rejected as error:
+        return Refused(path, error)
+    except FileNotFoundError as error:
+        raise Rejected("TRANSCRIPT_MISSING", f"{path} is not there") from error
+    except OSError as error:
+        raise Rejected("TRANSCRIPT_UNREADABLE", f"{path}: {error.strerror}") from error
+
+
+def _publication(paths: Iterable[Path], checkout: Path, job: Job) -> Publication | Refused:
+    """Judge every transcript on the rows of those before it. This writes nothing."""
+    held = record = _record(checkout / RECORD)
+    sides = _sides()
+    files: dict[PurePosixPath, bytes] = {}
+    told: list[Told] = []
+    for path in paths:
+        match _received(path):
+            case Refused() as refused:
+                return refused
+            case transcript.Transcript() as received:
+                pass
+        if received.host in {each.transcript.host for each in told}:
+            repeated = f"{received.host} has a transcript already"
+            return Refused(path, Rejected(_Conflict.HOST_REPEATED, repeated))
+        try:
+            judged = transcript.replay(
+                record, received, sides, job, lambda each: _stored(checkout / output_path(each))
+            )
+            outputs = {each.path: dumps(encode_output(each)) for each in judged.recorded.outputs}
+            files |= _added(checkout, outputs | transcript.report_files(received))
+        except Rejected as error:
+            return Refused(path, error)
+        except OSError as error:
+            raise Rejected("RECORD_UNREADABLE", f"{checkout}: {error.strerror}") from error
+        told.append(Told(received, judged, judged.record.rows[len(record.rows) :]))
+        record = judged.record
+    if record != held:
+        files[RECORD] = dumps(encode_record(advance(held, record)))
+    return Publication(record, files, tuple(told))
+
+
+def _check_out(out: Path, checkout: Path, files: Mapping[PurePosixPath, bytes]) -> None:
+    """Another directory with files could hold an older record, or outputs that nobody checked.
+
+    What a stopped command left there is part of `files`, so the same command can finish it.
+    """
+    try:
+        if out == checkout or not out.exists():
+            return
+        if out.is_dir() and all(_planned(each, out, files) for each in out.rglob("*")):
+            return
+    except OSError as error:
+        raise Rejected("OUT_UNWRITABLE", f"{out}: {error.strerror}") from error
+    raise Rejected("OUT_NOT_EMPTY", f"{out} has another file, and is not the directory of --record")
+
+
+def _planned(path: Path, out: Path, files: Mapping[PurePosixPath, bytes]) -> bool:
+    if path.is_symlink():
+        return False
+    if path.is_dir():
+        return True
+    data = files.get(PurePosixPath(path.relative_to(out)))
+    return data is not None and path.is_file() and path.read_bytes() == data
+
+
+def _write(files: Mapping[PurePosixPath, bytes], out: Path) -> None:
+    """Write every byte beside `out` before the first file moves into it."""
+    try:
+        with tempfile.TemporaryDirectory(dir=out.parent, prefix=".drift-") as staging:
+            moves: list[tuple[Path, Path]] = []
+            for at, (name, data) in enumerate(files.items()):
+                moves.append((Path(staging) / str(at), out / name))
+                _ = moves[-1][0].write_bytes(data)
+            for stage, target in moves:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                _ = stage.replace(target)
+    except OSError as error:
+        raise Rejected("OUT_UNWRITABLE", f"{out}: {error.strerror}") from error
+
+
+def _publication_json(publication: Publication, outcome: _Published) -> JsonObject:
+    return {
+        "schemaVersion": SCHEMA_VERSION,
+        "outcome": outcome.value,
+        "sequence": publication.record.sequence,
+        "written": [name.as_posix() for name in publication.files],
+        "hosts": [_told_json(each) for each in publication.told],
+    }
+
+
+def _told_json(told: Told) -> JsonObject:
+    """The outcome of a case is the one of its row, in the words of the record."""
+    record, new = told.judged.record, set(told.new)
+    shown = [
+        (row.subject, obj(value, "row").get("outcome"))
+        for row, value in zip(
+            record.rows, array(encode_record(record)["rows"], "rows"), strict=True
+        )
+        if row in new
+    ]
+    return {
+        "host": told.transcript.host.value,
+        "candidates": [
+            {
+                "version": version.text,
+                "cases": [
+                    {"case": subject.case, "outcome": outcome}
+                    for subject, outcome in shown
+                    if subject.version == version
+                ],
+            }
+            for version in (each.candidate.release.version for each in told.transcript.tried)
+        ],
+    }
+
+
+def _publish(args: argparse.Namespace) -> Publication | Refused:
+    job = Job(Commit(args.commit), Instant(args.now), ActionsRun(args.run))
+    checkout, out = Path(args.record).resolve(), Path(args.out).resolve()
+    publication = _publication(map(Path, args.transcript), checkout, job)
+    match publication:
+        case Publication(files=files):
+            _check_out(out, checkout, files)
+            if files:
+                _write(files, out)
+        case Refused():
+            pass
+    return publication
+
+
+def _say(code: str, message: str) -> None:
+    print(f"drift: outcome={code} {message}", file=sys.stderr)
+
+
+def _print(document: JsonObject) -> None:
+    _ = sys.stdout.write(dumps(document).decode())
+
+
+def _report(publication: Publication | Refused) -> int:
+    match publication:
+        case Refused(path, reason):
+            _say(reason.code, f"{path}: {reason.message}")
+            return 1
+        case Publication(record, files):
+            outcome = _Published.PUBLISHED if files else _Published.UNCHANGED
+            _print(_publication_json(publication, outcome))
+            _say(outcome, f"sequence {record.sequence}, {len(files)} files written")
+            return 0
+
+
 def main(
     argv: Sequence[str] | None = None, fetch: Fetch = registry.fetch, clock: Clock = read_clock
 ) -> int:
+    args = _parser().parse_args(argv)
     try:
-        choice = run(sys.argv[1:] if argv is None else argv, fetch, clock)
+        match _Command(args.command):
+            case _Command.CHOOSE:
+                _print(encode(_chosen(args, fetch, clock)))
+                return 0
+            case _Command.PUBLISH:
+                return _report(_publish(args))
     except Rejected as rejection:
-        print(f"drift: outcome={rejection.code} {rejection.message}", file=sys.stderr)
+        _say(rejection.code, rejection.message)
         return 2
-    _ = sys.stdout.write(dumps(encode(choice)).decode())
-    return 0
