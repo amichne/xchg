@@ -5,7 +5,7 @@
 #   sh src/publishrecord.sh judge    judge the transcripts again and write the new files
 #   sh src/publishrecord.sh commit   commit them, if they are new files of the record and nothing else
 #   sh src/publishrecord.sh doubt    fail if a case is withheld or contradicts the record, or a
-#                                    transcript was refused
+#                                    transcript was refused or did not arrive
 #
 # The transcripts come from a job that ran hostile code. GitHub reads the log for commands, so the log
 # gets only codes, counts, and exact versions. The directory `publication` has the rest.
@@ -30,8 +30,13 @@ judge() {
     transcripts=0
     for host in claude codex copilot; do
         file="$RUNNER_TEMP/transcripts/transcript-$host/$host.json"
-        if [ ! -e "$file" ] && [ ! -L "$file" ]; then
+        # Each job of `run` leaves one, also without a version to try. A download can fail after it wrote
+        # the file, so the file alone does not count.
+        arrived=false
+        case " $DOWNLOADED " in *" $host=success "*) arrived=true ;; esac
+        if [ "$arrived" = false ] || { [ ! -e "$file" ] && [ ! -L "$file" ]; }; then
             echo "publish: $host has no transcript"
+            echo "$host" >> "$FILES/missing"
             continue
         fi
         transcripts=$((transcripts + 1))
@@ -47,7 +52,13 @@ judge() {
         sed -n "s/^drift: outcome=\([A-Z_]*\).*/publish: $host outcome=\1/p" "$FILES/$host.log"
         # With 1 the transcript is refused and nothing is written. Anything else is no fault of a host.
         case "$status" in
-            0) ;;
+            0)
+                # One without a version has nothing that `--chosen` could refuse.
+                if ! jq -e --arg host "$host" '[.hosts[].host] == [$host]' "$FILES/$host.json" > /dev/null; then
+                    echo "publish: $host outcome=WRONG_HOST"
+                    echo "$host" >> "$FILES/refused"
+                fi
+                ;;
             1)
                 grep -q '^drift: outcome=' "$FILES/$host.log" || stop "NOT_JUDGED $host"
                 echo "$host" >> "$FILES/refused"
@@ -88,8 +99,10 @@ doubt() {
     done
     refused=0
     if [ -e "$FILES/refused" ]; then refused=$(grep -c '' "$FILES/refused"); fi
-    echo "publish: withheld=$withheld contradicted=$CONTRADICTED refused=$refused"
-    [ "$withheld$CONTRADICTED$refused" = 000 ] || stop IN_DOUBT
+    missing=0
+    if [ -e "$FILES/missing" ]; then missing=$(grep -c '' "$FILES/missing"); fi
+    echo "publish: withheld=$withheld contradicted=$CONTRADICTED refused=$refused missing=$missing"
+    [ "$withheld$CONTRADICTED$refused$missing" = 0000 ] || stop IN_DOUBT
 }
 
 case "${1-}" in

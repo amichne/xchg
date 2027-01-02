@@ -170,18 +170,22 @@ jobs:
           version: 0.12.9
           enable-cache: false
       # By name and one by one: a pattern prints names that the job `run` chose, and it puts a single
-      # match in another place. A host without a transcript leaves the others alone.
+      # match in another place. A host without a transcript leaves the others alone, and makes the last
+      # step fail.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: claude
         continue-on-error: true
         with:
           name: transcript-claude
           path: ${{ runner.temp }}/transcripts/transcript-claude
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: codex
         continue-on-error: true
         with:
           name: transcript-codex
           path: ${{ runner.temp }}/transcripts/transcript-codex
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: copilot
         continue-on-error: true
         with:
           name: transcript-copilot
@@ -192,6 +196,7 @@ jobs:
         env:
           NOW: ${{ needs.discover.outputs.now }}
           VERSIONS: ${{ needs.discover.outputs.versions }}
+          DOWNLOADED: claude=${{ steps.claude.outcome }} codex=${{ steps.codex.outcome }} copilot=${{ steps.copilot.outcome }}
         run: sh src/publishrecord.sh judge
       - name: Commit the new files
         id: commit

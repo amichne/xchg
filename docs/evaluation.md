@@ -3964,7 +3964,8 @@ Code of a host runs only in `run`, so these rules keep it from the record:
   change ends the job with `NOT_THE_RECORD`.
 - There is one push. It names the branch and has no force. No step after the download of the transcripts has the
   token but this one. It ends with `BRANCH_MOVED` when the branch is not where `discover` found it, and Git
-  refuses it when a new commit comes in between. A later run then starts from the new state.
+  refuses it when a new commit comes in between. A later run then starts from the new state. A branch that is
+  deleted or moved back between that check and the push would come back; a rule of the repository prevents both.
 - No job uses a cache, and each action has a full commit hash. A job that can write to the cache of `main` could
   otherwise put code into `publish`.
 - Foreign text, such as a message about a transcript, is only in the artifacts. GitHub reads the log for commands,
@@ -3980,8 +3981,8 @@ through a pull request, and `host-record` refuses a force-push and a deletion.
 
 `publish` also runs when a job of `run` failed, and then publishes what the others found. It judges one host after
 the other, so a transcript that is refused holds back no other host. It fails after the push when a transcript was
-refused, when a case is withheld, or when a row contradicts the record. A regression does not make it fail, because that is
-a result.
+refused or did not arrive, when a case is withheld, or when a row contradicts the record. A regression does not
+make it fail, because that is a result.
 
 The steps of `publish` are in `src/publishrecord.sh`, and `tests/test_drift_workflow.py` runs them on a repository
 of its own. It also reads the workflow file and checks the rules above.

@@ -11,16 +11,38 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 from support import ROOT
-from test_drift_cli import CONFIRMED, NEW, NOW, WORK, Stage, differed, hung, matched
+from test_drift_cli import (
+    CONFIRMED,
+    LIVE,
+    NEW,
+    NOW,
+    WHEN,
+    WORK,
+    Stage,
+    differed,
+    files,
+    hung,
+    matched,
+)
 
-from xchg.hostrecord import LiveHost
+from xchg.hostrecord import FileDigest, LiveHost, Provider, Version, output_path
+from xchg.hostrecordjson import decode_record
 from xchg.jsonvalue import JsonObject, array, load, obj, text
+from xchglive.continuity import judge_all
+from xchglive.directory import Directory
+from xchglive.livecase import load_cases
+from xchglive.recording import read_sides
+from xchglive.releases import Published
+from xchglive.report import CaseRun, HostReport
+from xchglive.transcript import Recorder, Transcript
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
     from test_drift_cli import Act
+
+    from xchg.hostrecord import Artifact, StoredOutput, Subject
 
 FILE = ROOT / ".github/workflows/host-drift.yml"
 SCRIPT = ROOT / "src/publishrecord.sh"
@@ -204,10 +226,15 @@ class Job:
 
     def transcript(self, *attempts: Act, control: Act = matched) -> None:
         """Put it where the job downloads the one of Codex."""
-        place = self.place("codex")
-        _ = self.stage.save(
-            self.stage.ran(*attempts, control=control)[1], str(place / "codex.json")
-        )
+        self.save("codex", self.stage.ran(*attempts, control=control)[1])
+
+    def save(self, place: str, transcript: Transcript) -> None:
+        _ = self.stage.save(transcript, str(self.place(place) / f"{place}.json"))
+
+    def others(self) -> None:
+        """Claude and Copilot leave a transcript too, without a chosen version."""
+        for host in (LiveHost.CLAUDE, LiveHost.COPILOT):
+            self.save(host, Transcript(host, WORK, ()))
 
     def place(self, host: str) -> Path:
         found = self.folder / f"transcripts/transcript-{host}"
@@ -226,6 +253,7 @@ class Job:
             "NOW": NOW,
             "VERSIONS": f"claude=2.1.358 codex={NEW}",
             "CONTRADICTED": "0",
+            "DOWNLOADED": "claude=success codex=success copilot=success",
             **environment,
         }
         ended = subprocess.run(
@@ -240,6 +268,38 @@ class Job:
         return ended.returncode, ended.stdout
 
 
+THREE = FileDigest("sha256:" + "3" * 64)
+CLAUDE = Published(LiveHost.CLAUDE, Version("2.1.358"), WHEN)
+
+
+class ClaudeBench:
+    """Every case of Claude does what it expects."""
+
+    def __init__(self) -> None:
+        self.sides = [
+            side
+            for case in load_cases(Directory(LIVE))
+            for side in read_sides(case)
+            if side.proof.host is LiveHost.CLAUDE
+        ]
+
+    def install(self, release: Published) -> Artifact:
+        assert release == CLAUDE
+        return files(THREE)
+
+    def run(self, host: LiveHost, version: Version) -> HostReport:
+        runs = tuple(CaseRun(side.case, matched(side)) for side in self.sides)
+        return HostReport(host, version, Provider.MESSAGES, files(THREE), runs)
+
+    def read(self, subject: Subject) -> tuple[StoredOutput, ...]:
+        raise AssertionError(f"Claude has no row yet, and {subject} was read")
+
+    def ran(self) -> Transcript:
+        recorder = Recorder(self)
+        _ = judge_all(CONFIRMED, [CLAUDE], self.sides, WORK, recorder)
+        return recorder.transcript(WORK, LiveHost.CLAUDE)
+
+
 @pytest.fixture
 def job(tmp_path: Path) -> Job:
     return Job(tmp_path)
@@ -247,13 +307,14 @@ def job(tmp_path: Path) -> Job:
 
 def test_the_new_files_become_one_commit(job: Job) -> None:
     job.transcript(matched)
+    job.others()
     code, log = job.step("judge")
     assert (code, log.splitlines()) == (
         0,
         [
-            "publish: claude has no transcript",
+            "publish: claude outcome=UNCHANGED",
             "publish: codex outcome=PUBLISHED",
-            "publish: copilot has no transcript",
+            "publish: copilot outcome=UNCHANGED",
         ],
     )
     assert (job.folder / "publication/codex.json").stat().st_size
@@ -266,7 +327,83 @@ def test_the_new_files_become_one_commit(job: Job) -> None:
         f"github-actions[bot]|record: sequence 8 from run {WORK.run.url.rpartition('/')[2]}\n"
     )
     assert job.git("status", "--porcelain") == ""
-    assert job.step("doubt") == (0, "publish: withheld=0 contradicted=0 refused=0\n")
+    assert job.step("doubt") == (0, "publish: withheld=0 contradicted=0 refused=0 missing=0\n")
+
+
+def test_two_hosts_become_one_commit(job: Job) -> None:
+    """The second one is judged on the record that the first one left."""
+    bench = ClaudeBench()
+    job.transcript(matched)
+    job.save("claude", bench.ran())
+    job.save("copilot", Transcript(LiveHost.COPILOT, WORK, ()))
+    code, log = job.step("judge")
+    assert (code, log.splitlines()[:2]) == (
+        0,
+        ["publish: claude outcome=PUBLISHED", "publish: codex outcome=PUBLISHED"],
+    )
+    assert job.step("commit")[0] == 0
+    record = decode_record(load((job.record / "v1/record.json").read_bytes(), "record"))
+    assert record.sequence == CONFIRMED.sequence + 2
+    assert record.rows[: len(CONFIRMED.rows)] == CONFIRMED.rows
+    new = record.rows[len(CONFIRMED.rows) :]
+    assert [each.subject.host for each in new] == [LiveHost.CLAUDE] * len(bench.sides) + [
+        LiveHost.CODEX
+    ] * (len(new) - len(bench.sides))
+    for each in new:
+        assert (job.record / output_path(each.subject)).is_file()
+    assert job.step("doubt")[0] == 0
+
+
+def test_a_transcript_that_does_not_arrive_makes_the_job_red(job: Job) -> None:
+    job.transcript(matched)
+    job.save("copilot", Transcript(LiveHost.COPILOT, WORK, ()))
+    code, log = job.step("judge")
+    assert (code, log.splitlines()[0]) == (0, "publish: claude has no transcript")
+    assert job.step("commit")[0] == 0
+    code, log = job.step("doubt")
+    assert (code, log.splitlines()[0]) == (
+        1,
+        "publish: withheld=0 contradicted=0 refused=0 missing=1",
+    )
+
+
+def test_a_file_of_a_failed_download_is_not_read(job: Job) -> None:
+    """The action extracts the files before it rejects their digest."""
+    job.transcript(matched)
+    job.others()
+    downloaded = "claude=success codex=failure copilot=success"
+    code, log = job.step("judge", DOWNLOADED=downloaded)
+    assert code == 0
+    assert "publish: codex has no transcript" in log
+    assert job.git("status", "--porcelain") == ""
+    assert job.step("doubt")[0] == 1
+
+
+def test_a_link_to_nothing_is_refused(job: Job) -> None:
+    job.transcript(matched)
+    (job.place("claude") / "claude.json").symlink_to("nothing")
+    code, log = job.step("judge")
+    assert (code, log.splitlines()[0]) == (0, "publish: claude outcome=TRANSCRIPT_NOT_A_FILE")
+
+
+def test_an_empty_transcript_of_another_host_is_refused(job: Job) -> None:
+    job.transcript(matched)
+    job.save("claude", Transcript(LiveHost.COPILOT, WORK, ()))
+    code, log = job.step("judge")
+    assert (code, log.splitlines()[:2]) == (
+        0,
+        ["publish: claude outcome=UNCHANGED", "publish: claude outcome=WRONG_HOST"],
+    )
+    assert "refused=1" in job.step("doubt")[1]
+
+
+def test_a_crash_is_no_refusal(job: Job) -> None:
+    """Python ends with 1 too."""
+    job.transcript(matched)
+    (job.folder / "bin").unlink()
+    program(job.folder / "bin/drift", "echo Traceback >&2; exit 1")
+    code, log = job.step("judge")
+    assert (code, log.splitlines()[-1]) == (1, "publish: outcome=NOT_JUDGED codex")
 
 
 def test_a_bad_transcript_gives_only_its_code(job: Job) -> None:
@@ -293,7 +430,10 @@ def test_a_refused_transcript_holds_back_no_other_host(name: str, job: Job) -> N
     assert "publish: codex outcome=PUBLISHED" in log
     assert job.step("commit")[0] == 0
     code, log = job.step("doubt")
-    assert (code, log.splitlines()[0]) == (1, "publish: withheld=0 contradicted=0 refused=1")
+    assert (code, log.splitlines()[0]) == (
+        1,
+        "publish: withheld=0 contradicted=0 refused=1 missing=1",
+    )
 
 
 def test_a_damaged_record_stops_the_job(job: Job) -> None:
@@ -369,9 +509,93 @@ def test_only_doubt_makes_the_job_red(
     attempts: tuple[Act, ...], control: Act, contradicted: str, job: Job, *, fails: bool
 ) -> None:
     job.transcript(*attempts, control=control)
+    job.others()
     assert job.step("judge")[0] == 0
     code, log = job.step("doubt", CONTRADICTED=contradicted)
     assert (code, "outcome=IN_DOUBT" in log) == (int(fails), fails)
+
+
+def program(path: Path, body: str) -> None:
+    path.parent.mkdir(exist_ok=True)
+    _ = path.write_text(f"#!/bin/sh\n{body}\n")
+    path.chmod(0o755)
+
+
+def command_of(job: str, name: str) -> str:
+    (found,) = (step for step in steps(job) if step.get("name") == name)
+    return text(found["run"], "run")
+
+
+def bash(command: str, folder: Path, **environment: str) -> tuple[int, str]:
+    """Run the text of a step as GitHub does, with the programs of the folder `bin` first."""
+    given = {**ENVIRONMENT, "PATH": f"{folder / 'bin'}:{os.environ['PATH']}", **environment}
+    ended = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", command],
+        cwd=folder,
+        env=given,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        check=False,
+    )
+    return ended.returncode, ended.stdout
+
+
+@pytest.mark.parametrize(
+    ("answer", "code", "pushed"),
+    [
+        ('printf "%s\\trefs/heads/host-record\\n" "$RECORD"', 0, True),
+        ("true", 1, False),
+        ('printf "%s\\trefs/heads/host-record\\n" 1111', 1, False),
+        ("exit 128", 128, False),
+    ],
+    ids=["same", "gone", "moved", "no answer"],
+)
+def test_the_push_needs_the_branch_that_was_judged(
+    answer: str, code: int, tmp_path: Path, *, pushed: bool
+) -> None:
+    program(
+        tmp_path / "bin/git", f'case "$1" in ls-remote) {answer} ;; *) echo "$@" >> pushed ;; esac'
+    )
+    command = command_of("publish", "Push to host-record")
+    ended, log = bash(command, tmp_path, RECORD="2" * 40, TOKEN=WORK.commit.text[:9])
+    assert (ended, (tmp_path / "pushed").exists()) == (code, pushed)
+    assert WORK.commit.text[:9] not in log
+    assert ("BRANCH_MOVED" in log) == (code == 1)
+
+
+def test_a_choice_that_fails_ends_its_step(tmp_path: Path) -> None:
+    program(
+        tmp_path / "bin/drift",
+        """echo 'drift: outcome=REGISTRY_CHANGED ##[error]x' >&2; echo '##[error]y' >&2; exit 2""",
+    )
+    command = command_of("discover", "Choose the versions")
+    output = tmp_path / "outputs"
+    ended = bash(command, tmp_path, VERSIONS="", GITHUB_OUTPUT=str(output))
+    assert ended == (2, "choose: outcome=REGISTRY_CHANGED\n")
+    assert not output.exists()
+    assert "##[error]x" in (tmp_path / "choice/choice.log").read_text()
+
+
+def test_the_files_of_a_failed_step_are_kept() -> None:
+    uploads = [step for name, step in every("uses") if "upload" in name]
+    assert [(option(each, "name"), each["if"]) for each in uploads] == [
+        ("choice", "always()"),
+        ("transcript-${{ matrix.host }}", "always()"),
+        ("publication", "always()"),
+    ]
+    assert option(uploads[-1], "overwrite") == "true"
+
+
+def test_only_a_download_can_fail_and_go_on() -> None:
+    tolerated = [step for name in JOBS for step in steps(name) if "continue-on-error" in step]
+    hosts = [host.value for host in LiveHost]
+    assert [each["id"] for each in tolerated] == hosts
+    (judge,) = (step for command, step in every("run") if command.endswith(" judge"))
+    assert obj(judge["env"], "env")["DOWNLOADED"] == " ".join(
+        f"{host}=${{{{ steps.{host}.outcome }}}}" for host in hosts
+    )
+    assert WORKFLOW["defaults"] == {"run": {"shell": "bash"}}
 
 
 def test_the_shell_reads_every_command() -> None:
