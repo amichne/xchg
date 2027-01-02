@@ -22,7 +22,8 @@ Python.
   manifest.
 - Keep the runtime on the standard library. Development tools live in the `dev`
   dependency group.
-- Goldens change only through `XCHG_UPDATE_GOLDENS=1` and a reviewed diff.
+- Goldens change only through `XCHG_UPDATE_GOLDENS=1 uv run pytest -k golden` and a
+  reviewed diff.
 - A new claim about what a host loads or runs comes from a run of the host's
   own binary at an exact version. Record the version and the date in
   `docs/evaluation.md`, and mark each claim that no run covers as unverified,
@@ -32,6 +33,7 @@ Python.
 
 | To | Use |
 | --- | --- |
+| Say what a user must know | `README.md`, `docs/conversion.md` and `docs/producers.md`. They state what a user does and what changes for them. Mechanisms, runs and gaps go to `docs/evaluation.md` |
 | Convert a marketplace | `bin/xchg convert --from HOST --to HOST --source DIR --out NEW_DIR` |
 | Add or read a conformance case | `conformance/cases/<name>/`: `case.json`, `input/`, `market.ir.json` if the case starts from IR, `expected/` unless it only rejects |
 | Change what one host reads or writes | `src/xchg/hosts/<host>.py` |
@@ -42,5 +44,10 @@ Python.
 ## Before handoff
 
 Run `bin/check`. It needs `uv` 0.12.9 or later, and Pkl 0.32 or later on
-`PATH` or in `PKL_BIN`. Run one test with `uv run pytest -k NAME`. Report
-format, lint, type checking, and tests as passed, failed, skipped, or not run.
+`PATH` or in `PKL_BIN`. One test needs Go and is skipped without it; CI always
+runs it. CI runs `bin/check` on each exact Python in
+`.github/workflows/ci.yml`. To do the same, set
+`UV_PYTHON_PREFERENCE=only-managed` and `UV_PYTHON=<version>`.
+
+Run one test with `uv run pytest -k NAME`. Report format, lint, type checking,
+and tests as passed, failed, skipped, or not run.
