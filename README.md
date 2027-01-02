@@ -53,8 +53,8 @@ The host names are `claude`, `codex`, `copilot`, `amp`, and `pi`.
 - **A tool limit can disappear.** Codex and Amp get no tool limit for an agent, so an agent that
   could only read files can use every tool there. Look for `DROPPED` findings about an agent.
 - **A guard can stop working.** A hook that protects files does not run on Amp or Pi.
-- **A broken hook can stop your work on Copilot.** When a hook before a tool call exits with an
-  error or its command is missing, Copilot refuses the tool call. Claude Code permits it.
+- **A broken hook can stop your work on Copilot.** When a hook before a tool call exits with
+  status 1 or its command is missing, Copilot refuses the tool call. Claude Code permits it.
 - **Codex agents need one more step.** Copy the converted `agents/*.toml` files to
   `~/.codex/agents/`, or to `.codex/agents/` in a trusted project.
 - **Edit the source, then convert again.** An edit in a converted tree makes the next
