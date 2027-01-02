@@ -162,7 +162,11 @@ def places_in(host: LiveHost, files: Mapping[str, bytes]) -> set[PlaceFeature]:
             else PlaceFeature.HOOKS_MANIFEST_FILE
             for hooks in loaded
         }
-        if defaults - set(loaded):
+        assert loaded, "an empty list is in no case"
+        assert len(loaded) == len(set(loaded)), "a file that is named twice is in no case"
+        # Copilot loads the first file of its order, and its root file wins with no help of the value.
+        replaces = host is not LiveHost.COPILOT or loaded != ["hooks.json"]
+        if replaces and defaults - set(loaded):
             found.add(PlaceFeature.HOOKS_DEFAULT_PLACE_REPLACED)
     if host is LiveHost.COPILOT:
         [hooks] = loaded

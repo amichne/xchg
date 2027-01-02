@@ -3361,9 +3361,9 @@ hook ran, or an unexpected one did, every feature that `proves` lists for the ho
 Every host of a case must run at least one hook. Without that rule, a plugin that did not load would
 pass where the case expects nothing.
 
-The cases passed on 2027-01-01 on Linux, with these versions from `conformance/live/versions.json`:
-Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129. They also passed in a network namespace
-with only the loopback interface, so they need no account and no vendor.
+The cases passed on 2027-01-01 on Linux, and `codex-two-files` on 2027-01-02, with these versions from
+`conformance/live/versions.json`: Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129. They also
+passed in a network namespace with only the loopback interface, so they need no account and no vendor.
 
 The `live` workflow starts every command that runs code of a host through `src/sandbox.sh`, each in a
 sandbox of its own. The sandbox has only the loopback interface, so no host can reach a vendor. That
@@ -4043,10 +4043,10 @@ variable, as `$X`, `${X}`, or `{{x}}`, and whether the file behind it is there a
 `$schema` are in no case, so a plugin with one of them is `UNVERIFIED`.
 
 **What can be validated today.** A tree with one plugin, with hooks in one of these forms, with the files
-that they run, and with nothing else. It can have fewer events than the row. The matcher of a tool event is
-the one of the case. A plugin with a skill, an agent, a README, or another file is always `UNVERIFIED`, and
-the live cases themselves have skills. So no ordinary plugin gets `VALIDATED` before a live case observes a
-skill. A test holds this table to the cases:
+that they run, and with nothing else. It can have fewer events than the row, with each left out in every
+file. The matcher of a tool event is the one of the case. A plugin with a skill, an agent, a README, or
+another file is always `UNVERIFIED`, and the live cases themselves have skills. So no ordinary plugin gets
+`VALIDATED` before a live case observes a skill. A test holds this table to the cases:
 
 | Host | `hooks` in the manifest | Hook files | Events | Variables of the commands |
 | --- | --- | --- | --- | --- |
