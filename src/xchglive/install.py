@@ -33,6 +33,9 @@ _PASSED = (
 _NEEDS_SCRIPT = LiveHost.CLAUDE
 """The one package with an install script. It puts the binary of the platform in its place."""
 
+_LEAST_NPM = Version("11.21.3")
+"""It refuses a Git dependency when asked. A setting is no proof: an old npm shows one that it ignores."""
+
 
 @dataclass(frozen=True, slots=True)
 class Pin:
@@ -123,6 +126,8 @@ def installs(releases: Mapping[LiveHost, Release]) -> tuple[Install, ...]:
 def command(npm: str, pins: Mapping[LiveHost, Pin], target: Path) -> list[str]:
     options = [
         "--ignore-scripts",
+        # npm prepares a Git dependency in its repository, and a file there can name a program to run.
+        "--allow-git=none",
         "--save-exact",
         "--no-audit",
         "--no-fund",
@@ -145,9 +150,30 @@ def script_environment(caller: Mapping[str, str], home: Path) -> dict[str, str]:
 def download(npm: str, install: Install, caller: Mapping[str, str]) -> Downloaded:
     install.folder.mkdir(parents=True, exist_ok=True)
     with _home() as home:
-        arguments = command(npm, install.pins, install.folder)
-        _npm(arguments, registry_environment(caller, home), install.folder)
+        environment = registry_environment(caller, home)
+        _check_npm(npm, environment, install.folder)
+        _npm(command(npm, install.pins, install.folder), environment, install.folder)
     return Downloaded(install)
+
+
+def _check_npm(npm: str, environment: Mapping[str, str], folder: Path) -> None:
+    """An older npm takes an option that it does not know, and goes on without it."""
+    ended = subprocess.run(
+        [npm, "--version"],
+        env=environment,
+        cwd=folder,
+        stdout=subprocess.PIPE,
+        check=False,
+    )
+    shown = ended.stdout.decode(errors="replace").strip()
+    try:
+        old = ended.returncode != 0 or Version(shown) < _LEAST_NPM
+    except Rejected:
+        old = True
+    if old:
+        raise Rejected(
+            "NPM_TOO_OLD", f"npm must refuse a Git dependency; use npm {_LEAST_NPM} or later"
+        )
 
 
 def find_download(install: Install) -> Downloaded:

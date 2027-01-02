@@ -185,6 +185,7 @@ def test_no_variable_of_the_caller_reaches_a_host(
 def test_the_installer_names_exact_versions_and_runs_no_script() -> None:
     install = command("npm", VERSIONS, ROOT / "x")
     assert "--ignore-scripts" in install
+    assert "--allow-git=none" in install
     assert install[-3:] == [
         "@anthropic-ai/claude-code@2.1.358",
         "@openai/codex@0.180.0",

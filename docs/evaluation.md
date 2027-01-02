@@ -3507,7 +3507,12 @@ stops with `NOT_READ_ONLY` when a mount does not become read-only. Only the old 
 
 `bin/live --install download` runs outside, because it needs the registry. It starts no binary of a
 host, and npm runs no script of a package, because `command` in `src/xchglive/install.py` always passes
-`--ignore-scripts`. A restored cache holds the result of both install steps and skips them.
+`--ignore-scripts` and `--allow-git=none`. The first option is not enough. When a dependency from a Git
+repository has a script such as `prepare`, npm starts a second npm in a copy of that repository. The setting
+`git` in its `.npmrc` names the program that fetches the next Git dependency. On 2027-01-02 npm 10.9.9 ran such
+a program with `--ignore-scripts`, and npm 11.21.3 refused the install with `EALLOWGIT`. An older npm can ignore
+the second option without an error, so the download rejects each one before 11.21.3 with `NPM_TOO_OLD`, and the
+workflow installs that version. A restored cache holds the result of both install steps and skips them.
 
 Before the command starts, `src/sandboxprobe.py` runs as that user in the same sandbox, in both modes.
 It reads the identity, the groups, and the interfaces of its process. It tries `sudo`, `docker info`,
@@ -3541,7 +3546,7 @@ must hold exactly one version: the one that the run asks for. On 2027-01-01 the 
 says that offline mode is on and names no version. Codex 0.181.0-alpha.34 and Copilot CLI 1.0.130-23
 print the same forms.
 
-`bin/live --install` downloads the packages with `npm --ignore-scripts`, and only npm itself gets the
+`bin/live --install` downloads the packages with `npm --ignore-scripts --allow-git=none`, and only npm itself gets the
 proxy variables of the caller. Codex and Copilot have no install script. Claude Code needs its own, which
 puts the binary for the platform in place. npm runs that one script in a second step, and gives it
 `PATH`, a new empty `HOME`, and npm's own variables, without a proxy or a token. The script still runs
