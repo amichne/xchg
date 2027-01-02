@@ -35,10 +35,19 @@ function governs(raw: Any): List<Ir.GovernedAction> =
 local placed = List("kind", "name", "path", "source")
 
 function skill(raw: Mapping): Ir.Skill = (
-  Document.checked(raw, placed + List("invocation", "governs")).toTyped(Ir.Skill)
+  Document
+    .checked(raw, placed + List("invocation", "governs", "presentation"))
+    .toTyped(Ir.Skill)
 ) {
   governs = module.governs(raw["governs"])
+  presentation =
+    if (raw.getOrNull("presentation") == null) null else skillPresentation(raw["presentation"])
 }
+
+function skillPresentation(raw: Mapping): Ir.SkillPresentation =
+  Document
+    .checked(raw, List("displayName", "shortDescription", "defaultPrompt"))
+    .toTyped(Ir.SkillPresentation)
 
 function tools(raw: Mapping): Ir.Tools =
   let (type = raw.getOrNull("type"))

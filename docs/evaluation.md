@@ -197,12 +197,13 @@ eight codes:
 
 **One type per component kind.** Every component has a name and a path, and every kind but
 `HOOK_BINDINGS` has a source in a composed plugin. Anything else is a fact of one kind and a required field on
-that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two: `invocation` and `governs`.
+that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two, `invocation` and `governs`, and an optional
+`presentation`.
 `AGENT` has five: `description`, `tools`, `model`, `skills`, and `apps`. A document that omits one, or that
 gives one to another kind, does not decode. Schema version 2 introduced the facts of a skill,
 version 3 the skills of an agent, version 4 its description, tools, and model, version 5 its
-`apps`, version 6 the kind `HOOK_BINDINGS`, version 7 the `presentation` of a plugin, and version 8 the
-`host` of a support file. Documents of an earlier version are rejected, because a reader cannot know what they
+`apps`, version 6 the kind `HOOK_BINDINGS`, version 7 the `presentation` of a plugin, version 8 the
+`host` of a support file, and version 9 the `presentation` of a skill. Documents of an earlier version are rejected, because a reader cannot know what they
 left out.
 
 **Hooks as a file or as bindings.** Two kinds hold hooks. `HOOKS` is a file in the form of the
@@ -1810,6 +1811,58 @@ These results come from runs on 2027-01-02, without an account:
 
 No run covers Amp and Pi. That neither has a place for these values comes from the files that xchg writes for
 them. So on Claude and Copilot the category is a value that the host accepts, and no claim that a user sees it.
+
+### How a skill looks in a list
+
+`presentation` of a `SKILL` holds three optional values. It is absent when the skill states none.
+
+| `presentation` | `interface` of `agents/openai.yaml`, for Codex | Limit | Claude, Copilot, Amp, Pi |
+| --- | --- | --- | --- |
+| `displayName` | `display_name` | 64 characters | `DROPPED` |
+| `shortDescription` | `short_description` | 1024 characters | `DROPPED` |
+| `defaultPrompt` | `default_prompt` | 1024 characters | `DROPPED` |
+
+The IR holds a value only as Codex shows it: one line, one space between words, and no control character. So
+xchg writes no value that Codex changes or ignores.
+
+An ingest from Codex reads the three values, joins white space as Codex does, and leaves out a value that
+Codex ignores. These stay only in the file:
+
+- a plain value that can be a number or a date, because it starts with a digit, a sign or a point;
+- a text with a control character, U+FFFE or U+FFFF;
+- each other key, such as `brand_color` or `icon_small`;
+- the whole `interface` when its form is not clear. It is a flow map or a null, a key of it or of the file
+  repeats, or a value beside or in it is no text that each YAML reader accepts. Codex ignores most of these files.
+
+xchg does not check the block below another key of the file, such as `dependencies`. When that block is no YAML,
+Codex ignores the file and xchg reads the values.
+
+A projection to Codex changes only the lines whose value differs, and creates the file when a skill has none.
+A comment behind a replaced value goes. A new `interface` stands first in the file. A `DERIVED` finding names
+each key that the file states and the IR does not, when the origin is a host that does not read the file.
+
+A projection to another host has one `DROPPED` finding for each skill, with the keys that have no place. When
+the skill has the file, it goes along, and its values agree with the IR. When xchg must write a value and the
+form of the `interface` is not clear, the projection rejects with `UNDECIDABLE_POLICY`.
+
+These results come from two runs of Codex CLI 0.180.0 on 2027-01-02, with `skills/list` of its app server and
+without an account. They had 62 forms of the file:
+
+- It removes white space around a value, and joins each run of it to one space. A tab, a line break and a
+  no-break space count. Then it counts the characters, and an emoji is one.
+- It ignores an empty value, a name of 65 characters, and a description or a prompt of 1025.
+- It ignores the whole file when a key of `interface` or `dependencies` repeats, when `policy` is malformed, and
+  when one value is no YAML, such as `Use: x`. An escape for half of a surrogate pair does the same. A key that it
+  does not know can repeat. A malformed `brand_color` removes only the color.
+- A `#` line in a block scalar is text. A plain text that goes on below a `#` line is no YAML.
+- It reads `NULL` and `~` as no value, and `True` and `5` as the texts `True` and `5`. xchg keeps a number in the
+  file, because no run covers how Codex prints every number.
+
+Another run installed the Codex tree of the case `composed-skill-presentation`. Codex returned each value of the
+IR for both skills, and the color that only the file states.
+
+No run covers whether another host shows a value of this file. The text `openai.yaml` is in the package of Codex
+and not in those of Claude Code 2.1.358 and Copilot CLI 1.0.129, which is a hint and no proof.
 
 ### A support file of one host
 

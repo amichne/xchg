@@ -1,0 +1,17 @@
+{
+  "name": "workshop-pi",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./craft/skills/deploy",
+      "./craft/skills/tag"
+    ],
+    "prompts": [],
+    "extensions": []
+  }
+}

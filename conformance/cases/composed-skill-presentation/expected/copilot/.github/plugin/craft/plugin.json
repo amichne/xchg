@@ -1,0 +1,6 @@
+{
+  "name": "craft",
+  "version": "1.0.0",
+  "description": "Ship releases.",
+  "skills": "./skills"
+}

@@ -18,6 +18,7 @@ from xchg import (
     hookformat,
     invocation,
     lock,
+    openaiinterface,
     preload,
     presentation,
     skillfacts,
@@ -797,6 +798,7 @@ class Builder:
         for skill in (*plugin.of(Skill), *stored):
             self._state_invocation(plugin, skill, stating, own=own)
             self._state_facts(plugin, skill, stating)
+            self._state_looks(plugin, skill, origin, stating)
         agents = self._state_agents(plugin, origin, named, stating)
         self._settle_marks(plugin, origin, marked, result)
         self._note_unlisted(plugin, result)
@@ -1170,6 +1172,44 @@ class Builder:
         if before.data != dumps(skillfacts.encode(stated)):
             detail += "; the file was also reformatted"
         self.note(plugin.name, Code.REWRITTEN, path, detail)
+
+    def _state_looks(
+        self, plugin: Plugin, skill: Skill, origin: Convention, stating: StatedFiles
+    ) -> None:
+        """Write how the skill looks where Codex reads it, or report what the target does not show.
+
+        A file that goes along to another host agrees with the IR too.
+        """
+        path = f"{skill.path}/{invocation.OPENAI_FILE}"
+        where = f"{plugin.name}: {path}"
+        file = stating.files.get(path)
+        wanted = openaiinterface.keys(skill.presentation)
+        shows = reads_openai(self.target)
+        before = (
+            openaiinterface.Interface(None, ())
+            if file is None
+            else openaiinterface.read(file.data, where)
+        )
+        if skill.presentation is not None and (shows or file is not None):
+            data = openaiinterface.write(
+                None if file is None else file.data, skill.presentation, where
+            )
+            if file is None:
+                stating.state(skill, path, File(data, 0o644))
+                self.note(plugin.name, Code.DERIVED, path, "States how the skill looks")
+            elif data != file.data:
+                stating.state(skill, path, replace(file, data=data))
+                detail = "States how the skill looks as the IR does"
+                self.note(plugin.name, Code.REWRITTEN, path, detail)
+        kept = [*openaiinterface.keys(before.presentation), *before.others]
+        only = [key for key in kept if key not in wanted]
+        if shows and not reads_openai(origin) and only:
+            detail = f"For Codex, this file states {', '.join(only)}, which the IR does not"
+            self.note(plugin.name, Code.DERIVED, path, detail)
+        lost = [*wanted, *(only if reads_openai(origin) else ())]
+        if lost and not shows:
+            detail = f"No {self.target.name} list shows {', '.join(lost)} of a skill"
+            self.note(plugin.name, Code.DROPPED, skill.path, detail)
 
     def _state_agents(
         self, plugin: Plugin, origin: Convention, named: Named, stating: StatedFiles
@@ -2128,16 +2168,31 @@ def manifest_fields(plugin: Plugin) -> JsonObject:
     return result
 
 
+def reads_openai(convention: Convention) -> bool:
+    """Whether the host reads `agents/openai.yaml` of a skill."""
+    match convention.invocation:
+        case Encoding.OPENAI:
+            return True
+        case Encoding.FRONTMATTER:
+            return False
+
+
 def skill_at(files: Mapping[str, File], path: str, convention: Convention, plugin: str) -> Skill:
-    """Ingest one registered skill directory, with the policy its host applies and its facts."""
+    """Ingest one registered skill directory, with what its host applies and shows, and its facts."""
     name, encoding = path.rsplit("/", 1)[-1], convention.invocation
     match skillfacts.read(files, path, plugin):
         case None:
             policy = invocation.read(files, path, encoding, plugin)
-            return Skill(name, path, invocation=policy, governs=())
+            governs = ()
         case SkillFacts(stated, governs):
             policy = invocation.confirm(files, path, encoding, stated, plugin)
-            return Skill(name, path, invocation=policy, governs=governs)
+    openai = f"{path}/{invocation.OPENAI_FILE}"
+    looks = (
+        openaiinterface.read(files[openai].data, f"{plugin}: {openai}").presentation
+        if reads_openai(convention) and openai in files
+        else None
+    )
+    return Skill(name, path, invocation=policy, governs=governs, presentation=looks)
 
 
 def agent_at(

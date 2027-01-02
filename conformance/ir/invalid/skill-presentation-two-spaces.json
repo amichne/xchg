@@ -1,0 +1,27 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 9,
+  "origin": "codex",
+  "name": "shown",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "deploy",
+          "path": "skills/deploy",
+          "invocation": "IMPLICIT",
+          "governs": [],
+          "presentation": {
+            "displayName": "Deploy  it"
+          }
+        }
+      ]
+    }
+  ]
+}

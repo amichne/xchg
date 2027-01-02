@@ -1,0 +1,23 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "workshop",
+  "plugins": [
+    {
+      "name": "craft",
+      "path": ".pi/workshop/craft",
+      "files": {
+        "package.json": "sha256:aaf2465f6175b63b1d59d91357a52907d9b41ba4bf0dfa25cce33793bec4fdfb",
+        "skills/deploy/SKILL.md": "sha256:5327ed74f5100e94ea93a2fc3671c7edc6387e9927c0a102853c4af44ccc0c3c",
+        "skills/deploy/agents/openai.yaml": "sha256:71f52acfdff3304ff11b757b5adae36db7d52ffc343bb96ddbb6b3acb5067dd5",
+        "skills/tag/SKILL.md": "sha256:ee89c3b738ac473d362fdfbec5db7373193b63c7a727bef6b2e3dbca54743fc1"
+      },
+      "executables": [],
+      "sources": {
+        "skills/deploy": "source/deploy",
+        "skills/tag": "source/tag"
+      }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+# The looks that the IR does not hold.
+interface:
+  short_description: "Ship a release"
+  default_prompt: "Use $deploy to ship \"main\"."
+  brand_color: '#123456'
+  display_name: "Deploy"

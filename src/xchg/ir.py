@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from xchg import governs, hookbinding
 from xchg import presentation as presented
+from xchg import skillpresentation as skilllooks
 from xchg.jsonvalue import (
     MAX_DEPTH,
     Json,
@@ -39,9 +40,10 @@ if TYPE_CHECKING:
     from xchg.governs import GovernedAction
     from xchg.hookbinding import Binding
     from xchg.presentation import Presentation
+    from xchg.skillpresentation import SkillPresentation
 
 TYPE = "XCHG_MARKETPLACE"
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 MAX_IR_DEPTH = MAX_DEPTH + 5
 """The depth of the deepest IR that ingest prints.
 
@@ -141,6 +143,7 @@ class Skill(_Placed):
     invocation: Invocation = field(kw_only=True)
     governs: tuple[GovernedAction, ...] = field(kw_only=True)
     """The edits and commands that the skill has the procedure for; it may be empty."""
+    presentation: SkillPresentation | None = field(default=None, kw_only=True)
 
 
 class Capability(StrEnum):
@@ -613,6 +616,8 @@ def _component_json(component: Component) -> JsonObject:
         case Skill():
             result["invocation"] = component.invocation.value
             result["governs"] = governs.encode(component.governs)
+            looks = component.presentation
+            _optional(result, "presentation", None if looks is None else skilllooks.to_json(looks))
         case Agent():
             result["description"] = component.description
             result["tools"] = tools_json(component.tools)
@@ -742,10 +747,18 @@ def _component(value: Json, where: str) -> Component:  # noqa: PLR0911 - one ret
     raw = obj(value, where)
     match member(Kind, raw.get("kind"), where + ".kind"):
         case Kind.SKILL:
-            placed = _placed(raw, where, {"invocation", "governs"})
+            placed = _placed(raw, where, {"invocation", "governs", "presentation"})
             invocation = member(Invocation, raw.get("invocation"), where + ".invocation")
             governed = governs.decode(raw.get("governs"), where + ".governs")
-            return Skill(*placed, invocation=invocation, governs=governed)
+            looks = raw.get("presentation")
+            return Skill(
+                *placed,
+                invocation=invocation,
+                governs=governed,
+                presentation=(
+                    None if looks is None else skilllooks.decode(looks, where + ".presentation")
+                ),
+            )
         case Kind.AGENT:
             placed = _placed(raw, where, {"description", "tools", "model", "skills", "apps"})
             return Agent(
