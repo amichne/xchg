@@ -2756,7 +2756,7 @@ is no component, or that comes from Amp or Pi, stays as a file.
 | Case | Finding or rejection |
 | --- | --- |
 | A hook file with a hook that Pi can serve. A `HOOK_BINDINGS` component has no such finding, because no file changes | `REWRITTEN`, `<path>` |
-| A hook component of either kind without one | `DROPPED`, `<path>` |
+| A hook file without one. For a `HOOK_BINDINGS` component only the next row holds | `DROPPED`, `<path>` |
 | A hook that can do something else on Pi, or that Pi cannot serve | `REWRITTEN` or `DROPPED`, `<path>` with the place of the hook, as for every target |
 | A hook runs before a tool | `UNSUPPORTED`, `xchg/plugin.json`: the children in which it does not run |
 | Two hook components or two instructions have one name, or a name cannot be the name of a file | `DERIVED`, `<path>`, with the name in the data file |
@@ -2806,7 +2806,7 @@ package new, so an extension that someone added there is lost without a finding.
 `subagentOnlyExtensions` stays as it is, so the guard does not run in that child.
 
 Each hook of the data file becomes a `HOOK_BINDINGS` component with the path `hooks/<name>.json`, or with a
-number after the name when the package has a file there. The data file has the components in the order of
+number after the name when the package has a file there, or stores a skill whose facts xchg would read there. The data file has the components in the order of
 these paths, so a projection back to Pi gives equal bytes. A change of the extension in a later version of
 xchg makes older packages reject. Convert them again from their origin.
 
@@ -4053,7 +4053,7 @@ closed set `Unproven`, because no live case can prove it today:
 | --- | --- |
 | `SKILL`, `AGENT`, `COMMAND`, `MCP`, `INSTRUCTION` | a component of this kind, a manifest or entry field that names one, or a file with the name or in a directory of one, whether this host looks there or not |
 | `HOOKS` | the hooks of a host without a driver, which is Pi; an Amp bundle registers none |
-| `HOOK_BINDINGS` | the same as `HOOKS`, where the ingest of such a host gives bindings. None does that yet. On a host with a driver the hook features stand for both kinds |
+| `HOOK_BINDINGS` | the same as `HOOKS`, where the ingest of such a host gives bindings. The one of Pi does. On a host with a driver the hook features stand for both kinds |
 | `HOOK_PART` | a part of a hook file that xchg does not model, such as another event, another matcher, or a prompt hook. Also an event that stands only in a file that the host does not load |
 | `HOOKS_VALUE` | hooks that stand in a manifest or a catalog entry, and a value of `hooks` in a manifest that no case has |
 | `HOOKS_FIXED_PLACE` | the hook file that Copilot loads with an Agent Plugins manifest |
@@ -4564,8 +4564,8 @@ edited tree on purpose, delete its lock.
   `skill.json`, and no native host has loaded a skill directory that holds one. A tool that
   already uses the name `skill.json` for another format conflicts: ingest rejects the file.
 - **Hook semantics.** Between Claude, Codex, and Copilot a projection writes the
-  target's names; see [Projected hook files](#projected-hook-files). From or to Amp or
-  Pi, event names and matchers pass through without validation. The `${PLUGIN_ROOT}`
+  target's names; see [Projected hook files](#projected-hook-files). So does one from or to Pi,
+  except with a runtime of the producer. There, and for Amp, event names and matchers pass through without validation. The `${PLUGIN_ROOT}`
   variable for Codex and Copilot is taken from Slopsentral's current output, and native
   expansion is unverified, especially inside `.mcp.json`.
 - **Claude custom paths.** Custom `commands`, `agents`, and `skills` paths, and
@@ -4583,8 +4583,8 @@ edited tree on purpose, delete its lock.
   - An agent file of another host gets the header that
     [Facts of an agent](#facts-of-an-agent) describes.
 
-- **Hook translation from or to Amp or Pi.** `hookformat.py` converts the shape of a
-  file. Only command hooks cross between the Claude and Copilot formats. The core
+- **Hook translation for Amp, and for Pi with a runtime of the producer.** `hookformat.py` converts the
+  shape of a file. Only command hooks cross between the Claude and Copilot formats. The core
   fields are the command, matcher, and timeout. Anything else, such as Codex
   `statusMessage` or Copilot `powershell`, is reported as `DROPPED`.
 - **Formatting.** Round trips are equal as JSON, not byte for byte.

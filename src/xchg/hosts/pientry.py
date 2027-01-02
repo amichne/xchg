@@ -17,6 +17,7 @@ from xchg import piextension
 from xchg.discovery import PI_DATA, PI_EXTENSION
 from xchg.hookbinding import PreTool
 from xchg.hosts.base import PI, component_file
+from xchg.invocation import StatesNoSkill, stated_skill
 from xchg.ir import HookBindings, Instruction, some_bindings
 from xchg.jsonvalue import IDENTITY, Rejected, load
 from xchg.paths import File, utf8
@@ -234,7 +235,10 @@ def _unsupported(plugin: str, reason: str) -> Rejected:
 
 
 def _free(name: str, taken: Collection[str]) -> str:
-    """The path of the hook file that another host gets. No file of the package is there."""
+    """The path of the hook file that another host gets.
+
+    No file of the package is there, and nothing reads the facts of a skill there.
+    """
     if not _is_plain(name):
         raise Rejected("UNSUPPORTED_PI_EXTENSION", f"{PI_DATA} has the hook name {name!r}")
     directory = Place.of_key(HOOKS)
@@ -242,6 +246,8 @@ def _free(name: str, taken: Collection[str]) -> str:
     if directory in places:
         raise Rejected("OUTPUT_CONFLICT", f"{HOOKS} is a file, so no hook file can be below it")
     path, number = _hook_file(name), 2
-    while any(Place.of_key(path).within(one) or one.within(Place.of_key(path)) for one in places):
+    while stated_skill(path, taken) is not StatesNoSkill.STATES_NO_SKILL or any(
+        Place.of_key(path).within(one) or one.within(Place.of_key(path)) for one in places
+    ):
         path, number = _hook_file(f"{name}-{number}"), number + 1
     return path

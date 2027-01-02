@@ -2401,14 +2401,15 @@ def _admit_unread(marketplace: str, plugin: Plugin, files: Container[str]) -> No
     So does xchg, in the files that state the facts of a skill. The skill can be one that is stored.
     """
     for hooks in plugin.of(HookBindings):
-        for name in invocation.STATING_FILES:
-            directory = hooks.path.removesuffix(f"/{name}")
-            if directory != hooks.path and f"{directory}/{invocation.SKILL_FILE}" in files:
+        match invocation.stated_skill(hooks.path, files):
+            case invocation.StatesSkill(directory=directory):
                 raise Rejected(
                     "MISPLACED_HOOKS",
                     f"{plugin.name}: {hooks.path} is for hooks, but xchg reads the facts of the "
                     f"skill {directory} there",
                 )
+            case invocation.StatesNoSkill.STATES_NO_SKILL:
+                pass
         hosts = readers(hooks.path, marketplace)
         if hosts:
             raise Rejected(
