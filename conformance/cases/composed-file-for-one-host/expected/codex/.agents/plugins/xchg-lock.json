@@ -1,0 +1,20 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "workshop",
+  "plugins": [
+    {
+      "name": "craft",
+      "path": ".agents/plugins/craft",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:3a0bbcab918ce16f6886632c96cb56b3809be086d0a8f4056aa1f97f3b9d1f03",
+        "instructions/style.md": "sha256:81f3bc03bb5835fd283a41780a511b44f90400d771aabdb43a278c797f35caeb"
+      },
+      "executables": [],
+      "sources": {
+        "instructions/style.md": "source/instructions/style.md"
+      }
+    }
+  ]
+}

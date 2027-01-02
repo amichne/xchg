@@ -1,0 +1,20 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "craft",
+    "code": "DROPPED",
+    "subject": "amp.entrypoint.instructionLoader",
+    "detail": "No pi field holds this amp value"
+  },
+  {
+    "plugin": "craft",
+    "code": "DROPPED",
+    "subject": "hooks/load.mjs",
+    "detail": "The IR gives source/amp/load.mjs at this path only to amp"
+  }
+]

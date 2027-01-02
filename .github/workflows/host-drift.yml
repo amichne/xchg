@@ -145,7 +145,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  # The one job that can write. It starts no host and judges each transcript again.
+  # The one job that can write to the repository. It starts no host and judges each transcript again.
   publish:
     needs: [discover, run]
     if: >-
@@ -226,3 +226,47 @@ jobs:
         env:
           CONTRADICTED: ${{ needs.discover.outputs.contradicted }}
         run: sh src/publishrecord.sh doubt
+
+  # It reads the whole published record, so a later run opens what a failed one left out.
+  notify:
+    needs: [discover, publish]
+    if: >-
+      !cancelled() && inputs.publish && needs.discover.result == 'success' &&
+      github.repository == 'amichne/xchg' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: host-record
+          path: host-record
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: 0.12.9
+          enable-cache: false
+      - name: List every issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp 'repos/amichne/xchg/issues?state=all&per_page=100' \
+            > "$RUNNER_TEMP/issues.json"
+      - name: Find what has no issue
+        run: |
+          bin/drift notice --record host-record/v1/record.json --issues "$RUNNER_TEMP/issues.json" \
+            > "$RUNNER_TEMP/notices.json"
+      - name: Open the new issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jq -c '.issues[]' "$RUNNER_TEMP/notices.json" > "$RUNNER_TEMP/new"
+          while read -r issue; do
+            printf '%s' "$issue" | gh api -X POST repos/amichne/xchg/issues --input - --jq .html_url
+          done < "$RUNNER_TEMP/new"

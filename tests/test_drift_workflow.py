@@ -94,18 +94,20 @@ def test_only_a_person_starts_it() -> None:
         assert "||" not in condition
 
 
-def test_one_job_can_write_and_it_starts_no_host() -> None:
+def test_one_job_can_write_to_the_repository_and_it_starts_no_host() -> None:
     assert WORKFLOW["permissions"] == {}
     assert {name: job["permissions"] for name, job in JOBS.items()} == {
         "discover": {"contents": "read"},
         "run": {"contents": "read"},
         "publish": {"contents": "write"},
+        "notify": {"contents": "read", "issues": "write"},
     }
     for command, _ in every("run"):
         if "bin/drift run" in command:
             assert command in {text(each.get("run", "-"), "run") for each in steps("run")}
     assert not re.search(r"bin/live|drift run|sandbox", SCRIPT.read_text())
-    assert not any("bin/live" in text(each.get("run", "-"), "run") for each in steps("publish"))
+    for name in ("publish", "notify"):
+        assert not any("bin/live" in text(each.get("run", "-"), "run") for each in steps(name))
 
 
 def test_each_job_has_a_runner_whose_sandbox_the_probe_knows() -> None:
@@ -155,7 +157,7 @@ def test_one_push_to_one_branch_without_force() -> None:
     }
     assert step["if"] == "inputs.publish && steps.commit.outputs.changed == 'true'"
     source = FILE.read_text()
-    assert source.count("github.token") == 1
+    assert source.count("github.token") == 3
     assert "secrets." not in source
     assert "push" not in re.sub(r"(?m)^#.*$", "", SCRIPT.read_text())
 
@@ -191,7 +193,15 @@ def test_two_runs_never_write_at_once() -> None:
 def test_every_job_has_the_same_two_commits() -> None:
     """A branch can move between two jobs, and the judgment would then stand on another record."""
     record = "${{ needs.discover.outputs.record }}"
-    for name, job in (("discover", "host-record"), ("run", record), ("publish", record)):
+    # `notify` comes after the push and reads what is published then.
+    places = (
+        ("discover", "host-record"),
+        ("run", record),
+        ("publish", record),
+        ("notify", "host-record"),
+    )
+    assert [name for name, _ in places] == list(JOBS)
+    for name, job in places:
         found = [step for step in steps(name) if "checkout" in text(step.get("uses", "-"), "uses")]
         assert [(option(each, "path"), option(each, "ref")) for each in found] == [
             (None, "${{ github.sha }}"),
@@ -582,6 +592,55 @@ def test_a_choice_that_fails_ends_its_step(tmp_path: Path) -> None:
     assert ended == (2, "choose: outcome=REGISTRY_CHANGED\n")
     assert not output.exists()
     assert "##[error]x" in (tmp_path / "choice/choice.log").read_text()
+
+
+def test_issues_are_only_for_what_is_published() -> None:
+    """The last step of `publish` fails for a withheld case, and that case needs its issue."""
+    job = JOBS["notify"]
+    assert job["needs"] == ["discover", "publish"]
+    assert text(job["if"], "if").startswith(
+        "!cancelled() && inputs.publish && needs.discover.result == 'success' &&"
+    )
+    uses = [
+        text(step["uses"], "uses").partition("@")[0] for step in steps("notify") if "uses" in step
+    ]
+    assert uses == ["actions/checkout", "actions/checkout", "astral-sh/setup-uv"]
+    token = {"GH_TOKEN": "${{ github.token }}"}
+    assert [step.get("env") for step in steps("notify") if "run" in step] == [token, None, token]
+
+
+def test_the_notices_come_from_every_issue_and_the_published_record(tmp_path: Path) -> None:
+    """Without the closed ones, or the later pages, each run would open an issue again."""
+    program(tmp_path / "bin/gh", 'echo "$*" >> calls; echo listed')
+    program(tmp_path / "bin/drift", 'echo "$*" >> calls; cat "$5"')
+    for name in ("List every issue", "Find what has no issue"):
+        code, _ = bash(command_of("notify", name), tmp_path, RUNNER_TEMP=str(tmp_path))
+        assert code == 0
+    assert (tmp_path / "calls").read_text().splitlines() == [
+        "api --paginate --slurp repos/amichne/xchg/issues?state=all&per_page=100",
+        f"notice --record host-record/v1/record.json --issues {tmp_path}/issues.json",
+    ]
+    assert (tmp_path / "notices.json").read_text() == "listed\n"
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_each_new_issue_is_one_request(tmp_path: Path, *, fails: bool) -> None:
+    """A request that fails ends the step. The next run opens what is missing."""
+    bodies = ["a \\ `b`\n\n<!-- c -->\n", "d"]
+    issues = [{"title": f"title {at}", "body": body} for at, body in enumerate(bodies)]
+    _ = (tmp_path / "notices.json").write_text(json.dumps({"issues": issues}))
+    program(
+        tmp_path / "bin/gh", f'echo "$*" >> calls; cat >> sent; echo >> sent; exit {int(fails)}'
+    )
+    command = command_of("notify", "Open the new issues")
+    code, _ = bash(command, tmp_path, RUNNER_TEMP=str(tmp_path))
+    count = 1 if fails else len(issues)
+    assert code == int(fails)
+    sent = (tmp_path / "sent").read_text().splitlines()
+    assert [json.loads(line) for line in sent if line] == issues[:count]
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert len(calls) == count
+    assert all(call.startswith("api -X POST repos/amichne/xchg/issues --input -") for call in calls)
 
 
 def test_the_files_of_a_failed_step_are_kept() -> None:

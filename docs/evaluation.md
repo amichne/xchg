@@ -201,7 +201,8 @@ that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two: `invocation` and 
 `AGENT` has five: `description`, `tools`, `model`, `skills`, and `apps`. A document that omits one, or that
 gives one to another kind, does not decode. Schema version 2 introduced the facts of a skill,
 version 3 the skills of an agent, version 4 its description, tools, and model, version 5 its
-`apps`, version 6 the kind `HOOK_BINDINGS`, and version 7 the `presentation` of a plugin. Documents of an earlier version are rejected, because a reader cannot know what they
+`apps`, version 6 the kind `HOOK_BINDINGS`, version 7 the `presentation` of a plugin, and version 8 the
+`host` of a support file. Documents of an earlier version are rejected, because a reader cannot know what they
 left out.
 
 **Hooks as a file or as bindings.** Two kinds hold hooks. `HOOKS` is a file in the form of the
@@ -1810,6 +1811,27 @@ These results come from runs on 2027-01-02, without an account:
 
 No run covers Amp and Pi. That neither has a place for these values comes from the files that xchg writes for
 them. So on Claude and Copilot the category is a value that the host accepts, and no claim that a user sees it.
+
+### A support file of one host
+
+A file in `files` of a composed plugin can name a `host`. Only that host gets the file, and every other
+projection has a `DROPPED` finding with its path. Without a `host`, every host gets it.
+
+It exists for a file that only the runtime of one host loads, such as the module that
+`extensions.amp.entrypoint.instructionLoader` names. Without it, a producer had to keep one IR document for
+each host, or put the module in the tree of every host. Two hosts can each have a file of their own at one
+path. A file for every host and one for a host at the same path are two sources for it, so the projection to
+that host rejects with `OUTPUT_CONFLICT`, unless the bytes and the modes are equal.
+
+Two inputs reject with `INVALID_SHAPE`. One is a file that the target gets at a path that the origin
+owns, such as `index.js` of Amp, with or without a `host`: no projection copies that path, so the file would be lost. The other is a file of one host
+inside or around a skill that only the target finds by its location. That file can hold the policy of the skill, and
+a `SKILL` component states the policy instead.
+
+xchg does not know the name of every host, so a `host` that is not one of the five is no error. No host then
+gets the file, and each projection reports it. A value that the IR keeps in an extension can name the path of a
+file that the host does not get, and only some of these values are checked. An ingest never gives a `host`,
+because it reads a plugin that has its own directory, and such a plugin has no `files`.
 
 ## Hook bindings
 
@@ -4247,15 +4269,16 @@ trusts the artifact and the reports to be what the run produced, so hostile code
 and with them a `CONFIRMED` row. It can also swap two runs of one version. It can do that only for the
 versions in `--chosen`, which come from a job that starts no host.
 
-**The workflow.** `.github/workflows/host-drift.yml` runs the three commands on `main`, and only a person starts
+**The workflow.** `.github/workflows/host-drift.yml` runs the four commands on `main`, and only a person starts
 it. Its input `versions` has exact versions, and without them the rules of `choose` apply. Its input `publish` is
-off unless the person turns it on. Then the last job shows in its artifact what it would push, and pushes nothing.
+off unless the person turns it on. Then the job `publish` shows in its artifact what it would push, and pushes nothing.
 
 | Job | What it may do | What it does |
 | --- | --- | --- |
 | `discover` | read the repository | asks the registry, and fixes the time, the versions, and the commit of the record for the other jobs |
 | `run`, one for each host | read the repository | runs the hosts in sandboxes, and leaves a transcript and a log |
 | `publish` | write to the repository | starts no host. It judges the transcripts again, commits the new files, and pushes to `host-record` |
+| `notify`, only with `publish` on | write issues | reads the published record, and opens an issue for what a person must see |
 
 Code of a host runs only in `run`, so these rules keep it from the record:
 
@@ -4283,6 +4306,15 @@ through a pull request, and `host-record` refuses a force-push and a deletion.
 the other, so a transcript that is refused holds back no other host. It fails after the push when a transcript was
 refused or did not arrive, when a case is withheld, or when a row contradicts the record. A regression does not
 make it fail, because that is a result.
+
+`bin/drift notice` gives `notify` its issues, and it reads the whole record each time. There is one issue for each
+host, version, and scope of a regression, and one for the withheld cases of a version. A contradiction has one of its
+own, so an issue about a withheld case does not hide it. A withheld case that got a result later with the same basis
+has none. An `UNSTABLE` case has none either, because a run of
+that version also did what the case expects. An issue that is there, open or closed, is never opened again or
+changed, also when another case joins it later. Only an issue of `github-actions[bot]` counts, because a marker from
+anybody else could hide a regression. The text has names from closed sets, case names, versions, and the page of the
+run. It leaves out the text of each hook, because a host writes that.
 
 The steps of `publish` are in `src/publishrecord.sh`, and `tests/test_drift_workflow.py` runs them on a repository
 of its own. It also reads the workflow file and checks the rules above.

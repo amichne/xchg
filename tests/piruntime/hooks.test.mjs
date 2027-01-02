@@ -173,10 +173,10 @@ const runs = (pid) => {
     throw error;
   }
   // On Linux, a process that has ended stays until somebody waits for it. That can happen between
-  // the signal and this read.
+  // the signal and this read. While Linux removes it, its state is X for a moment.
   if (!existsSync("/proc/self/status")) return true;
   try {
-    return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, "utf8"));
+    return !/^State:\s+[ZX]/m.test(readFileSync(`/proc/${pid}/status`, "utf8"));
   } catch (error) {
     if (error.code === "ENOENT" || error.code === "ESRCH") return false;
     throw error;

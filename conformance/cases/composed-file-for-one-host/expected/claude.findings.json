@@ -1,0 +1,20 @@
+[
+  {
+    "plugin": "craft",
+    "code": "DROPPED",
+    "subject": "amp.entrypoint.instructionLoader",
+    "detail": "No claude field holds this amp value"
+  },
+  {
+    "plugin": "craft",
+    "code": "DROPPED",
+    "subject": "hooks/load.mjs",
+    "detail": "The IR gives source/amp/load.mjs at this path only to amp"
+  },
+  {
+    "plugin": "craft",
+    "code": "REFERENCE_ONLY",
+    "subject": "instructions/style.md",
+    "detail": "Claude plugins do not register INSTRUCTION components"
+  }
+]
