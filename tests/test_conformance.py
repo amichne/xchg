@@ -351,12 +351,14 @@ def states_bindings(origin: ir.Plugin, component: ir.Component, target: str) -> 
     return merged or component.path in bindings
 
 
-def is_served(origin: ir.Plugin, component: ir.Component, findings: list[Finding]) -> bool:
+def is_served(
+    origin: ir.Plugin, component: ir.Component, target: str, findings: list[Finding]
+) -> bool:
     """Whether the extension for Pi has the hooks of the component of the source with this name.
 
     A finding must name a file whose hooks it has. `test_pi_entry.py` accounts for every binding.
     """
-    if not isinstance(component, ir.HookBindings):
+    if target != "pi" or not isinstance(component, ir.HookBindings):
         return False
     moved = {
         f.subject for f in findings if f.code is Code.REWRITTEN and "as bindings in" in f.detail
@@ -395,7 +397,7 @@ def silent_activations(case: Path, target: str) -> set[str] | None:
             for component in plugin.components
             if registers(component) not in known
             and not states_bindings(origins[plugin.name], component, target)
-            and not is_served(origins[plugin.name], component, findings)
+            and not is_served(origins[plugin.name], component, target, findings)
             and not any(names(f, component, stored=component.path in files) for f in findings)
         }
     return silent

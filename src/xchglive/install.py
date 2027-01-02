@@ -13,12 +13,14 @@ from typing import TYPE_CHECKING
 
 from xchg.hostrecord import LiveHost, Version
 from xchg.jsonvalue import Rejected, exact, load, obj, text
+from xchglive.runhost import RUN_HOSTS
 from xchglive.version import EveryPin, Named
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
     from xchg.jsonvalue import Json
+    from xchglive.runhost import RunHost
     from xchglive.version import Asked
 
 _PASSED = (
@@ -32,7 +34,7 @@ _PASSED = (
 )
 """What npm gets from the caller: how to reach the registry. A proxy URL can hold a password."""
 _NEEDS_SCRIPT = LiveHost.CLAUDE
-"""The one package with an install script. It puts the binary of the platform in its place."""
+"""The one host that needs the install script of a package. It puts the binary of the platform in its place."""
 
 _LEAST_NPM = Version("11.21.3")
 """It refuses a Git dependency when asked. A setting is no proof: an old npm shows one that it ignores."""
@@ -55,7 +57,7 @@ class Release:
     def modules(self) -> Path:
         return self.folder / "node_modules"
 
-    def binary(self, host: LiveHost) -> Path:
+    def binary(self, host: RunHost) -> Path:
         return self.modules / ".bin" / host.value
 
 
@@ -64,7 +66,7 @@ class Install:
     """Everything that one call of npm installs into one directory."""
 
     folder: Path
-    pins: Mapping[LiveHost, Pin]
+    pins: Mapping[RunHost, Pin]
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,10 +86,14 @@ class Step(StrEnum):
     """Run the one install script, then ask each binary for its version. It needs no network."""
 
 
-def read_versions(path: Path) -> dict[LiveHost, Pin]:
-    """Read `versions.json`, which pins one exact version of every live host."""
-    raw = exact(obj(load(path.read_bytes(), path.name), path.name), set(LiveHost), path.name)
-    return {host: _pin(raw.get(host.value), f"{path.name}.{host}") for host in LiveHost}
+def read_versions(path: Path) -> dict[RunHost, Pin]:
+    """Read `versions.json`, which pins one exact version of every host that runs the cases."""
+    raw = exact(
+        obj(load(path.read_bytes(), path.name), path.name),
+        {host.value for host in RUN_HOSTS},
+        path.name,
+    )
+    return {host: _pin(raw.get(host.value), f"{path.name}.{host}") for host in RUN_HOSTS}
 
 
 def _pin(value: Json, where: str) -> Pin:
@@ -99,7 +105,7 @@ def _pin(value: Json, where: str) -> Pin:
     return Pin(text(raw.get("package"), f"{where}.package"), version)
 
 
-def select(pins: Mapping[LiveHost, Pin], asked: Asked, root: Path) -> dict[LiveHost, Release]:
+def select(pins: Mapping[RunHost, Pin], asked: Asked, root: Path) -> dict[RunHost, Release]:
     """The hosts of a run: each pinned one, or only the ones that the caller asked for.
 
     The pinned versions share `root`. Another version has a directory of its own below it, so no
@@ -116,7 +122,7 @@ def select(pins: Mapping[LiveHost, Pin], asked: Asked, root: Path) -> dict[LiveH
     }
 
 
-def installs(releases: Mapping[LiveHost, Release]) -> tuple[Install, ...]:
+def installs(releases: Mapping[RunHost, Release]) -> tuple[Install, ...]:
     folders = dict.fromkeys(release.folder for release in releases.values())
     return tuple(
         Install(folder, {h: r.pin for h, r in releases.items() if r.folder == folder})
@@ -124,7 +130,7 @@ def installs(releases: Mapping[LiveHost, Release]) -> tuple[Install, ...]:
     )
 
 
-def command(npm: str, pins: Mapping[LiveHost, Pin], target: Path) -> list[str]:
+def command(npm: str, pins: Mapping[RunHost, Pin], target: Path) -> list[str]:
     options = [
         "--ignore-scripts",
         # npm prepares a Git dependency in its repository, and a file there can name a program to run.

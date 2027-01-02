@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -35,6 +36,7 @@ from xchglive.install import read_versions, select
 from xchglive.livecase import load_cases
 from xchglive.provider import Answered
 from xchglive.report import Differed, Matched, Report, decode
+from xchglive.runhost import RUN_HOSTS, RunHost, UnrecordedHost
 from xchglive.toolhook import (
     GUARD,
     PLACEHOLDER,
@@ -52,7 +54,6 @@ from xchglive.version import Named
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
     from xchg.jsonvalue import JsonObject
     from xchglive.driver import Driver, Outcome, Setup, ToolOutcome
@@ -92,15 +93,15 @@ def test_a_host_without_a_binary_fails_its_case_and_each_comparison(
     monkeypatch.setattr(shutil, "which", found)
     assert main(["--hosts", str(tmp_path)]) == 1
     output = capsys.readouterr().out
-    targets = [target for case in load_cases(CASES) for target in case.targets]
+    targets = [target for case in load_cases(CASES) for target in case.all_targets]
     assert output.count("NOT_COMPARED") == len(targets)
     assert "BINARY_MISSING" in output
     assert "outcome=failed" in output
 
 
-@pytest.mark.parametrize("wrong", [None, *LiveHost])
+@pytest.mark.parametrize("wrong", [None, *RUN_HOSTS])
 def test_an_install_checks_each_binary_and_hides_the_proxy_from_scripts(
-    wrong: LiveHost | None,
+    wrong: RunHost | None,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
@@ -166,8 +167,8 @@ def test_cases_that_are_not_there_reject(
 
 
 def stand_ins(
-    monkeypatch: pytest.MonkeyPatch, *hosts: LiveHost, changed: Outcome | None = None
-) -> list[tuple[str, LiveHost]]:
+    monkeypatch: pytest.MonkeyPatch, *hosts: RunHost, changed: Outcome | None = None
+) -> list[tuple[str, RunHost]]:
     """Put a function in place of `hosts`, which alone may run. Each does what its case expects.
 
     The list fills with each side that ran. `changed` is the outcome of the first one.
@@ -175,13 +176,17 @@ def stand_ins(
     sides = [
         (case, host)
         for case in load_cases(CASES)
-        for host in (case.origin, *case.targets)
+        for host in (case.origin, *case.all_targets)
         if host in hosts
     ]
-    started: list[tuple[str, LiveHost]] = []
+    started: list[tuple[str, RunHost]] = []
 
     def run_host(
-        driver: Driver, release: Release, setup: Setup, tree: Directory, session: Session
+        driver: Driver[RunHost],
+        release: Release,
+        setup: Setup,
+        tree: Directory,
+        session: Session,
     ) -> Outcome:
         del release, setup, tree
         case, host = sides[len(started)]
@@ -189,11 +194,11 @@ def stand_ins(
         started.append((case.name, host))
         if changed is not None and len(started) == 1:
             return changed
-        return Ran(case.expected[host])
+        return Ran(case.expected_of(host))
 
     monkeypatch.setattr(cli, "run_host", run_host)
     monkeypatch.setattr(shutil, "which", "/usr/bin/{}".format)
-    _ = tool_stand_ins(monkeypatch, *hosts)
+    _ = tool_stand_ins(monkeypatch, *(host for host in hosts if isinstance(host, LiveHost)))
     return started
 
 
@@ -224,7 +229,7 @@ def tool_stand_ins(
     started: list[tuple[LiveHost, Control | FailureKind]] = []
 
     def run_tool_hook(
-        driver: Driver,
+        driver: Driver[LiveHost],
         release: Release,
         setup: Setup,
         tree: Directory,
@@ -297,11 +302,11 @@ def read(path: Path) -> Report:
 def test_without_an_option_every_side_runs_and_the_last_line_is_the_old_one(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    started = stand_ins(monkeypatch, *LiveHost)
+    started = stand_ins(monkeypatch, *RUN_HOSTS)
     assert main(["--hosts", str(tmp_path)]) == 0
     output = capsys.readouterr().out
     cases = load_cases(CASES)
-    assert len(started) == sum(1 + len(case.targets) for case in cases)
+    assert len(started) == sum(1 + len(case.all_targets) for case in cases)
     last = f"live: outcome=verified cases={len(cases)} runs={len(started)} failures=0"
     assert output.splitlines()[-1] == last
     assert "not compared" not in output
@@ -322,6 +327,35 @@ def test_a_named_host_runs_its_sides_alone_and_the_report_says_so(
     output = capsys.readouterr().out
     assert output.splitlines()[-1].startswith(f"live: outcome=verified cases={len(started)} ")
     assert "codex is not compared with copilot, which did not run" in output
+
+
+def test_a_host_without_a_record_runs_and_is_in_no_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = stand_ins(monkeypatch, UnrecordedHost.PI, LiveHost.CODEX)
+    file = tmp_path / "report.json"
+    hosts = ["--hosts", str(tmp_path), "--host", "pi=1.12.0"]
+    assert main([*hosts, "--host", "codex=0.181.0", "--report", str(file)]) == 0
+    assert UnrecordedHost.PI in {host for _, host in started}
+    assert [entry.host for entry in read(file).hosts] == [LiveHost.CODEX]
+    assert "pi equals codex" in capsys.readouterr().out
+    _ = stand_ins(monkeypatch, UnrecordedHost.PI)
+    assert main([*hosts, "--report", str(file)]) == 2
+    assert "REPORT_WITHOUT_RUN" in capsys.readouterr().err
+
+
+def test_a_host_finds_node_and_no_other_tool_beside_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "tools").mkdir()
+    for name in ("node", "npm"):
+        (tmp_path / "tools" / name).touch(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path / "tools"))
+    with cli.make_setup() as setup:
+        first, *others = setup.path.split(":")
+        assert others == ["/usr/bin", "/bin"]
+        assert [path.name for path in Path(first).iterdir()] == ["node"]
+        assert (Path(first) / "node").resolve() == (tmp_path / "tools/node").resolve()
 
 
 def test_two_named_hosts_are_compared_where_both_have_a_side(
@@ -500,7 +534,11 @@ def test_files_that_change_during_the_run_leave_no_report(
     _ = (tmp_path / "node_modules/.package-lock.json").write_bytes(dumps(lock))
 
     def run_host(
-        driver: Driver, release: Release, setup: Setup, tree: Directory, session: Session
+        driver: Driver[RunHost],
+        release: Release,
+        setup: Setup,
+        tree: Directory,
+        session: Session,
     ) -> Outcome:
         del driver, release, setup, tree, session
         if changes:
@@ -547,7 +585,7 @@ def test_a_run_that_stops_early_leaves_no_older_report(
 def test_a_report_that_cannot_be_written_stops_before_a_host_runs(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    started = stand_ins(monkeypatch, *LiveHost)
+    started = stand_ins(monkeypatch, *RUN_HOSTS)
     assert main(["--hosts", str(tmp_path), "--report", str(tmp_path / "no/report.json")]) == 2
     assert "outcome=REPORT_NOT_WRITABLE" in capsys.readouterr().err
     assert started == []
@@ -728,7 +766,8 @@ def test_a_host_can_be_identified_without_a_start(
     shown = load(capsys.readouterr().out.encode(), "output")
     assert shown == {"type": "UNIDENTIFIED", "gap": "LOCK_UNREADABLE"}
     assert started == []
-    for hosts in ([], ["--host", "codex=0.181.0", "--host", "claude=2.1.1"]):
+    both = ["--host", "codex=0.181.0", "--host", "claude=2.1.1"]
+    for hosts in ([], both, ["--host", "pi=1.12.0"]):
         assert main([*options, *hosts]) == 2
         assert "outcome=ONE_HOST_NEEDED" in capsys.readouterr().err
 
