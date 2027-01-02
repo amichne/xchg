@@ -348,6 +348,13 @@ _OF_CLAUDE = frozenset({"CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA", "CLAUDE_PROJ
 _OF_PI = frozenset({"XCHG_PLUGIN_ROOT", "PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR"})
 _OF_CODEX = frozenset({"HOME", "PATH", "PWD", "TMPDIR"})
 """All that Codex 0.180.0 gives a server. It has no variable of the plugin."""
+_OPTION = "CLAUDE_PLUGIN_OPTION_"
+"""The start of the variables that Claude sets for a hook from `userConfig`. A server had no run."""
+_PLUGIN_NAME = re.compile(
+    rf"(?<!\w)(?<!\$\{{)(?:{'|'.join(sorted(_OF_CLAUDE | _OF_PI))}|{_OPTION}[A-Za-z0-9_]+)(?!\w)",
+    re.ASCII,
+)
+"""The name of a variable of a plugin. One after `${` is a template, which has its own rule."""
 
 
 def _given(host: Started, name: str) -> _Given:
@@ -358,9 +365,9 @@ def _given(host: Started, name: str) -> _Given:
             own = _OF_CLAUDE
         case HostName.PI:
             own = _OF_PI
-    if name in own:
+    if name in own or (host is HostName.CLAUDE and name.startswith(_OPTION)):
         return _Given.PLUGIN
-    return _Given.NOWHERE if name in _OF_CLAUDE | _OF_PI else _Given.SESSION
+    return _Given.NOWHERE if _PLUGIN_NAME.fullmatch(name) else _Given.SESSION
 
 
 def _unlike(origin: Started, target: Started, server: JsonObject) -> _Why | None:
@@ -369,14 +376,17 @@ def _unlike(origin: Started, target: Started, server: JsonObject) -> _Why | None
     own = env if isinstance(env, dict) else {}
     for name in _variables([server.get("command"), server.get("args")]):
         if name not in own and _given(origin, name) is not _given(target, name):
-            return _Why(f"a text of it names ${name}, which {origin} and {target} do not set alike")
+            return _Why(
+                f"a text of it has {name}, which can be a variable of the environment, and {origin} "
+                f"and {target} do not set that alike"
+            )
     return None
 
 
 def _variables(value: Json) -> list[str]:
     match value:
         case str():
-            return _VARIABLE.findall(value)
+            return [*_VARIABLE.findall(value), *_PLUGIN_NAME.findall(value)]
         case list():
             return [name for item in value for name in _variables(item)]
         case dict():
@@ -428,7 +438,11 @@ def _file(dialect: _Dialect, data: bytes, change: _Change) -> Read | NoServers:
         case dict() if OUTER not in document:
             stated, others = document, list[Left]()
         case _:
-            return NoServers("it is no object of servers")
+            return NoServers(
+                f"its {OUTER!r} is no object, and xchg does not read the names beside it"
+                if isinstance(document, dict)
+                else "it is no object of servers"
+            )
     servers: list[McpServer] = []
     losses: list[Left | Lost] = [*others]
     for name, raw in stated.items():

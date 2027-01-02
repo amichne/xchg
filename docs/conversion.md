@@ -103,9 +103,10 @@ Pi does not get a server when it cannot start it as the first host does. A `DROP
 reason. The usual reasons are:
 
 - The server uses a variable such as `${API_TOKEN}`. Add that server to the `mcp.json` of Pi.
+- A command or an argument has a `$NAME` that only one of the two hosts sets. State the name in `env` of the server.
 - The server uses the SSE transport.
 - The name of the server has a character other than a letter, a digit, `_`, or `-`.
-- A Claude plugin states the server in `plugin.json`. Move it to `.mcp.json`.
+- A Claude plugin states the server in `plugin.json` or in the catalog. Move it to `.mcp.json`.
 
 Claude and Codex read different fields of a server. From a Pi package, each of the two gets the fields that it reads, or a
 finding that names the server it cannot start.

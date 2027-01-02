@@ -3140,7 +3140,7 @@ cannot start in the same way is `DROPPED`:
 | `$NAME` in `command` or `args`, which a shell there can read | the server is dropped for `XCHG_PLUGIN_ROOT` and `PLUGIN_ROOT` | the server is dropped, except for `HOME`, `PATH`, `PWD` and `TMPDIR` |
 
 A server of Codex 0.180.0 had only `HOME`, `PATH`, `PWD` and `TMPDIR` in its environment. A program that reads a variable of
-the plugin by itself does not say so in the file, so xchg cannot report it. A name that `env` of the server states is
+the plugin in its own code does not say so in the file, so xchg cannot report it. A name that `env` of the server states is
 the same on each host.
 
 The table below has the facts for each row. Copilot and Amp start no server of a plugin that xchg converts, so for
@@ -3160,12 +3160,13 @@ rules:
 | In the file | Claude | Codex | For Pi |
 | --- | --- | --- | --- |
 | The servers below `mcpServers`, or at the top | both forms run | both forms run | both forms are read |
-| Another name beside `mcpServers` | starts no server | starts no server | dropped |
+| Another name beside an `mcpServers` object | starts no server | starts no server | dropped |
+| Another name beside `mcpServers: null` | not run | starts the server | Pi starts no server of the file |
 | `cwd` | no effect: the server runs in the directory of the session | inside the directory of the plugin; absent, the directory of the session | dropped from Claude, kept from Codex. Outside the plugin, or with a `~`, the server is dropped |
 | `${CLAUDE_PLUGIN_ROOT}` | expands | stays literal | written as the root of the plugin from Claude |
 | `${NAME}` and `${NAME:-text}` | expand in `args`, `env`, `headers`, and `url` | stay literal | the server is dropped, from either host |
 | `$NAME`, a leading `!` | literal | literal | literal |
-| `$NAME` in `command` or `args` | a shell there gets the variable | as Claude | the server is dropped when only one of the two hosts sets the variable, such as `CLAUDE_PLUGIN_DATA` |
+| `$NAME` in `command` or `args` | a shell there gets the variable | as Claude | the server is dropped when only one of the two hosts sets the variable |
 | A leading `~` or `~/` in `command` or `args` | literal | not run | the server is dropped, because Pi puts the home directory there |
 | `disabled: true` | the server runs | the server runs | dropped, and the server starts |
 | `enabled: false` | the server runs | the server does not run | from Claude dropped, and the server starts. From Codex the server is dropped |
@@ -3181,10 +3182,15 @@ the catalog entry has this effect. Claude 2.1.358 started these on 2027-01-02, i
 three forms: an object, a path, and a list of both. So Pi does not get a server of `.mcp.json` whose name
 `mcpServers` states too. When xchg cannot read a file that the field names, Pi gets no server of `.mcp.json`, because each can have
 that name. An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
-claude.manifest.mcpServers` says so, without the names. An object in the manifest of Codex has the same result.
+claude.manifest.mcpServers` says so, without the names. For a catalog entry without a manifest it is `claude.entry.mcpServers`,
+and for an object in the manifest of Codex it is `codex.manifest.mcpServers`.
 
 Pi gets none of the servers of one plugin whose names it takes for equal. A server that was lost counts too when it is in
 another file with exactly the same name.
+
+A variable of a plugin counts also without the `$`, as in `printenv CLAUDE_PLUGIN_DATA`. That Claude gives a server the
+`CLAUDE_PLUGIN_OPTION_` variables had no run, and xchg takes them for set there and not on Pi. xchg does not know a variable
+that the script of the command sets, or a text that no shell reads, so these also drop a server.
 
 A field that xchg does not know drops the server, because it can change what starts. Pi gets no time limit of a
 server, so `startup_timeout_sec` is dropped and the server starts.

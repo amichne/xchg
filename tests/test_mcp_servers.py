@@ -365,6 +365,7 @@ def shell(name: str, env: JsonObject) -> bytes:
         (HostName.CLAUDE, "CLAUDE_PLUGIN_ROOT", True),
         (HostName.CLAUDE, "CLAUDE_PROJECT_DIR", True),
         (HostName.CLAUDE, "CLAUDE_PLUGIN_DATA", False),
+        (HostName.CLAUDE, "CLAUDE_PLUGIN_OPTION_TOKEN", False),
         (HostName.CLAUDE, "PLUGIN_ROOT", False),
         (HostName.CLAUDE, "API_TOKEN", True),
         (HostName.CODEX, "CLAUDE_PLUGIN_ROOT", False),
@@ -379,6 +380,30 @@ def test_a_server_whose_text_names_a_variable_that_only_one_host_sets_is_lost(
     found = read(host, shell(name, {}))
     assert isinstance(found, Read)
     assert (len(found.servers) == 1) is same
+
+
+@pytest.mark.parametrize(
+    ("host", "text"),
+    [
+        (HostName.CLAUDE, "$(printenv CLAUDE_PLUGIN_DATA)"),
+        (HostName.CODEX, "process.env.PLUGIN_ROOT"),
+    ],
+)
+def test_a_variable_of_a_plugin_counts_without_a_dollar_sign(host: HostName, text: str) -> None:
+    found = read(host, dumps({"index": {"command": "sh", "args": ["-c", text]}}))
+    assert isinstance(found, Read)
+    assert found.servers == ()
+    plain = read(host, dumps({"index": {"command": "sh", "args": ["MY_PLUGIN_ROOT_X"]}}))
+    assert isinstance(plain, Read)
+    assert len(plain.servers) == 1
+
+
+def test_names_beside_a_null_are_servers_of_codex_that_pi_does_not_get() -> None:
+    data = dumps({"mcpServers": None, "x": {"command": "x"}})
+    found = read(HostName.CODEX, data)
+    assert isinstance(found, NoServers)
+    assert "is no object" in found.detail
+    assert not states_none(data)
 
 
 @pytest.mark.parametrize("host", [HostName.CLAUDE, HostName.CODEX])
