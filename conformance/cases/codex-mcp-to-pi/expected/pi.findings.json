@@ -1,0 +1,62 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "codex.marketplace.interface",
+    "detail": "No pi field holds this codex value"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:here.startup_timeout_sec",
+    "detail": "Pi gets the server without this field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:off",
+    "detail": "Pi does not get this server: Codex does not start it, because it is not enabled"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:outside",
+    "detail": "Pi does not get this server: its `cwd` '/srv' is no directory of the plugin"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:rooted",
+    "detail": "Pi does not get this server: 'command' has a ${…} that Pi would not replace as the origin does"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:tracker.headers",
+    "detail": "Pi gets the server without this field"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.policy",
+    "detail": "No pi field holds this codex value"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": "presentation.category",
+    "detail": "No pi field holds this value"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": "presentation.displayName",
+    "detail": "No pi field holds this value"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "The extension starts the servers that xchg/plugin.json and this file now state"
+  }
+]

@@ -19,8 +19,8 @@ from xchg import ir
 from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.hosts.base import CONVENTIONS, hook_components
+from xchg.hostservers import ServerFile, Written, read, write
 from xchg.jsonvalue import Rejected, dumps
-from xchg.mcpservers import ServerFile, Written, read, write
 from xchg.nativehooks import Feature, HookHost, Unmodeled, parse
 from xchg.paths import Memory, PluginPath, plugin_path
 

@@ -101,6 +101,10 @@
     "reason": "INVALID_ENV",
     "at": "$.mcp[0].servers[0].env[\"1A\"]"
   },
+  "dot-in-server-name.json": {
+    "reason": "INVALID_NAME",
+    "at": "$.mcp[0].servers[1].name"
+  },
   "dot-segment-cwd.json": {
     "reason": "UNSAFE_PATH",
     "at": "$.mcp[0].servers[0].cwd.path"
@@ -329,6 +333,14 @@
   "hex-host-url.json": {
     "reason": "INVALID_URL",
     "at": "$.mcp[0].servers[1].url"
+  },
+  "home-command.json": {
+    "reason": "INVALID_TEXT",
+    "at": "$.mcp[0].servers[0].command"
+  },
+  "home-in-args.json": {
+    "reason": "INVALID_TEXT",
+    "at": "$.mcp[0].servers[0].args[0]"
   },
   "host-with-port-only-url.json": {
     "reason": "INVALID_URL",
@@ -760,6 +772,10 @@
     "reason": "INVALID_NAME",
     "at": "$.mcp[0].servers[0].name"
   },
+  "servers-with-one-namespace.json": {
+    "reason": "DUPLICATE_NAME",
+    "at": "$.mcp[0].servers[1].name"
+  },
   "short-address-url.json": {
     "reason": "INVALID_URL",
     "at": "$.mcp[0].servers[1].url"
@@ -775,6 +791,10 @@
   "space-in-header-name.json": {
     "reason": "INVALID_HEADER",
     "at": "$.mcp[0].servers[1].headers[\"A B\"]"
+  },
+  "space-in-server-name.json": {
+    "reason": "INVALID_NAME",
+    "at": "$.mcp[0].servers[0].name"
   },
   "space-url.json": {
     "reason": "INVALID_URL",

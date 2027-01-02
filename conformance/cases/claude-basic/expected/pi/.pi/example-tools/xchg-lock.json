@@ -8,7 +8,7 @@
       "name": "review-kit",
       "path": ".pi/example-tools/review-kit",
       "files": {
-        ".mcp.json": "sha256:3c509fadde0b3d749ec53cca5b5036a49932e59018314ff6bfcb2977b5cdb056",
+        ".mcp.json": "sha256:ddffc61a1c600db913c358d754148c276b22a9a8e65836098db234e3acb5b0ea",
         "agents/reviewer.md": "sha256:abe368dce179e58fa0ec47a7eba6460b7129748fe4d493253e180b7c396d838f",
         "bin/index-server": "sha256:a277a3500d80d93c6b28ecbb66d1bfb3c80d65e8c8bd907075df0e903232a7ff",
         "commands/review.md": "sha256:31cc1dc6888f1ae45d915bab733f8abca2b4398ccf4ed54856cddde4159caec1",
@@ -17,8 +17,8 @@
         "prompts/example-tools-reviewer.md": "sha256:aea7de5db61d6569a732dba064687f616ea8d17025ffde5691a14ea601aafe1b",
         "skills/review/SKILL.md": "sha256:e78c008116dfe6be718f369d7bcd2d4f5fc33f88ff586dfed0b54ce0bd69b418",
         "skills/review/scripts/check.sh": "sha256:4b3a58f734169db26e920058130cbbcc24b9b1d056f3b9ddb449e1df1599780f",
-        "xchg/extension.mjs": "sha256:eac673c83d728b7c748121a0abe4e6207ef2288cc82d5454f24124c16c60874f",
-        "xchg/plugin.json": "sha256:44e78e4ec52a21c131dfd9b9badd12151433d9572da6b84d487f48cbdb4c1b79"
+        "xchg/extension.mjs": "sha256:a2f93101d5ce6203ebe6c4681f9e8e339cd3bc9cd13a05f3683bcf927ab7f28f",
+        "xchg/plugin.json": "sha256:2c5339e530995db3d04d0f9b76ec6176837fbdd02a0bb5557f08e3acf8b16904"
       },
       "executables": [
         "bin/index-server",

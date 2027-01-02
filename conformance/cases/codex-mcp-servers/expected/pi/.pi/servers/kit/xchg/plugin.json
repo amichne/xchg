@@ -1,0 +1,38 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "kit",
+  "instructions": [],
+  "hooks": [],
+  "mcp": [
+    {
+      "name": "mcp",
+      "source": "servers.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "root",
+          "command": "./bin/serve",
+          "args": [
+            "--stdio"
+          ],
+          "env": {},
+          "cwd": {
+            "type": "PLUGIN_ROOT"
+          }
+        },
+        {
+          "type": "STDIO",
+          "name": "packaged",
+          "command": "npx",
+          "args": [
+            "-y",
+            "example-server"
+          ],
+          "env": {}
+        }
+      ]
+    }
+  ]
+}

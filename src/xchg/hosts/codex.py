@@ -55,6 +55,7 @@ from xchg.hosts.base import (
     skills_in,
     title,
 )
+from xchg.hostservers import SERVERS
 from xchg.ir import (
     Agent,
     Command,
@@ -84,7 +85,6 @@ from xchg.jsonvalue import (
     text,
     without,
 )
-from xchg.mcpservers import SERVERS
 from xchg.paths import File, read_required, read_tree, relative, utf8
 from xchg.presentation import INTERFACE, INTERFACE_TEXTS, MAX_PROMPTS, in_interface, is_color
 from xchg.yamltext import Missing, Text, Unread

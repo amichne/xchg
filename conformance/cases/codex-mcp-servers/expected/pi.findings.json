@@ -31,8 +31,38 @@
   },
   {
     "plugin": "kit",
-    "code": "REFERENCE_ONLY",
+    "code": "DROPPED",
+    "subject": "servers.json:below",
+    "detail": "Pi does not get this server: xchg does not know what the field 'env_vars' does to it"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "servers.json:off",
+    "detail": "Pi does not get this server: Codex does not start it, because it is not enabled"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "servers.json:outside",
+    "detail": "Pi does not get this server: its `cwd` '/opt/example' is no directory of the plugin"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "servers.json:packaged.startup_timeout_sec",
+    "detail": "Pi gets the server without this field"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "servers.json:remote",
+    "detail": "Pi does not get this server: xchg does not know what the field 'env_http_headers' does to it"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
     "subject": "servers.json",
-    "detail": "Pi packages do not register MCP"
+    "detail": "The extension starts the servers that xchg/plugin.json and this file now state"
   }
 ]

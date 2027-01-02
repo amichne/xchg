@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "tracker": {
+      "url": "https://example.com/mcp",
+      "http_headers": {
+        "X-Team": "tools"
+      }
+    }
+  }
+}

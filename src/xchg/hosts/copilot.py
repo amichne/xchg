@@ -73,6 +73,7 @@ from xchg.hosts.base import (
     section,
     skills_in,
 )
+from xchg.hostservers import SERVERS, copilot_default
 from xchg.ir import (
     Agent,
     Command,
@@ -103,7 +104,6 @@ from xchg.jsonvalue import (
     text,
     without,
 )
-from xchg.mcpservers import SERVERS, copilot_default
 from xchg.paths import File, read_required, read_tree, relative
 from xchg.presentation import labelled
 

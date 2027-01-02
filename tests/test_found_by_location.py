@@ -166,7 +166,7 @@ def test_a_registered_hook_file_does_not_keep_claude_from_the_stored_one(tmp_pat
 
 def test_claude_gets_no_mcp_file_that_codex_does_not_start(tmp_path: Path) -> None:
     """Claude starts `.mcp.json` beside each file that its manifest names."""
-    write(tmp_path, "kit/.mcp.json", {"mcpServers": {}})
+    write(tmp_path, "kit/.mcp.json", {"mcpServers": {"x": {"command": "x"}}})
     write(tmp_path, "kit/servers.json", {"mcpServers": {}})
     plugin = ir.Plugin(
         "kit", ir.LocalSource("kit"), components=(ir.Mcp("servers", "servers.json"),)

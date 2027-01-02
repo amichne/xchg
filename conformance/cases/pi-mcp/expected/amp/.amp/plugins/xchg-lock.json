@@ -1,0 +1,19 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "amp",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "index-kit",
+      "path": ".amp/plugins/index-kit",
+      "files": {
+        ".mcp.json": "sha256:a9893dcd7311c20aeeaaa8ca757761ab9ae795712c86f65dcf7491b580eaed06",
+        "bin/index-server": "sha256:132b88acd1bf02907da8575ae792af99c5288cda8b1467b3c387d396428cfd04",
+        "index.js": "sha256:efd73c6951d922485ce3db4081f7d27243a465df7559d4238ad54b75ad6fdcd7",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0"
+      },
+      "executables": []
+    }
+  ]
+}

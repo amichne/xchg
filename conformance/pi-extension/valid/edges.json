@@ -39,37 +39,37 @@
         },
         {
           "type": "HTTP",
-          "name": "http://localhost:3000",
+          "name": "url-1",
           "url": "http://localhost:3000",
           "headers": {}
         },
         {
           "type": "HTTP",
-          "name": "https://127.0.0.1:65535/",
+          "name": "url-2",
           "url": "https://127.0.0.1:65535/",
           "headers": {}
         },
         {
           "type": "HTTP",
-          "name": "https://A_b-c.example?",
+          "name": "url-3",
           "url": "https://A_b-c.example?",
           "headers": {}
         },
         {
           "type": "HTTP",
-          "name": "https://1.a/%C3%BC;x=1/@:!?q=$a&b=/?",
+          "name": "url-4",
           "url": "https://1.a/%C3%BC;x=1/@:!?q=$a&b=/?",
           "headers": {}
         },
         {
           "type": "HTTP",
-          "name": "http://0x1g/",
+          "name": "url-5",
           "url": "http://0x1g/",
           "headers": {}
         },
         {
           "type": "HTTP",
-          "name": "http://255.0.10.99",
+          "name": "url-6",
           "url": "http://255.0.10.99",
           "headers": {}
         },

@@ -43,10 +43,16 @@ hidden const pluginPath: Regex =
       + #"(?![^\x00]*XCHG_PLUGIN_ROOT)[^\\%?#\x00-\x1f\x7f]+"#,
   )
 
-/// What a process can get as its program: a text that is not blank.
-hidden const program: Regex = Regex(#"(?![\t\n\r ]*(?![^\x00]))[^\x00]+"#)
+/// Pi puts the home directory in place of a `~` at the start, and has no escape for it.
+local const noHome = #"(?!~(?:/|(?![^\x00])))"#
 
-/// What a process can get as an argument or as the value of a variable.
+/// What a process can get as its program: a text that is not blank.
+hidden const program: Regex = Regex(#"\#(noHome)(?![\t\n\r ]*(?![^\x00]))[^\x00]+"#)
+
+/// What a process can get as an argument.
+hidden const argument: Regex = Regex(#"\#(noHome)[^\x00]*"#)
+
+/// What a process can get as the value of a variable.
 hidden const withoutNul: Regex = Regex(#"[^\x00]*"#)
 
 hidden const envName: Regex = Regex("[A-Za-z_][A-Za-z0-9_]*")
@@ -77,6 +83,11 @@ hidden const url: Regex =
 
 /// One line of text.
 typealias EntryName = String(length <= 128, matches(Hooks.line))
+
+/// The name of a server, which Pi puts into the names of its tools.
+hidden const serverName: Regex = Regex("[A-Za-z0-9_-]+")
+
+typealias ServerName = String(length <= 128, matches(serverName))
 
 typealias PluginPath = String(length <= 1024, matches(pluginPath))
 
@@ -117,9 +128,9 @@ class Inside {
 /// stands for the directory of the plugin.
 class Stdio {
   type: "STDIO"
-  name: EntryName
+  name: ServerName
   command: String(length <= 4096, matches(program))
-  args: List<String(length <= 32768, matches(withoutNul))>(length <= mostEntries)
+  args: List<String(length <= 32768, matches(argument))>(length <= mostEntries)
   env: Map<
     String(length <= 256, matches(envName), !reservedEnv.contains(toUpperCase())),
     String(length <= 32768, matches(withoutNul)),
@@ -131,7 +142,7 @@ class Stdio {
 /// A server that answers at a URL. HTTP reads `A` and `a` as one name of a header.
 class Http {
   type: "HTTP"
-  name: EntryName
+  name: ServerName
   url: String(length <= 8000, matches(module.url))
   headers: Map<
     String(length <= 256, matches(headerName), !reservedHeaders.contains(toUpperCase())),
@@ -141,12 +152,15 @@ class Http {
 
 typealias McpServer = Stdio | Http
 
+/// Pi gives two servers whose names differ only in `-` and `_` the same tool names.
+const function namespace(server: McpServer): String = server.name.replaceAll("-", "_")
+
 /// The servers of one MCP component.
 class McpFile {
   name: EntryName
   /// The host file that stated the servers, below the directory of the plugin.
   source: PluginPath
-  servers: List<McpServer>(length <= mostEntries, isDistinctBy((server) -> server.name))
+  servers: List<McpServer>(length <= mostEntries, isDistinctBy((server) -> namespace(server)))
 }
 
 class PiExtension {
@@ -166,7 +180,7 @@ class PiExtension {
     length <= mostEntries,
     isDistinctBy((file) -> file.name),
     flatMap((file) -> file.servers)
-      .isDistinctBy((server) -> server.name),
+      .isDistinctBy((server) -> namespace(server)),
     any((file) -> !file.servers.isEmpty)
       || !instructions.isEmpty
       || hooks.any((hook) -> !hook.bindings.bindings.isEmpty),

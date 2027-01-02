@@ -1,0 +1,56 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Claude requires an owner; used the name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "codex.marketplace.interface",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:here",
+    "detail": "xchg does not model the field startup_timeout_sec"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:off",
+    "detail": "The server is not in the output: it is off, and no field of Claude keeps a server off"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:outside",
+    "detail": "The server is not in the output: its cwd /srv is not in the plugin"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:tracker",
+    "detail": "xchg does not model the field headers"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.policy",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "States the servers in the form of claude"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json:rooted",
+    "detail": "Claude puts the value of a variable in place of ${PLUGIN_ROOT}, which Codex leaves"
+  }
+]

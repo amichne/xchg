@@ -1,0 +1,10 @@
+{
+  "name": "index-kit",
+  "version": "1.0.0",
+  "description": "Release helpers.",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Index Kit",
+    "category": "Productivity"
+  }
+}

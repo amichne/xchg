@@ -1,6 +1,6 @@
 """The host record that the workflow "Host drift" publishes, with a copy of it on this machine.
 
-Only a question about a host version comes here. The request says nothing of that question: it asks for
+Only a question about host versions comes here. The request says nothing of that question: it asks for
 the whole record. The answer never goes back behind what this machine has, and a failure leaves what is there.
 """
 
@@ -139,18 +139,35 @@ class Library:
     clock: Callable[[], datetime]
 
     def current(self, floor: Record, host: HostName, version: Version) -> Current:
-        """The newest record that this machine can get. `floor` is the bundled one."""
+        """The newest record that this machine can get. `floor` is the bundled one.
+
+        A version that the copy does not know can be in a newer one, so then the copy is fresh for less time.
+        """
+
+        def fresh(record: Record) -> timedelta:
+            known = any(
+                (row.subject.host.value, row.subject.version) == (host.value, version)
+                for row in record.rows
+            )
+            return FRESH if known else FRESH_FOR_UNKNOWN
+
+        return self._newest(floor, fresh)
+
+    def whole(self, floor: Record) -> Current:
+        """The same for a caller who asks about no version."""
+        return self._newest(floor, lambda _: FRESH)
+
+    def _newest(self, floor: Record, fresh: Callable[[Record], timedelta]) -> Current:
         here, etag = _here(floor, self.cache)
         now = self.clock()
         # With a problem there is a newer copy that this xchg cannot read, so an older one does not
         # count as fresh.
-        if isinstance(here.checked, datetime) and not here.troubles:
-            known = any(
-                (row.subject.host.value, row.subject.version) == (host.value, version)
-                for row in here.record.rows
-            )
-            if timedelta() <= now - here.checked < (FRESH if known else FRESH_FOR_UNKNOWN):
-                return here
+        if (
+            isinstance(here.checked, datetime)
+            and not here.troubles
+            and timedelta() <= now - here.checked < fresh(here.record)
+        ):
+            return here
         answer = _newer(here.record, etag, self.fetch(etag))
         # Another command can have got a newer one during the request, so the answer has to follow on that.
         last, _ = _here(floor, self.cache)

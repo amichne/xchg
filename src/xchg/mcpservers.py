@@ -1,905 +1,588 @@
-"""What a server of an MCP file runs on one host, and how another host states the same server.
+"""The one reading and writing of a host's MCP file: which servers the host starts, what Pi can have
+of each, and what another host can have of a server of Pi.
 
-Each rule comes from runs of Claude Code 2.1.358, Codex 0.180.0, and Copilot 1.0.129, which are in
-`docs/evaluation.md`, in "MCP servers". The three hosts differ in the directory where a server
-starts, in the variables that they expand, and in the environment that they pass.
+docs/evaluation.md has the runs behind each rule, under "MCP servers in a Pi package". A server that
+xchg cannot give to Pi as the origin starts it is lost, with the reason, and the others stay.
 """
 
 from __future__ import annotations
 
-import posixpath
 import re
-import shlex
+from collections import Counter
 from dataclasses import dataclass
-from enum import StrEnum
-from typing import TYPE_CHECKING
+from enum import Enum
+from typing import TYPE_CHECKING, Literal
 
-from xchg.discovery import CopilotDefault
-from xchg.jsonvalue import (
-    Json,
-    JsonObject,
-    Rejected,
-    array,
-    load,
-    obj,
-    string,
-    text,
-    texts,
+from xchg import piextension
+from xchg.discovery import HostName
+from xchg.hookbinding import NEUTRAL_NAME
+from xchg.jsonvalue import Json, JsonObject, Rejected, dumps, load, obj
+from xchg.piextension import (
+    DirectoryType,
+    Http,
+    Inside,
+    McpServer,
+    PluginRoot,
+    Refusal,
+    Stdio,
+    Transport,
+    Unstated,
 )
-from xchg.nativehooks import HookHost
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Collection, Mapping
 
-SERVERS = "mcpServers"
+OUTER = "mcpServers"
+"""The name that holds the servers. Claude and Codex also read a file that is only the servers."""
+_NEUTRAL = "${" + NEUTRAL_NAME + "}"
+_PI_ROOT = "${PLUGIN_ROOT}"
+"""The directory of the plugin in the file of a Pi package."""
+_TEMPLATE = "${"
 
+type Writable = Literal[HostName.CLAUDE, HostName.CODEX]
+"""The hosts that start the servers of an MCP file in a plugin."""
 
-@dataclass(frozen=True, slots=True)
-class Root:
-    """The directory of the plugin, which the host puts in the text."""
+type Started = Literal[HostName.CLAUDE, HostName.CODEX, HostName.PI]
+"""The hosts on which a server of a plugin runs, from a file or from the extension."""
 
-
-class Unset(StrEnum):
-    """What the origin does with a variable that is not set and has no default."""
-
-    KEEPS_BRACES = "KEEPS_BRACES"
-    """The text `${NAME}` stays."""
-    KEEPS_BARE = "KEEPS_BARE"
-    """The text `$NAME` stays."""
-    SENDS_NOTHING = "SENDS_NOTHING"
-    """Codex leaves the header out."""
-    OPENS_NOTHING = "OPENS_NOTHING"
-    """Codex does not open the server."""
+_VARIABLE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 
 
 @dataclass(frozen=True, slots=True)
-class Variable:
-    """An environment variable, whose value the host puts in the text."""
+class Left:
+    """A value that Pi does not get. The server starts without it, as on the origin."""
 
-    name: str
-    default: str | None = None
-    unset: Unset = Unset.KEEPS_BRACES
-
-    def spelled(self) -> str:
-        return f"${{{self.name}}}" if self.default is None else f"${{{self.name}:-{self.default}}}"
-
-
-type Text = tuple[str | Root | Variable, ...]
-"""A string of a server. A `str` in it reaches the server as it is."""
+    subject: str
+    """Where in the file it is, such as `:index.cwd`."""
+    detail: str
 
 
 @dataclass(frozen=True, slots=True)
-class InSession:
-    """The server starts in the working directory of the session."""
+class Lost:
+    """A server that Pi does not get."""
+
+    subject: str
+    detail: str
 
 
 @dataclass(frozen=True, slots=True)
-class InPlugin:
-    """The server starts in a directory of the plugin. `.` is the plugin itself."""
+class Replaced:
+    """A server that the origin does not start, because another one has its name."""
 
-    path: str = "."
-
-
-@dataclass(frozen=True, slots=True)
-class Elsewhere:
-    """The server starts in a directory that no other host can name."""
-
-    spelled: str
-
-
-type Directory = InSession | InPlugin | Elsewhere
+    subject: str
+    detail: str
 
 
 @dataclass(frozen=True, slots=True)
-class Process:
-    """A server that the host starts."""
+class Read:
+    """The servers for Pi in the order of the file, and what is not among them."""
 
-    command: Text
-    args: tuple[Text, ...]
-    env: tuple[tuple[str, Text], ...]
-    passed: tuple[str, ...]
-    """The variables that the file passes by name. Only Codex needs that."""
-    directory: Directory
-
-
-class Transport(StrEnum):
-    HTTP = "http"
-    SSE = "sse"
+    servers: tuple[McpServer, ...]
+    losses: tuple[Left | Lost | Replaced, ...]
 
 
 @dataclass(frozen=True, slots=True)
-class Remote:
-    """A server at a URL."""
+class NoServers:
+    """A file of which xchg knows no server."""
 
-    transport: Transport
-    url: Text
-    headers: tuple[tuple[str, Text], ...]
+    detail: str
 
 
-class Switch(StrEnum):
-    ON = "ON"
-    OFF = "OFF"
+class _Absent(Enum):
+    """A field that a server does not have, which is not one with the value null."""
 
-
-@dataclass(frozen=True, slots=True)
-class Server:
-    name: str
-    run: Process | Remote
-    switch: Switch
-    unmodeled: tuple[str, ...]
-    """The fields that xchg does not read."""
+    ABSENT = "ABSENT"
 
 
 @dataclass(frozen=True, slots=True)
-class Unstarted:
-    """An entry from which the origin starts no server."""
+class _Fields:
+    """What xchg does with the fields of a server of one transport."""
 
-    name: str
-    reason: str
-
-
-@dataclass(frozen=True, slots=True)
-class Undecided:
-    """An entry that the origin takes, and no run shows with which value."""
-
-    name: str
-    reason: str
-
-
-type Entry = Server | Unstarted | Undecided
+    taken: Mapping[str, str]
+    """Each field that a server on Pi has too, with the name of it in the data file."""
+    left: frozenset[str]
+    """Fields without which the server is the same one: the origin ignores them, or they only limit
+    a time or describe."""
 
 
 @dataclass(frozen=True, slots=True)
-class ServerFile:
-    servers: tuple[Entry, ...]
-    unwrapped: frozenset[str]
-    """The fields of the file that state a server. Empty when the field `mcpServers` has them all."""
+class _Dialect:
+    stdio: _Fields
+    http: _Fields
+    http_types: tuple[str | _Absent, ...]
+    """The values of `type` with which the host speaks HTTP to a server at a URL."""
+    root: str | None
+    """The text that the host replaces with the directory of the plugin, if it replaces one."""
 
 
-@dataclass(frozen=True, slots=True)
-class NoServerFile:
-    """A file from which no host reads a server."""
+_STDIO_TYPES = (_Absent.ABSENT, "stdio")
+_PROCESS = {"command": "command", "args": "args", "env": "env"}
+_ADDRESS = {"url": "url", "headers": "headers"}
+_CLAUDE_LEFT = frozenset({"cwd", "disabled", "enabled", "timeout", "description"})
+_CODEX_LEFT = frozenset({"disabled", "startup_timeout_sec", "tool_timeout_sec"})
+_CLAUDE = _Dialect(
+    _Fields(_PROCESS, _CLAUDE_LEFT),
+    _Fields(_ADDRESS, _CLAUDE_LEFT),
+    ("http", "streamable-http"),
+    "${CLAUDE_PLUGIN_ROOT}",
+)
+_CODEX = _Dialect(
+    _Fields({**_PROCESS, "cwd": "cwd"}, _CODEX_LEFT),
+    _Fields({"url": "url", "http_headers": "headers"}, _CODEX_LEFT | {"headers"}),
+    (_Absent.ABSENT, "http", "streamable-http", "sse"),
+    None,
+)
+_PI = _Dialect(
+    _Fields({**_PROCESS, "cwd": "cwd"}, frozenset()),
+    _Fields(_ADDRESS, frozenset()),
+    ("http",),
+    _PI_ROOT,
+)
 
-    reason: str
+
+def read(host: HostName, data: bytes) -> Read | NoServers:
+    """The servers that a host starts from its file, as far as Pi can have them."""
+    match host:
+        case HostName.CLAUDE:
+            return _file(_CLAUDE, data, _claude)
+        case HostName.CODEX:
+            return _file(_CODEX, data, _codex)
+        case HostName.PI:
+            return _file(_PI, data, _pi)
+        case HostName.COPILOT | HostName.AMP:
+            return NoServers(f"xchg reads no MCP file of {host}")
+
+
+def distinct(files: Mapping[str, Read]) -> dict[str, Read]:
+    """The files of one plugin without the servers that Pi would give one name.
+
+    Which of two the origin starts is unknown, so Pi gets none of them. A lost server of another
+    file counts too, because the origin can start that one.
+    """
+    times = Counter(server.name.namespace for read in files.values() for server in read.servers)
+    lost = {path: _lost_names(read) for path, read in files.items()}
+    return {
+        path: _without(
+            _unrepeated(read, times),
+            {name for other, names in lost.items() if other != path for name in names},
+            "another file of the plugin has a server with this name",
+        )
+        for path, read in files.items()
+    }
+
+
+def _lost_names(read: Read) -> set[str]:
+    return {loss.subject.removeprefix(":") for loss in read.losses if isinstance(loss, Lost)}
+
+
+def _without(read: Read, names: Collection[str], why: str) -> Read:
+    """The servers that have another name. Each other one is lost with this reason."""
+    kept = tuple(server for server in read.servers if server.name.text not in names)
+    gone = [server for server in read.servers if server.name.text in names]
+    return Read(kept, (*_beside(read, gone), *(Lost(f":{s.name.text}", why) for s in gone)))
+
+
+def _beside(read: Read, gone: Collection[McpServer]) -> tuple[Left | Lost | Replaced, ...]:
+    """The losses without those of the fields of the servers that are gone."""
+    fields = tuple(f":{server.name.text}." for server in gone)  # no such name has a dot
+    return tuple(
+        loss
+        for loss in read.losses
+        if not (isinstance(loss, Left) and loss.subject.startswith(fields))
+    )
+
+
+def replaced(read: Read, by: Mapping[str, bytes | None], inline: Collection[str]) -> Read:
+    """What remains of `.mcp.json` of a Claude plugin beside the sources of `mcpServers`.
+
+    Claude 2.1.358 joins them, and for one name it starts the server of `mcpServers`. `by` has each
+    named file, or none for one that xchg does not have. A file that xchg cannot read can state any
+    name, so each server is then in doubt.
+    """
+    names = set(inline)
+    for path, data in by.items():
+        found = None if data is None else _stated_servers(data)
+        if found is None:
+            why = f"xchg cannot read {path}, which can state a server with this name too"
+            return _without(read, {s.name.text for s in read.servers}, why)
+        names |= found.keys()
+    why = "Claude starts the server with this name that its `mcpServers` field states"
+    gone = [server for server in read.servers if server.name.text in names]
+    losses = (
+        Replaced(loss.subject, why)
+        if isinstance(loss, Lost) and loss.subject.removeprefix(":") in names
+        else loss
+        for loss in _beside(read, gone)
+    )
+    again = (Replaced(f":{server.name.text}", why) for server in gone)
+    return Read(tuple(s for s in read.servers if s.name.text not in names), (*losses, *again))
+
+
+def states_none(data: bytes) -> bool:
+    """Whether no host starts a server from this file."""
+    found = _stated_servers(data)
+    return found is not None and not found
+
+
+def _stated_servers(data: bytes) -> JsonObject | None:
+    """The servers of a file in either layout, or none when xchg cannot read them."""
+    try:
+        document = load(data, "the file")
+    except Rejected:
+        return None
+    match document:
+        case {"mcpServers": dict() as stated}:
+            return stated
+        case dict():
+            return document
+        case list() | str() | None | bool() | int() | float():
+            return None
+
+
+def _unrepeated(read: Read, times: Mapping[str, int]) -> Read:
+    again = [server for server in read.servers if times[server.name.namespace] > 1]
+    lost = tuple(
+        Lost(
+            f":{server.name.text}",
+            "the plugin has another server whose name Pi takes for the same, because `-` and `_` "
+            "are equal there",
+        )
+        for server in again
+    )
+    kept = tuple(server for server in read.servers if server not in again)
+    return Read(kept, (*_beside(read, again), *lost))
+
+
+def encode(servers: tuple[McpServer, ...]) -> bytes:
+    """The MCP file of a Pi package, which has the servers that the data file states."""
+    return dumps({OUTER: {server.name.text: _native(server) for server in servers}})
+
+
+def _native(server: McpServer) -> JsonObject:
+    match server:
+        case Stdio(command=command, args=args, env=env, cwd=cwd):
+            result: JsonObject = {
+                "command": _rooted(command.text),
+                "args": [_rooted(arg.text) for arg in args],
+                "env": {
+                    name: _rooted(value)
+                    for name, value in sorted((n.text, v.text) for n, v in env.entries)
+                },
+            }
+            match cwd:
+                case Unstated():
+                    return result
+                case PluginRoot():
+                    return {**result, "cwd": _PI_ROOT}
+                case Inside(path=path):
+                    return {**result, "cwd": f"{_PI_ROOT}/{path.text}"}
+        case Http(url=url, headers=headers):
+            stated = sorted((n.text, v.text) for n, v in headers.entries)
+            return {"type": "http", "url": url.text, "headers": dict[str, Json](stated)}
 
 
 @dataclass(frozen=True, slots=True)
 class Written:
-    """A server in the form of the target, and what is different there."""
+    """The MCP file of a host for servers of a Pi package, and the servers that it cannot state."""
 
-    entry: JsonObject
-    lost: tuple[str, ...]
-    """Each part that the target cannot state."""
-    changed: tuple[str, ...]
-    """Each part that does something else on the target."""
+    data: bytes
+    losses: tuple[Lost, ...]
 
 
-@dataclass(frozen=True, slots=True)
-class LeftOut:
-    """A server that the target cannot run as its author wrote it."""
-
-    reason: str
-
-
-_CLAUDE_ROOT = "CLAUDE_PLUGIN_ROOT"
-_NAME = r"[A-Za-z_][A-Za-z0-9_]*"
-_BRACED = re.compile(rf"\$\{{(?P<name>{_NAME})(?::-(?P<default>[^}}]*))?\}}")
-_ANY = re.compile(rf"\$(?:\{{(?P<name>{_NAME})(?::-(?P<default>[^}}]*))?\}}|(?P<bare>{_NAME}))")
-_NOTHING = re.compile(r"(?!)")
-_NAMED = re.compile(rf"\$\{{?({_NAME})")
-"""A variable that a shell or a host can expand, in text that one host does not expand."""
-_CODEX_NAME = re.compile(r"[A-Za-z0-9_./:@-]+")
-"""A name of a server that Codex takes. It took none with a space or a letter outside of ASCII."""
-_PART_OF_NAME = re.compile(r"[\w.-]")
+def write(host: Writable, servers: tuple[McpServer, ...]) -> Written:
+    """The file with which the host starts each server as Pi does."""
+    native: JsonObject = {}
+    losses: list[Lost] = []
+    for server in servers:
+        match _server_of(host, server):
+            case _Why(detail=detail):
+                losses.append(Lost(f":{server.name.text}", detail))
+            case stated:
+                native[server.name.text] = stated
+    return Written(dumps({OUTER: native}), tuple(losses))
 
 
-def _expanded(host: HookHost) -> re.Pattern[str]:
-    """What a host replaces in a string of a server."""
+def _server_of(host: Writable, server: McpServer) -> JsonObject | _Why:
     match host:
-        case HookHost.CLAUDE:
-            return _BRACED
-        case HookHost.CODEX:
-            return _NOTHING
-        case HookHost.COPILOT:
-            return _ANY
+        case HostName.CLAUDE:
+            stated = _claude_server(server)
+        case HostName.CODEX:
+            stated = _codex_server(server)
+    return stated if isinstance(stated, _Why) else _unlike(HostName.PI, host, stated) or stated
 
 
-def _roots(host: HookHost) -> tuple[str, ...]:
-    """The variables in which a host gives a server the directory of its plugin."""
-    match host:
-        case HookHost.CLAUDE:
-            return (_CLAUDE_ROOT,)
-        case HookHost.CODEX:
-            return ()
-        case HookHost.COPILOT:
-            return ("PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT", _CLAUDE_ROOT)
-
-
-def _set_by(host: HookHost, name: str) -> bool:
-    """Whether the host itself sets a variable, so another host has no value for it."""
-    return name in _roots(host) or name.startswith(f"{host.name}_")
-
-
-def _shown(host: HookHost) -> str:
-    return host.value.capitalize()
-
-
-# Reading
-
-
-def read(host: HookHost, data: bytes, where: str) -> ServerFile | NoServerFile:
-    """The servers that a host starts from a file.
-
-    Each host takes them from `mcpServers`, or from the file itself when it has no such field.
-    """
-    try:
-        raw = obj(load(data, where), where)
-        unwrapped = frozenset[str]() if SERVERS in raw else _unwrapped(raw)
-        named = (
-            obj(raw[SERVERS], f"{where}.{SERVERS}")
-            if SERVERS in raw
-            else _entries(host, raw, unwrapped)
-        )
-    except Rejected as error:
-        if error.code not in {"INVALID_JSON", "INVALID_SHAPE"}:
-            raise
-        return NoServerFile(error.message)
-    servers = tuple(_entry(host, name, value) for name, value in named.items())
-    return ServerFile(_together(host, servers), unwrapped)
-
-
-def copilot_default(data: bytes, where: str) -> CopilotDefault:
-    """What Copilot does with this file at the default place."""
-    match read(HookHost.COPILOT, data, where):
-        case NoServerFile():
-            return CopilotDefault.SKIPPED
-        case ServerFile(servers=servers):
-            wrong = any(isinstance(each, Unstarted) for each in servers)
-            return CopilotDefault.SKIPPED if wrong else CopilotDefault.READ
-
-
-def _unwrapped(raw: JsonObject) -> frozenset[str]:
-    """The names of the servers in a file without the field `mcpServers`."""
-    return frozenset(
-        name
-        for name, value in raw.items()
-        if isinstance(value, dict) and ("command" in value or "url" in value)
-    )
-
-
-def _entries(host: HookHost, raw: JsonObject, unwrapped: frozenset[str]) -> JsonObject:
-    """What the host takes for entries there. For Copilot another object is a wrong one."""
-    match host:
-        case HookHost.CLAUDE | HookHost.CODEX:
-            return {name: raw[name] for name in raw if name in unwrapped}
-        case HookHost.COPILOT if unwrapped:
-            return {name: value for name, value in raw.items() if isinstance(value, dict)}
-        case HookHost.COPILOT:
-            return {}
-
-
-def _together(host: HookHost, servers: tuple[Entry, ...]) -> tuple[Entry, ...]:
-    """The servers of one file. Copilot reads none of them when one is wrong."""
-    match host:
-        case HookHost.CLAUDE | HookHost.CODEX:
-            return servers
-        case HookHost.COPILOT:
-            wrong = next((each for each in servers if isinstance(each, Unstarted)), None)
-            if wrong is None:
-                return servers
-            reason = f"Copilot reads no server of a file with a wrong entry: {wrong.reason}"
-            return tuple(Unstarted(each.name, reason) for each in servers)
-
-
-def _entry(host: HookHost, name: str, value: Json) -> Entry:
-    try:
-        _named(host, name)
-        raw = obj(value, name)
-        switch = _switch(host, raw, name)
-        transport = _transport(host, raw, name)
-        run = (
-            _process(host, raw, name) if transport is None else _remote(host, raw, name, transport)
-        )
-    except Rejected as error:
-        if error.code == _UNDECIDED:
-            return Undecided(name, error.message)
-        return Unstarted(name, error.message)
-    return Server(name, run, switch, tuple(sorted(raw.keys() - _fields(host, run))))
-
-
-def _named(host: HookHost, name: str) -> None:
-    """Reject a name with which no run showed that the host starts a server."""
-    match host:
-        case HookHost.CLAUDE | HookHost.COPILOT:
-            pass
-        case HookHost.CODEX:
-            if not _CODEX_NAME.fullmatch(name):
-                raise Rejected("INVALID_NAME", _CODEX_NAMES)
-
-
-_CODEX_NAMES = (
-    "no run shows that Codex starts a server whose name has another character than an ASCII letter, "
-    "a digit, or one of _ . / : @ -"
-)
-
-
-def _switch(host: HookHost, raw: JsonObject, name: str) -> Switch:
-    match host:
-        case HookHost.CLAUDE:
-            return Switch.ON
-        case HookHost.CODEX:
-            return _on(raw.get("enabled", True), f"{name}.enabled", off=False)
-        case HookHost.COPILOT:
-            return _on(raw.get("disabled", False), f"{name}.disabled", off=True)
-
-
-def _on(stated: Json, where: str, *, off: bool) -> Switch:
-    """The state of a switch. A host starts no server whose switch has another type."""
-    if not isinstance(stated, bool):
-        raise Rejected("INVALID_SHAPE", f"{where} must be true or false")
-    return Switch.OFF if stated is off else Switch.ON
-
-
-def _transport(host: HookHost, raw: JsonObject, name: str) -> Transport | None:
-    """How the host reaches a server at a URL, or None for a server that it starts."""
-    match host:
-        case HookHost.CODEX if "url" in raw and "command" in raw:
-            raise Rejected("INVALID_SHAPE", f"{name} has a command and a URL")
-        case HookHost.CODEX:
-            return Transport.HTTP if "url" in raw else None
-        case HookHost.CLAUDE if "url" in raw and not raw.keys() & {"type", "command"}:
-            raise Rejected(
-                "INVALID_SHAPE", f"{name} has a URL without a type, which Claude does not open"
+def _claude_server(server: McpServer) -> JsonObject | _Why:
+    match server:
+        case Stdio(cwd=Unstated()):
+            return obj(_with_root(_native(server), "${CLAUDE_PLUGIN_ROOT}"), "server")
+        case Stdio():
+            return _Why(
+                "Claude starts each server in the directory of the session, not in its `cwd`"
             )
-        case HookHost.COPILOT if "url" in raw and not raw.keys() & {"type", "command"}:
-            return Transport.HTTP
-        case HookHost.CLAUDE | HookHost.COPILOT:
-            return _stated_transport(host, raw.get("type", "stdio"), name)
+        case Http():
+            return _native(server)
 
 
-def _stated_transport(host: HookHost, stated: Json, name: str) -> Transport | None:
-    if stated in _process_types(host):
-        return None
-    if stated in ("http", "streamable-http"):
-        return Transport.HTTP
-    if stated == "sse":
-        return Transport.SSE
-    raise Rejected("INVALID_SHAPE", f"{name}.type is {stated!r}, which {_shown(host)} does not run")
-
-
-def _process_types(host: HookHost) -> tuple[str, ...]:
-    """The values of `type` for a server that the host starts."""
-    match host:
-        case HookHost.CLAUDE:
-            return ("stdio",)
-        case HookHost.CODEX:
-            return ()
-        case HookHost.COPILOT:
-            return ("stdio", "local")
-
-
-def _fields(host: HookHost, run: Process | Remote) -> frozenset[str]:
-    """The fields that xchg reads. Codex starts a server whatever its `type` is."""
-    match run, host:
-        case Process(), HookHost.CLAUDE:
-            return frozenset({"type", "command", "args", "env"})
-        case Process(), HookHost.CODEX:
-            return frozenset({"type", "command", "args", "env", "env_vars", "cwd", "enabled"})
-        case Process(), HookHost.COPILOT:
-            return frozenset({"type", "command", "args", "env", "cwd", "disabled"})
-        case Remote(), HookHost.CLAUDE:
-            return frozenset({"type", "url", "headers"})
-        case Remote(), HookHost.CODEX:
-            return frozenset({"type", "url", "enabled", *_CODEX_HEADERS})
-        case Remote(), HookHost.COPILOT:
-            return frozenset({"type", "url", "headers", "disabled"})
-
-
-_CODEX_HEADERS = ("http_headers", "env_http_headers", "bearer_token_env_var")
-
-
-def _text(host: HookHost, value: str) -> Text:
-    """The parts of a string, as the host expands it."""
-    parts: list[str | Root | Variable] = []
-    end = 0
-    for found in _expanded(host).finditer(value):
-        parts.append(value[end : found.start()])
-        end = found.end()
-        name = found["name"] or found["bare"]
-        unset = Unset.KEEPS_BARE if found["name"] is None else Unset.KEEPS_BRACES
-        parts.append(Root() if name in _roots(host) else Variable(name, found["default"], unset))
-    parts.append(value[end:])
-    return tuple(part for part in parts if part != "")
-
-
-def _named_texts(host: HookHost, raw: JsonObject, key: str, name: str) -> dict[str, Text]:
-    at = f"{name}.{key}"
-    return {
-        each: _text(host, string(value, f"{at}.{each}"))
-        for each, value in obj(raw.get(key, {}), at).items()
-    }
-
-
-def _process(host: HookHost, raw: JsonObject, name: str) -> Process:
-    args = f"{name}.args"
-    return _entered(
-        host,
-        Process(
-            _text(host, text(raw.get("command"), f"{name}.command")),
-            tuple(_text(host, string(arg, args)) for arg in array(raw.get("args", []), args)),
-            tuple(_named_texts(host, raw, "env", name).items()),
-            _passed(host, raw, name),
-            _directory(host, raw, name),
-        ),
-    )
-
-
-def _passed(host: HookHost, raw: JsonObject, name: str) -> tuple[str, ...]:
-    """The variables that the file passes by name. The other hosts pass all of theirs."""
-    match host:
-        case HookHost.CLAUDE | HookHost.COPILOT:
-            return ()
-        case HookHost.CODEX:
-            return texts(raw.get("env_vars", []), f"{name}.env_vars")
-
-
-def _directory(host: HookHost, raw: JsonObject, name: str) -> Directory:
-    """Where the host starts the server. Claude reads no `cwd`."""
-    match host:
-        case HookHost.CLAUDE:
-            return InSession()
-        case HookHost.CODEX:
-            return _below(text(raw["cwd"], f"{name}.cwd")) if "cwd" in raw else InSession()
-        case HookHost.COPILOT:
-            return (
-                _copilot_directory(text(raw["cwd"], f"{name}.cwd")) if "cwd" in raw else InPlugin()
-            )
-
-
-def _copilot_directory(stated: str) -> Directory:
-    match _text(HookHost.COPILOT, stated):
-        case (str() as path,) if posixpath.normpath(path) == ".":
-            return InSession()
-        case (Root(),):
-            return InPlugin()
-        case (Root(), str() as path) if path.startswith("/"):
-            return _below("." + path)
-        case _:
-            return Elsewhere(stated)
-
-
-def _below(stated: str) -> InPlugin | Elsewhere:
-    path = posixpath.normpath(stated)
-    outside = path == ".." or path.startswith(("/", "../"))
-    return Elsewhere(stated) if outside else InPlugin(path)
-
-
-def _remote(host: HookHost, raw: JsonObject, name: str, transport: Transport) -> Remote:
-    url = _text(host, text(raw.get("url"), f"{name}.url"))
-    match host:
-        case HookHost.CLAUDE | HookHost.COPILOT:
-            return Remote(transport, url, _once(name, _named_texts(host, raw, "headers", name)))
-        case HookHost.CODEX:
-            headers = _named_texts(host, raw, "http_headers", name)
-            at = f"{name}.env_http_headers"
-            for header, variable in obj(raw.get("env_http_headers", {}), at).items():
-                if header in headers:
-                    raise _twice(name, header)
-                headers[header] = (
-                    Variable(text(variable, f"{at}.{header}"), unset=Unset.SENDS_NOTHING),
+def _codex_server(server: McpServer) -> JsonObject | _Why:
+    match server:
+        case Stdio(cwd=cwd):
+            native = {key: value for key, value in _native(server).items() if key != "cwd"}
+            if _has_template(native, None):
+                return _Why(
+                    "Codex does not put the directory of the plugin into a text of a server"
                 )
-            if "bearer_token_env_var" in raw:
-                token = text(raw["bearer_token_env_var"], f"{name}.bearer_token_env_var")
-                if "Authorization" in headers:
-                    raise _twice(name, "Authorization")
-                headers["Authorization"] = ("Bearer ", Variable(token, unset=Unset.OPENS_NOTHING))
-            return Remote(transport, url, _once(name, headers))
+            match cwd:
+                case Unstated():
+                    return native
+                case PluginRoot():
+                    return {**native, "cwd": "."}
+                case Inside(path=path):
+                    return {**native, "cwd": f"./{path.text}"}
+        case Http(url=url):
+            return {"url": url.text, "http_headers": _native(server)["headers"]}
 
 
-def _once(name: str, headers: dict[str, Text]) -> tuple[tuple[str, Text], ...]:
-    """The headers, when no two of them are one header in another case."""
-    seen: set[str] = set()
-    for header in headers:
-        if header.lower() in seen:
-            raise _twice(name, header)
-        seen.add(header.lower())
-    return tuple(headers.items())
+class _Given(Enum):
+    """Where the value of a variable in the environment of a server comes from."""
+
+    PLUGIN = "PLUGIN"
+    SESSION = "SESSION"
+    NOWHERE = "NOWHERE"
 
 
-_UNDECIDED = "UNDECIDED_SERVER"
+_OF_CLAUDE = frozenset({"CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA", "CLAUDE_PROJECT_DIR"})
+_OF_PI = frozenset({"XCHG_PLUGIN_ROOT", "PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR"})
+_OF_CODEX = frozenset({"HOME", "PATH", "PWD", "TMPDIR"})
+"""All that Codex 0.180.0 gives a server. It has no variable of the plugin."""
+_OPTION = "CLAUDE_PLUGIN_OPTION_"
+"""The start of the variables that Claude sets for a hook from `userConfig`. A server had no run."""
+_PLUGIN_NAME = re.compile(
+    rf"(?<!\w)(?<!\$\{{)(?:{'|'.join(sorted(_OF_CLAUDE | _OF_PI))}|{_OPTION}[A-Za-z0-9_]+)(?!\w)",
+    re.ASCII,
+)
+"""The name of a variable of a plugin. One after `${` is a template, which has its own rule."""
 
 
-def _twice(name: str, header: str) -> Rejected:
-    detail = f"{name} states the header {header} twice, and no run shows which value the host sends"
-    return Rejected(_UNDECIDED, detail)
-
-
-# Claude starts each server in the directory of the session, so a shell enters the other one.
-
-
-def _enter(directory: InPlugin) -> str:
-    below = "" if directory.path == "." else "/" + shlex.quote(directory.path)
-    return f'cd "${_CLAUDE_ROOT}"{below} && exec "$0" "$@"'
-
-
-_ENTER = re.compile(rf'cd "\${_CLAUDE_ROOT}"(?:/(?P<path>.+))? && exec "\$0" "\$@"')
-
-
-def _entered(host: HookHost, run: Process) -> Process:
-    """The server that the shell of `_enter` starts, or the server itself without that shell."""
+def _given(host: Started, name: str) -> _Given:
     match host:
-        case HookHost.CLAUDE:
-            return _without_shell(run)
-        case HookHost.CODEX | HookHost.COPILOT:
-            return run
+        case HostName.CODEX:
+            return _Given.SESSION if name in _OF_CODEX else _Given.NOWHERE
+        case HostName.CLAUDE:
+            own = _OF_CLAUDE
+        case HostName.PI:
+            own = _OF_PI
+    if name in own or (host is HostName.CLAUDE and name.startswith(_OPTION)):
+        return _Given.PLUGIN
+    return _Given.NOWHERE if _PLUGIN_NAME.fullmatch(name) else _Given.SESSION
 
 
-def _without_shell(run: Process) -> Process:
-    match run:
-        case Process(command=("sh",), args=(("-c",), (str() as script,), command, *args)) if (
-            found := _ENTER.fullmatch(script)
-        ) is not None:
-            directory = InPlugin(_unquoted(found["path"]) if found["path"] else ".")
-            if _enter(directory) == script:
-                return Process(command, tuple(args), run.env, run.passed, directory)
-            return run
-        case _:
-            return run
-
-
-def _unquoted(path: str) -> str:
-    """A path that `shlex.quote` wrote."""
-    return path.removeprefix("'").removesuffix("'").replace("'\"'\"'", "'")
-
-
-# Writing
-
-
-def passes(origin: HookHost, target: HookHost, entries: JsonObject) -> tuple[str, ...]:
-    """What the target does with the variables of the servers that it starts from these entries."""
-    match target:
-        case HookHost.CLAUDE | HookHost.COPILOT:
-            return ()
-        case HookHost.CODEX:
-            fields = {field for name, entry in entries.items() for field in obj(entry, name)}
-            return (
-                *((_CODEX_ENVIRONMENT,) if "command" in fields else ()),
-                *(
-                    f"When {variable} is not set, Codex {does}, and {_shown(origin)} uses the text "
-                    "${NAME}"
-                    for field, variable, does in _CODEX_UNSET
-                    if field in fields
-                ),
+def _unlike(origin: Started, target: Started, server: JsonObject) -> _Why | None:
+    """Why a shell in the command can get another value on the target than on the origin."""
+    env = server.get("env")
+    own = env if isinstance(env, dict) else {}
+    for name in _variables([server.get("command"), server.get("args")]):
+        if name not in own and _given(origin, name) is not _given(target, name):
+            return _Why(
+                f"a text of it has {name}, which can be a variable of the environment, and {origin} "
+                f"and {target} do not set that alike"
             )
+    return None
 
 
-_CODEX_ENVIRONMENT = (
-    "Codex passes a server only a few variables, such as HOME and PATH, and those that it names"
-)
-_CODEX_UNSET = (
-    ("env_vars", "a variable of env_vars", "does not pass it"),
-    ("env_http_headers", "a variable of env_http_headers", "leaves the header out"),
-    ("bearer_token_env_var", "the variable of bearer_token_env_var", "does not open the server"),
-)
-
-
-@dataclass(frozen=True, slots=True)
-class _Said:
-    text: str
-    changed: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class _Route:
-    """The two hosts, and the directory of the plugin where the target starts the server."""
-
-    origin: HookHost
-    target: HookHost
-    start: InPlugin | None = None
-
-    def say(self, value: Text) -> _Said | LeftOut:
-        """The string that gives the server the same text on the target."""
-        words: list[str] = []
-        changed: list[str] = []
-        for i, part in enumerate(value):
-            match part:
-                case Root():
-                    before = words[-1] if words else ""
-                    after = value[i + 1] if i + 1 < len(value) else ""
-                    spelled = self._root(before, after if isinstance(after, str) else "$")
-                case Variable():
-                    spelled = self._variable(part)
-                    changed += self._unset(part)
-                case str():
-                    spelled = self._literal(part)
-                    changed += [
-                        f"{_shown(self.target)} puts the value of a variable in place of {it[0]}, "
-                        f"which {_shown(self.origin)} leaves"
-                        for it in _expanded(self.target).finditer(part)
-                    ]
-            if isinstance(spelled, LeftOut):
-                return spelled
-            words.append(spelled)
-        return _Said("".join(words), tuple(changed))
-
-    def _root(self, before: str, after: str) -> str | LeftOut:
-        match self.target:
-            case HookHost.CLAUDE:
-                return f"${{{_CLAUDE_ROOT}}}"
-            case HookHost.COPILOT:
-                return "${PLUGIN_ROOT}"
-            case HookHost.CODEX:
-                joined = before.endswith("/") or _PART_OF_NAME.match(after) is not None
-                if self.start is None or joined:
-                    return LeftOut(
-                        "Codex does not give a server the directory of the plugin, and a relative "
-                        "path does not fit here"
-                    )
-                return posixpath.relpath(".", self.start.path)
-
-    def _variable(self, variable: Variable) -> str | LeftOut:
-        if (only := self.only_origin_sets(variable.name)) is not None:
-            return only
-        match self.target:
-            case HookHost.CLAUDE | HookHost.COPILOT:
-                if variable.default is not None and "$" in variable.default:
-                    return LeftOut(f"xchg does not model the default in {variable.spelled()}")
-                return variable.spelled()
-            case HookHost.CODEX:
-                return LeftOut(f"Codex does not expand {variable.spelled()}")
-
-    def _unset(self, variable: Variable) -> tuple[str, ...]:
-        """What the target does when a variable is not set, if that differs."""
-        target = _shown(self.target)
-        match variable.unset:
-            case Unset.KEEPS_BRACES:
-                return ()
-            case Unset.KEEPS_BARE:
-                return (
-                    f"${variable.name} is now {variable.spelled()}, and {target} leaves that text "
-                    "when the variable is not set",
-                )
-            case Unset.SENDS_NOTHING:
-                return (self._header(variable, "sends no such header"),)
-            case Unset.OPENS_NOTHING:
-                return (self._header(variable, "does not open the server"),)
-
-    def _header(self, variable: Variable, does: str) -> str:
-        return (
-            f"The variable {variable.name} is in a header: when it is not set, {_shown(self.target)} "
-            f"sends the text {variable.spelled()}, and {_shown(self.origin)} {does}"
-        )
-
-    def only_origin_sets(self, name: str) -> LeftOut | None:
-        """Why the target has no value for a variable, or None when it can have one."""
-        if _set_by(self.origin, name) and not _set_by(self.target, name):
-            return LeftOut(f"only {_shown(self.origin)} sets {name}")
-        return None
-
-    def _literal(self, literal: str) -> str | LeftOut:
-        """The text itself, unless a shell would read a variable in it that the target lacks."""
-        for found in _NAMED.finditer(literal):
-            if (only := self.only_origin_sets(found[1])) is not None:
-                return only
-        return literal
-
-
-def write(origin: HookHost, target: HookHost, server: Entry) -> Written | LeftOut:
-    """A server of `origin` in the form of another host."""
-    if isinstance(server, Unstarted | Undecided):
-        return LeftOut(server.reason)
-    try:
-        _named(target, server.name)
-    except Rejected as error:
-        return LeftOut(error.message)
-    match server.run:
-        case Process() as run:
-            written = _write_process(origin, target, run)
-        case Remote() as run:
-            written = _write_remote(origin, target, run)
-    if isinstance(written, LeftOut):
-        return written
-    off = _off(target) if server.switch is Switch.OFF else {}
-    if isinstance(off, LeftOut):
-        return off
-    unmodeled = tuple(f"xchg does not model the field {each}" for each in server.unmodeled)
-    return Written({**written.entry, **off}, (*written.lost, *unmodeled), written.changed)
-
-
-def _off(target: HookHost) -> JsonObject | LeftOut:
-    match target:
-        case HookHost.CLAUDE:
-            return LeftOut("it is off, and no field of Claude keeps a server off")
-        case HookHost.CODEX:
-            return {"enabled": False}
-        case HookHost.COPILOT:
-            return {"disabled": True}
-
-
-def _shell(target: HookHost, directory: InSession | InPlugin) -> list[Json]:
-    """The words before the command that enter the directory. Only Claude has no field for it."""
-    match target, directory:
-        case HookHost.CLAUDE, InPlugin():
-            return ["sh", "-c", _enter(directory)]
-        case (HookHost.CLAUDE, InSession()) | (HookHost.CODEX | HookHost.COPILOT, _):
+def _variables(value: Json) -> list[str]:
+    match value:
+        case str():
+            return [*_VARIABLE.findall(value), *_PLUGIN_NAME.findall(value)]
+        case list():
+            return [name for item in value for name in _variables(item)]
+        case dict():
+            return _variables(list(value.values()))
+        case None | bool() | int() | float():
             return []
 
 
-def _start(
-    target: HookHost, run: Process, directory: InSession | InPlugin
-) -> tuple[InSession | InPlugin, tuple[str, ...]]:
-    """Where the target starts the server, and what differs when a text holds the plugin's root."""
-    given = any(Root() in each for each in (*run.args, *(value for _, value in run.env)))
-    match target, directory:
-        case HookHost.CLAUDE | HookHost.COPILOT, _:
-            return directory, ()
-        case HookHost.CODEX, InSession() if given or Root() in run.command:
-            return InPlugin(), (_MOVED, *((_RELATIVE,) if given else ()))
-        case HookHost.CODEX, InPlugin() if given:
-            return directory, (_RELATIVE,)
-        case HookHost.CODEX, _:
-            return directory, ()
-
-
-_MOVED = (
-    "The server starts in the directory of the plugin and not in the one of the session, because Codex "
-    "gives a server the files of its plugin in no other way"
-)
-_RELATIVE = (
-    "The path of the plugin in its arguments or its environment is now relative to the directory where "
-    "the server starts, so it is wrong in another directory"
-)
-
-
-def _write_process(origin: HookHost, target: HookHost, run: Process) -> Written | LeftOut:
-    if isinstance(run.directory, Elsewhere):
-        return LeftOut(f"its cwd {run.directory.spelled} is not in the plugin")
-    if isinstance(run.directory, InPlugin) and _expanded(target).search(run.directory.path):
-        return LeftOut(f"{_shown(target)} replaces a variable in its cwd {run.directory.path}")
-    directory, differs = _start(target, run, run.directory)
-    changed = list(differs)
-    route = _Route(origin, target, directory if isinstance(directory, InPlugin) else None)
-    words = _shell(target, directory)
-    for value in (run.command, *run.args):
-        said = route.say(value)
-        if isinstance(said, LeftOut):
-            return said
-        words.append(said.text)
-        changed += said.changed
-    env = _write_env(route, run)
-    command, *args = words
-    entry: JsonObject = {"command": command}
-    if args:
-        entry["args"] = args
-    entry.update(env.entry)
-    entry.update(_cwd(target, directory))
-    return Written(entry, env.lost, (*changed, *env.changed))
-
-
-def _cwd(target: HookHost, directory: InSession | InPlugin) -> JsonObject:
-    """The field for the directory. For Claude the shell of `_enter` is in the command."""
-    match target, directory:
-        case (HookHost.CLAUDE, _) | (HookHost.CODEX, InSession()):
-            return {}
-        case HookHost.COPILOT, InPlugin(path="."):
-            return {}
-        case HookHost.CODEX, InPlugin(path=path):
-            return {"cwd": "." if path == "." else "./" + path}
-        case HookHost.COPILOT, InSession():
-            return {"cwd": "."}
-        case HookHost.COPILOT, InPlugin(path=path):
-            return {"cwd": "${PLUGIN_ROOT}/" + path}
-
-
-def _write_env(route: _Route, run: Process) -> Written:
-    """The fields for the environment. Claude and Copilot pass all of theirs without a name."""
-    env: JsonObject = {}
-    passed: list[Json] = []
-    lost = [
-        f"env_vars {name}: {only.reason}"
-        for name in run.passed
-        if (only := route.only_origin_sets(name)) is not None
-    ]
-    changed: list[str] = []
-    for name, value in run.env:
-        if not re.fullmatch(_NAME, name):
-            lost.append(f"env {name}: it is no name of a variable")
-            continue
-        if _is_variable(value, name) and _by_name(route.target):
-            if (only := route.only_origin_sets(name)) is not None:
-                lost.append(f"env {name}: {only.reason}")
-            else:
-                passed.append(name)
-            continue
-        said = route.say(value)
-        if isinstance(said, LeftOut):
-            lost.append(f"env {name}: {said.reason}")
-            continue
-        env[name] = said.text
-        changed += said.changed
-    fields: JsonObject = {"env": env} if env else {}
-    if passed:
-        fields["env_vars"] = passed
-    return Written(fields, tuple(lost), tuple(changed))
-
-
-def _is_variable(value: Text, name: str) -> bool:
-    """Whether a text is the variable itself."""
+def _with_root(value: Json, root: str) -> Json:
     match value:
-        case (Variable(name=found, default=None),):
-            return found == name
+        case str():
+            return value.replace(_PI_ROOT, root)
+        case list():
+            return [_with_root(item, root) for item in value]
+        case dict():
+            return {key: _with_root(item, root) for key, item in value.items()}
+        case None | bool() | int() | float():
+            return value
+
+
+def _rooted(text: str) -> str:
+    return text.replace(_NEUTRAL, _PI_ROOT)
+
+
+@dataclass(frozen=True, slots=True)
+class _Why:
+    """Why Pi cannot have a server."""
+
+    detail: str
+
+
+type _Change = Callable[[str, JsonObject], JsonObject | _Why]
+"""What one host alone does with a server, by its name: the fields that remain to read, or why it is
+lost."""
+
+
+def _file(dialect: _Dialect, data: bytes, change: _Change) -> Read | NoServers:
+    try:
+        document = load(data, "the file")
+    except Rejected as refused:
+        return NoServers(f"xchg cannot read it: {refused.message}")
+    match document:
+        case {"mcpServers": dict() as stated}:
+            others = [
+                Left(f".{name}", f"no host reads a name beside {OUTER!r} as a server")
+                for name in document
+                if name != OUTER
+            ]
+        case dict() if OUTER not in document:
+            stated, others = document, list[Left]()
         case _:
+            return NoServers(
+                f"its {OUTER!r} is no object, and xchg does not read the names beside it"
+                if isinstance(document, dict)
+                else "it is no object of servers"
+            )
+    servers: list[McpServer] = []
+    losses: list[Left | Lost] = [*others]
+    for name, raw in stated.items():
+        match _server(dialect, name, raw, change):
+            case _Why(detail=detail):
+                losses.append(Lost(f":{name}", detail))
+            case (server, left):
+                servers.append(server)
+                losses += left
+    return Read(tuple(servers), tuple(losses))
+
+
+def _server(
+    dialect: _Dialect, name: str, raw: Json, change: _Change
+) -> tuple[McpServer, list[Left]] | _Why:
+    changed = change(name, raw) if isinstance(raw, dict) else _Why("it is no object")
+    if isinstance(changed, _Why):
+        return changed
+    match _transport(dialect, changed):
+        case _Why() as why:
+            return why
+        case Transport.STDIO as transport:
+            stated = _stated(name, changed, dialect.stdio, dialect.root)
+            base: JsonObject = {"args": [], "env": {}}
+        case Transport.HTTP as transport:
+            # Pi does not put the directory of the plugin into a URL or a header.
+            stated = _stated(name, changed, dialect.http, None)
+            base = {"headers": {}}
+    if isinstance(stated, _Why):
+        return stated
+    fields, left = stated
+    found = piextension.server({**base, **fields, "type": transport.value, "name": name})
+    if isinstance(found, Refusal):
+        return _Why(f"{found.reason} at {found.at}: {found.detail}")
+    return found, left
+
+
+def _transport(dialect: _Dialect, raw: JsonObject) -> Transport | _Why:
+    kind = raw.get("type", _Absent.ABSENT)
+    if "command" in raw and kind in _STDIO_TYPES:
+        return Transport.STDIO
+    if "url" in raw and kind in dialect.http_types:
+        return Transport.HTTP
+    return _Why("its `type`, `command` and `url` state no server that xchg knows")
+
+
+def _stated(
+    name: str, raw: JsonObject, fields: _Fields, root: str | None
+) -> tuple[JsonObject, list[Left]] | _Why:
+    """The fields in the names of the data file, and those that Pi does not get."""
+    result: JsonObject = {}
+    left: list[Left] = []
+    for key, value in raw.items():
+        if key in fields.taken:
+            if _has_template(value, root):
+                return _Why(
+                    f"{key!r} has a {_TEMPLATE}…}} that Pi would not replace as the origin does"
+                )
+            result[fields.taken[key]] = _neutral(value, root)
+        elif key in fields.left:
+            left.append(Left(f":{name}.{key}", "Pi gets the server without this field"))
+        elif key != "type":
+            return _Why(f"xchg does not know what the field {key!r} does to it")
+    return result, left
+
+
+def _has_template(value: Json, root: str | None) -> bool:
+    """Whether a text in the value has a template besides the one for the directory of the plugin."""
+    match value:
+        case str():
+            return any(_TEMPLATE in part for part in _around(value, root))
+        case list():
+            return any(_has_template(item, root) for item in value)
+        case dict():
+            return any(_has_template(item, root) for item in value.values())
+        case None | bool() | int() | float():
             return False
 
 
-def _by_name(target: HookHost) -> bool:
-    """Whether the target passes a variable by its name alone."""
-    match target:
-        case HookHost.CLAUDE | HookHost.COPILOT:
-            return False
-        case HookHost.CODEX:
-            return True
+def _neutral(value: Json, root: str | None) -> Json:
+    """The value with the neutral variable in place of the one of the host."""
+    match value:
+        case str():
+            return _NEUTRAL.join(_around(value, root))
+        case list():
+            return [_neutral(item, root) for item in value]
+        case dict():
+            return {key: _neutral(item, root) for key, item in value.items()}
+        case None | bool() | int() | float():
+            return value
 
 
-def _write_remote(origin: HookHost, target: HookHost, run: Remote) -> Written | LeftOut:
-    route = _Route(origin, target)
-    url = route.say(run.url)
-    if isinstance(url, LeftOut):
-        return url
-    match target:
-        case HookHost.CLAUDE | HookHost.COPILOT:
-            headers, lost, changed = _plain_headers(route, run.headers)
-            entry: JsonObject = {"type": run.transport.value, "url": url.text}
-            if headers:
-                entry["headers"] = headers
-        case HookHost.CODEX if run.transport is Transport.SSE:
-            return LeftOut("Codex does not open an sse server")
-        case HookHost.CODEX:
-            fields, plain, unset = _codex_headers(route, run.headers)
-            headers, lost, changed = _plain_headers(route, plain)
-            lost = (*unset, *lost)
-            entry = {"url": url.text, **({"http_headers": headers} if headers else {}), **fields}
-    return Written(entry, lost, (*url.changed, *changed))
+def _around(text: str, root: str | None) -> list[str]:
+    return [text] if root is None else text.split(root)
 
 
-def _plain_headers(
-    route: _Route, headers: Iterable[tuple[str, Text]]
-) -> tuple[JsonObject, tuple[str, ...], tuple[str, ...]]:
-    written: JsonObject = {}
-    lost: list[str] = []
-    changed: list[str] = []
-    for name, value in headers:
-        match route.say(value):
-            case LeftOut(reason=reason):
-                lost.append(f"header {name}: {reason}")
-            case _Said() as said:
-                written[name] = said.text
-                changed += said.changed
-    return written, tuple(lost), tuple(changed)
+def _claude(_name: str, raw: JsonObject) -> JsonObject | _Why:
+    return _unlike(HostName.CLAUDE, HostName.PI, raw) or raw
 
 
-def _codex_headers(
-    route: _Route, headers: Iterable[tuple[str, Text]]
-) -> tuple[JsonObject, list[tuple[str, Text]], tuple[str, ...]]:
-    """The fields of Codex for a header from one variable, the other headers, and what is lost."""
-    fields: JsonObject = {}
-    variables: JsonObject = {}
-    plain: list[tuple[str, Text]] = []
-    lost: list[str] = []
-    for name, value in headers:
-        match value:
-            case (Variable(name=variable),) | (str(), Variable(name=variable)) if (
-                only := route.only_origin_sets(variable)
-            ) is not None:
-                lost.append(f"header {name}: {only.reason}")
-            case (Variable(name=variable, default=None),):
-                variables[name] = variable
-            case ("Bearer ", Variable(name=variable, default=None)) if (
-                name.lower() == "authorization"
-            ):
-                fields["bearer_token_env_var"] = variable
-            case _:
-                plain.append((name, value))
-    if variables:
-        fields["env_http_headers"] = variables
-    return fields, plain, tuple(lost)
+def _codex(_name: str, raw: JsonObject) -> JsonObject | _Why:
+    return _unlike(HostName.CODEX, HostName.PI, raw) or _enabled(raw)
+
+
+def _enabled(raw: JsonObject) -> JsonObject | _Why:
+    match raw.get("enabled", True):
+        case True:
+            rest = {key: value for key, value in raw.items() if key != "enabled"}
+        case False:
+            return _Why("Codex does not start it, because it is not enabled")
+        case _:
+            return _Why("its `enabled` is no boolean")
+    match rest.get("cwd", Unstated()):
+        case Unstated():
+            return rest
+        case str() as cwd:
+            if cwd.startswith("/") or cwd.split("/")[0] == "~":
+                return _Why(f"its `cwd` {cwd!r} is no directory of the plugin")
+            return {**rest, "cwd": _directory(cwd.removeprefix("./").removesuffix("/"))}
+        case _:
+            return _Why("its `cwd` is no text")
+
+
+def _pi(_name: str, raw: JsonObject) -> JsonObject | _Why:
+    match raw.get("cwd", Unstated()):
+        case Unstated():
+            return raw
+        case str() as cwd if cwd == _PI_ROOT or cwd.startswith(_PI_ROOT + "/"):
+            return {**raw, "cwd": _directory(cwd.removeprefix(_PI_ROOT).removeprefix("/"))}
+        case _:
+            return _Why("its `cwd` is no directory of the plugin")
+
+
+def _directory(path: str) -> JsonObject:
+    if path in {"", "."}:
+        return {"type": DirectoryType.PLUGIN_ROOT.value}
+    return {"type": DirectoryType.INSIDE.value, "path": path}

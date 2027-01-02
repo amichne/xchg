@@ -1,0 +1,33 @@
+{
+  "note": "kept for people",
+  "mcpServers": {
+    "review-index": {
+      "command": "./bin/index-server",
+      "args": [
+        "--data=./data",
+        "$HOME"
+      ],
+      "env": {
+        "INDEX_MODE": "!fast",
+        "INDEX_PRICE": "$5"
+      },
+      "cwd": "."
+    },
+    "tracker": {
+      "url": "https://example.com/mcp",
+      "http_headers": {
+        "X-Team": "tools"
+      }
+    },
+    "with-token": {
+      "url": "https://example.com/private",
+      "bearer_token_env_var": "INDEX_TOKEN"
+    },
+    "in.house": {
+      "command": "in-house"
+    },
+    "signed": {
+      "url": "https://example.com/signed"
+    }
+  }
+}

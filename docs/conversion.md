@@ -39,6 +39,10 @@ Runs cover hooks only, so a tree with a skill or an agent is never `VALIDATED`.
 xchg gets the record of these runs from GitHub at most once a day, or once an hour for a version that it does not
 know. It asks each time while a copy on your machine is unreadable. Without a network it takes the last copy, and the next command tries again. `hostRecord` in the output says which record answered and how old it is.
 
+`bin/xchg hosts` lists each version in that record, with the result of each test case. It says nothing
+about your result: only `--host-version` compares it with the cases. "Ask for a host version" in
+[evaluation.md](evaluation.md) explains each result.
+
 The record has no runs yet. Each version is `UNVERIFIED` today, and `--require-validated` always refuses.
 
 ## Skills
@@ -99,8 +103,10 @@ new host would start to run it. Move or delete the file.
 
 ## MCP servers, commands, and other files
 
-Claude, Codex, and Copilot load MCP servers from a plugin. On Amp and Pi, add the server to the host configuration yourself.
-xchg writes each server in the form that the new host starts. These things can change:
+Claude, Codex, and Copilot load MCP servers from a plugin. On Pi, the extension from xchg starts them. On Amp, add the server to the
+host configuration yourself.
+
+Among Claude, Codex, and Copilot, xchg writes each server in the form that the new host starts. These things can change:
 
 - **The directory.** A server that is a file of a Claude plugin starts in the directory of the plugin on Codex, and not
   in the directory where you work. Give such a server its work directory in another way.
@@ -111,6 +117,22 @@ xchg writes each server in the form that the new host starts. These things can c
 - **Other fields**, such as a timeout or a list of permitted tools, are lost.
 
 A server that cannot run as you wrote it is `DROPPED`, and the finding says why. The other servers of the file stay.
+
+Pi does not get a server when it cannot start it as the first host does. A `DROPPED` finding then names the server and the
+reason. The usual reasons are:
+
+- The server uses a variable such as `${API_TOKEN}`. Add that server to the `mcp.json` of Pi.
+- A command or an argument has a `$NAME` that only one of the two hosts sets. State a value that is no secret in
+  `env` of the server. Add a server with a secret to the `mcp.json` of Pi.
+- The server uses the SSE transport.
+- The name of the server has a character other than a letter, a digit, `_`, or `-`.
+- The plugin is from Copilot. xchg cannot give its servers to Pi yet.
+- A Claude plugin states the server in `plugin.json` or in the catalog. Move it to `.mcp.json`.
+
+Claude, Codex, and Copilot read different fields of a server. From a Pi package, each of them gets the fields that it reads, or a
+finding that names the server it cannot start.
+
+A child of `pi-subagents` gets the tools that its agent lists. The built-in `worker` lists none of an MCP server.
 
 Codex and Copilot take one MCP file. When `plugin.json` of Claude names a second one beside `.mcp.json`, their `.mcp.json` gets
 the servers of both, and a finding says so.
