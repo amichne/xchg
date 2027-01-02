@@ -1,0 +1,14 @@
+{
+  "name": "servers-pi-kit",
+  "version": "1.0.0",
+  "description": "Servers in each form.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [],
+    "extensions": []
+  }
+}

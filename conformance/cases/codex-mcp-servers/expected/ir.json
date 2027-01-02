@@ -1,0 +1,58 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 9,
+  "origin": "codex",
+  "name": "servers",
+  "extensions": {
+    "codex": {
+      "marketplace": {
+        "interface": {
+          "displayName": "Servers"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".agents/plugins/kit"
+      },
+      "version": "1.0.0",
+      "description": "Servers in each form.",
+      "presentation": {
+        "displayName": "Kit",
+        "category": "Engineering"
+      },
+      "components": [
+        {
+          "kind": "MCP",
+          "name": "mcp",
+          "path": "servers.json"
+        }
+      ],
+      "extensions": {
+        "codex": {
+          "entry": {
+            "policy": {
+              "installation": "AVAILABLE",
+              "authentication": "ON_INSTALL"
+            },
+            "category": "Engineering"
+          },
+          "manifest": {
+            "interface": {
+              "shortDescription": "Servers in each form.",
+              "longDescription": "Servers in each form.",
+              "developerName": "Example",
+              "capabilities": [
+                "Read"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

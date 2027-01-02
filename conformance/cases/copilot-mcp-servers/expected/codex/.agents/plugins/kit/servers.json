@@ -1,0 +1,37 @@
+{
+  "mcpServers": {
+    "root": {
+      "command": "./bin/serve",
+      "args": [
+        "./data"
+      ],
+      "cwd": "."
+    },
+    "below": {
+      "command": "./serve",
+      "args": [
+        "../data"
+      ],
+      "cwd": "./bin"
+    },
+    "session": {
+      "command": "npx",
+      "args": [
+        "example"
+      ]
+    },
+    "off": {
+      "command": "npx",
+      "args": [
+        "example"
+      ],
+      "enabled": false
+    },
+    "remote": {
+      "url": "https://mcp.example.com/mcp",
+      "env_http_headers": {
+        "X-Team": "TEAM"
+      }
+    }
+  }
+}

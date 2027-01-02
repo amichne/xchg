@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/record.sh\" session-start",
+        "timeoutSec": 30
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/served.sh\" below-in-plugin/servers-with-data",
+        "timeoutSec": 30
+      },
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/served.sh\" root-in-plugin-with-data",
+        "timeoutSec": 30
+      },
+      {
+        "type": "command",
+        "bash": "\"$PLUGIN_ROOT/hooks/served.sh\" plain-in-session",
+        "timeoutSec": 30
+      }
+    ]
+  }
+}

@@ -19,7 +19,8 @@ from xchg import ir
 from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.hosts.base import CONVENTIONS, hook_components
-from xchg.jsonvalue import Rejected
+from xchg.jsonvalue import Rejected, dumps
+from xchg.mcpservers import ServerFile, Written, read, write
 from xchg.nativehooks import Feature, HookHost, Unmodeled, parse
 from xchg.paths import Memory, PluginPath, plugin_path
 
@@ -550,13 +551,12 @@ def test_a_file_that_two_components_name_is_translated_once(
 
 
 SERVERS = [(HookHost.CLAUDE, HookHost.CODEX), (HookHost.CODEX, HookHost.CLAUDE)]
-"""The hosts whose manifest can name an MCP file."""
+"""Two hosts that state a server of the plugin in different forms."""
 
 
 def shared(root: Path, origin: HookHost, hooks: JsonObject) -> ir.Marketplace:
     """A plugin whose `kit.json` is its hook file and its MCP file."""
-    servers: Json = {"s": {"command": ROOTED[origin]}}
-    _ = kit(root, origin, {"kit.json": {**hooks, "mcpServers": servers}}, "kit.json")
+    _ = kit(root, origin, {"kit.json": {**hooks, **served(origin)}}, "kit.json")
     manifest = root / PLUGIN[origin].format("kit") / MANIFEST[origin]
     fields = {**json.loads(manifest.read_bytes()), "mcpServers": "./kit.json"}
     _ = manifest.write_text(json.dumps(fields))
@@ -570,15 +570,14 @@ def test_a_file_that_is_also_the_mcp_file_holds_the_hook_and_the_servers(
     source = shared(tmp_path, origin, document(origin, ROOTED[origin]))
     projection = HOSTS[target].project(source, tmp_path)
     assert absent(projection, target) == []
-    servers: Json = {"s": {"command": ROOTED[target]}}
-    expected = document(target, ROOTED[target], mcpServers=servers)
+    expected = document(target, ROOTED[target], **converted(origin, target))
     assert registered(projection, target) == [expected]
     manifest = json.loads(files(projection, target, "kit")[MANIFEST[target]])
     assert manifest["mcpServers"] == "./kit.json"
     root = f"{ROOTED[origin].removesuffix('/a.sh')} -> {ROOTED[target].removesuffix('/a.sh')}"
-    assert [(f.code.value, f.detail) for f in projection.findings if "kit.json" in f.subject] == [
-        ("REWRITTEN", f"{root}; target expansion is unverified")
-    ]
+    found = [(f.code.value, f.detail) for f in projection.findings if f.subject == "kit.json"]
+    assert ("REWRITTEN", f"{root}; target expansion is unverified") in found
+    assert [detail for _, detail in found if target.value in detail] != []
 
 
 @pytest.mark.parametrize(("origin", "target"), SERVERS)
@@ -590,7 +589,7 @@ def test_a_shared_file_without_a_kept_hook_stays_for_the_other_component(
     assert absent(projection, target) == []
     assert registered(projection, target) == []
     held = json.loads(files(projection, target, "kit")["kit.json"])
-    assert held == {"hooks": {}, "mcpServers": {"s": {"command": ROOTED[target]}}}
+    assert held == {"hooks": {}, **converted(origin, target)}
     dropped = [f.subject for f in projection.findings if f.code is Code.DROPPED]
     assert [subject for subject in dropped if "kit.json" in subject] == ["kit.json:SessionEnd[0]"]
 
@@ -664,8 +663,27 @@ def with_component(source: ir.Marketplace, component: ir.Component) -> ir.Market
 
 
 def rooted(host: HookHost) -> JsonObject:
-    """A field that belongs to no hook, with the root variable of a host."""
-    return {"mcpServers": {"s": {"command": ROOTED[host]}}}
+    """A field that belongs to no hook and no server, with the root variable of a host."""
+    return {"data": {"s": {"command": ROOTED[host]}}}
+
+
+def served(host: HookHost) -> JsonObject:
+    """The field for the servers in the form of one host. One is a program of the plugin."""
+    match host:
+        case HookHost.CLAUDE | HookHost.COPILOT:
+            return {"mcpServers": {"s": {"command": ROOTED[host]}}}
+        case HookHost.CODEX:
+            return {"mcpServers": {"s": {"command": "./a.sh", "cwd": "."}}}
+
+
+def converted(origin: HookHost, target: HookHost) -> JsonObject:
+    """The servers of `served` for another host. `test_mcp_servers` has the rule itself."""
+    found = read(origin, dumps(served(origin)), "kit.json")
+    assert isinstance(found, ServerFile)
+    (server,) = found.servers
+    stated = write(origin, target, server)
+    assert isinstance(stated, Written)
+    return {"mcpServers": {"s": stated.entry}}
 
 
 @dataclass(frozen=True, slots=True)
@@ -724,7 +742,7 @@ def test_a_field_of_a_shared_file_is_kept_under_its_rewritten_name(
     value: Json = {"a": 1}
     source = shared(tmp_path, origin, {**document(origin, "true"), names[origin]: value})
     projection = HOSTS[target].project(source, tmp_path)
-    expected = document(target, "true", **rooted(target), **{written: value})
+    expected = document(target, "true", **converted(origin, target), **{written: value})
     assert registered(projection, target) == [expected]
 
 

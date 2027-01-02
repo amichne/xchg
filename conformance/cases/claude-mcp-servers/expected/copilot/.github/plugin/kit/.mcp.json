@@ -1,0 +1,66 @@
+{
+  "mcpServers": {
+    "program": {
+      "command": "${PLUGIN_ROOT}/bin/serve",
+      "args": [
+        "--data=${PLUGIN_ROOT}/data"
+      ],
+      "env": {
+        "CONFIG": "${PLUGIN_ROOT}/config.json",
+        "TOKEN": "${TOKEN}",
+        "MODE": "fast"
+      },
+      "cwd": "."
+    },
+    "packaged": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "example-server",
+        "."
+      ],
+      "cwd": "."
+    },
+    "parts-lost": {
+      "command": "npx",
+      "args": [
+        "example"
+      ],
+      "env": {
+        "LEVEL": "${LEVEL:-low}",
+        "OTHER": "${TOKEN}"
+      },
+      "cwd": "."
+    },
+    "home": {
+      "command": "npx",
+      "args": [
+        "example",
+        "${HOME}/notes"
+      ],
+      "cwd": "."
+    },
+    "shell": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec example \"$HOME\""
+      ],
+      "cwd": "."
+    },
+    "remote": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${TOKEN}",
+        "X-Team": "${TEAM}",
+        "X-Kind": "kit",
+        "X-Both": "kit ${TEAM}"
+      }
+    },
+    "events": {
+      "type": "sse",
+      "url": "https://mcp.example.com/sse"
+    }
+  }
+}

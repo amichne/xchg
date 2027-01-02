@@ -1,0 +1,17 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "servers",
+  "plugins": [
+    {
+      "name": "kit",
+      "path": ".pi/servers/kit",
+      "files": {
+        ".mcp.json": "sha256:bb62b23129e10caefb882523174c226212f8d5689428505290904b02d277ed58",
+        "package.json": "sha256:10e8a7655d3a132e54428272fd1bfdce3ca09f6e7b7e0ad7b475502d9b35395a"
+      },
+      "executables": []
+    }
+  ]
+}

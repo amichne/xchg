@@ -1,0 +1,20 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Amp catalogs have no such field"
+  },
+  {
+    "plugin": "kit",
+    "code": "REFERENCE_ONLY",
+    "subject": ".mcp.json",
+    "detail": "Amp bundles do not register MCP components"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "${CLAUDE_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified"
+  }
+]

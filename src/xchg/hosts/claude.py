@@ -328,6 +328,7 @@ class Claude:
         files = payload.files
         stored = tuple(files)
         hooks = self._hooks(build, plugin, payload, entry)
+        build.write_servers(plugin, payload)
         for key, file in files.items():
             build.put(place, key, file)
 

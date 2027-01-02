@@ -1,0 +1,73 @@
+{
+  "mcpServers": {
+    "program": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/serve",
+      "args": [
+        "--data=${CLAUDE_PLUGIN_ROOT}/data"
+      ],
+      "env": {
+        "CONFIG": "${CLAUDE_PLUGIN_ROOT}/config.json",
+        "TOKEN": "${TOKEN}",
+        "MODE": "fast"
+      }
+    },
+    "packaged": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "example-server",
+        "."
+      ]
+    },
+    "parts-lost": {
+      "command": "npx",
+      "args": [
+        "example"
+      ],
+      "env": {
+        "LEVEL": "${LEVEL:-low}",
+        "OTHER": "${TOKEN}"
+      },
+      "timeout": 5000
+    },
+    "home": {
+      "command": "npx",
+      "args": [
+        "example",
+        "${HOME}/notes"
+      ]
+    },
+    "project": {
+      "command": "npx",
+      "args": [
+        "example",
+        "${CLAUDE_PROJECT_DIR}"
+      ]
+    },
+    "shell": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec example \"$HOME\""
+      ]
+    },
+    "remote": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${TOKEN}",
+        "X-Team": "${TEAM}",
+        "X-Kind": "kit",
+        "X-Both": "kit ${TEAM}"
+      }
+    },
+    "events": {
+      "type": "sse",
+      "url": "https://mcp.example.com/sse"
+    },
+    "no type": {
+      "url": "https://mcp.example.com/mcp"
+    }
+  }
+}

@@ -126,6 +126,16 @@ from xchg.jsonvalue import (
 )
 from xchg.layout import LAYOUTS
 from xchg.lock import EXECUTABLE
+from xchg.mcpservers import (
+    SERVERS,
+    LeftOut,
+    NoServerFile,
+    ServerFile,
+    Written,
+    passes,
+)
+from xchg.mcpservers import read as read_servers
+from xchg.mcpservers import write as write_server
 from xchg.nativehooks import HookHost, NotNormal, normal_form
 from xchg.paths import (
     SKIPPED,
@@ -395,6 +405,15 @@ class ServedHooks:
 
 
 @dataclass(frozen=True, slots=True)
+class SourceServers:
+    """The servers that the origin starts from the file of one MCP component."""
+
+    path: str
+    route: HookRoute
+    found: ServerFile | NoServerFile
+
+
+@dataclass(frozen=True, slots=True)
 class ServedPayload:
     """The files of one plugin for a target whose extension of xchg runs the hooks."""
 
@@ -410,6 +429,8 @@ class Payload:
     files: dict[str, File]
     """The host module and `Builder.register_hooks` still change these."""
     hooks: AuthoredHooks | DirectHooks
+    servers: tuple[SourceServers, ...]
+    """What `Builder.write_servers` states anew. Empty when the payload has them already."""
     agents: Mapping[str, Fate]
     """What the target does with each agent, by its path. Empty for a target without agent files."""
 
@@ -729,14 +750,16 @@ class Builder:
 
     def unpack(self, market: Marketplace, plugin: Plugin, root: Path, named: Named) -> Payload:
         """The payload of a target. `register_hooks` takes it and translates its hook files."""
-        files, hooks, agents = self._unpacked(market, plugin, root, named, self._authored_hooks)
-        return Payload(files, hooks, agents)
+        files, hooks, servers, agents = self._unpacked(
+            market, plugin, root, named, self._authored_hooks
+        )
+        return Payload(files, hooks, servers, agents)
 
     def unpack_served(
         self, market: Marketplace, plugin: Plugin, root: Path, named: Named
     ) -> ServedPayload:
         """The payload of a target whose extension of xchg runs the hooks. See `serve_hooks`."""
-        files, hooks, _ = self._unpacked(market, plugin, root, named, self._served_hooks)
+        files, hooks, _, _ = self._unpacked(market, plugin, root, named, self._served_hooks)
         return ServedPayload(files, hooks)
 
     def _unpacked[H: AuthoredHooks | DirectHooks | ServedHooks](
@@ -748,7 +771,7 @@ class Builder:
         stated_hooks: Callable[
             [Plugin, Convention, Sequence[SourceBindings], Mapping[str, File]], H
         ],
-    ) -> tuple[dict[str, File], H, Mapping[str, Fate]]:
+    ) -> tuple[dict[str, File], H, tuple[SourceServers, ...], Mapping[str, Fate]]:
         """Return the plugin's files with origin-owned manifests removed and roots translated.
 
         `stated_hooks` takes the hooks before any step changes a file.
@@ -790,6 +813,7 @@ class Builder:
                 )
         marked = self._read_agents(plugin, origin, result)
         hooks = stated_hooks(plugin, origin, bound, tree)
+        servers = self._source_servers(plugin, origin, tree)
         if origin != self.target:
             self._follow_target(plugin, origin, hooks, result)
         stored = self._found_by_target(plugin, origin, named, result)
@@ -804,7 +828,7 @@ class Builder:
         self._note_unlisted(plugin, result)
         self._note_hidden_hooks(plugin, result)
         self._note_events_of_origin(plugin, tree, bound)
-        return result, hooks, agents
+        return result, hooks, servers, agents
 
     def _note_other_files(self, plugin: Plugin) -> None:
         """Report each support file that the IR gives to another host."""
@@ -1734,11 +1758,16 @@ class Builder:
             return OwnFile(mode)
         origin, where = CONVENTIONS[self.market.origin], f"{plugin.name}: {path}"
         before = without(obj(load(source.data, where), where), _own_fields(origin.hooks))
-        spelled = _respelled_object(before, lambda text: self._with_root(origin, text))
+        # `write_servers` states the servers later, from what the author wrote.
+        routed = isinstance(hook_route(origin, self.target), HookRoute)
+        named = routed and any(mcp.path == path for mcp in plugin.of(Mcp))
+        servers: JsonObject = {SERVERS: before[SERVERS]} if named and SERVERS in before else {}
+        others = without(before, servers.keys())
+        spelled = _respelled_object(others, lambda text: self._with_root(origin, text))
         after = _without_collision(spelled, where)
-        if after != before:
+        if after != others:
             self._note_root(plugin, path, origin.root_name)
-        return SharedFile(after, mode)
+        return SharedFile({**after, **servers}, mode)
 
     def _shared(self, plugin: Plugin, path: str) -> bool:
         """Whether something else than a hook component names a file, or a directory that holds it."""
@@ -1876,19 +1905,87 @@ class Builder:
         hooks: AuthoredHooks | DirectHooks | ServedHooks,
         result: dict[str, File],
     ) -> None:
-        """Rewrite each MCP file that is no hook file, and hook files that have no `HookRoute`.
+        """Rewrite each MCP file that the target does not read, and hook files without a `HookRoute`.
 
-        `register_hooks` rewrites a hook file that has one, whatever else names it, and
-        `serve_hooks` one that an extension serves.
+        `register_hooks` rewrites a hook file that has one, whatever else names it, `write_servers`
+        the servers of an MCP file, and `serve_hooks` a hook file that an extension serves.
         """
         match hooks:
-            case AuthoredHooks(sources=sources) | ServedHooks(sources=sources):
+            case AuthoredHooks():
+                pass
+            case ServedHooks(sources=sources):
                 translated = {source.path for source in sources}
                 servers = [mcp for mcp in plugin.of(Mcp) if mcp.path not in translated]
                 self._rebase(plugin, origin, servers, result)
             case DirectHooks():
                 self._rebase(plugin, origin, (*plugin.of(Mcp), *plugin.of(Hooks)), result)
                 self._translate_hooks(plugin, origin, result)
+
+    def _source_servers(
+        self, plugin: Plugin, origin: Convention, tree: Mapping[str, File]
+    ) -> tuple[SourceServers, ...]:
+        """The servers of each MCP file, before any step changes it."""
+        match hook_route(origin, self.target):
+            case NoRoute():
+                return ()
+            case HookRoute() as route:
+                return tuple(
+                    SourceServers(
+                        path,
+                        route,
+                        read_servers(
+                            route.source,
+                            component_file(tree, component, plugin.name).data,
+                            f"{plugin.name}: {path}",
+                        ),
+                    )
+                    for path, component in {mcp.path: mcp for mcp in plugin.of(Mcp)}.items()
+                )
+
+    def write_servers(self, plugin: Plugin, payload: Payload) -> None:
+        """State the servers of each MCP file for the target, and report what differs there.
+
+        A file stays as it is when each of its servers has one form on both hosts.
+
+        `register_hooks` comes first, because it writes a file that holds hooks and servers.
+        """
+        for source in payload.servers:
+            file = payload.files[source.path]
+            match source.found:
+                case NoServerFile(reason=reason):
+                    self.note(plugin.name, Code.DROPPED, source.path, f"No host reads it: {reason}")
+                    hooks = source.path in hook_paths(plugin)
+                    held = obj(load(file.data, source.path), source.path) if hooks else {}
+                    payload.files[source.path] = File(dumps({**held, SERVERS: {}}), file.mode)
+                case ServerFile() as found:
+                    self._write_servers(plugin, source, found, payload.files)
+
+    def _write_servers(
+        self, plugin: Plugin, source: SourceServers, found: ServerFile, files: dict[str, File]
+    ) -> None:
+        path, target = source.path, source.route.target
+        entries: JsonObject = {}
+        for server in found.servers:
+            subject = f"{path}:{server.name}"
+            match write_server(source.route.source, target, server):
+                case LeftOut(reason=reason):
+                    detail = f"The server is not in the output: {reason}"
+                    self.note(plugin.name, Code.DROPPED, subject, detail)
+                case Written(entry=entry, lost=lost, changed=changed):
+                    entries[server.name] = entry
+                    for part in lost:
+                        self.note(plugin.name, Code.DROPPED, subject, part)
+                    for part in changed:
+                        self.note(plugin.name, Code.REWRITTEN, subject, part)
+        before = obj(load(files[path].data, path), path)
+        kept = without(before, {SERVERS, *(server.name for server in found.servers)})
+        after: JsonObject = {**kept, SERVERS: entries}
+        said = passes(target, entries)
+        if after != before and (found.servers or SERVERS in before):
+            files[path] = File(dumps(after), files[path].mode)
+            said = (f"States the servers in the form of {target.value}", *said)
+        if said:
+            self.note(plugin.name, Code.REWRITTEN, path, "; ".join(said))
 
     def _translate_hooks(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
         """Convert each hook file in place for a pair of hosts that has no `HookRoute`."""

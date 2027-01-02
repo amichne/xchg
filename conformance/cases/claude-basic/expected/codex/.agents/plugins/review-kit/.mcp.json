@@ -1,8 +1,11 @@
 {
   "mcpServers": {
     "review-index": {
-      "command": "${PLUGIN_ROOT}/bin/index-server",
-      "args": ["--stdio"]
+      "command": "./bin/index-server",
+      "args": [
+        "--stdio"
+      ],
+      "cwd": "."
     }
   }
 }

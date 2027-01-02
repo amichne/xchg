@@ -1,0 +1,94 @@
+{
+  "origin": "claude",
+  "targets": [
+    "codex",
+    "copilot"
+  ],
+  "session": {
+    "type": "TEXT"
+  },
+  "expected": {
+    "claude": [
+      {
+        "event": "SESSION_START",
+        "marker": "session-start"
+      },
+      {
+        "event": "STOP",
+        "marker": "program-in-session-with-data"
+      },
+      {
+        "event": "STOP",
+        "marker": "plain-in-session"
+      }
+    ],
+    "codex": [
+      {
+        "event": "SESSION_START",
+        "marker": "session-start"
+      },
+      {
+        "event": "STOP",
+        "marker": "program-in-plugin-with-data"
+      },
+      {
+        "event": "STOP",
+        "marker": "plain-in-session"
+      }
+    ],
+    "copilot": [
+      {
+        "event": "SESSION_START",
+        "marker": "session-start"
+      },
+      {
+        "event": "STOP",
+        "marker": "program-in-session-with-data"
+      },
+      {
+        "event": "STOP",
+        "marker": "plain-in-session"
+      }
+    ]
+  },
+  "differences": [
+    {
+      "target": "codex",
+      "side": "ORIGIN_ONLY",
+      "run": {
+        "event": "STOP",
+        "marker": "program-in-session-with-data"
+      },
+      "finding": {
+        "plugin": "review-kit",
+        "code": "REWRITTEN",
+        "subject": ".mcp.json:program"
+      }
+    },
+    {
+      "target": "codex",
+      "side": "TARGET_ONLY",
+      "run": {
+        "event": "STOP",
+        "marker": "program-in-plugin-with-data"
+      },
+      "finding": {
+        "plugin": "review-kit",
+        "code": "REWRITTEN",
+        "subject": ".mcp.json:program"
+      }
+    }
+  ],
+  "proves": {
+    "claude": [
+      "HOOKS_DEFAULT_PLACE"
+    ],
+    "codex": [
+      "HOOKS_DEFAULT_PLACE_NAMED"
+    ],
+    "copilot": [
+      "HOOKS_DEFAULT_PLACE_NAMED",
+      "HOOKS_SNAKE_CASE_EVENTS"
+    ]
+  }
+}

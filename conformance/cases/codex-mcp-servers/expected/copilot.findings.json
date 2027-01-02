@@ -1,0 +1,50 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Copilot catalogs name an owner; used the name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "codex.marketplace.interface",
+    "detail": "No copilot field holds this codex value"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.policy",
+    "detail": "No copilot field holds this codex value"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "codex.manifest.interface",
+    "detail": "No copilot field holds this codex value"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "presentation.displayName",
+    "detail": "No copilot field holds this value"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "servers.json:outside",
+    "detail": "The server is not in the output: its cwd /opt/example is not in the plugin"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "servers.json:packaged",
+    "detail": "xchg does not model the field startup_timeout_sec"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "servers.json",
+    "detail": "States the servers in the form of copilot"
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "name": "servers",
+  "owner": {
+    "name": "Example"
+  },
+  "plugins": [
+    {
+      "name": "kit",
+      "source": "./plugins/kit",
+      "description": "Servers in each form."
+    }
+  ]
+}

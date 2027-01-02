@@ -1,0 +1,38 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "codex.marketplace.interface",
+    "detail": "No amp field holds this codex value"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.policy",
+    "detail": "No amp field holds this codex value"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "codex.manifest.interface",
+    "detail": "No amp field holds this codex value"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "presentation.category",
+    "detail": "No amp field holds this value"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "presentation.displayName",
+    "detail": "No amp field holds this value"
+  },
+  {
+    "plugin": "kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "servers.json",
+    "detail": "Amp bundles do not register MCP components"
+  }
+]

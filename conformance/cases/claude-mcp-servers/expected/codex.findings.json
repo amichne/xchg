@@ -1,0 +1,98 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "interface.displayName",
+    "detail": "Title-cased marketplace name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Codex marketplaces have no such field"
+  },
+  {
+    "plugin": "kit",
+    "code": "DERIVED",
+    "subject": "entry.category",
+    "detail": "Productivity"
+  },
+  {
+    "plugin": "kit",
+    "code": "DERIVED",
+    "subject": "entry.policy",
+    "detail": "Codex default policy"
+  },
+  {
+    "plugin": "kit",
+    "code": "DERIVED",
+    "subject": "manifest.interface",
+    "detail": "From shared metadata"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:events",
+    "detail": "The server is not in the output: Codex does not open an sse server"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:home",
+    "detail": "The server is not in the output: Codex does not expand ${HOME}"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:no type",
+    "detail": "The server is not in the output: no type has a URL without a type, which Claude does not open"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:parts-lost",
+    "detail": "env LEVEL: Codex does not expand ${LEVEL:-low}"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:parts-lost",
+    "detail": "env OTHER: Codex does not expand ${TOKEN}"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:parts-lost",
+    "detail": "xchg does not model the field timeout"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:project",
+    "detail": "The server is not in the output: only Claude sets CLAUDE_PROJECT_DIR"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:remote",
+    "detail": "header X-Both: Codex does not expand ${TEAM}"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "States the servers in the form of codex; Codex passes a server only a few variables, such as HOME and PATH, and those that it names"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json:program",
+    "detail": "The path of the plugin in its arguments or its environment is now relative to the directory where the server starts, so it is wrong in another directory"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json:program",
+    "detail": "The server starts in the directory of the plugin and not in the one of the session, because Codex gives a server the files of its plugin in no other way"
+  }
+]

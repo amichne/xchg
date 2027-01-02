@@ -1,0 +1,35 @@
+{
+  "mcpServers": {
+    "root": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "cd \"$CLAUDE_PLUGIN_ROOT\" && exec \"$0\" \"$@\"",
+        "${CLAUDE_PLUGIN_ROOT}/bin/serve",
+        "${CLAUDE_PLUGIN_ROOT}/data"
+      ]
+    },
+    "below": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "cd \"$CLAUDE_PLUGIN_ROOT\"/bin && exec \"$0\" \"$@\"",
+        "./serve",
+        "${CLAUDE_PLUGIN_ROOT}/data"
+      ]
+    },
+    "session": {
+      "command": "npx",
+      "args": [
+        "example"
+      ]
+    },
+    "remote": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": {
+        "X-Team": "${TEAM}"
+      }
+    }
+  }
+}

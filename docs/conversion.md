@@ -93,11 +93,22 @@ new host would start to run it. Move or delete the file.
 
 ## MCP servers, commands, and other files
 
-Claude and Codex load MCP servers from a plugin. On the other hosts, add the server to the host configuration yourself.
+Claude, Codex, and Copilot load MCP servers from a plugin. On Amp and Pi, add the server to the host configuration yourself.
+xchg writes each server in the form that the new host starts. These things can change:
+
+- **The directory.** A server that is a file of a Claude plugin starts in the directory of the plugin on Codex, and not
+  in the directory where you work. Give such a server its work directory in another way.
+- **The environment.** Codex passes a server only a few variables, such as `HOME` and `PATH`. If your server needs
+  another one, name it: `"env": {"TOKEN": "${TOKEN}"}`. xchg then tells Codex to pass it.
+- **A variable in an argument or a URL.** Codex replaces none, so a server with `${HOME}/notes` as an argument is not in the output.
+- **A server that is off.** Claude has no field for it, so the server is not in the output for Claude.
+- **Other fields**, such as a timeout or a list of permitted tools, are lost.
+
+A server that cannot run as you wrote it is `DROPPED`, and the finding says why. The other servers of the file stay.
+
 Claude loads commands, and Pi gets each one as a prompt. To reach every host, write a skill in place of a command.
 
-xchg changes the plugin root variable for the new host, such as `${CLAUDE_PLUGIN_ROOT}` to `${PLUGIN_ROOT}`.
-No run has shown that each host expands the variable in every file. Test a command that uses it.
+In a hook, xchg changes the plugin root variable for the new host, such as `${CLAUDE_PLUGIN_ROOT}` to `${PLUGIN_ROOT}`.
 
 Each other file is copied without a change.
 

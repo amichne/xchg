@@ -1,0 +1,40 @@
+{
+  "mcpServers": {
+    "below": {
+      "command": "./serve",
+      "args": [
+        "below"
+      ],
+      "cwd": "./servers",
+      "env": {
+        "DATA": "./data.txt"
+      },
+      "env_vars": [
+        "XCHG_LIVE_LOG"
+      ]
+    },
+    "root": {
+      "command": "./servers/serve",
+      "args": [
+        "root"
+      ],
+      "cwd": ".",
+      "env": {
+        "DATA": "servers/data.txt"
+      },
+      "env_vars": [
+        "XCHG_LIVE_LOG"
+      ]
+    },
+    "plain": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "basename \"`pwd`\" | sed \"s/work/plain-in-session/\" >> \"`printenv XCHG_LIVE_LOG`.served\"; cat"
+      ],
+      "env_vars": [
+        "XCHG_LIVE_LOG"
+      ]
+    }
+  }
+}

@@ -26,21 +26,28 @@ if TYPE_CHECKING:
 CLAUDE, CODEX, _ = HookHost
 HOOK: JsonObject = document(CODEX, "true")
 ROOTS = "'$PLUGIN_ROOT' and '${PLUGIN_ROOT}' both become '${CLAUDE_PLUGIN_ROOT}'"
+TO_PI = "'$CLAUDE_PLUGIN_ROOT' and '${CLAUDE_PLUGIN_ROOT}' both become '${PLUGIN_ROOT}'"
 
 
 def with_mcp(root: Path, data: bytes) -> ir.Marketplace:
-    """A Codex plugin whose `servers.json` holds these bytes, and only an MCP component names it."""
-    source = with_component(kit(root, CODEX, {}), ir.Mcp("mcp", "servers.json"))
-    _ = (root / PLUGIN[CODEX].format("kit") / "servers.json").write_bytes(data)
+    """A Claude plugin whose `servers.json` holds these bytes, and only an MCP component names it.
+
+    Pi reads no MCP file, so it gets a copy with its own root variable. `test_mcp_servers.py` has the
+    rule for a target that starts the servers.
+    """
+    source = with_component(kit(root, CLAUDE, {}), ir.Mcp("mcp", "servers.json"))
+    _ = (root / PLUGIN[CLAUDE].format("kit") / "servers.json").write_bytes(data)
     return source
 
 
 def mcp_file(root: Path, data: bytes) -> bytes:
-    """What Claude gets for these bytes."""
-    return files(HOSTS["claude"].project(with_mcp(root, data), root), CLAUDE, "kit")["servers.json"]
+    """What Pi gets for these bytes."""
+    projection = HOSTS["pi"].project(with_mcp(root, data), root)
+    (written,) = (f.data for path, f in projection.files.items() if path.endswith("/servers.json"))
+    return written
 
 
-def refusal(source: ir.Marketplace, target: HookHost, root: Path) -> tuple[str, str]:
+def refusal(source: ir.Marketplace, target: str, root: Path) -> tuple[str, str]:
     with pytest.raises(Rejected) as outcome:
         _ = HOSTS[target].project(source, root)
     return outcome.value.code, outcome.value.message
@@ -62,10 +69,14 @@ def test_a_source_file_beside_a_merged_document_cannot_hold_one_name_twice(tmp_p
 @pytest.mark.parametrize(
     ("value", "names"),
     [
-        ({"$PLUGIN_ROOT": 1, "${PLUGIN_ROOT}": 2}, ROOTS),
+        ({"$CLAUDE_PLUGIN_ROOT": 1, "${CLAUDE_PLUGIN_ROOT}": 2}, TO_PI),
         (
-            {"mcpServers": {"s": {"args": [{"$PLUGIN_ROOT/a": 1, "${PLUGIN_ROOT}/a": 2}]}}},
-            "'$PLUGIN_ROOT/a' and '${PLUGIN_ROOT}/a' both become '${CLAUDE_PLUGIN_ROOT}/a'",
+            {
+                "mcpServers": {
+                    "s": {"args": [{"$CLAUDE_PLUGIN_ROOT/a": 1, "${CLAUDE_PLUGIN_ROOT}/a": 2}]}
+                }
+            },
+            "'$CLAUDE_PLUGIN_ROOT/a' and '${CLAUDE_PLUGIN_ROOT}/a' both become '${PLUGIN_ROOT}/a'",
         ),
     ],
     ids=["top", "nested"],
@@ -74,24 +85,24 @@ def test_a_file_that_only_an_mcp_component_names_cannot_hold_one_name_twice(
     value: Json, names: str, tmp_path: Path
 ) -> None:
     source = with_mcp(tmp_path, json.dumps(value).encode())
-    assert refusal(source, CLAUDE, tmp_path) == (
+    assert refusal(source, "pi", tmp_path) == (
         "OUTPUT_CONFLICT",
         f"kit: servers.json: the names {names}",
     )
 
 
 def test_an_escaped_name_collides_like_a_plain_one(tmp_path: Path) -> None:
-    source = with_mcp(tmp_path, rb'{"\u0024PLUGIN_ROOT": 1, "${PLUGIN_ROOT}": 2}')
-    assert refusal(source, CLAUDE, tmp_path)[1] == f"kit: servers.json: the names {ROOTS}"
+    source = with_mcp(tmp_path, rb'{"\u0024CLAUDE_PLUGIN_ROOT": 1, "${CLAUDE_PLUGIN_ROOT}": 2}')
+    assert refusal(source, "pi", tmp_path)[1] == f"kit: servers.json: the names {TO_PI}"
 
 
 def test_a_rewrite_changes_only_the_strings_that_name_the_variable(tmp_path: Path) -> None:
-    before = rb"""{ "$PLUGIN_ROOT/a" : 1.0,
-    "b":["${PLUGIN_ROOT}", "$PLUGIN_ROOT_DIR", "\u00e9\/", 1e2], "s": "\u0024PLUGIN_ROOT",
-      "w": "$PLUGIN_ROOT\u0061", "q": "\"$PLUGIN_ROOT/x\"" }"""
-    after = rb"""{ "${CLAUDE_PLUGIN_ROOT}/a" : 1.0,
-    "b":["${CLAUDE_PLUGIN_ROOT}", "$PLUGIN_ROOT_DIR", "\u00e9\/", 1e2], "s": "${CLAUDE_PLUGIN_ROOT}",
-      "w": "$PLUGIN_ROOT\u0061", "q": "\"${CLAUDE_PLUGIN_ROOT}/x\"" }"""
+    before = rb"""{ "$CLAUDE_PLUGIN_ROOT/a" : 1.0,
+    "b":["${CLAUDE_PLUGIN_ROOT}", "$CLAUDE_PLUGIN_ROOT_DIR", "\u00e9\/", 1e2], "s": "\u0024CLAUDE_PLUGIN_ROOT",
+      "w": "$CLAUDE_PLUGIN_ROOT\u0061", "q": "\"$CLAUDE_PLUGIN_ROOT/x\"" }"""
+    after = rb"""{ "${PLUGIN_ROOT}/a" : 1.0,
+    "b":["${PLUGIN_ROOT}", "$CLAUDE_PLUGIN_ROOT_DIR", "\u00e9\/", 1e2], "s": "${PLUGIN_ROOT}",
+      "w": "$CLAUDE_PLUGIN_ROOT\u0061", "q": "\"${PLUGIN_ROOT}/x\"" }"""
     assert mcp_file(tmp_path, before) == after
 
 
@@ -99,10 +110,10 @@ def test_a_rewrite_changes_only_the_strings_that_name_the_variable(tmp_path: Pat
     ("before", "after"),
     [
         (
-            b'// $PLUGIN_ROOT\n{"a": "$PLUGIN_ROOT",}',
-            b'// ${CLAUDE_PLUGIN_ROOT}\n{"a": "${CLAUDE_PLUGIN_ROOT}",}',
+            b'// $CLAUDE_PLUGIN_ROOT\n{"a": "$CLAUDE_PLUGIN_ROOT",}',
+            b'// ${PLUGIN_ROOT}\n{"a": "${PLUGIN_ROOT}",}',
         ),
-        (b"command = ${PLUGIN_ROOT}/a", b"command = ${CLAUDE_PLUGIN_ROOT}/a"),
+        (b"command = ${CLAUDE_PLUGIN_ROOT}/a", b"command = ${PLUGIN_ROOT}/a"),
         (b"{", b"{"),
     ],
     ids=["comments", "another language", "no variable"],
@@ -114,10 +125,10 @@ def test_an_mcp_file_that_is_no_json_is_rewritten_as_text(
 
 
 def test_a_name_that_the_source_holds_twice_fails_the_rewrite(tmp_path: Path) -> None:
-    source = with_mcp(tmp_path, b'{"$PLUGIN_ROOT": 1, "$PLUGIN_ROOT": 2}')
-    assert refusal(source, CLAUDE, tmp_path) == (
+    source = with_mcp(tmp_path, b'{"$CLAUDE_PLUGIN_ROOT": 1, "$CLAUDE_PLUGIN_ROOT": 2}')
+    assert refusal(source, "pi", tmp_path) == (
         "DUPLICATE_FIELD",
-        "kit: servers.json holds the field '$PLUGIN_ROOT' twice in one object",
+        "kit: servers.json holds the field '$CLAUDE_PLUGIN_ROOT' twice in one object",
     )
 
 
@@ -134,16 +145,16 @@ def test_a_file_without_the_variable_is_copied_also_when_xchg_does_not_read_it(
 @pytest.mark.parametrize(
     ("data", "code"),
     [
-        (b'[1e999, "$PLUGIN_ROOT"]', "NON_FINITE_NUMBER"),
-        (b'["$PLUGIN_ROOT", ' + DEEP + b"]", "NESTING_TOO_DEEP"),
-        (rb'["$PLUGIN_ROOT", "\ud800"]', "LONE_SURROGATE"),
+        (b'[1e999, "$CLAUDE_PLUGIN_ROOT"]', "NON_FINITE_NUMBER"),
+        (b'["$CLAUDE_PLUGIN_ROOT", ' + DEEP + b"]", "NESTING_TOO_DEEP"),
+        (rb'["$CLAUDE_PLUGIN_ROOT", "\ud800"]', "LONE_SURROGATE"),
     ],
     ids=["infinite", "deep", "half"],
 )
 def test_a_file_that_xchg_cannot_check_is_not_rewritten(
     data: bytes, code: str, tmp_path: Path
 ) -> None:
-    refused, message = refusal(with_mcp(tmp_path, data), CLAUDE, tmp_path)
+    refused, message = refusal(with_mcp(tmp_path, data), "pi", tmp_path)
     assert refused == code
     assert message.startswith("kit: servers.json ")
 
@@ -199,7 +210,8 @@ def projected(case: Path, target: str) -> tuple[ir.Marketplace, Projection] | No
 def copies(case: Path, target: str) -> dict[str, tuple[bytes, bytes, Convention]]:
     """Each hook and MCP file that a projection copies with another root variable.
 
-    For a pair of hosts with a route, a hook file is a copy only beside a merged document.
+    For a pair of hosts with a route, a hook file is a copy only beside a merged document, and an MCP
+    file never is.
     """
     result = projected(case, target)
     if result is None:
@@ -218,9 +230,12 @@ def copies(case: Path, target: str) -> dict[str, tuple[bytes, bytes, Convention]
         for plugin in source.plugins
         for authored in [stored(case / "input", plugin)]
         for component in (*plugin.of(ir.Hooks), *plugin.of(ir.Mcp))
-        if isinstance(component, ir.Mcp)
-        or not translated
-        or (registered[plugin.name] and component.path not in registered[plugin.name])
+        if not translated
+        or (
+            isinstance(component, ir.Hooks)
+            and registered[plugin.name]
+            and component.path not in registered[plugin.name]
+        )
         for path, file in projection.files.items()
         if path.endswith(f"/{plugin.name}/{component.path}")
     }
@@ -245,4 +260,4 @@ def test_the_cases_have_a_copied_file_with_the_variable_of_its_source() -> None:
         for before, after, origin in copies(case, target).values()
         if before != after
     }
-    assert {("claude", "codex"), ("claude", "copilot"), ("pi", "claude")} <= changed
+    assert {("claude", "copilot"), ("claude", "pi"), ("pi", "claude")} <= changed

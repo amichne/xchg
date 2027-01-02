@@ -9,7 +9,7 @@
       "path": ".agents/plugins/review-kit",
       "files": {
         ".codex-plugin/plugin.json": "sha256:c9cd7386d40f1841f4ff8247122509f95b6966bee7148b275f661fdaa8261c0d",
-        ".mcp.json": "sha256:3c509fadde0b3d749ec53cca5b5036a49932e59018314ff6bfcb2977b5cdb056",
+        ".mcp.json": "sha256:dc46155842b113700570a9be51c57544268bb4fff521fdd5a4f0d6d414744f03",
         "agents/reviewer.toml": "sha256:701a1090a6d3431f1fd405857fd4a8ff6c56cc2823b4920d2ce743791bea8a70",
         "bin/index-server": "sha256:a277a3500d80d93c6b28ecbb66d1bfb3c80d65e8c8bd907075df0e903232a7ff",
         "commands/review.md": "sha256:31cc1dc6888f1ae45d915bab733f8abca2b4398ccf4ed54856cddde4159caec1",

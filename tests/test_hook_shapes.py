@@ -314,7 +314,9 @@ SHIPPED = {
     f"{side.case}-{side.proof.host}": only_hooks(side.proof.host, dict(side.files))
     for case in CASES
     for side in read_sides(case)
+    if not any(b'"mcpServers"' in file.data for file in side.files.values())
 }
+"""The trees without a server. A server is no hook, so no tree with one is validated."""
 RAW = {host: [raw_of(each) for each in SHIPPED.values() if each.host is host] for host in LiveHost}
 
 

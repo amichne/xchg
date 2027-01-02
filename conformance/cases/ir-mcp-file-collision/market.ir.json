@@ -1,7 +1,7 @@
 {
   "type": "XCHG_MARKETPLACE",
   "schemaVersion": 9,
-  "origin": "codex",
+  "origin": "claude",
   "name": "example-tools",
   "owner": {
     "name": "Example Tools"

@@ -47,15 +47,16 @@ provenance slice, the same tree (now 545 files) also passed `verify`, and
 reprojecting the locked output was byte-identical.
 
 None of this shows that a host loads the output. `bin/live` shows it for the hooks of Claude,
-Codex, Copilot, and Pi: see [Live runs](#live-runs). `claude plugin validate` and the discovery of
-skills, agents, and MCP servers remain separate evidence.
+Codex, Copilot, and Pi, and for the start of an MCP server of Claude, Codex, and Copilot: see
+[Live runs](#live-runs). `claude plugin validate` and the discovery of skills and agents remain
+separate evidence.
 
 ## Design
 
 **Referential IR.** The IR names components by path inside each plugin directory. It
 does not embed file bytes, and only a `HOOK_BINDINGS` component states its content. `origin` records
 whose conventions those bytes follow, so a projection knows what to translate. For example, it rewrites
-`${CLAUDE_PLUGIN_ROOT}` to `${PLUGIN_ROOT}` in hook and MCP files.
+`${CLAUDE_PLUGIN_ROOT}` to `${PLUGIN_ROOT}` in hook files, and states [MCP servers](#mcp-servers) anew.
 
 **Composed plugins.** A producer such as Slopsentral may have no plugin directory at
 all. Its plugins reference shared primitives under `source/`. A plugin with source
@@ -2713,7 +2714,8 @@ path in `hooks` rejects, because Claude [refuses the plugin](#hooks-of-a-claude-
 rejects, because Codex 0.180.0 ignores it. No page that was read states these fields for Amp and Pi, and
 no projection to them asks for the fields.
 
-The same rewrite applies to an MCP file, and to a source file that stays beside a merged document.
+The same rewrite applies to a source file that stays beside a merged document, and to an MCP file for
+Amp and Pi, which do not read it. For Claude, Codex, and Copilot, [MCP servers](#mcp-servers) has the rule.
 It changes only the strings that name the variable, and every other byte of the file stays. When
 the rewrite makes two names of one object equal in any of these files, at any depth, the projection
 rejects with `OUTPUT_CONFLICT` and names both, because the file can hold only one of the two values.
@@ -3188,6 +3190,87 @@ sends, and its files hold no session source and no status message.
 `render` and `Writer` leave nothing out. They refuse a binding with a part that has no row, and
 `translate` gives `Writer` the binding without it.
 
+## MCP servers
+
+`src/xchg/mcpservers.py` reads the servers of an MCP file as one host starts them, and writes them in
+the form of another host. Claude, Codex, and Copilot all load the file that a manifest names in
+`mcpServers`. They differ in what a server gets. Scratch cases measured this on 2027-01-02 with Claude
+Code 2.1.358, Codex 0.180.0, and Copilot 1.0.129 through `bin/live`. Each server logged its directory and its
+environment, and a local HTTP server logged the headers.
+
+| Question | Claude | Codex | Copilot |
+| --- | --- | --- | --- |
+| Where does a server start? | in the directory of the session; `cwd` has no effect | without `cwd` in the directory of the session; else in `cwd`, which is relative to the plugin | without `cwd` in the plugin; with `"."` in the directory of the session; with `${PLUGIN_ROOT}/sub` there |
+| What does it replace in `command`, `args`, `env`, `url`, and a header? | `${NAME}` and `${NAME:-default}` | nothing | `${NAME}`, `${NAME:-default}`, and `$NAME` |
+| How does a server find its plugin? | `${CLAUDE_PLUGIN_ROOT}`, also in its environment | only through a relative path and `cwd` | `${PLUGIN_ROOT}`, `${COPILOT_PLUGIN_ROOT}`, and `${CLAUDE_PLUGIN_ROOT}`, also in its environment |
+| What is an unset variable? | the text stays | not passed | the text stays |
+| Which environment does it get? | the whole one | `HOME`, `PATH`, and a few more; `env_vars` names others | the whole one |
+| What turns a server off? | nothing; `disabled` and `enabled` have no effect | `"enabled": false` | `"disabled": true` |
+| What opens a URL? | `type` `http`, `streamable-http`, or `sse`; not a URL without a `type` | a `url`, as streamable HTTP, whatever the `type` is | a `url` without a `type`, or one of the three types |
+| What does an entry with a command and a URL, and no `type`, do? | starts the command | nothing | starts the command |
+| Which names start? | each that was tried | ASCII letters, digits, and `_`, `.`, `/`, `:`, `@`, `-`; not one with a space or an `é` | each that was tried |
+| What does a switch do that is the text `"true"` or `"false"`? | nothing | the server does not start | no server of the file starts |
+| Which fields hold headers? | `headers` | `http_headers`, `env_http_headers`, and `bearer_token_env_var`; `headers` has no effect | `headers` |
+| What does one wrong server do? | the others start | the others start | no server of the file starts |
+
+Each host also reads a file that has the servers without the field `mcpServers`. None reads a file with a
+comment or a comma after the last item. Copilot starts no server of a file that also has an entry without a
+command and a URL. A manifest of Copilot in the form of Agent Plugins starts no file that it names in `mcpServers`, so
+there xchg neither reads nor writes the field.
+
+Before this rule, xchg changed only the name of the root variable, and said that the expansion is unverified. The
+three live cases ran on that version too, and each conversion had a server that did not start, or that started
+in another directory.
+
+**The rule.** The reader gives each server a command or a URL, the directory where it starts, and each
+text in parts: plain text, the root of the plugin, and variables. The writer states the same parts:
+
+- **The directory of the plugin, for Claude.** Claude has no field for it, so the command becomes
+  `sh -c 'cd "$CLAUDE_PLUGIN_ROOT" && exec "$0" "$@"'` with the old command as its arguments. The reader knows
+  this form, so the way back gives the old command.
+- **A file of the plugin, for Codex.** The root becomes a relative path, and the server starts in the
+  plugin. That is another directory than on Claude, and a finding says so. A text where no relative path fits, such
+  as `file://${CLAUDE_PLUGIN_ROOT}/a`, leaves the server out. A path in an argument or in `env` has its own finding, because a
+  server that changes its directory cannot use it.
+- **A variable, for Codex.** `"env": {"T": "${T}"}` becomes `"env_vars": ["T"]`. A header that is one variable, or
+  `Bearer ${T}` in `Authorization`, goes to the field of Codex for it. Any other variable is lost in `env` and in a header.
+  In the command, an argument, or the URL it leaves the server out.
+- **A variable that only the origin sets**, such as `CLAUDE_PROJECT_DIR`, leaves the server out, also when a
+  shell would read it from the command or an argument. In `env` and in a header only that part is lost.
+- **A variable without braces, for Claude.** Copilot replaces `$NAME`, and Claude only `${NAME}`. The text gets the braces,
+  and a finding says that an unset variable leaves another text.
+- **Plain text that only the target replaces**, such as `$HOME` in a command of Claude for Copilot, stays, and a
+  finding names it.
+- **A server that the origin does not start** stays out, because the target must not start it either. So
+  does one that is off, for Claude, and one whose name or whose two equal headers no run covers.
+- **Any other field** is lost, and a finding names it. Among these are the timeouts and the lists of tools, for which
+  no run shows a form on another host.
+
+| Code | Subject | When |
+| --- | --- | --- |
+| `REWRITTEN` | the file | a server changed its form; for Codex the detail says which variables it passes |
+| `REWRITTEN` | `file:server` | something does not do the same on the target |
+| `DROPPED` | `file:server` | the server, or a part of it, is not in the output |
+| `DROPPED` | the file | no host reads the file |
+
+The projection to the origin itself copies the file, byte for byte.
+
+These limits apply:
+
+- A server that reads a variable without naming it in the file gets none on Codex. xchg cannot see that, so
+  the finding about the file states it for each conversion to Codex.
+- The same is true for a variable that only the origin sets, such as `PLUGIN_ROOT` of Copilot on Claude, and for this
+  one no finding says it. A name in `env_vars` of Codex is not in the file of another host, because those pass every variable. On
+  the way back to Codex it is gone.
+- The cases show that a server starts, and where. They do not show that the host uses its tools.
+- A server that writes to a relative path writes into the installed plugin when it starts there.
+- An unset variable of Codex is not passed. On Claude and Copilot the text `${TEAM}` of a header is sent in its place.
+- Claude also loads `.mcp.json` beside a file that the manifest names, and Codex and Copilot load it when the
+  manifest names none. The ingest and the finding for a stored `.mcp.json` do not say that yet. A file that the
+  target finds this way is copied in the form of the origin.
+- Servers inside a manifest stay in `extensions`, as [Gaps in v0](#gaps-in-v0) says.
+- Amp and Pi read no MCP file. They get it with their name of the root variable.
+
 ## Data file of the Pi extension
 
 xchg serves the hooks and instructions of a plugin on Pi with an extension that it owns, and will serve
@@ -3637,6 +3720,9 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 | `claude-file-edit` | Claude | Codex, Copilot, Pi | a hook before `Edit\|Write` runs when the model makes a file, and one before `Bash` does not |
 | `codex-default-file` | Codex | Claude, Copilot, Pi | `hooks/hooks.json` runs on Codex when the manifest names no hook file, and on each target |
 | `codex-file-edit` | Codex | Claude, Copilot, Pi | the hooks before `^apply_patch$` and before `Edit\|Write` both run when the model makes a file, and one before `Bash` does not |
+| `claude-mcp-servers` | Claude | Codex, Copilot | a server that is a file of the plugin and one that is not both start, the first on Codex in the plugin and not in the session |
+| `codex-mcp-servers` | Codex | Claude, Copilot | servers in the plugin, in a directory of it, and in the session start in the same place on each host |
+| `copilot-mcp-servers` | Copilot | Claude, Codex | the same for the forms of Copilot |
 | `codex-own-file` | Codex | Claude, Copilot, Pi | the one file that the manifest names runs, and another stored file does not |
 | `codex-own-file-beside-default` | Codex | none, so no peer comparison | a file that the manifest names replaces `hooks/hooks.json` on Codex |
 | `codex-two-files` | Codex | Claude, Copilot, Pi | both files of a manifest list run on Codex, and their one document on each target runs each hook once. Pi has the hooks of both in one data file. Two hooks share `SessionStart`, and two share `PreToolUse` |
@@ -3658,8 +3744,8 @@ a host:
 - The extension gives each hook a process group of its own. So a hook can go on when `bin/live` kills a Pi that
   took longer than its limit of 120 seconds. The hooks of the cases end at once, except a guard that
   must run out of time, which waits for 10 minutes when nothing ends it.
-- Three cases have no run on Pi. `codex-own-file-beside-default` has no target, and in the two others a hook is
-  dropped, which a case cannot state for Pi.
+- Six cases have no run on Pi. `codex-own-file-beside-default` has no target, in two others a hook is
+  dropped, which a case cannot state for Pi, and Pi starts no server of the three `*-mcp-servers` cases.
 
 Each `case.json` also lists, in `proves`, the features that the case proves on each of its hosts. The set
 is closed: `PlaceFeature` in `src/xchg/hostrecord.py` has each name, and a test fails for one that no
@@ -3668,8 +3754,8 @@ stands for its run on the host of the column:
 
 | Feature | The host | Claude | Codex | Copilot |
 | --- | --- | --- | --- | --- |
-| `HOOKS_DEFAULT_PLACE` | runs the file at its default place when the manifest names none | `claude-default-file`, `claude-file-edit`, `codex-default-file`, `codex-file-edit`, `codex-two-files` | `codex-default-file`, `codex-file-edit` | no case |
-| `HOOKS_DEFAULT_PLACE_NAMED` | runs the file at a default place once when the manifest names it | no case | `claude-default-file`, `claude-file-edit` | every case with Copilot |
+| `HOOKS_DEFAULT_PLACE` | runs the file at its default place when the manifest names none | `claude-default-file`, `claude-file-edit`, `claude-mcp-servers`, `codex-default-file`, `codex-file-edit`, `codex-mcp-servers`, `codex-two-files` | `codex-default-file`, `codex-file-edit`, `codex-mcp-servers` | no case |
+| `HOOKS_DEFAULT_PLACE_NAMED` | runs the file at a default place once when the manifest names it | no case | `claude-default-file`, `claude-file-edit`, `claude-mcp-servers` | every case with Copilot |
 | `HOOKS_DEFAULT_PLACE_REPLACED` | does not run the file at the default place when the manifest names another one | not a rule of Claude | `codex-own-file-beside-default` | no case |
 | `HOOKS_MANIFEST_FILE` | runs a file that only the manifest leads to | `codex-own-file`, each `copilot-*` case | `codex-own-file`, `codex-own-file-beside-default`, `codex-two-files`, each `copilot-*` case | no case |
 | `HOOKS_SNAKE_CASE_EVENTS` | runs an entry with the event name of its snake_case payloads, as `PreToolUse` | no second name | no second name | every case with Copilot |
@@ -3687,7 +3773,7 @@ hook ran, or an unexpected one did, every feature that `proves` lists for the ho
 Every host of a case must run at least one hook. Without that rule, a plugin that did not load would
 pass where the case expects nothing.
 
-The cases passed on 2027-01-01 on Linux, and `codex-two-files`, the two `*-file-edit` cases, and each other case
+The cases passed on 2027-01-01 on Linux, and `codex-two-files`, the `*-file-edit` and `*-mcp-servers` cases, and each other case
 with Pi on 2027-01-02, with these versions from `conformance/live/versions.json`: Claude Code 2.1.358,
 Codex 0.180.0, Copilot CLI 1.0.129, and Pi 1.12.0. The cases with a `SHELL` session also passed in a
 network namespace with only the loopback interface, so they need no account and no vendor.
@@ -4953,8 +5039,7 @@ edited tree on purpose, delete its lock.
   target's names; see [Projected hook files](#projected-hook-files). So does one from or to Pi,
   except with a runtime of the producer. There, and for Amp, a
   copied hook file keeps its event names and matchers without validation. The `${PLUGIN_ROOT}`
-  variable for Codex and Copilot is taken from Slopsentral's current output, and native
-  expansion is unverified, especially inside `.mcp.json`.
+  variable for Codex and Copilot is taken from Slopsentral's current output.
 - **Claude custom paths.** Custom `commands`, `agents`, and `skills` paths, and
   inline `hooks` or `mcpServers` objects, are kept only as extensions. A custom `skills`
   path is carried unread by a Claude-to-Claude projection.
@@ -4966,7 +5051,7 @@ edited tree on purpose, delete its lock.
   - A projected catalog uses bare sources under `metadata.pluginRoot`.
   - Each plugin registers one skills directory and one `hooks.json`
     (`{"version": 1, "hooks": {Event: [{"type": "command", "bash", "matcher", "timeoutSec"}]}}`).
-  - MCP files and commands are not registered.
+  - Commands are not registered.
   - An agent file of another host gets the header that
     [Facts of an agent](#facts-of-an-agent) describes.
 

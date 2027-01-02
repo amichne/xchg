@@ -1,0 +1,32 @@
+[
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:no type",
+    "detail": "The server is not in the output: no type has a URL without a type, which Claude does not open"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:parts-lost",
+    "detail": "xchg does not model the field timeout"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:project",
+    "detail": "The server is not in the output: only Claude sets CLAUDE_PROJECT_DIR"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "States the servers in the form of copilot"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json:shell",
+    "detail": "Copilot puts the value of a variable in place of $HOME, which Claude leaves"
+  }
+]

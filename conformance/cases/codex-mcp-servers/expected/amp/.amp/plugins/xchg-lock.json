@@ -1,0 +1,18 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "amp",
+  "marketplace": "servers",
+  "plugins": [
+    {
+      "name": "kit",
+      "path": ".amp/plugins/kit",
+      "files": {
+        "index.js": "sha256:18506e397b85b9ef0e83de9a7cfdd90ea48d4f6df59880aaad6f1e9c47bc0c21",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0",
+        "servers.json": "sha256:e882c0f5ddea61798cf43f19fcefd1e0777463086c1b4e11ef767f952b2cae69"
+      },
+      "executables": []
+    }
+  ]
+}

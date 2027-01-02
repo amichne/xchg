@@ -1,0 +1,50 @@
+{
+  "mcpServers": {
+    "root": {
+      "command": "./bin/serve",
+      "args": [
+        "--stdio"
+      ],
+      "cwd": "."
+    },
+    "below": {
+      "command": "./serve",
+      "cwd": "./my bin",
+      "env": {
+        "MODE": "fast"
+      },
+      "env_vars": [
+        "TOKEN"
+      ]
+    },
+    "packaged": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "example-server"
+      ],
+      "startup_timeout_sec": 20
+    },
+    "off": {
+      "command": "npx",
+      "args": [
+        "example"
+      ],
+      "enabled": false
+    },
+    "outside": {
+      "command": "./serve",
+      "cwd": "/opt/example"
+    },
+    "remote": {
+      "url": "https://mcp.example.com/mcp",
+      "http_headers": {
+        "X-Kind": "kit"
+      },
+      "env_http_headers": {
+        "X-Team": "TEAM"
+      },
+      "bearer_token_env_var": "TOKEN"
+    }
+  }
+}

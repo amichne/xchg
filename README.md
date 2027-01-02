@@ -41,7 +41,7 @@ The host names are `claude`, `codex`, `copilot`, `amp`, and `pi`.
 | Skills | Yes | Yes | Yes | Yes | Yes |
 | Agents | Yes | Files that you install | Yes | Files only | Prompts, and child profiles for agents with a tool limit |
 | Hooks | Yes | Yes | Yes | No | Yes |
-| MCP servers | Yes | Yes | Files only | Files only | Files only |
+| MCP servers | Yes | Yes | Yes | Files only | Files only |
 | Commands | Yes | Files only | Files only | Files only | Prompts |
 | Plugins in another repository | Only from Claude | Only from Codex | Only from Copilot | No | No |
 
@@ -56,6 +56,8 @@ The host names are `claude`, `codex`, `copilot`, `amp`, and `pi`.
   session, and [some children of `pi-subagents`](docs/conversion.md#hooks) run without it.
 - **A broken hook can stop your work on Copilot and Pi.** When a hook before a tool call exits with
   status 1 or its command is missing, they refuse the tool call. Claude Code and Codex permit it.
+- **An MCP server can start in another directory on Codex.** A server that is a file of a Claude plugin
+  starts in the plugin there, and not where you work. Look for `REWRITTEN` findings about the server.
 - **A slow guard can let a tool call pass.** When a hook before a tool call takes longer than its timeout,
   Claude Code, Codex, and Copilot run the tool. Pi refuses it.
 - **Codex agents need one more step.** Copy the converted `agents/*.toml` files to

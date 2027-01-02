@@ -2,8 +2,8 @@
 
 The shapes follow the Copilot output that Slopsentral publishes today. `docs/evaluation.md` says
 which of them a run of Copilot CLI covers. A plugin keeps `plugin.json` at its root and registers
-one skills directory, a list of agent files, and one `hooks.json` in Copilot's hook format. MCP files
-and commands are copied as reference material.
+one skills directory, a list of agent files, one MCP file, and one `hooks.json` in Copilot's hook
+format. Commands are copied as reference material.
 """
 
 from __future__ import annotations
@@ -256,6 +256,7 @@ class Copilot:
         stored = tuple(files)
         registration = self._registration(build, plugin, skills, payload)
         hooks = self._hooks(build, market, plugin, payload, entry)
+        build.write_servers(plugin, payload)
         copilot_nameable(plugin.name, hooks.manifest, hooks.paths)
         match hooks_named(plugin, COPILOT):
             case HooksNamed.STATED:
@@ -292,6 +293,16 @@ class Copilot:
                 detail = "Copilot registers one skills directory per plugin"
                 build.note(plugin.name, Code.REFERENCE_ONLY, skill.path, detail)
         result.update(_agents_field(build, plugin, payload))
+        mcp = plugin.of(Mcp)
+        if len(mcp) > 1:
+            raise Rejected("INVALID_SHAPE", f"{plugin.name}: Copilot accepts one MCP file")
+        kept = section(plugin.extensions, COPILOT.name, "manifest") or {}
+        for component in mcp:
+            if copilot_manifest(kept) is CopilotManifest.LEGACY:
+                result["mcpServers"] = "./" + component.path
+            else:
+                detail = "An Agent Plugins manifest names no MCP file"
+                build.note(plugin.name, Code.REFERENCE_ONLY, component.path, detail)
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:
@@ -347,9 +358,9 @@ def _spelled(place: Place, plugin_root: str | None) -> str:
 def _unregistered_reason(component: Component) -> str | None:
     """Why Copilot never registers this kind, or None for a kind that the manifest can name."""
     match component:
-        case Skill() | Agent() | Hooks() | HookBindings():
+        case Skill() | Agent() | Hooks() | HookBindings() | Mcp():
             return None
-        case Command() | Mcp() | Instruction():
+        case Command() | Instruction():
             return f"Copilot plugins here do not register {component.kind.value} components"
     assert_never(component)
 
@@ -588,6 +599,10 @@ def _components(
         consumed.add("hooks")
         path = relative(hooks)
         components.append(Hooks(_stem(path), path))
+    servers = manifest.get("mcpServers")
+    if isinstance(servers, str) and copilot_manifest(manifest) is CopilotManifest.LEGACY:
+        consumed.add("mcpServers")
+        components.append(Mcp("mcp", relative(servers)))
     return components
 
 
