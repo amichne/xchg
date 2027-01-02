@@ -3132,7 +3132,7 @@ header. The servers that xchg dropped did not start on the target. In these case
 - Codex does not start the file, because the manifest of Claude names another one.
 
 A file that xchg refuses to read for another reason, such as a repeated field, rejects when it names the root variable. A
-component that is a directory rejects. Between the two hosts a server has the form in which Pi gets it. So a server with a
+component that is a directory rejects between Claude and Codex. Between the two hosts a server has the form in which Pi gets it. So a server with a
 leading `~`, a name with a `.`, or a URL with a user is lost for each target, also when both hosts can run it. Codex starts one
 server for each name in all plugins, and no finding reports two plugins with one name.
 
@@ -3199,9 +3199,9 @@ rules:
 Claude joins the servers of `mcpServers` in `plugin.json` with those of `.mcp.json`. For one name it starts the server of
 the manifest, which can be inline or in a file that the manifest names. In a plugin without `plugin.json`, `mcpServers` of
 the catalog entry has this effect. Claude 2.1.358 started these on 2027-01-02, in all
-three forms: an object, a path, and a list of both. So Pi does not get a server of `.mcp.json` whose name
-`mcpServers` states too. When xchg cannot read a file that the field names, Pi gets no server of `.mcp.json`, because each can have
-that name. An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
+three forms: an object, a path, and a list of both. So neither Pi nor Codex gets a server of `.mcp.json` whose name
+`mcpServers` states too. When xchg cannot read a file that the field names, they get no server of `.mcp.json`, because each can have
+that name. One path to a file that is absent or no JSON changes nothing, because Claude passes over it. An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
 claude.manifest.mcpServers` says so, without the names. For a catalog entry without a manifest it is `claude.entry.mcpServers`,
 and for an object in the manifest of Codex it is `codex.manifest.mcpServers`.
 

@@ -381,6 +381,21 @@ def test_both_mcp_files_of_a_claude_plugin_start(tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize("data", [None, b"{"], ids=["absent", "broken"])
+def test_a_named_file_that_claude_passes_over_replaces_no_server(
+    data: bytes | None, tmp_path: Path
+) -> None:
+    root = claude_market(tmp_path, ("a", {"x": RUN}))
+    manifest: JsonObject = {"name": "a", "mcpServers": "./more.json"}
+    _ = (root / "a/.claude-plugin/plugin.json").write_bytes(dumps(manifest))
+    if data is not None:
+        _ = (root / "a/more.json").write_bytes(data)
+    source = HOSTS["claude"].ingest(root)
+    for target in ("pi", "codex"):
+        written, lost = servers_of(HOSTS[target].project(source, root))
+        assert (list(written), lost) == (["x"], [])
+
+
 def test_a_named_file_that_claude_owns_puts_the_servers_in_doubt(tmp_path: Path) -> None:
     root = claude_market(tmp_path, ("a", {"x": RUN}))
     path = "./.claude-plugin/servers.json"

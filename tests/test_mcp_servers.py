@@ -445,6 +445,12 @@ def test_a_lost_server_keeps_its_finding_beside_one_whose_name_starts_it() -> No
     assert [loss.subject for loss in left.losses] == [":index.old", ":index"]
 
 
+def test_a_field_that_is_lost_is_no_server_that_another_one_replaces() -> None:
+    found = read(HostName.CLAUDE, dumps({"x": {"command": "x", "cwd": "bin"}}))
+    assert isinstance(found, Read)
+    assert replaced(found, {}, {"x.cwd"}) == found
+
+
 def test_a_source_of_the_claude_manifest_replaces_a_server() -> None:
     """A server that was lost already does not take the name from the one that Claude starts."""
     variable: JsonObject = {"command": "x", "env": {"A": "${TOKEN}"}}

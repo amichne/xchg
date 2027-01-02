@@ -109,7 +109,8 @@ that it cannot start as the first host does. A `DROPPED` finding then names the 
 - A command or an argument has a `$NAME` that only one of the two hosts sets. State the name in `env` of the server.
 - The server uses the SSE transport.
 - The name of the server has a character other than a letter, a digit, `_`, or `-`.
-- A Claude plugin states the server in `plugin.json` or in the catalog. Move it to `.mcp.json`.
+- A Claude plugin states the server in `plugin.json` or in the catalog. Move it to `.mcp.json`. A server with the same name
+  there is lost too, because Claude does not start it.
 
 A child of `pi-subagents` gets the tools that its agent lists. The built-in `worker` lists none of an MCP server.
 

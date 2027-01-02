@@ -2199,7 +2199,13 @@ def beside_manifest(
                 inline |= item.keys()
             case str() if (named := item.removeprefix("./")) not in {path, *servers}:
                 file = files.get(named)
-                others[named] = None if file is None else file.data
+                data = None if file is None else file.data
+                # Runs cover one path. Claude then passes over a file that is absent or no JSON.
+                spelled = {"", ".", ".."}.isdisjoint(named.split("/"))
+                gone = data is None and spelled and not CLAUDE.owns(PluginPath.of_key(named))
+                broken = data is not None and mcpservers.is_no_json(data)
+                if isinstance(stated, list) or not (gone or broken):
+                    others[named] = data
             case str() | list() | None | bool() | int() | float():
                 pass
     return mcpservers.replaced(found, others, inline)
