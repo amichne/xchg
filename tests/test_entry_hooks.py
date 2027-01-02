@@ -14,6 +14,7 @@ import pytest
 
 from xchg.findings import Code
 from xchg.hosts import HOSTS
+from xchg.hosts.base import hook_components
 from xchg.ir import (
     Agent,
     Apps,
@@ -75,7 +76,7 @@ def native(root: Path, entry: JsonObject, manifest: JsonObject | None = None) ->
 
 
 def hook_paths(market: Marketplace) -> list[str]:
-    return [hooks.path for hooks in market.plugins[0].of(Hooks)]
+    return [hooks.path for hooks in hook_components(market.plugins[0])]
 
 
 def about(findings: tuple[Finding, ...], subject: str) -> list[tuple[Code, str]]:

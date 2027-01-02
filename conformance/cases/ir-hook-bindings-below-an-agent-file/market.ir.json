@@ -1,0 +1,50 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 6,
+  "origin": "claude",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "version": "1.0.0",
+      "description": "Hooks below the file that Codex gets for an agent.",
+      "components": [
+        {
+          "kind": "AGENT",
+          "name": "a",
+          "path": "agents/a.md",
+          "description": "Read a file.",
+          "tools": {
+            "type": "EVERY"
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "HOOK_BINDINGS",
+          "name": "turns",
+          "path": "agents/a.toml/h.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "STOP",
+                "payload": "SNAKE_CASE",
+                "command": "echo stop",
+                "timeout": 5
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

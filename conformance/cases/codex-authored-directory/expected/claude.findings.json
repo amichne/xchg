@@ -28,11 +28,5 @@
     "code": "DROPPED",
     "subject": "codex.manifest.interface",
     "detail": "No claude field holds this codex value"
-  },
-  {
-    "plugin": "compass",
-    "code": "REWRITTEN",
-    "subject": "hooks/hooks.json",
-    "detail": "${PLUGIN_ROOT} -> ${CLAUDE_PLUGIN_ROOT}; target expansion is unverified"
   }
 ]

@@ -2,9 +2,9 @@
 
 The entrypoint registers every skill and returns every instruction file as hidden
 context when an agent starts, read directly or through a producer-supplied loader
-module (`extensions.amp.entrypoint.instructionLoader`). Agents, commands, hooks, and MCP files are copied as
-reference material. The shapes follow Slopsentral's published `harness/amp` output;
-native Amp discovery is unverified here.
+module (`extensions.amp.entrypoint.instructionLoader`). Agents, commands, `HOOKS` files, and MCP files
+are copied as reference material. Hooks that the IR states as bindings are dropped. The shapes follow
+Slopsentral's published `harness/amp` output; native Amp discovery is unverified here.
 
 Ingest accepts only an `index.js` that this module would generate: it parses the
 registered lists, regenerates the file, and requires identical bytes.

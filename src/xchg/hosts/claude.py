@@ -45,6 +45,7 @@ from xchg.hosts.base import (
     RegisteredHooks,
     SkillsScan,
     agent_at,
+    bind_hooks,
     claude_manifest,
     common,
     hook_paths,
@@ -174,9 +175,10 @@ class Claude:
         plugin_root = metadata.get("pluginRoot")
         entries = array(raw.get("plugins"), CATALOG + ".plugins")
         extras = without(raw, {"name", "owner", "plugins"})
+        name = identity(raw.get("name"), CATALOG + ".name")
         market = Marketplace(
             origin=CLAUDE.name,
-            name=identity(raw.get("name"), CATALOG + ".name"),
+            name=name,
             owner=None if raw.get("owner") is None else person(raw.get("owner"), "owner"),
             description=description if isinstance(description, str) and description else None,
             extensions={"claude": {"marketplace": extras}} if extras else {},
@@ -184,6 +186,7 @@ class Claude:
                 tuple(
                     self._plugin(
                         root,
+                        name,
                         obj(entry, f"{CATALOG}.plugins[{i}]"),
                         plugin_root if isinstance(plugin_root, str) else None,
                     )
@@ -193,7 +196,9 @@ class Claude:
         )
         return locked(root, CLAUDE, market)
 
-    def _plugin(self, root: Root, entry: JsonObject, plugin_root: str | None) -> Plugin:
+    def _plugin(
+        self, root: Root, market: str, entry: JsonObject, plugin_root: str | None
+    ) -> Plugin:
         name = identity(entry.get("name"), "plugin entry name")
         extension = kept_keys(CLAUDE, entry)
         source = entry.get("source")
@@ -252,13 +257,14 @@ class Claude:
         manifest_extras = without(manifest, consumed)
         if manifest_extras:
             extension["manifest"] = manifest_extras
-        return plugin_from(
+        plugin = plugin_from(
             name,
             LocalSource(path),
             shared,
             tuple(components),
             {"claude": extension} if extension else {},
         )
+        return bind_hooks(market, CLAUDE, plugin, manifest, files)
 
     def project(self, market: Marketplace, root: Path) -> Projection:
         build = Builder(CLAUDE, market)

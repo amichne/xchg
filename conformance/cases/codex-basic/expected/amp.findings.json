@@ -32,6 +32,12 @@
   {
     "plugin": "notes",
     "code": "DROPPED",
+    "subject": "hooks/session.hooks.json",
+    "detail": "amp registers no hook from a bundle, so no file there has this hook"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
     "subject": "keywords",
     "detail": "Amp bundles have no such field"
   },
@@ -40,11 +46,5 @@
     "code": "DROPPED",
     "subject": "license",
     "detail": "Amp bundles have no such field"
-  },
-  {
-    "plugin": "notes",
-    "code": "REFERENCE_ONLY",
-    "subject": "hooks/session.hooks.json",
-    "detail": "Amp bundles do not register HOOKS components"
   }
 ]

@@ -1,0 +1,41 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 6,
+  "origin": "claude",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "version": "1.0.0",
+      "description": "Hooks at the place of the facts of a stored skill.",
+      "components": [
+        {
+          "kind": "INSTRUCTION",
+          "name": "rules",
+          "path": "rules.md"
+        },
+        {
+          "kind": "HOOK_BINDINGS",
+          "name": "turns",
+          "path": "stored/x/skill.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "STOP",
+                "payload": "SNAKE_CASE",
+                "command": "echo stop",
+                "timeout": 5
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
