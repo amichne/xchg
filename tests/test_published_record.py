@@ -16,7 +16,7 @@ from xchg.discovery import HostName
 from xchg.hostrecord import Record, Version
 from xchg.hostrecordjson import encode_record
 from xchg.https import Etag, Fetched, HttpStatus, NoEtag, Request, Unreachable
-from xchg.jsonvalue import dumps
+from xchg.jsonvalue import dumps, load, obj
 from xchg.publishedrecord import (
     LIMITS,
     Current,
@@ -374,9 +374,55 @@ def test_a_copy_that_the_system_cannot_read_leaves_the_older_one(
         return read(path)
 
     monkeypatch.setattr(Path, "read_bytes", refuse)
+    site.answer = DOWN
     found = site.look()
     assert (found.record, found.origin) == (FIRST, Origin.CACHE)
-    assert codes(found) == [Problem.CACHE_UNREADABLE]
+    assert codes(found) == [Problem.CACHE_UNREADABLE, Problem.NOT_FETCHED]
+
+
+@pytest.mark.parametrize("data", [b"{", b"{}"])
+def test_an_older_copy_does_not_answer_for_a_newer_one_without_a_request(
+    data: bytes, site: Site
+) -> None:
+    """The older one is still fresh, but there is a newer record, and it can have a regression."""
+    _ = site.look()
+    assert not isinstance(site.folder, NoCache)
+    _ = (site.folder / "host-record-2.json").write_bytes(data)
+    site.answer = sent(SECOND)
+    found = site.look()
+    assert (found.record, found.origin) == (SECOND, Origin.PUBLISHED)
+
+
+def test_a_copy_that_goes_away_during_the_list_starts_another_look(
+    monkeypatch: pytest.MonkeyPatch, site: Site
+) -> None:
+    _ = site.look()
+    assert not isinstance(site.folder, NoCache)
+    (older,) = site.folder.iterdir()
+    second = site.folder / "host-record-2.json"
+    envelope = obj(load(older.read_bytes(), "copy"), "copy")
+    _ = second.write_bytes(dumps({**envelope, "record": encode_record(SECOND)}))
+    is_file = Path.is_file
+
+    def is_file_late(path: Path) -> bool:
+        if path == second and path.exists():
+            newest = Record(3, (*SECOND.rows, row("0.182.0")))
+            _ = (path.parent / "host-record-3.json").write_bytes(
+                dumps({**envelope, "record": encode_record(newest)})
+            )
+            path.unlink()
+        return is_file(path)
+
+    monkeypatch.setattr(Path, "is_file", is_file_late)
+    assert site.look().record.sequence == 3
+
+
+def test_a_link_to_nothing_with_the_name_of_a_copy_is_skipped(site: Site) -> None:
+    _ = site.look()
+    assert not isinstance(site.folder, NoCache)
+    (site.folder / "host-record-9.json").symlink_to("nothing")
+    found = site.look()
+    assert (found.record, found.origin) == (FIRST, Origin.CACHE)
 
 
 def test_an_older_copy_does_not_answer_for_one_that_goes_away(
@@ -409,3 +455,19 @@ def test_an_older_copy_does_not_answer_for_one_that_goes_away(
 
     monkeypatch.setattr(Path, "read_bytes", read_late)
     assert site.look().record.sequence == 3
+
+
+def test_two_commands_that_remove_the_same_copy_have_no_problem(
+    monkeypatch: pytest.MonkeyPatch, site: Site
+) -> None:
+    _ = site.look()
+    site.later(sent(SECOND), days=2)
+    unlink = Path.unlink
+
+    def unlink_late(path: Path, *, missing_ok: bool = False) -> None:
+        if path.name == "host-record-1.json":
+            unlink(path)
+        unlink(path, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", unlink_late)
+    assert site.look().troubles == ()

@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -141,7 +142,9 @@ class Library:
         """The newest record that this machine can get. `floor` is the bundled one."""
         here, etag = _here(floor, self.cache)
         now = self.clock()
-        if isinstance(here.checked, datetime):
+        # With a problem there is a newer copy that this xchg cannot read, so an older one does not
+        # count as fresh.
+        if isinstance(here.checked, datetime) and not here.troubles:
             known = any(
                 (row.subject.host.value, row.subject.version) == (host.value, version)
                 for row in here.record.rows
@@ -199,9 +202,17 @@ def _copies(cache: Path) -> list[tuple[int, Path]]:
     found = [
         (int(match[1]), path)
         for path in cache.iterdir()
-        if (match := _COPY.fullmatch(path.name)) and path.is_file()
+        if (match := _COPY.fullmatch(path.name)) and _is_copy(path)
     ]
     return sorted(found, reverse=True)
+
+
+def _is_copy(path: Path) -> bool:
+    """Whether it can be read without a wait. One that went away since the list is an error."""
+    if path.is_file():
+        return True
+    _ = path.lstat()
+    return False
 
 
 def _load(cache: Path | NoCache) -> tuple[_Kept | _NothingKept, tuple[Trouble, ...]]:
@@ -272,9 +283,11 @@ def _save(cache: Path | NoCache, kept: _Kept) -> tuple[Trouble, ...]:
             part = Path(staging) / "copy"
             _ = part.write_bytes(dumps(document))
             _ = part.replace(cache / f"host-record-{kept.record.sequence}.json")
-        for sequence, path in _copies(cache):
-            if sequence < kept.record.sequence:
-                path.unlink(missing_ok=True)
+        # One that goes away in between was removed by another command, which removes the rest too.
+        with suppress(FileNotFoundError):
+            for sequence, path in _copies(cache):
+                if sequence < kept.record.sequence:
+                    path.unlink()
     except OSError as error:
         return (_trouble(Problem.CACHE_UNWRITABLE, _shown(cache), error),)
     return ()

@@ -4774,7 +4774,8 @@ no request and opens none of these files.
   asks again, with the `ETag` of the copy, so GitHub sends the record only if it changed.
 - A record never goes back. One with a lower `sequence`, or one that lost or changed a row, is not taken. The name
   of the copy has its `sequence`, so a slow command cannot put an older one over a newer one. A copy that this
-  xchg cannot read, for example from a newer xchg, counts as none, and `problems` says so.
+  xchg cannot read, for example from a newer xchg, counts as none, and `problems` says so. Then an older copy
+  answers only if the request fails.
 - The cases and their bases are the ones of the checkout. A row of a case that the checkout does not have says
   nothing, and a row at a newer basis is `STALE_BASIS`. So update xchg to get the answer of each new case.
 - When the request fails, the copy counts, however old it is, and without a copy the record in the checkout. The
