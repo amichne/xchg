@@ -1349,16 +1349,18 @@ def _stated_once(parts: Iterable[_Part]) -> list[Located]:
 
     The place of a reason about one command has the index of it.
     """
-    result: list[_Part] = []
+    result: list[Located] = []
+    stated: set[tuple[str, Unmodeled]] = set()
     for part in parts:
         match part.found.entry:
             case Unmodeled() as reason:
-                same = (one for one in result if one.native == part.native)
-                if all(one.found.entry != reason for one in same):
-                    result.append(part)
+                if (part.native, reason) in stated:
+                    continue
+                stated.add((part.native, reason))
             case Exact() | SpellingOnly() | Respelled():
-                result.append(part)
-    return [part.found for part in result]
+                pass
+        result.append(part.found)
+    return result
 
 
 def _apart(entry: Entry) -> Entry:
