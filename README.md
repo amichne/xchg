@@ -40,7 +40,7 @@ The host names are `claude`, `codex`, `copilot`, `amp`, and `pi`.
 | --- | --- | --- | --- | --- | --- |
 | Skills | Yes | Yes | Yes | Yes | Yes |
 | Agents | Yes | Files that you install | Yes | Files only | Prompts, and child profiles for agents with a tool limit |
-| Hooks | Yes | Yes | Yes | Files only | Files only |
+| Hooks | Yes | Yes | Yes | No | No |
 | MCP servers | Yes | Yes | Files only | Files only | Files only |
 | Commands | Yes | Files only | Files only | Files only | Prompts |
 | Plugins in another repository | Only from Claude | Only from Codex | Only from Copilot | No | No |

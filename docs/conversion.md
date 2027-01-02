@@ -68,7 +68,11 @@ An entry that the new host cannot run is `DROPPED`. These differences are the im
 - Copilot refuses a tool call when a hook before it exits with 1 or its command is missing.
 - A hook for file edits can start for other tools on the new host, because the tool names differ.
 
-Amp and Pi do not run the hooks of a converted plugin.
+Amp and Pi do not run the hooks of a converted plugin. A `DROPPED` finding names each hook file that they do not
+get. If xchg cannot write the file back exactly, they get a copy that they do not load, and a `REFERENCE_ONLY` finding.
+
+A finding about one hook names the file and the position of the hook, such as `hooks/hooks.json:bindings[0]`. For a
+file that xchg cannot write back exactly, it names the event, such as `hooks/hooks.json:PreToolUse[0]`.
 
 `hooks/hooks.json` is a special place. Claude, Codex, and some Copilot plugins load it without a manifest entry.
 If your source has a hook file there that its own host does not load, xchg refuses with `STORED_HOOKS`, because the
