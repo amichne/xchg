@@ -1026,7 +1026,6 @@ class Feature(StrEnum):
     HOOK_TYPE = "HOOK_TYPE"
     """The hook is not a command."""
     POWERSHELL = "POWERSHELL"
-    SEVERAL_COMMANDS = "SEVERAL_COMMANDS"
     NO_COMMAND = "NO_COMMAND"
     ROOT_VARIABLE = "ROOT_VARIABLE"
     """The command names a root variable outside the forms of `hookbinding.Word` for its host."""
@@ -1085,21 +1084,44 @@ and ignores its differences drops a reported loss.
 type Entry = Read | Unmodeled
 
 
-def parse(host: HookHost, data: bytes) -> tuple[Entry, ...]:
-    """Each native entry in file order, after each field that belongs to no entry.
+@dataclass(frozen=True, slots=True)
+class Located:
+    """What one command of an event is, and where the file has it."""
 
+    spot: str
+    """The event and the index of the native entry, with the index of the command beside others."""
+    item: JsonObject
+    """The native entry with this command alone."""
+    entry: Entry
+
+
+def parse(host: HookHost, data: bytes) -> tuple[Entry, ...]:
+    """Each command of an event in file order, after each field that belongs to no event.
+
+    A native entry with several commands gives one entry for each, because its host runs them all.
     A file of another shape rejects.
     """
+    fields, entries = _read_file(host, data)
+    return (*fields, *(each.entry for each in entries))
+
+
+def located(host: HookHost, data: bytes) -> tuple[Located, ...]:
+    """The entries of `parse` that belong to an event, in its order."""
+    _, entries = _read_file(host, data)
+    return entries
+
+
+def _read_file(host: HookHost, data: bytes) -> tuple[tuple[Unmodeled, ...], tuple[Located, ...]]:
     table, file = names(host), f"{host.value} hook file"
     raw = obj(load(data, file), file)
     fields = _file_fields(raw, table.form, file)
-    entries: list[Entry] = [
-        Unmodeled(Feature.EXTRA_FIELD, field) for field in raw if field not in fields
-    ]
+    extra = tuple(Unmodeled(Feature.EXTRA_FIELD, field) for field in raw if field not in fields)
+    entries: list[Located] = []
     for event, items in obj(raw.get("hooks"), f"{file}: hooks").items():
-        for i, item in enumerate(array(items, f"{file}: {event}")):
-            entries.append(_entry(item, event, _Place(file, f"{event}[{i}]"), table))
-    return tuple(entries)
+        for i, value in enumerate(array(items, f"{file}: {event}")):
+            place = _Place(file, f"{event}[{i}]")
+            entries += _commands(obj(value, place.full), event, place, table)
+    return extra, tuple(entries)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1149,13 +1171,42 @@ def _file_fields(raw: JsonObject, form: Format, file: str) -> set[str]:
             return {"version", "hooks"}
 
 
-def _entry(value: Json, event: str, place: _Place, table: Names) -> Entry:
-    raw = obj(value, place.full)
+def _commands(raw: JsonObject, event: str, place: _Place, table: Names) -> tuple[Located, ...]:
+    """One entry for each command. A reason that is about the whole native entry comes once."""
+    match table.form:
+        case Format.CLAUDE:
+            hooks = array(raw.get("hooks"), place.under(".hooks").full)
+        case Format.COPILOT:
+            hooks = [raw]
+    if len(hooks) <= 1:
+        return (Located(place.spot, raw, _entry(raw, event, place, table, 0)),)
+    parts: list[Located] = []
+    for i, hook in enumerate(hooks):
+        alone: JsonObject = {**raw, "hooks": [hook]}
+        entry = _apart(_entry(alone, event, place, table, i))
+        parts.append(Located(place.under(f".hooks[{i}]").spot, alone, entry))
+    first = parts[0].entry
+    if isinstance(first, Unmodeled) and all(part.entry == first for part in parts):
+        return (Located(place.spot, raw, first),)
+    return tuple(parts)
+
+
+def _apart(entry: Entry) -> Entry:
+    """`render` writes an entry for each command, so it gives no entry with several ones back."""
+    match entry:
+        case Exact(binding=binding, coverage=coverage):
+            return SpellingOnly(binding, coverage)
+        case SpellingOnly() | Respelled() | Unmodeled():
+            return entry
+
+
+def _entry(raw: JsonObject, event: str, place: _Place, table: Names, index: int) -> Entry:
+    """`index` is the one of the command in the native entry, when that is a list of commands."""
     stated = raw.get("matcher")
     matcher = None if stated is None else string(stated, place.under(".matcher").full)
     match table.form:
         case Format.CLAUDE:
-            run = _group(raw, place, table)
+            run = _group(raw, place, table, index)
         case Format.COPILOT:
             run = _flat(raw, place, table)
     match run:
@@ -1169,20 +1220,18 @@ def _entry(value: Json, event: str, place: _Place, table: Names) -> Entry:
     return entry
 
 
-def _group(raw: JsonObject, place: _Place, table: Names) -> _Run | Unmodeled:
-    """A Claude or Codex entry: a matcher and the hooks that it starts."""
+def _group(raw: JsonObject, place: _Place, table: Names, index: int) -> _Run | Unmodeled:
+    """A Claude or Codex entry: a matcher and one of the hooks that it starts, or none."""
     listed = place.under(".hooks")
+    at = listed.under(f"[{index}]")
     runs = [
-        _grouped(obj(item, listed.under(f"[{i}]").full), listed.under(f"[{i}]"), table)
-        for i, item in enumerate(array(raw.get("hooks"), listed.full))
+        _grouped(obj(item, at.full), at, table) for item in array(raw.get("hooks"), listed.full)
     ]
     extra = [field for field in raw if field not in {"matcher", "hooks"}]
     if extra:
         return Unmodeled(Feature.EXTRA_FIELD, place.under(f".{extra[0]}").spot)
     if not runs:
         return Unmodeled(Feature.NO_COMMAND, listed.spot)
-    if len(runs) > 1:
-        return Unmodeled(Feature.SEVERAL_COMMANDS, listed.spot)
     return runs[0]
 
 

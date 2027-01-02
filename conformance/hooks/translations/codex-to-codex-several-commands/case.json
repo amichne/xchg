@@ -1,0 +1,38 @@
+{
+  "source": "codex",
+  "target": "codex",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "EXACT",
+          "written": "NOT_STATED"
+        }
+      ]
+    },
+    {
+      "position": 1,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "HOOK_TYPE",
+        "where": "PreToolUse[0].hooks[1]"
+      }
+    },
+    {
+      "position": 2,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "EXACT",
+          "written": "NOT_STATED"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "type": "HOOK_BINDINGS",
+  "schemaVersion": 3,
+  "bindings": [
+    {
+      "event": "PRE_TOOL",
+      "payload": "SNAKE_CASE",
+      "tool": "SHELL",
+      "command": "\"${XCHG_PLUGIN_ROOT}/hooks/first.sh\""
+    },
+    {
+      "event": "PRE_TOOL",
+      "payload": "SNAKE_CASE",
+      "tool": "SHELL",
+      "command": "\"${XCHG_PLUGIN_ROOT}/hooks/second.sh\"",
+      "timeout": 5
+    }
+  ]
+}

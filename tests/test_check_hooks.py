@@ -59,7 +59,6 @@ def test_check_reports_each_unread_part_of_each_codex_hook_file() -> None:
             entry("EXTRA_FIELD"),
         ),
         ("notes", f"{turn}.description", FIELD),
-        ("notes", f"{turn}:Stop[0].hooks", entry("SEVERAL_COMMANDS")),
     ]
 
 

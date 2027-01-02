@@ -34,13 +34,14 @@ from xchg.hookbinding import (
     in_order,
 )
 from xchg.hookformat import Format
-from xchg.jsonvalue import Rejected, array, load, obj, text
+from xchg.jsonvalue import Rejected, array, obj, text
 from xchg.nativehooks import (
     Coverage,
     Documentation,
     Exact,
     Field,
     HookHost,
+    Located,
     MissingRows,
     NoRow,
     NoTool,
@@ -53,6 +54,7 @@ from xchg.nativehooks import (
     Unmodeled,
     Writer,
     host_variables,
+    located,
     names,
     parse,
     render,
@@ -1302,7 +1304,7 @@ def _spots(hooks: SourceHooks) -> list[str]:
     """The place of each hook in its source."""
     match hooks:
         case SourceFile():
-            return [spot for spot, _ in _items(hooks)]
+            return [each.spot for each in _items(hooks)]
         case SourceBindings(bindings=bindings):
             return [_binding_spot(i) for i in range(len(bindings))]
 
@@ -1314,20 +1316,16 @@ def _roots(target: HookHost, hooks: SourceHooks, entries: Sequence[Accounted]) -
             return ()
         case SourceFile(host=source):
             form, found = names(source).form, set[str]()
-            for (spot, item), entry in zip(_items(hooks), entries, strict=True):
+            for each, entry in zip(_items(hooks), entries, strict=True):
                 if not isinstance(entry.outcome, Dropped):
-                    found |= _respelled_roots(source, target, _command(form, item, spot))
+                    command = _command(form, each.item, each.spot)
+                    found |= _respelled_roots(source, target, command)
             return tuple(sorted(found))
 
 
-def _items(file: SourceFile) -> list[tuple[str, Json]]:
+def _items(file: SourceFile) -> tuple[Located, ...]:
     """Each entry of an event with its place. `parse` gives them last, and in this order."""
-    hooks = obj(obj(load(file.data, file.path), file.path).get("hooks"), file.path)
-    return [
-        (f"{event}[{i}]", item)
-        for event, items in hooks.items()
-        for i, item in enumerate(array(items, file.path))
-    ]
+    return located(file.host, file.data)
 
 
 def _place(found: Outcome, spot: str) -> str:

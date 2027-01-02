@@ -43,12 +43,6 @@
   },
   {
     "plugin": "notes",
-    "code": "DROPPED",
-    "subject": "hooks/turn.hooks.json:Stop[0].hooks",
-    "detail": "UNMODELED SEVERAL_COMMANDS: xchg cannot translate this part, so the target file has no such entry"
-  },
-  {
-    "plugin": "notes",
     "code": "REWRITTEN",
     "subject": "hooks/hooks.json",
     "detail": "Merged 2 hook files into Claude's single hooks document"

@@ -1,0 +1,46 @@
+{
+  "source": "claude",
+  "target": "pi",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "NARROWER",
+          "written": "EXACT"
+        },
+        {
+          "type": "FAILURE_BLOCKS",
+          "ways": "EVERY_WAY"
+        }
+      ]
+    },
+    {
+      "position": 1,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "HOOK_TYPE",
+        "where": "PreToolUse[0].hooks[1]"
+      }
+    },
+    {
+      "position": 2,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "TOOLS_NOT_PROVEN",
+          "read": "NARROWER",
+          "written": "EXACT"
+        },
+        {
+          "type": "FAILURE_BLOCKS",
+          "ways": "EVERY_WAY"
+        }
+      ]
+    }
+  ]
+}

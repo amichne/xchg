@@ -1,0 +1,24 @@
+{
+  "source": "claude",
+  "target": "claude",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "SAME"
+    },
+    {
+      "position": 1,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "HOOK_TYPE",
+        "where": "PreToolUse[0].hooks[1]"
+      }
+    },
+    {
+      "position": 2,
+      "outcome": "SAME"
+    }
+  ]
+}

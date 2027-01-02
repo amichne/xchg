@@ -1,0 +1,36 @@
+{
+  "source": "codex",
+  "target": "copilot",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "FAILURE_BLOCKS",
+          "ways": "EXIT_1_OR_COMMAND_ABSENT"
+        }
+      ]
+    },
+    {
+      "position": 1,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "HOOK_TYPE",
+        "where": "PreToolUse[0].hooks[1]"
+      }
+    },
+    {
+      "position": 2,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "FAILURE_BLOCKS",
+          "ways": "EXIT_1_OR_COMMAND_ABSENT"
+        }
+      ]
+    }
+  ]
+}

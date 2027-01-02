@@ -44,6 +44,7 @@ from xchg.nativehooks import (
     Variable,
     cited_names,
     cited_rows,
+    located,
     names,
     parse,
 )
@@ -727,7 +728,10 @@ UNMODELED = [
         Feature.POWERSHELL,
         "sessionStart[0].powershell",
     ),
-    (CODEX, grouped("Stop", run("a"), run("b")), Feature.SEVERAL_COMMANDS, "Stop[0].hooks"),
+    # A reason that is about the whole entry comes once, whatever the number of its commands is.
+    (CODEX, grouped("Other", run("a"), run("b")), Feature.UNKNOWN_EVENT, "Other[0]"),
+    (CODEX, grouped("Stop", run("a"), run("b"), once=True), Feature.EXTRA_FIELD, "Stop[0].once"),
+    (CODEX, grouped("Stop", run("a"), run("b"), matcher="x"), Feature.MATCHER, "Stop[0].matcher"),
     (CODEX, grouped("Stop"), Feature.NO_COMMAND, "Stop[0].hooks"),
     *(
         (host, grouped(event, run(command)), Feature.ROOT_VARIABLE, f"{event}[0].hooks[0].command")
@@ -853,3 +857,42 @@ def test_a_file_of_another_shape_rejects(host: HookHost, document: bytes, code: 
         _ = parse(host, document)
     assert rejection.value.code == code
     assert host.value in rejection.value.message
+
+
+@pytest.mark.parametrize(
+    ("host", "event", "group"), [(CLAUDE, "PreToolUse", {"matcher": "Bash"}), (CODEX, "Stop", {})]
+)
+def test_an_entry_with_several_commands_is_one_binding_for_each(
+    host: HookHost, event: str, group: JsonObject
+) -> None:
+    both = parse(host, grouped(event, run("a"), run("b", timeout=5), **group))
+    alone = [
+        parse(host, grouped(event, hook, **group))[0] for hook in (run("a"), run("b", timeout=5))
+    ]
+    assert all(isinstance(entry, Exact) for entry in alone)
+    # `render` writes an entry for each command, so the file of the author is not the one it writes.
+    assert both == tuple(
+        SpellingOnly(entry.binding, entry.coverage) for entry in alone if isinstance(entry, Exact)
+    )
+
+
+def test_one_lost_command_of_an_entry_does_not_lose_the_others() -> None:
+    first, second, third = parse(
+        CODEX, grouped("Stop", run("a"), {"type": "prompt", "prompt": "x"}, run("b", other=1))
+    )
+    assert isinstance(first, SpellingOnly)
+    assert first.binding.command.text == "a"
+    assert second == Unmodeled(Feature.HOOK_TYPE, "Stop[0].hooks[1]")
+    assert third == Unmodeled(Feature.EXTRA_FIELD, "Stop[0].hooks[2].other")
+
+
+def test_each_entry_has_its_place_and_its_own_part_of_the_file() -> None:
+    one, two = run("a"), run("b")
+    data = json.dumps({"hooks": {"Stop": [{"hooks": [one]}, {"hooks": [one, two]}]}}).encode()
+    found = located(CODEX, data)
+    assert [(each.spot, each.item) for each in found] == [
+        ("Stop[0]", {"hooks": [one]}),
+        ("Stop[1].hooks[0]", {"hooks": [one]}),
+        ("Stop[1].hooks[1]", {"hooks": [two]}),
+    ]
+    assert tuple(each.entry for each in found) == parse(CODEX, data)

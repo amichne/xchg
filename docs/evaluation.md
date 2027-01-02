@@ -1766,8 +1766,8 @@ one line. A binding without one of these two leaves the field out; null is not l
 `${XCHG_PLUGIN_ROOT}`, or `$XCHG_PLUGIN_ROOT`, stands for the plugin's directory in a command.
 
 `src/xchg/nativehooks.py` reads and writes the hook files of Claude, Codex, and Copilot.
-`parse` gives each entry as a binding with a report of what `render` would change in it, or names
-the first feature that a binding cannot hold. `render` gives a file with a note for each matcher
+`parse` gives each command of an entry as a binding with a report of what `render` would change in it, or
+names the first feature that a binding cannot hold. `render` gives a file with a note for each matcher
 that does not surely cover its tool, or refuses and names what the host cannot state.
 `src/xchg/hooktranslate.py` turns the file of one host into the file of another, and a projection
 between these hosts calls it. No evidence
@@ -2582,8 +2582,10 @@ These limits apply:
   A projection to the same host copies such a file, and `check` rejects it with the same code.
 - A hook file that states no hook, such as `{"hooks": {}}`, stays a registered file that states none.
   An event without an entry is not written.
-- An entry with several commands is dropped as `UNMODELED` `SEVERAL_COMMANDS`, because a binding
-  holds one command.
+- An entry with several commands gives a binding for each, and the target file has an entry for each. The
+  host of the source runs them all: Claude Code 2.1.358 and Codex 0.180.0 ran both commands of such an
+  entry in the [tool-hook cases](#a-hook-that-fails-before-a-tool) on 2027-01-01. The hook file itself stays
+  a file in the IR, because `render` would write another layout.
 - `Same` has no finding, although the translator writes its own layout and the target's spelling of
   each matcher.
 - A stored hook file that the source does not register is copied, unless the target would load it.
@@ -2854,8 +2856,8 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 84 | 75 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 3 |
-| Codex | 62 | 52 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
+| Claude | 87 | 79 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `UNKNOWN_EVENT` 3 |
+| Codex | 64 | 56 | `EXTRA_FIELD` 7, `UNKNOWN_EVENT` 1 |
 | Copilot | 42 | 40 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
@@ -2903,13 +2905,13 @@ The files that reject are not in these totals.
 | `codex-stored-components/expected/codex/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/expected/copilot/.github/plugin/release-kit/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/input/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
-| `codex-unread-hooks/expected/claude/plugins/notes/hooks/hooks.json` | 2 | 2 | none |
+| `codex-unread-hooks/expected/claude/plugins/notes/hooks/hooks.json` | 4 | 4 | none |
 | `codex-unread-hooks/expected/claude/plugins/notes/hooks/session.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
-| `codex-unread-hooks/expected/claude/plugins/notes/hooks/turn.hooks.json` | 2 | 0 | `EXTRA_FIELD` 1, `SEVERAL_COMMANDS` 1 |
+| `codex-unread-hooks/expected/claude/plugins/notes/hooks/turn.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
 | `codex-unread-hooks/expected/codex/.agents/plugins/notes/hooks/session.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
-| `codex-unread-hooks/expected/codex/.agents/plugins/notes/hooks/turn.hooks.json` | 2 | 0 | `EXTRA_FIELD` 1, `SEVERAL_COMMANDS` 1 |
+| `codex-unread-hooks/expected/codex/.agents/plugins/notes/hooks/turn.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
 | `codex-unread-hooks/input/.agents/plugins/notes/hooks/session.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
-| `codex-unread-hooks/input/.agents/plugins/notes/hooks/turn.hooks.json` | 2 | 0 | `EXTRA_FIELD` 1, `SEVERAL_COMMANDS` 1 |
+| `codex-unread-hooks/input/.agents/plugins/notes/hooks/turn.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
 | `composed-basic/expected/claude/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `composed-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `composed-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
