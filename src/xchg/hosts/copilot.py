@@ -20,6 +20,7 @@ from xchg.discovery import (
     COPILOT_DEFAULT_AGENTS,
     COPILOT_HOOKS,
     COPILOT_MANIFEST,
+    COPILOT_MCP,
     AgentsUndecided,
     CopilotAgents,
     CopilotAgentsRefused,
@@ -301,7 +302,7 @@ class Copilot:
             if copilot_manifest(kept) is CopilotManifest.LEGACY:
                 result["mcpServers"] = "./" + component.path
             else:
-                detail = "An Agent Plugins manifest names no MCP file"
+                detail = "An Agent Plugins manifest has no field that names an MCP file"
                 build.note(plugin.name, Code.REFERENCE_ONLY, component.path, detail)
         for component in plugin.components:
             reason = _unregistered_reason(component)
@@ -601,8 +602,11 @@ def _components(
         components.append(Hooks(_stem(path), path))
     servers = manifest.get("mcpServers")
     if isinstance(servers, str) and copilot_manifest(manifest) is CopilotManifest.LEGACY:
-        consumed.add("mcpServers")
-        components.append(Mcp("mcp", relative(servers)))
+        path = relative(servers)
+        # Copilot reads the default file in place of another one that the manifest names.
+        if path == COPILOT_MCP or COPILOT_MCP not in files:
+            consumed.add("mcpServers")
+            components.append(Mcp("mcp", path))
     return components
 
 

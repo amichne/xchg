@@ -3248,7 +3248,7 @@ text in parts: plain text, the root of the plugin, and variables. The writer sta
 
 | Code | Subject | When |
 | --- | --- | --- |
-| `REWRITTEN` | the file | a server changed its form; for Codex the detail says which variables it passes |
+| `REWRITTEN` | the file | a server changed its form; for Codex the detail says which variables it passes, also when the file stays as it is |
 | `REWRITTEN` | `file:server` | something does not do the same on the target |
 | `DROPPED` | `file:server` | the server, or a part of it, is not in the output |
 | `DROPPED` | the file | no host reads the file |
@@ -3262,12 +3262,16 @@ These limits apply:
 - The same is true for a variable that only the origin sets, such as `PLUGIN_ROOT` of Copilot on Claude, and for this
   one no finding says it. A name in `env_vars` of Codex is not in the file of another host, because those pass every variable. On
   the way back to Codex it is gone.
+- A file with a number that is not finite, half of a surrogate pair, or more than 100 levels rejects. No run shows
+  what a host does with it.
 - The cases show that a server starts, and where. They do not show that the host uses its tools.
 - A server that writes to a relative path writes into the installed plugin when it starts there.
 - An unset variable of Codex is not passed. On Claude and Copilot the text `${TEAM}` of a header is sent in its place.
-- Claude also loads `.mcp.json` beside a file that the manifest names, and Codex and Copilot load it when the
-  manifest names none. The ingest and the finding for a stored `.mcp.json` do not say that yet. A file that the
-  target finds this way is copied in the form of the origin.
+- Claude also loads `.mcp.json` beside a file that the manifest names. Codex loads it when the manifest names none, and
+  Copilot loads it also in place of a file that the manifest names. The ingest of Copilot leaves out a named file
+  that Copilot does not read. The rest of xchg does not know these places yet. The ingest of Codex and of Copilot does not
+  take `.mcp.json` by itself. On Copilot a stored `.mcp.json` keeps the converted servers of another file from a start, and its own
+  servers start in the form of the origin. No finding says that, nor that Codex loads a stored one.
 - Servers inside a manifest stay in `extensions`, as [Gaps in v0](#gaps-in-v0) says.
 - Amp and Pi read no MCP file. They get it with their name of the root variable.
 

@@ -24,7 +24,6 @@ from xchg.jsonvalue import (
     string,
     text,
     texts,
-    without,
 )
 from xchg.nativehooks import HookHost
 
@@ -129,8 +128,8 @@ class Unstarted:
 @dataclass(frozen=True, slots=True)
 class ServerFile:
     servers: tuple[Server | Unstarted, ...]
-    rest: JsonObject
-    """The fields of the file that name no server."""
+    unwrapped: frozenset[str]
+    """The fields of the file that state a server. Empty when the field `mcpServers` has them all."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,28 +210,35 @@ def read(host: HookHost, data: bytes, where: str) -> ServerFile | NoServerFile:
     """
     try:
         raw = obj(load(data, where), where)
-        named = obj(raw[SERVERS], f"{where}.{SERVERS}") if SERVERS in raw else _unwrapped(host, raw)
+        unwrapped = frozenset[str]() if SERVERS in raw else _unwrapped(raw)
+        named = (
+            obj(raw[SERVERS], f"{where}.{SERVERS}")
+            if SERVERS in raw
+            else _entries(host, raw, unwrapped)
+        )
     except Rejected as error:
         if error.code not in {"INVALID_JSON", "INVALID_SHAPE"}:
             raise
         return NoServerFile(error.message)
     servers = tuple(_entry(host, name, value) for name, value in named.items())
-    return ServerFile(
-        _together(host, servers), without(raw, {SERVERS} if SERVERS in raw else named.keys())
+    return ServerFile(_together(host, servers), unwrapped)
+
+
+def _unwrapped(raw: JsonObject) -> frozenset[str]:
+    """The names of the servers in a file without the field `mcpServers`."""
+    return frozenset(
+        name
+        for name, value in raw.items()
+        if isinstance(value, dict) and ("command" in value or "url" in value)
     )
 
 
-def _unwrapped(host: HookHost, raw: JsonObject) -> JsonObject:
-    """The servers of a file without the field. Copilot takes another object for a wrong entry."""
-    stated: JsonObject = {
-        name: value
-        for name, value in raw.items()
-        if isinstance(value, dict) and ("command" in value or "url" in value)
-    }
+def _entries(host: HookHost, raw: JsonObject, unwrapped: frozenset[str]) -> JsonObject:
+    """What the host takes for entries there. For Copilot another object is a wrong one."""
     match host:
         case HookHost.CLAUDE | HookHost.CODEX:
-            return stated
-        case HookHost.COPILOT if stated:
+            return {name: raw[name] for name in raw if name in unwrapped}
+        case HookHost.COPILOT if unwrapped:
             return {name: value for name, value in raw.items() if isinstance(value, dict)}
         case HookHost.COPILOT:
             return {}

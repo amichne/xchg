@@ -404,7 +404,7 @@ def test_another_object_stops_a_copilot_file_without_the_field() -> None:
     found = read(COPILOT, data, "x")
     assert isinstance(found, ServerFile)
     assert [type(server) for server in found.servers] == [Unstarted, Unstarted]
-    assert read(COPILOT, dumps({"hooks": {}}), "x") == ServerFile((), {"hooks": {}})
+    assert read(COPILOT, dumps({"hooks": {}}), "x") == ServerFile((), frozenset())
 
 
 def test_one_bad_server_stops_every_server_of_a_copilot_file() -> None:
@@ -417,7 +417,7 @@ def test_a_file_can_name_its_servers_without_a_field() -> None:
     data = dumps({"note": "mine", "s": {"command": "a"}})
     found = read(CLAUDE, data, "x")
     assert isinstance(found, ServerFile)
-    assert (found.rest, [server.name for server in found.servers]) == ({"note": "mine"}, ["s"])
+    assert (found.unwrapped, [server.name for server in found.servers]) == ({"s"}, ["s"])
 
 
 @pytest.mark.parametrize("data", [b'// a\n{"mcpServers": {}}', b"[]", b'{"mcpServers": []}'])

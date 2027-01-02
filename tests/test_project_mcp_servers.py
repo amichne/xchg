@@ -6,10 +6,20 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from test_project_hooks import MANIFEST, PLUGIN, files, kit, with_component, with_values
+from test_project_hooks import (
+    MANIFEST,
+    PLUGIN,
+    document,
+    files,
+    kit,
+    registered,
+    with_component,
+    with_values,
+)
 
 from xchg import ir
 from xchg.hosts import HOSTS
+from xchg.jsonvalue import Rejected
 from xchg.nativehooks import HookHost
 from xchg.paths import Memory
 
@@ -90,5 +100,58 @@ def test_the_servers_of_an_agent_plugins_manifest_are_no_component(tmp_path: Pat
     _ = (tmp_path / PLUGIN[COPILOT].format("kit") / MANIFEST[COPILOT]).write_text(
         json.dumps(fields)
     )
+    (plugin,) = HOSTS["copilot"].ingest(tmp_path).plugins
+    assert plugin.of(ir.Mcp) == ()
+
+
+SHARED: dict[str, tuple[HookHost, HookHost, JsonObject]] = {
+    "a server with the name of the field": (
+        CLAUDE,
+        CODEX,
+        {"mcpServers": {"hooks": {"command": "x"}}},
+    ),
+    "servers without a field of their own": (COPILOT, CLAUDE, {"s": {"command": "x"}}),
+}
+
+
+@pytest.mark.parametrize("name", SHARED)
+def test_the_hooks_of_a_file_stay_beside_its_servers(name: str, tmp_path: Path) -> None:
+    origin, target, servers = SHARED[name]
+    source = kit(
+        tmp_path, origin, {"kit.json": {**document(origin, "true"), **servers}}, "kit.json"
+    )
+    source = with_component(source, ir.Mcp("mcp", "kit.json"))
+    (written,) = registered(HOSTS[target].project(source, tmp_path), target)
+    assert isinstance(written, dict)
+    assert written["hooks"] == document(target, "true")["hooks"]
+
+
+@pytest.mark.parametrize(
+    ("data", "code"),
+    [
+        (b'{"mcpServers": {"s": {"command": "a", "x": NaN}}}', "NON_FINITE_NUMBER"),
+        (rb'{"mcpServers": {"s": {"command": "\ud800"}}}', "LONE_SURROGATE"),
+    ],
+)
+def test_a_file_that_xchg_cannot_check(data: bytes, code: str, tmp_path: Path) -> None:
+    """No run shows what a host does with it, so xchg rejects."""
+    source = with_servers(tmp_path, CLAUDE, {})
+    _ = (tmp_path / PLUGIN[CLAUDE].format("kit") / "servers.json").write_bytes(data)
+    with pytest.raises(Rejected) as refused:
+        _ = HOSTS["codex"].project(source, tmp_path)
+    assert refused.value.code == code
+
+
+def test_copilot_reads_the_default_file_and_not_the_one_that_its_manifest_names(
+    tmp_path: Path,
+) -> None:
+    _ = with_servers(tmp_path, COPILOT, {"s": {"command": "a"}})
+    place = tmp_path / PLUGIN[COPILOT].format("kit")
+    _ = (place / MANIFEST[COPILOT]).write_text(
+        json.dumps({"name": "kit", "mcpServers": "./servers.json"})
+    )
+    (plugin,) = HOSTS["copilot"].ingest(tmp_path).plugins
+    assert [component.path for component in plugin.of(ir.Mcp)] == ["servers.json"]
+    _ = (place / ".mcp.json").write_text("{}")
     (plugin,) = HOSTS["copilot"].ingest(tmp_path).plugins
     assert plugin.of(ir.Mcp) == ()

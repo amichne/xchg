@@ -1978,7 +1978,7 @@ class Builder:
                     for part in changed:
                         self.note(plugin.name, Code.REWRITTEN, subject, part)
         before = obj(load(files[path].data, path), path)
-        kept = without(before, {SERVERS, *(server.name for server in found.servers)})
+        kept = without(before, {SERVERS, *found.unwrapped})
         after: JsonObject = {**kept, SERVERS: entries}
         said = passes(target, entries)
         if after != before and (found.servers or SERVERS in before):

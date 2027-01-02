@@ -62,6 +62,8 @@ COPILOT_HOOKS = HookPlace.ROOT.value
 """The one that xchg writes."""
 COPILOT_LEGACY_HOOKS = (COPILOT_HOOKS, HookPlace.HOOKS.value)
 """The page joins both with "or", and does not say what Copilot does with two files."""
+COPILOT_MCP = ".mcp.json"
+"""The file that Copilot reads first, also when the manifest names another one."""
 COPILOT_AGENT_PLUGINS_MCP = "mcp.json"
 """The fixed file of an Agent Plugins manifest. xchg only copies it."""
 COPILOT_AGENT_PLUGINS_HOOKS = HookPlace.AGENT_PLUGINS.value
