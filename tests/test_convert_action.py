@@ -20,6 +20,8 @@ SCRIPT = ROOT / "src/convertaction.sh"
 CASE = ROOT / "conformance/cases/claude-basic"
 HOSTILE = '$(touch started) "; touch started; `touch started`'
 
+ASKS = {"HOST_VERSION": "codex=0.180.0"}
+
 STAND_IN = """#!/bin/sh
 here=$(dirname "$0")
 printf '%s\\n' "$@" > "$here/../../arguments"
@@ -184,7 +186,7 @@ def test_another_value_than_true_or_false_stops_the_step(value: str, runner: Run
 def test_the_newest_copy_names_the_cache_also_after_a_refusal(
     copies: str, record: str | None, code: int, runner: Runner
 ) -> None:
-    ended = runner.run(copies=copies, code=code)
+    ended = runner.run(ASKS, copies=copies, code=code)
     assert ended.code == code
     assert ended.outputs.get("record") == record
     assert ("outcome" in ended.outputs) is (code == 0)
@@ -196,6 +198,7 @@ def test_the_newest_copy_names_the_cache_also_after_a_refusal(
         ("xchg-host-record-7-after-6", None),
         ("xchg-host-record-7-after-none", None),
         ("xchg-host-record-6-after-5", "xchg-host-record-7-after-6"),
+        ("xchg-host-record-x\noutcome=y-after-5", "xchg-host-record-7-after-none"),
     ],
 )
 def test_a_cache_that_went_back_gets_the_newest_copy_again(
@@ -203,8 +206,15 @@ def test_a_cache_that_went_back_gets_the_newest_copy_again(
 ) -> None:
     """A slow job can save an older copy last, and a restore takes the last one. A key is never written
     twice, so the next key also names what was restored."""
-    ended = runner.run({"RESTORED": restored}, copies="host-record-6.json host-record-7.json")
+    ended = runner.run(
+        {**ASKS, "RESTORED": restored}, copies="host-record-6.json host-record-7.json"
+    )
     assert ended.outputs.get("record") == record
+
+
+def test_a_call_without_a_version_names_no_copy(runner: Runner) -> None:
+    """An earlier call in the job can have left one, and then this call restored nothing."""
+    assert "record" not in runner.run(copies="host-record-7.json").outputs
 
 
 @pytest.mark.parametrize("code", [0, 1])
@@ -232,11 +242,12 @@ def test_xchg_gets_no_other_variable_of_the_job(runner: Runner) -> None:
         "UV_CONFIG_FILE": "uv.toml",
         "GITHUB_TOKEN": "secret",
         "HTTPS_PROXY": "http://proxy",
+        "XDG_DATA_HOME": "/data",
         "UV_PYTHON": "3.13.18",
     }
     assert runner.run(given).code == 0
     seen = (runner.folder / "environment").read_text().splitlines()
-    assert {"HTTPS_PROXY=http://proxy", "UV_PYTHON=3.13.18"} <= {*seen}
+    assert {"HTTPS_PROXY=http://proxy", "XDG_DATA_HOME=/data", "UV_PYTHON=3.13.18"} <= {*seen}
     assert [line for line in seen if re.match("PYTHONPATH|UV_CONFIG|GITHUB_", line)] == []
 
 

@@ -23,7 +23,7 @@ esac
 
 # The steps before this one can set a variable that changes Python or uv, such as PYTHONPATH.
 environment=()
-for name in PATH HOME TMPDIR XDG_CACHE_HOME \
+for name in PATH HOME TMPDIR XDG_CACHE_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME \
   UV_NO_CONFIG UV_PYTHON UV_PYTHON_PREFERENCE UV_PYTHON_INSTALL_DIR \
   HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy SSL_CERT_FILE SSL_CERT_DIR; do
   if [ -n "${!name-}" ]; then
@@ -36,6 +36,7 @@ done
 name_record() {
   local copy newest=0 restored=${RESTORED#xchg-host-record-}
   restored=${restored%%-*}
+  [[ $restored =~ ^[0-9]{1,16}$ ]] || restored=none
   for copy in "$XDG_CACHE_HOME"/xchg/host-record-*.json; do
     copy=${copy##*/host-record-}
     copy=${copy%.json}
@@ -44,7 +45,7 @@ name_record() {
     fi
   done
   if [ "$newest" != 0 ] && [ "$newest" != "$restored" ]; then
-    echo "record=xchg-host-record-$newest-after-${restored:-none}" >>"$GITHUB_OUTPUT"
+    echo "record=xchg-host-record-$newest-after-$restored" >>"$GITHUB_OUTPUT"
   fi
 }
 
@@ -52,7 +53,7 @@ name_record() {
 token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 echo "::stop-commands::$token"
 # Also after a refusal: the next run then has the record that refused.
-trap 'name_record; echo "::$token::"' EXIT
+trap '[ -z "$HOST_VERSION" ] || name_record; echo "::$token::"' EXIT
 
 outcome=$(mktemp "$RUNNER_TEMP/xchg-outcome.XXXXXX")
 env -i "${environment[@]}" "$GITHUB_ACTION_PATH/bin/xchg" convert "${options[@]}" 2>&1 >"$outcome"
