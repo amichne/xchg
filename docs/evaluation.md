@@ -1731,6 +1731,23 @@ tree for a fact that its host cannot express, and `UNSUPPORTED` reports the loss
 | MODEL_ONLY | true | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
 | MODEL_ONLY | true | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
 
+### A catalog for bundles on a branch
+
+`project --to claude` with `--bundles-url` and `--bundles-ref` writes the catalog and its lock, and no
+bundle. `bundles.py` first makes the whole projection, so the findings are the same and each entry has the
+same keys. It then replaces the place of each bundle with a `git-subdir` source that has the URL, the ref, and
+the same directory. A plugin that has a remote source already keeps it. `conformance/bundles/` holds the cases:
+`case.json` names a case of `conformance/cases/`, the URL, and the ref.
+
+The place of the bundles is an option and no value of the IR, because it says where one run publishes its
+output, and the IR says what the plugins are. Only Claude has the option. Every other target rejects with
+`UNSUPPORTED_SOURCE`. Without one of the two options, xchg rejects with `MISSING_OPTION`.
+
+No run of `bin/live` installs a plugin from a `git-subdir` source, because a live case has no network. That
+Claude takes the four keys `source`, `url`, `path`, and `ref` comes from
+<https://code.claude.com/docs/en/plugins/marketplace-reference>, read on 2027-01-02. It is unverified here.
+With `--host-version`, xchg judges the catalog alone, and not the hooks and agents of the bundles.
+
 ## Hook bindings
 
 `src/xchg/hookbinding.py` models one hook registration without a host, and
