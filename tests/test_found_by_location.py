@@ -48,6 +48,13 @@ def codex(root: Path, stored: str) -> ir.Marketplace:
     return HOSTS["codex"].ingest(root)
 
 
+def copilot(root: Path, stored: str) -> ir.Marketplace:
+    """A Copilot plugin that registers nothing by a path."""
+    plugin = ir.Plugin("kit", ir.LocalSource("kit"))
+    write(root, f"kit/{stored}", SKILL)
+    return ir.Marketplace("copilot", "tools", (plugin,))
+
+
 def pi(root: Path, stored: str) -> ir.Marketplace:
     """A Pi plugin that registers one skill by its path, so a target scans that directory."""
     write(
@@ -122,7 +129,9 @@ PAIRS: list[tuple[str, Origin, str, str, str]] = [
     ("claude", codex, "skills/stored/SKILL.md", "SKILL", "skills/stored"),
     ("claude", codex, "agents/stored.md", "AGENT", "agents/stored.md"),
     ("claude", codex, "commands/deep/stored.md", "COMMAND", "commands/deep/stored.md"),
+    ("claude", copilot, ".mcp.json", "MCP", ".mcp.json"),
     ("codex", pi, "skills/stored/SKILL.md", "SKILL", "skills/stored"),
+    ("codex", copilot, ".mcp.json", "MCP", ".mcp.json"),
     ("copilot", pi, "skills/stored/SKILL.md", "SKILL", "skills/stored"),
 ]
 
@@ -177,9 +186,13 @@ def test_claude_gets_no_mcp_file_that_codex_does_not_start(tmp_path: Path) -> No
 
 
 @pytest.mark.parametrize("target", ["claude", "codex"])
-def test_no_target_gets_an_mcp_file_that_pi_does_not_start(target: str, tmp_path: Path) -> None:
-    market = pi(tmp_path, ".mcp.json")
-    with pytest.raises(Rejected, match="pi does not start them") as outcome:
+@pytest.mark.parametrize("origin", ["amp", "pi"])
+def test_no_target_gets_an_mcp_file_of_a_host_that_starts_none(
+    origin: str, target: str, tmp_path: Path
+) -> None:
+    write(tmp_path, "kit/.mcp.json", {"mcpServers": {"x": {"command": "x"}}})
+    market = ir.Marketplace(origin, "tools", (ir.Plugin("kit", ir.LocalSource("kit")),))
+    with pytest.raises(Rejected, match=f"{origin} does not start them") as outcome:
         _ = HOSTS[target].project(market, tmp_path)
     assert outcome.value.code == "STORED_SERVERS"
 
@@ -342,3 +355,20 @@ def test_claude_passes_over_a_named_mcp_file_that_it_cannot_read(
     assert ("DROPPED", "claude.manifest.mcpServers") in {
         (f.code.value, f.subject) for f in projection.findings
     }
+
+
+def test_a_named_mcp_file_with_a_repeated_field_stays_a_component(tmp_path: Path) -> None:
+    """Claude starts its servers, and a copy needs no reading."""
+    _ = two_files(tmp_path, "./servers.json")
+    write(tmp_path, "kit/servers.json", '{"mcpServers": {"x": {"command": "a", "command": "b"}}}')
+    (plugin,) = HOSTS["claude"].ingest(tmp_path).plugins
+    assert [mcp.path for mcp in plugin.of(ir.Mcp)] == [".mcp.json", "servers.json"]
+
+
+def test_no_projection_writes_a_path_without_a_dot_for_claude(tmp_path: Path) -> None:
+    (tmp_path / "kit").mkdir()
+    extensions: JsonObject = {"claude": {"manifest": {"mcpServers": "servers.json"}}}
+    plugin = ir.Plugin("kit", ir.LocalSource("kit"), extensions=extensions)
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["claude"].project(ir.Marketplace("claude", "tools", (plugin,)), tmp_path)
+    assert outcome.value.code == "UNSUPPORTED_SERVERS"

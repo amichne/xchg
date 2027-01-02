@@ -148,7 +148,7 @@ server. It asks the same table about the target manifest that it writes, and rep
 file as `DERIVED`, with the kind and the path as the subject. The files are copied, because
 the origin's author put them there, and they are not translated, because no component says
 which format they have. Two kinds are exceptions. A hook file rejects, as
-[Default places of hook files](#default-places-of-hook-files) says, and so does an MCP file that Codex does not start. A projection to Copilot turns on no stored agent file, as
+[Default places of hook files](#default-places-of-hook-files) says, and so does an MCP file that the origin does not start. A projection to Copilot turns on no stored agent file, as
 [Agents that Copilot registers](#agents-that-copilot-registers) says. A component
 that names a directory registers no file in it, so the files that the target finds there are
 reported too. A stored skill has its own finding; see the invocation policy below.
@@ -1655,8 +1655,10 @@ projection to Codex then adds no field.
   projection rejects with `STORED_SERVERS`. Remove the file, or name it in the manifest.
 - **To Codex.** Codex starts one MCP file. It gets the one that the manifest of Claude names, and `.mcp.json` is
   `REFERENCE_ONLY`. Put the servers in one file to keep all of them.
-- **From Copilot, Amp, or Pi.** Such a file stays `DERIVED` for Claude and for Codex. What Copilot and Amp do with it had
-  no run. Pi starts none, so this is a gap.
+- **From Amp or Pi.** They start no MCP file of a package. For Amp this had no run. So a stored one rejects with `STORED_SERVERS` for Claude and for
+  Codex, unless it has no server. In a package for Pi that xchg writes, the file has only the servers that Pi starts.
+- **From Copilot.** Copilot CLI 1.0.129 started `.mcp.json` on 2027-01-02 with each value of `mcpServers` that was run: none,
+  a path, and an object. xchg gives no component for it, and the file is `DERIVED` on Claude and on Codex.
 
 An IR document of Claude or Codex without a component for a `.mcp.json` that its host starts rejects with
 `STORED_SERVERS` too. This does not hold for a composed plugin, because its files belong to no host.
@@ -3122,7 +3124,8 @@ Each other server, and each field without an effect, is `DROPPED` with its place
 `.mcp.json:index.cwd`.
 
 The MCP file stays in the package and has the servers that Pi starts, in one layout, with a `REWRITTEN` finding
-when that changes it, or when it was executable. Ingest compares it with the data file. The root variable in it is
+when that changes it, or when it was executable. When Pi gets none of them, the file has no server, so a later
+conversion starts none either. Ingest compares it with the data file. The root variable in it is
 `${PLUGIN_ROOT}`.
 
 A conversion from the package writes the file again with the fields that the target reads, and a server that the target
@@ -3133,6 +3136,10 @@ cannot start in the same way is `DROPPED`:
 | `${PLUGIN_ROOT}` in a text | `${CLAUDE_PLUGIN_ROOT}` | the server is dropped, because Codex expands nothing there |
 | `cwd` | the server is dropped, because Claude ignores the field | relative to the plugin, such as `.` or `./bin` |
 | `headers` | `headers` | `http_headers` |
+| `$PLUGIN_ROOT` or another variable of a plugin, which a shell in a command can read | kept for `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR`, else the server is dropped | the server is dropped |
+
+A server of Codex 0.180.0 had only `HOME`, `PATH`, `PWD` and `TMPDIR` in its environment. A program that reads a variable of
+the plugin by itself does not say so in the file, so xchg cannot report it.
 
 The table below has the facts for each row. Copilot and Amp start no server of a plugin that xchg converts, so for
 them the file only gets the root variable of the target.
@@ -3152,7 +3159,7 @@ rules:
 | --- | --- | --- | --- |
 | The servers below `mcpServers`, or at the top | both forms run | both forms run | both forms are read |
 | Another name beside `mcpServers` | starts no server | not run | dropped |
-| `cwd` | no effect: the server runs in the directory of the session | inside the directory of the plugin; absent, the directory of the session | dropped from Claude, kept from Codex. Outside the plugin, the server is dropped |
+| `cwd` | no effect: the server runs in the directory of the session | inside the directory of the plugin; absent, the directory of the session | dropped from Claude, kept from Codex. Outside the plugin, or with a `~`, the server is dropped |
 | `${CLAUDE_PLUGIN_ROOT}` | expands | stays literal | written as the root of the plugin from Claude |
 | `${NAME}` and `${NAME:-text}` | expand in `args`, `env`, `headers`, and `url` | stay literal | the server is dropped, from either host |
 | `$NAME`, a leading `!` | literal | literal | literal |
@@ -3168,11 +3175,12 @@ rules:
 Claude joins the servers of `mcpServers` in `plugin.json` with those of `.mcp.json`. For one name it starts the server of
 the manifest, which can be inline or in a file that the manifest names. Claude 2.1.358 started these on 2027-01-02, in all
 three forms: an object, a path, and a list of both. So Pi does not get a server of `.mcp.json` whose name the manifest
-states too. An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
+states too. When xchg cannot read a file that the manifest names, Pi gets no server of `.mcp.json`, because each can have
+that name. An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
 claude.manifest.mcpServers` says so, without the names.
 
-Within one file, or in two files of one plugin, Pi gets none of the servers whose names it takes for equal. A server that
-was lost for another reason counts too, because the origin can start that one.
+Pi gets none of the servers of one plugin whose names it takes for equal. A server that was lost counts too when it is in
+another file with exactly the same name.
 
 A field that xchg does not know drops the server, because it can change what starts. Pi gets no time limit of a
 server, so `startup_timeout_sec` is dropped and the server starts.
