@@ -44,6 +44,7 @@ from xchg.piextension import (
     Refusal,
     Refused,
     Runtime,
+    ServerName,
     Stdio,
     Unstated,
     Url,
@@ -78,7 +79,7 @@ def _path(random: Random) -> PluginPath:
     return PluginPath(random.choice(PATHS), DOCUMENT)
 
 
-def _server(random: Random, name: EntryName) -> McpServer:
+def _server(random: Random, name: ServerName) -> McpServer:
     if random.random() < 0.5:
         headers = Headers.of(_pairs(random, HEADER_NAMES, HEADER_VALUES), DOCUMENT)
         return Http(name, Url(random.choice(URLS), DOCUMENT), headers, DOCUMENT)
@@ -139,7 +140,8 @@ def _extension(random: Random) -> PiExtension:
                 n,
                 _path(random),
                 tuple(
-                    _server(random, EntryName(f"{i} {s.text}", DOCUMENT)) for s in _names(random)
+                    _server(random, ServerName(f"{i}-{j}-A", DOCUMENT))
+                    for j in range(random.randint(0, 3))
                 ),
                 DOCUMENT,
             )
@@ -176,7 +178,7 @@ def test_decode_inverts_encode_and_encode_gives_one_form(seed: int) -> None:
 
 def test_a_canonical_document_has_the_form_of_the_other_contracts() -> None:
     server = Http(
-        EntryName("é", DOCUMENT),
+        ServerName("a_b-1", DOCUMENT),
         Url("https://a.example", DOCUMENT),
         Headers.of({"b": "1", "a": "2"}, DOCUMENT),
         DOCUMENT,
@@ -228,7 +230,7 @@ CANONICAL = """{
       "servers": [
         {
           "type": "HTTP",
-          "name": "é",
+          "name": "a_b-1",
           "url": "https://a.example",
           "headers": {
             "a": "2",

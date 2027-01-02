@@ -1,7 +1,9 @@
 {
   "mcpServers": {
     "tracker": {
-      "command": "tracker"
+      "command": "tracker",
+      "args": [],
+      "env": {}
     }
   }
 }

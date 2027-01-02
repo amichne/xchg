@@ -11,7 +11,7 @@
         "hooks/start.sh": "sha256:d5789a69441be374178f196334d23afda1098d65eb4270c0981f2fd82f300d81",
         "package.json": "sha256:4dd6fd07d515c01abc431b3e8b9cf47ed668aebf1024786a8f87472e21fc33f2",
         "skills/take-notes/SKILL.md": "sha256:7f6ff018816ca80ebf45fad1ad38823ee0864d5d84ad88d39a4de59d832f0156",
-        "xchg/extension.mjs": "sha256:eac673c83d728b7c748121a0abe4e6207ef2288cc82d5454f24124c16c60874f",
+        "xchg/extension.mjs": "sha256:a2f93101d5ce6203ebe6c4681f9e8e339cd3bc9cd13a05f3683bcf927ab7f28f",
         "xchg/plugin.json": "sha256:aa983f441a20496625d49f23c3ea1ed5f85d8841275637a036551d2abf5aedd1"
       },
       "executables": [

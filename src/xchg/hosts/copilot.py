@@ -71,6 +71,7 @@ from xchg.hosts.base import (
     section,
     skills_in,
 )
+from xchg.hostservers import SERVERS, ServerFile
 from xchg.ir import (
     Agent,
     Command,
@@ -95,6 +96,7 @@ from xchg.jsonvalue import (
     JsonObject,
     Rejected,
     array,
+    dumps,
     identity,
     load,
     obj,
@@ -618,6 +620,7 @@ def _server_field(build: Builder, plugin: Plugin, payload: Payload) -> JsonObjec
         elif read in paths:
             detail = f"Copilot reads {read} in place of this file"
             build.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
+            _leave_out_replaced(build, plugin, payload, path)
         else:
             raise Rejected(
                 "STORED_SERVERS",
@@ -625,6 +628,28 @@ def _server_field(build: Builder, plugin: Plugin, payload: Payload) -> JsonObjec
                 "manifest names do not start",
             )
     return result
+
+
+def _leave_out_replaced(build: Builder, plugin: Plugin, payload: Payload, named: str) -> None:
+    """Take from `.mcp.json` each server whose name the named file has, which is the one that starts
+    on Claude. Copilot would start the other one."""
+    replaced = {
+        server.name
+        for source in payload.servers
+        if source.path == named and isinstance(source.found, ServerFile)
+        for server in source.found.servers
+    }
+    file = payload.files[COPILOT_MCP]
+    before = obj(load(file.data, COPILOT_MCP), COPILOT_MCP)
+    servers = obj(before.get(SERVERS, {}), COPILOT_MCP)
+    gone = [name for name in servers if name in replaced]
+    if not gone:
+        return
+    after: JsonObject = {**before, SERVERS: without(servers, replaced)}
+    payload.files[COPILOT_MCP] = File(dumps(after), file.mode)
+    for name in gone:
+        detail = f"Claude starts the server with this name of {named}, and Copilot does not read it"
+        build.note(plugin.name, Code.DROPPED, f"{COPILOT_MCP}:{name}", detail)
 
 
 def _stem(path: str) -> str:

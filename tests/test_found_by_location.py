@@ -175,7 +175,7 @@ def test_a_registered_hook_file_does_not_keep_claude_from_the_stored_one(tmp_pat
 
 def test_claude_gets_no_mcp_file_that_codex_does_not_start(tmp_path: Path) -> None:
     """Claude starts `.mcp.json` beside each file that its manifest names."""
-    write(tmp_path, "kit/.mcp.json", {"mcpServers": {}})
+    write(tmp_path, "kit/.mcp.json", {"mcpServers": {"x": {"command": "x"}}})
     write(tmp_path, "kit/servers.json", {"mcpServers": {}})
     plugin = ir.Plugin(
         "kit", ir.LocalSource("kit"), components=(ir.Mcp("servers", "servers.json"),)
@@ -293,6 +293,19 @@ def test_copilot_gets_the_default_mcp_file_and_a_finding_for_the_named_one(tmp_p
     assert [mcp.path for mcp in plugin.of(ir.Mcp)] == [".mcp.json"]
     codes = [f.code.value for f in projection.findings if f.subject == "servers.json"]
     assert "REFERENCE_ONLY" in codes
+
+
+def test_copilot_gets_no_server_that_claude_replaces(tmp_path: Path) -> None:
+    """Claude starts the `both` of the named file. Copilot would start the other one."""
+    market = two_files(tmp_path, "./servers.json")
+    for path, others in ((".mcp.json", ["one", "both"]), ("servers.json", ["both", "two"])):
+        write(tmp_path, f"kit/{path}", {"mcpServers": {n: {"command": path} for n in others}})
+    projection = HOSTS["copilot"].project(market, tmp_path)
+    written = json.loads(projection.files[".github/plugin/kit/.mcp.json"].data)
+    assert list(written["mcpServers"]) == ["one"]
+    assert [f.code.value for f in projection.findings if f.subject == ".mcp.json:both"] == [
+        "DROPPED"
+    ]
 
 
 @pytest.mark.parametrize("value", [{"x": {"command": "x"}}, "./servers.json"])

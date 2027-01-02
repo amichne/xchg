@@ -1,6 +1,12 @@
 [
   {
     "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:index",
+    "detail": "Claude starts the server with this name of servers.json, and Copilot does not read it"
+  },
+  {
+    "plugin": "index-kit",
     "code": "REFERENCE_ONLY",
     "subject": "servers.json",
     "detail": "Copilot reads .mcp.json in place of this file"

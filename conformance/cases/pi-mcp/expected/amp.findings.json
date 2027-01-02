@@ -1,0 +1,8 @@
+[
+  {
+    "plugin": "index-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": ".mcp.json",
+    "detail": "Amp bundles do not register MCP components"
+  }
+]

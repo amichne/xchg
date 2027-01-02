@@ -45,6 +45,7 @@ from xchg.piextension import (
     Refusal,
     Refused,
     Runtime,
+    ServerName,
     Stdio,
     Unstated,
     Url,
@@ -181,8 +182,12 @@ WHOLE = {
 THROWN = {"type": "Unknown type of working directory: ", "event": "Unknown hook event: "}
 """What a check says about a key in its own words. For each other key it ends with the key."""
 FORMS = {
-    "INVALID_NAME": ("matches(Hooks.line)", 'matches(Regex("[A-Za-z0-9]'),
-    "INVALID_TEXT": ("matches(program)", "matches(withoutNul)"),
+    "INVALID_NAME": (
+        "matches(Hooks.line)",
+        'matches(Regex("[A-Za-z0-9]',
+        "matches(serverName)",
+    ),
+    "INVALID_TEXT": ("matches(program)", "matches(argument)", "matches(withoutNul)"),
     "UNSAFE_PATH": ("matches(pluginPath)",),
     "INVALID_URL": ("matches(module.url)",),
     "RESERVED_NAME": ("reservedEnv", "reservedHeaders"),
@@ -443,7 +448,7 @@ def test_pkl_and_python_state_the_same_patterns(tmp_path: Path) -> None:
 
 
 TEXT_KINDS = (
-    *(EntryName, PluginName, PluginPath, Program, Argument),
+    *(EntryName, PluginName, PluginPath, ServerName, Program, Argument),
     *(EnvName, EnvValue, Url, HeaderName, HeaderValue),
 )
 
@@ -452,8 +457,9 @@ PROBE = """
 import "{schema}"
 
 PluginPath = PiExtension.pluginPath.pattern
+ServerName = PiExtension.serverName.pattern
 Program = PiExtension.program.pattern
-Argument = PiExtension.withoutNul.pattern
+Argument = PiExtension.argument.pattern
 EnvName = PiExtension.envName.pattern
 EnvValue = PiExtension.withoutNul.pattern
 Url = PiExtension.url.pattern
@@ -466,7 +472,10 @@ reservedHeaders = PiExtension.reservedHeaders
 NAME = EntryName("name", DOCUMENT)
 PATH = PluginPath("instructions/style.md", DOCUMENT)
 STYLE = InstructionRef(NAME, PATH, DOCUMENT)
-SERVER = Http(NAME, Url("https://example.com/mcp", DOCUMENT), Headers.of({}, DOCUMENT), DOCUMENT)
+SERVER_NAME = ServerName("name", DOCUMENT)
+SERVER = Http(
+    SERVER_NAME, Url("https://example.com/mcp", DOCUMENT), Headers.of({}, DOCUMENT), DOCUMENT
+)
 GUARD = PreTool(
     tool=Tool.FILE_EDIT,
     payload=Payload.SNAKE_CASE,
@@ -479,7 +488,7 @@ NUL = Stop(payload=Payload.SNAKE_CASE, command=Command("a\0", "test"), timeout=N
 type Fields = dict[str, object]
 type Build = Callable[..., object]
 STDIO: Fields = {
-    "name": NAME,
+    "name": SERVER_NAME,
     "command": Program("index-server", DOCUMENT),
     "args": (Argument("--stdio", DOCUMENT),),
     "env": Environment.of({}, DOCUMENT),
@@ -487,7 +496,7 @@ STDIO: Fields = {
     "where": DOCUMENT,
 }
 HTTP: Fields = {
-    "name": NAME,
+    "name": SERVER_NAME,
     "url": SERVER.url,
     "headers": SERVER.headers,
     "where": DOCUMENT,
@@ -554,8 +563,9 @@ ILLEGAL_TEXTS: list[tuple[Build, Reason, tuple[str, ...]]] = [
             "C|/a",
         ),
     ),
-    (Program, Reason.INVALID_TEXT, ("", "\0", "a\0b", " ", "\t\r\n")),
-    (Argument, Reason.INVALID_TEXT, ("\0", "a\n\0")),
+    (Program, Reason.INVALID_TEXT, ("", "\0", "a\0b", " ", "\t\r\n", "~", "~/a")),
+    (Argument, Reason.INVALID_TEXT, ("\0", "a\n\0", "~", "~/", "~/a")),
+    (ServerName, Reason.INVALID_NAME, ("", "a b", "a.b", "a\n", "é")),
     (EnvName, Reason.INVALID_ENV, ("", "A=B", "1", "A-B", "A\n", "é", "A\0")),
     (EnvValue, Reason.INVALID_ENV, ("\0",)),
     (Url, Reason.INVALID_URL, ("", "javascript:x", "file:///", "https://a@b", "https://a/\n")),
@@ -565,8 +575,9 @@ ILLEGAL_TEXTS: list[tuple[Build, Reason, tuple[str, ...]]] = [
 LEGAL_TEXTS: list[tuple[Build, tuple[str, ...]]] = [
     (EntryName, (" ", "Prüfung \ufffd 😀")),
     (PluginPath, ("...", ".a", "..a/b..", "a/b:c", "~/a", "a b", "a/b|c", "${CLAUDE_PLUGIN_ROOT}")),
-    (Program, ("${XCHG_PLUGIN_ROOT}/a", " a\n")),
-    (Argument, ("", "a\nb")),
+    (Program, ("${XCHG_PLUGIN_ROOT}/a", " a\n", "~a", "a/~/b")),
+    (Argument, ("", "a\nb", "~a", "--at=~/b")),
+    (ServerName, ("-", "_", "Review-Index_2")),
     (EnvValue, ("", "a=b\n")),
     (HeaderValue, ("", "\t ", "\x80\xff")),
 ]

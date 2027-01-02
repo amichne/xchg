@@ -1,0 +1,31 @@
+{
+  "mcpServers": {
+    "review-index": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "cd \"$CLAUDE_PLUGIN_ROOT\"/bin && exec \"$0\" \"$@\"",
+        "./index-server",
+        "--stdio"
+      ]
+    },
+    "here": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "cd \"$CLAUDE_PLUGIN_ROOT\" && exec \"$0\" \"$@\"",
+        "./bin/index-server"
+      ]
+    },
+    "tracker": {
+      "type": "http",
+      "url": "https://example.com/mcp",
+      "headers": {
+        "X-Team": "tools"
+      }
+    },
+    "rooted": {
+      "command": "${PLUGIN_ROOT}/bin/index-server"
+    }
+  }
+}

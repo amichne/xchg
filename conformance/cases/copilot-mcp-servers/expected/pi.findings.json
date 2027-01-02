@@ -15,6 +15,6 @@
     "plugin": "kit",
     "code": "REFERENCE_ONLY",
     "subject": "servers.json",
-    "detail": "Pi packages do not register MCP"
+    "detail": "Pi starts no server of this file: xchg reads no MCP file of copilot"
   }
 ]

@@ -9,6 +9,8 @@
   "pi": {
     "skills": [],
     "prompts": [],
-    "extensions": []
+    "extensions": [
+      "./kit/xchg/extension.mjs"
+    ]
   }
 }

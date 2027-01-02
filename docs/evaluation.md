@@ -1656,8 +1656,8 @@ projection to Codex then adds no field.
   projection rejects with `STORED_SERVERS`. Remove the file, or name it in the manifest.
 - **To Codex.** Codex starts one MCP file. It gets the one that the manifest of Claude names, and `.mcp.json` is
   `REFERENCE_ONLY`. Put the servers in one file to keep all of them.
-- **From Amp or Pi.** They start no MCP file of a package, so a stored one rejects with `STORED_SERVERS` for Claude and for
-  Codex. A package that xchg wrote from a Claude plugin with servers has such a file.
+- **From Amp or Pi.** They start no MCP file of a package. For Amp this had no run. So a stored one rejects with `STORED_SERVERS` for Claude and for
+  Codex, unless it has no server. In a package for Pi that xchg writes, the file has only the servers that Pi starts.
 - **From Copilot.** Copilot CLI 1.0.129 started `.mcp.json` on 2027-01-02 with each value of `mcpServers` that was run: none,
   a path, and an object. xchg gives no component for it, and the file is `DERIVED` on Claude and on Codex.
 
@@ -3095,7 +3095,8 @@ say what other code does:
 | Package | Rejects with |
 | --- | --- |
 | `xchg/extension.mjs` has other bytes than the file of this version, or is executable | `PI_RUNTIME_CHANGED` |
-| `xchg/plugin.json` is refused, is for another plugin, states MCP servers, names an instruction at a path that Pi owns, has another layout, or is executable | `UNSUPPORTED_PI_EXTENSION` |
+| `xchg/plugin.json` is refused, is for another plugin, names an instruction at a path that Pi owns, has another layout, or is executable | `UNSUPPORTED_PI_EXTENSION` |
+| An MCP file that `xchg/plugin.json` names is absent, is at a path that Pi owns, or has other bytes than xchg writes for the servers there | `UNSUPPORTED_PI_EXTENSION` |
 | `pi.extensions` lists another file, or lists none while a file is at or below one of the three places | `UNSUPPORTED_ENTRYPOINT` |
 | `native.ts` has no runtime of the producer, as xchg wrote it for instructions before | `UNSUPPORTED_ENTRYPOINT` |
 | One of the two files is absent | `MISSING_FILE` |
@@ -3118,7 +3119,98 @@ which calls that runtime. It has no file of xchg, and its hook files stay. The r
 file that the origin does not load does not hold here. Slopsentral has this form until
 it takes the extension of xchg.
 
-MCP servers stay `REFERENCE_ONLY` on Pi.
+#### MCP servers in a Pi package
+
+Pi reads no MCP file of a package. So the extension registers the servers of each `MCP` component, and
+`src/xchg/mcpservers.py` decides which ones. Pi gets a server only when it then starts as the origin starts it.
+Each other server, and each field without an effect, is `DROPPED` with its place in the file, such as
+`.mcp.json:index.cwd`.
+
+The MCP file stays in the package and has the servers that Pi starts, in one layout, with a `REWRITTEN` finding
+when that changes it, or when it was executable. When Pi gets none of them, the file has no server, so a later
+conversion starts none either. Ingest compares it with the data file. The root variable in it is
+`${PLUGIN_ROOT}`.
+
+A conversion from the package writes the file again with the fields that the target reads, and a server that the target
+cannot start in the same way is `DROPPED`:
+
+| In the package | For Claude | For Codex |
+| --- | --- | --- |
+| `${PLUGIN_ROOT}` in a text | `${CLAUDE_PLUGIN_ROOT}` | the server is dropped, because Codex expands nothing there |
+| `cwd` | the server is dropped, because Claude ignores the field | relative to the plugin, such as `.` or `./bin` |
+| `headers` | `headers` | `http_headers` |
+| `$NAME` in `command` or `args`, which a shell there can read | the server is dropped for `XCHG_PLUGIN_ROOT` and `PLUGIN_ROOT` | the server is dropped, except for `HOME`, `PATH`, `PWD` and `TMPDIR` |
+
+A server of Codex 0.180.0 had only `HOME`, `PATH`, `PWD` and `TMPDIR` in its environment. A program that reads a variable of
+the plugin in its own code does not say so in the file, so xchg cannot report it. A name that `env` of the server states is
+the same on each host. Pi refuses the names of its own variables there. A variable of the session counts only with the `$`.
+
+The table below has the facts for each row. For Copilot and Amp the file only gets the root variable of the target.
+Copilot then starts its servers, also those that start in another way than on Pi. Among Claude, Codex, and Copilot,
+[MCP servers](#mcp-servers) has the rules.
+
+A file stays `REFERENCE_ONLY` with a reason in these cases, and Pi starts none of its servers:
+
+- Pi can have none of its servers.
+- Another component names the file too, so it cannot be rewritten.
+- The component is a directory, or `xchg/plugin.json` cannot state its path, such as one with a `#`.
+- The origin is Copilot or Amp. xchg does not yet give the servers of Copilot to Pi, and Amp has no MCP component.
+- The package has a runtime of the producer.
+
+The hosts read the same file in different ways. Runs of Claude 2.1.358 and Codex 0.180.0 on 2027-01-02 give these
+rules:
+
+| In the file | Claude | Codex | For Pi |
+| --- | --- | --- | --- |
+| The servers below `mcpServers`, or at the top | both forms run | both forms run | both forms are read |
+| Another name beside an `mcpServers` object | starts no server | starts no server | dropped |
+| Another name beside `mcpServers: null` | not run | starts the server | Pi starts no server of the file |
+| `cwd` | no effect: the server runs in the directory of the session | inside the directory of the plugin; absent, the directory of the session | dropped from Claude, kept from Codex. Outside the plugin, or with a `~`, the server is dropped |
+| `${CLAUDE_PLUGIN_ROOT}` | expands | stays literal | written as the root of the plugin from Claude |
+| `${NAME}` and `${NAME:-text}` | expand in `args`, `env`, `headers`, and `url` | stay literal | the server is dropped, from either host |
+| `$NAME`, a leading `!` | literal | literal | literal |
+| `$NAME` in `command` or `args` | a shell there gets the variable | as Claude | the server is dropped when only one of the two hosts sets the variable |
+| A leading `~` or `~/` in `command` or `args` | literal | not run | the server is dropped, because Pi puts the home directory there |
+| `disabled: true` | the server runs | the server runs | dropped, and the server starts |
+| `enabled: false` | the server runs | the server does not run | from Claude dropped, and the server starts. From Codex the server is dropped |
+| `url` without `type` | does not run | runs | as the origin does |
+| `type: "sse"` | uses the transport SSE | runs as HTTP | dropped from Claude, which has no equal transport on Pi |
+| `headers` | sent | no effect | sent from Claude, dropped from Codex |
+| `http_headers` | not run | sent | sent from Codex |
+| A server name with a space or a `.` | runs | does not run with a space | the server is dropped, because Pi refuses the name |
+
+Claude joins the servers of `mcpServers` in `plugin.json` with those of `.mcp.json`. For one name it starts the server of
+the manifest, which can be inline or in a file that the manifest names. In a plugin without `plugin.json`, `mcpServers` of
+the catalog entry has this effect. Claude 2.1.358 started these on 2027-01-02, in all
+three forms: an object, a path, and a list of both. So Pi does not get a server of `.mcp.json` whose name
+`mcpServers` states too. When xchg cannot read a file that the field names, Pi gets no server of `.mcp.json`, because each can have
+that name. One path in `plugin.json` to a file that is
+absent changes nothing, because Claude passes over it. A path in a list, in the catalog entry, below `.claude-plugin/`, or not in
+its normal form keeps the doubt, and so does a file that is no JSON, which can be a bundle. These had no run. An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
+claude.manifest.mcpServers` says so, without the names. For a catalog entry without a manifest it is `claude.entry.mcpServers`,
+and for an object in the manifest of Codex it is `codex.manifest.mcpServers`.
+
+Pi gets none of the servers of one plugin whose names it takes for equal. A server that was lost counts too when it is in
+another file with exactly the same name.
+
+A variable of a plugin counts also without the `$`, as in `printenv CLAUDE_PLUGIN_DATA`. That Claude gives a server the
+`CLAUDE_PLUGIN_OPTION_` variables had no run, and xchg takes them for set there and not on Pi. xchg does not know a variable
+that the script of the command sets, or a text that no shell reads, so these also drop a server.
+
+A field that xchg does not know drops the server, because it can change what starts. Pi gets no time limit of a
+server, so `startup_timeout_sec` is dropped and the server starts.
+
+Two plugins can have a server with one name. Pi also takes `-` and `_` for the same character in it. Then only the first
+plugin that loads gets its server, and the second plugin has a `DUPLICATE_NAME` finding.
+
+These limits apply:
+
+- A server with a variable of the user, such as `${API_TOKEN}`, does not start on Pi. Add it to the `mcp.json` of Pi.
+- A server on Claude gets `CLAUDE_PLUGIN_DATA`, and Pi has no such directory. A program that reads it by itself can fail.
+- Pi gives a server the whole environment of its process. What Claude withholds was not run.
+- One MCP file can have at most 256 servers for Pi. More reject the conversion with a named code.
+- From the code of Pi 1.12.0 and without a run: what it does with `cwd`, with a leading `~`, and with a server of the same
+  name in its `mcp.json`. A reload and a change of the session had no run either.
 
 ### Hook files in the cases
 
@@ -3305,7 +3397,7 @@ sends, and its files hold no session source and no status message.
 
 ## MCP servers
 
-`src/xchg/mcpservers.py` reads the servers of an MCP file as one host starts them, and writes them in
+`src/xchg/hostservers.py` reads the servers of an MCP file as one host starts them, and writes them in
 the form of another host. Claude, Codex, and Copilot all load the file that a manifest names in
 `mcpServers`. They differ in what a server gets. Scratch cases measured this on 2027-01-02 with Claude
 Code 2.1.358, Codex 0.180.0, and Copilot 1.0.129 through `bin/live`. Each server logged its directory and its
@@ -3385,19 +3477,21 @@ These limits apply:
 - Copilot reads `.mcp.json` also in place of a file that the manifest names. Its ingest leaves out a named file that Copilot
   does not read, and does not take `.mcp.json` by itself. A projection to Copilot rejects with `STORED_SERVERS` when
   the plugin names another file and stores a `.mcp.json` without a component. When both have one, as from Claude, the named file is
-  `REFERENCE_ONLY`. No finding says that Copilot loads a stored file when the plugin names none. For Claude and Codex, see
+  `REFERENCE_ONLY`. A server of `.mcp.json` whose name the named file has too is then `DROPPED`, because Claude starts the
+  other one. No finding says that Copilot loads a stored file when the plugin names none. For Claude and Codex, see
   [Default places of MCP files](#default-places-of-mcp-files).
 - Servers inside a manifest stay in `extensions`, as [Gaps in v0](#gaps-in-v0) says.
-- Amp and Pi read no MCP file. They get it with their name of the root variable.
+- Amp reads no MCP file, and gets it with its name of the root variable. For Pi, see
+  [MCP servers in a Pi package](#mcp-servers-in-a-pi-package).
 
 ## Data file of the Pi extension
 
-xchg serves the hooks and instructions of a plugin on Pi with an extension that it owns, and will serve
-its MCP servers with it too. The extension is one JavaScript file with the same bytes in every package, and a data file,
+xchg serves the hooks, the instructions, and the MCP servers of a plugin on Pi with an extension that it owns. The extension is one JavaScript file with the same bytes in every package, and a data file,
 `xchg/plugin.json`, that says what one plugin gives to it. This section is the contract of the data
 file. The JavaScript file is `src/xchg/piruntime/extension.mjs`. It reads and checks the data file,
 [adds its instructions to the system prompt](#what-the-pi-extension-does-with-an-instruction), and
-[runs its hooks](#what-the-pi-extension-does-with-a-hook). It serves no MCP server yet.
+[runs its hooks](#what-the-pi-extension-does-with-a-hook), and
+[registers its MCP servers](#what-the-pi-extension-does-with-an-mcp-server).
 [Hooks and instructions in a Pi package](#hooks-and-instructions-in-a-pi-package) says which package has the
 files.
 
@@ -3453,8 +3547,8 @@ of the extension throws for a data file that `read` refuses.
   limit and refuses the integer at its field.
 - `instructions`, `hooks`, and `mcp` have one entry for each component. A name occurs once in a
   list. The IR does not demand that: two MCP files of a Claude plugin both have the name `mcp`. A
-  projection must give them different names. A name of a server occurs once in the whole document,
-  because Pi names a tool `mcp__<server>__<tool>`.
+  projection must give them different names. A name of a server occurs once in the whole document, and
+  `-` and `_` are one character there, because Pi names a tool `mcp__<server>__<tool>` with `_` for both.
 - `bindings` is a whole document of `schema/Hooks.pkl`, schema version 3, which is its only author.
   This contract refuses three things that it admits: a NUL in a command (`INVALID_TEXT`), a text or a
   list past its bound, and the payload `CAMEL_CASE` (`UNSERVED_PAYLOAD`), because the runtime sends
@@ -3469,17 +3563,18 @@ An MCP server has one of two forms, and only these fields:
 | `STDIO` | `name`, `command`, `args`, `env` | `cwd` |
 | `HTTP` | `name`, `url`, `headers` | none |
 
-The JavaScript file will run the command and open the URL of a server, and check nothing again after
+Pi runs the command and opens the URL of a server, and the JavaScript file checks nothing again after
 `read`. So each text has a closed set of legal values, a type in `piextension.py`, and the same
 pattern in all three readers:
 
 | Text | Type | Legal | Longest | Refused with | Expanded by the runtime |
 | --- | --- | --- | --- | --- | --- |
-| `name` of an entry or a server | `EntryName` | one line: at least one character, no control character, no U+2028 or U+2029 | 128 | `INVALID_NAME` | no |
+| `name` of an entry | `EntryName` | one line: at least one character, no control character, no U+2028 or U+2029 | 128 | `INVALID_NAME` | no |
+| `name` of a server | `ServerName` | ASCII letters, digits, `_`, and `-`, the only ones that Pi takes | 128 | `INVALID_NAME` | no |
 | `plugin` | `PluginName` | an identity of the IR: ASCII letters, digits, `.`, `_`, `-`, the first a letter or a digit | 128 | `INVALID_NAME` | no |
 | `path`, `source`, and the `path` in a `cwd` | `PluginPath` | a normalized path below the directory of the plugin: no `/` at the start or the end, no empty, `.`, or `..` segment, no backslash, `%`, `?`, `#`, or control character, no space at an end of the path, no `:` or `\|` in the first segment, no `XCHG_PLUGIN_ROOT` | 1024 | `UNSAFE_PATH` | no |
-| `command` | `Program` | no NUL, and not only spaces, tabs, and line breaks | 4096 | `INVALID_TEXT` | yes |
-| an item of `args` | `Argument` | no NUL; an empty text is a legal argument | 32768 | `INVALID_TEXT` | yes |
+| `command` | `Program` | no NUL, and not only spaces, tabs, and line breaks; no `~` alone or `~/` at the start | 4096 | `INVALID_TEXT` | yes |
+| an item of `args` | `Argument` | no NUL; no `~` alone or `~/` at the start; an empty text is a legal argument | 32768 | `INVALID_TEXT` | yes |
 | a name in `env` | `EnvName` | `[A-Za-z_][A-Za-z0-9_]*`, except the reserved names below | 256 | `INVALID_ENV` | no |
 | a value in `env` | `EnvValue` | no NUL | 32768 | `INVALID_ENV` | yes |
 | `url` | `Url` | see below | 8000 | `INVALID_URL` | no |
@@ -3508,8 +3603,8 @@ file with one of these characters in its name is a loss of the projection.
 The reserved names refuse with `RESERVED_NAME`, in upper and lower case: HTTP has one header for
 all spellings of a name, and `env` has the same rule, so no name that differs only in case can be
 taken for a reserved one. In `env` they are `XCHG_PLUGIN_ROOT`,
-`PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, and `CLAUDE_PROJECT_DIR`. The contract does not say whether a
-server gets these variables. In `headers` they are `Host`, `Content-Length`, `Transfer-Encoding`,
+`PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, and `CLAUDE_PROJECT_DIR`. A server gets the
+values that [a hook gets](#what-the-pi-extension-does-with-a-hook). In `headers` they are `Host`, `Content-Length`, `Transfer-Encoding`,
 and `Connection`, which the HTTP client sets. `__proto__` is a legal name in both. So the JavaScript
 reader copies these objects into a `Map` or an object without a prototype, because a plain object
 loses that name.
@@ -3600,6 +3695,34 @@ once. With an absent file, Pi ended with 1 before a request. No run covers a rep
 child, a reload, or a second prompt in a session. What this section says about them is from the
 source of that version: `core/system-prompt.js`, `core/extensions/runner.js`, `core/agent-session.js` and
 `main.js`.
+
+## What the Pi extension does with an MCP server
+
+The extension registers each server of the data file when a session starts, and Pi 1.12.0 starts it, lists its tools, and
+ends it with the session. Without a stated `cwd`, the server runs in the directory of the session. Pi treats a value
+of `env` and `headers` as a template: it expands `$NAME` and `${NAME}`, and it runs a value that starts with `!` as a shell
+command. So the extension writes `$$` for each `$` and `$!` for a leading `!`, and the server gets the text of the data file.
+A `STDIO` server also gets the four reserved variables of `env`.
+
+When Pi refuses a server, for example because another package has its name, the user gets the message `MCP server "index" of
+plugin "craft" does not start:` with the reason, and the other servers start. A server with the same name in the `mcp.json` of
+the user takes precedence.
+
+Runs on 2027-01-02 used Pi 1.12.0, `pi-subagents` 0.91.0, a fake model, and a package that xchg converted from a Claude
+plugin with one stdio server and one HTTP server:
+
+| Run | Result |
+| --- | --- |
+| A session starts | each server started once, in the directory of the session |
+| `args` with the plugin root, `$HOME`, `$$`, and `!x` | the root was expanded, and the others were literal |
+| `env` with `!echo ran` and `$HOME and $$5` | literal, and no command ran |
+| The header `X-Team: !echo $HOME` | literal in each request |
+| The model calls `tools.mcp__review_index__look` in `codemode` | the server `review-index` answered |
+| The built-in agent `worker` as a child, in the process of the session and in the background | it had no MCP tool, and no second server started |
+| An agent of the plugin whose profile loads the extension for a hook, both ways | the same, and the hook blocked its call |
+| An agent of the user that selects `mcp:review-index`, called by the first answer of the model | `pi-subagents` refused the call, because the server was still connecting or is not offered. Which one is not known |
+
+These things have no run: a session in interactive mode, a server that ends early, and an agent without a list of tools.
 
 ## What the Pi extension does with a hook
 
@@ -4992,8 +5115,8 @@ The tests use scripts that print the lines under "Live runs". No test asks an in
 **Which record.** The workflow "Host drift" publishes the record on the branch `host-record`. With
 `--host-version`, xchg gets `https://raw.githubusercontent.com/amichne/xchg/host-record/v1/record.json` and keeps
 a copy in `$XDG_CACHE_HOME/xchg`, or in `~/.cache/xchg` without that variable. The request names no host, no
-version, and nothing of the tree. `bases.json` always comes from the checkout. Without `--host-version`, xchg makes
-no request and opens none of these files.
+version, and nothing of the tree. `bases.json` always comes from the checkout. Only `xchg hosts` and a
+command with `--host-version` make the request or open these files.
 
 - The copy answers for 24 hours. For a version that it has no row of, it answers for one hour. After that xchg
   asks again, with the `ETag` of the copy, so GitHub sends the record only if it changed.
@@ -5019,6 +5142,30 @@ The outcome has a field `hostRecord` beside `hosts`:
 
 A problem does not change the exit status. On 2027-01-02 a run got the record from GitHub, and the next run
 took the copy. A request with the `ETag` got the status 304.
+
+**All versions.** `xchg hosts` lists each version that has a row, with each live case of the checkout for that
+host. A case that the checkout does not have is not shown. `says` has the kind of each fact that the verdict takes
+from the record for that case:
+
+| `says` | Meaning |
+| --- | --- |
+| `CONFIRMED` | This version, or a copy with the same files, ran the hooks that the case expects |
+| `REGRESSED` | The host did something else than the case expects |
+| `UNSTABLE` | Of two runs, one matched and one differed |
+| `CONTRADICTED` | A run disagreed with the record, so the outcome is in doubt. A `REGRESSED` or `UNSTABLE` outcome stays beside it |
+| `WITHHELD` | A result does not count, because the runner or the record was in doubt |
+| `INCONCLUSIVE` | No run of this version gave a result |
+| `STALE_BASIS` | This version has only rows for another form of the case. If the checkout is old, update xchg |
+| `NOT_RUN` | Nobody tried this case on this version |
+
+A case can say two things. `REGRESSED`, `UNSTABLE`, `CONTRADICTED`, and `WITHHELD` are about the files of the host, so
+they also come from another version with the same files. And a version that was published again has the results of
+both. The list leaves out the features that a regression is about and the reason of a withheld row.
+
+- The list says nothing about a tree. A version with `CONFIRMED` for each case is still `UNVERIFIED` for a tree
+  with a skill. Only `--host-version` compares the tree with the cases.
+- The list takes a copy of the record that is up to 24 hours old. So a new version can be missing, and
+  `--host-version` with that version asks again after one hour.
 
 **What it proves.** Only hooks. A skill, an agent, a command, or any other part is unproven, so a tree with
 one is never `VALIDATED`. "The verdict for a host version" has the whole list.

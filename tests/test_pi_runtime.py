@@ -66,6 +66,8 @@ JAVASCRIPT_TESTS = {
     "instructions.test.mjs": 18,
     # One test for each case, and one for the files of the contract.
     "payloads.test.mjs": 86,
+    # Eight cases and two others.
+    "servers.test.mjs": 10,
 }
 """How many tests each file has. Node counts a file without a test as one that passes."""
 
@@ -124,7 +126,13 @@ def test_the_first_line_states_the_runtime_that_python_accepts() -> None:
 def test_javascript_and_python_state_the_same_texts() -> None:
     kinds = (
         *(piextension.EntryName, piextension.PluginName, piextension.PluginPath),
-        *(piextension.Program, piextension.Argument, piextension.EnvName, piextension.EnvValue),
+        *(
+            piextension.ServerName,
+            piextension.Program,
+            piextension.Argument,
+            piextension.EnvName,
+            piextension.EnvValue,
+        ),
         *(piextension.HeaderName, piextension.HeaderValue, piextension.Url),
     )
     assert stated("TEXTS") == {

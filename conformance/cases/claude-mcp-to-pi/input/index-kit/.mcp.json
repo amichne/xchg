@@ -1,0 +1,44 @@
+{
+  "mcpServers": {
+    "review-index": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/index-server",
+      "args": [
+        "--data=${CLAUDE_PLUGIN_ROOT}/data",
+        "$HOME"
+      ],
+      "env": {
+        "INDEX_MODE": "!fast",
+        "INDEX_PRICE": "$5"
+      },
+      "cwd": "/ignored",
+      "disabled": true
+    },
+    "tracker": {
+      "type": "http",
+      "url": "https://example.com/mcp",
+      "headers": {
+        "X-Team": "tools"
+      }
+    },
+    "with-token": {
+      "type": "http",
+      "url": "https://example.com/private",
+      "headers": {
+        "Authorization": "Bearer ${INDEX_TOKEN}"
+      }
+    },
+    "events": {
+      "type": "sse",
+      "url": "https://example.com/sse"
+    },
+    "in.house": {
+      "command": "in-house"
+    },
+    "signed": {
+      "type": "http",
+      "url": "https://example.com/signed",
+      "headersHelper": "sign"
+    }
+  },
+  "note": "kept for people"
+}

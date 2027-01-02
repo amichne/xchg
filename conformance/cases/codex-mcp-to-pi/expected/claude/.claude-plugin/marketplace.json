@@ -1,0 +1,14 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "example-tools"
+  },
+  "plugins": [
+    {
+      "name": "index-kit",
+      "source": "./plugins/index-kit",
+      "description": "Release helpers.",
+      "category": "Productivity"
+    }
+  ]
+}

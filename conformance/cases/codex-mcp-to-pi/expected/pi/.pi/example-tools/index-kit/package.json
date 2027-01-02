@@ -1,0 +1,16 @@
+{
+  "name": "example-tools-pi-index-kit",
+  "version": "1.0.0",
+  "description": "Release helpers.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [],
+    "extensions": [
+      "./xchg/extension.mjs"
+    ]
+  }
+}
