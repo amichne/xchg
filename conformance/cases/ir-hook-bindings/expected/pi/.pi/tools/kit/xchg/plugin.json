@@ -1,0 +1,103 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "kit",
+  "instructions": [
+    {
+      "name": "rules",
+      "path": "rules.md"
+    }
+  ],
+  "hooks": [
+    {
+      "name": "conduct",
+      "bindings": {
+        "type": "HOOK_BINDINGS",
+        "schemaVersion": 3,
+        "bindings": [
+          {
+            "event": "SESSION_START",
+            "payload": "SNAKE_CASE",
+            "sources": {
+              "type": "ONLY",
+              "names": [
+                "STARTUP",
+                "RESUME",
+                "CLEAR",
+                "COMPACT"
+              ]
+            },
+            "command": "\"$XCHG_PLUGIN_ROOT/hooks/context.py\"",
+            "timeout": 10
+          },
+          {
+            "event": "PRE_TOOL",
+            "payload": "SNAKE_CASE",
+            "tool": "SHELL",
+            "command": "\"$XCHG_PLUGIN_ROOT/hooks/shell.py\""
+          },
+          {
+            "event": "STOP",
+            "payload": "SNAKE_CASE",
+            "command": "\"$XCHG_PLUGIN_ROOT/hooks/stop.py\"",
+            "timeout": 30
+          }
+        ]
+      }
+    },
+    {
+      "name": "guard",
+      "bindings": {
+        "type": "HOOK_BINDINGS",
+        "schemaVersion": 3,
+        "bindings": [
+          {
+            "event": "SESSION_START",
+            "payload": "SNAKE_CASE",
+            "sources": {
+              "type": "EVERY"
+            },
+            "command": "\"$XCHG_PLUGIN_ROOT/hooks/start.py\""
+          },
+          {
+            "event": "PRE_TOOL",
+            "payload": "SNAKE_CASE",
+            "tool": "FILE_EDIT",
+            "command": "\"$XCHG_PLUGIN_ROOT/hooks/guard.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "route",
+      "bindings": {
+        "type": "HOOK_BINDINGS",
+        "schemaVersion": 3,
+        "bindings": [
+          {
+            "event": "PROMPT_SUBMIT",
+            "payload": "SNAKE_CASE",
+            "command": "\"$XCHG_PLUGIN_ROOT/hooks/route.py\"",
+            "timeout": 5,
+            "status": "Reading the prompt"
+          },
+          {
+            "event": "SESSION_START",
+            "payload": "SNAKE_CASE",
+            "sources": {
+              "type": "ONLY",
+              "names": [
+                "STARTUP",
+                "RESUME"
+              ]
+            },
+            "command": "\"$XCHG_PLUGIN_ROOT/hooks/routes.py\""
+          }
+        ]
+      }
+    }
+  ],
+  "mcp": []
+}

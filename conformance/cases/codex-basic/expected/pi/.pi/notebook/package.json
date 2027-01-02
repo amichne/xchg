@@ -11,6 +11,8 @@
       "./notes/skills/take-notes"
     ],
     "prompts": [],
-    "extensions": []
+    "extensions": [
+      "./notes/xchg/extension.mjs"
+    ]
   }
 }

@@ -1,0 +1,32 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "pi.package.pi-subagents",
+    "detail": "No amp field holds this pi value"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "DROPPED",
+    "subject": "hooks/context.json",
+    "detail": "amp registers no hook from a bundle, so no file there has these 4 hooks"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "DROPPED",
+    "subject": "hooks/guard.json",
+    "detail": "amp registers no hook from a bundle, so no file there has these 2 hooks"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "DROPPED",
+    "subject": "pi.package.pi-subagents",
+    "detail": "No amp field holds this pi value"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "prompts/example-tools-editor.md",
+    "detail": "Amp bundles do not register COMMAND components"
+  }
+]

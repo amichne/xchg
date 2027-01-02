@@ -42,6 +42,10 @@ PACKAGE = "package.json"
 """The manifest of a plugin for Amp and for Pi."""
 AMP_ENTRYPOINT = "index.js"
 PI_ENTRYPOINT = "native.ts"
+"""The entrypoint that calls a runtime of the producer."""
+PI_EXTENSION = "xchg/extension.mjs"
+"""The entrypoint that xchg owns. `PI_DATA` beside it says what it serves."""
+PI_DATA = "xchg/plugin.json"
 CLAUDE_AGENTS = "agents"
 CLAUDE_SKILLS = "skills"
 CLAUDE_HOOKS = HookPlace.HOOKS.value
@@ -201,7 +205,7 @@ def manifests(host: HostName) -> tuple[str, ...]:
         case HostName.AMP:
             return (AMP_ENTRYPOINT, PACKAGE)
         case HostName.PI:
-            return (PACKAGE, PI_ENTRYPOINT)
+            return (PACKAGE, PI_ENTRYPOINT, PI_EXTENSION, PI_DATA)
 
 
 def server_files(host: HostName) -> tuple[str, ...]:

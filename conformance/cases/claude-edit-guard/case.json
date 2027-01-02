@@ -3,6 +3,7 @@
   "targets": [
     "claude",
     "codex",
-    "copilot"
+    "copilot",
+    "pi"
   ]
 }

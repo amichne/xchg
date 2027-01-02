@@ -10,7 +10,7 @@
     "skills": [],
     "prompts": [],
     "extensions": [
-      "./kit/native.ts"
+      "./kit/xchg/extension.mjs"
     ]
   }
 }

@@ -10,7 +10,7 @@
     "skills": [],
     "prompts": [],
     "extensions": [
-      "./notes/native.ts"
+      "./notes/xchg/extension.mjs"
     ]
   }
 }
