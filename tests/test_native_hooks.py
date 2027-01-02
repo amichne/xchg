@@ -914,42 +914,84 @@ def test_one_of_equal_commands_that_one_event_can_start_is_a_binding_of_claude(
     assert kinds(CLAUDE, data) == expected
 
 
+HOOK_TYPES: dict[str, JsonObject] = {
+    "command": run("other"),
+    "prompt": {"type": "prompt", "prompt": "x"},
+    "agent": {"type": "agent", "prompt": "x"},
+    "http": {"type": "http", "url": "http://127.0.0.1:9/x"},
+    "mcp_tool": {"type": "mcp_tool", "server": "s", "tool": "t"},
+}
+EVERY_TYPE = {"if", "timeout", "statusMessage", "once"}
+CHECKED: dict[str, set[str]] = {
+    "command": {
+        *("shell", "args", "async", "asyncRewake", "rewakeMessage", "rewakeSummary", "onFailure")
+    },
+    "prompt": {"model", "continueOnBlock"},
+    "agent": {"model"},
+    "http": {"headers", "allowedEnvVars", "onFailure"},
+    "mcp_tool": {"input"},
+}
+"""The other optional fields whose null value stopped the event. Claude 2.1.358 ran each pair."""
+FIELDS = sorted(EVERY_TYPE.union(*CHECKED.values()))
+NULLS = [(kind, field) for kind in HOOK_TYPES for field in FIELDS]
+
+
+def changed(kind: str, **fields: Json) -> JsonObject:
+    return {**HOOK_TYPES[kind], **fields}
+
+
 REFUSED: dict[str, Json] = {
     **{
-        f"null {field}": {**run("bad"), field: None}
-        for field in (
-            *("if", "timeout", "statusMessage", "shell", "args", "once", "async", "asyncRewake"),
-            *("rewakeMessage", "rewakeSummary"),
-        )
+        f"{kind} with a null {field}": changed(kind, **{field: None})
+        for kind, field in NULLS
+        if field in EVERY_TYPE | CHECKED[kind]
     },
     "if is a number": run("bad", **{"if": 5}),
     "async is a text": run("bad", **{"async": "yes"}),
     "args has a number": run("bad", args=[5]),
     "another shell": {**run("bad"), "shell": "zsh"},
+    "another onFailure": run("bad", onFailure="allow"),
     "timeout 0": run("bad", timeout=0),
     "timeout below 0": run("bad", timeout=-1),
     "another type": {"type": "strange"},
     "prompt without its text": {"type": "prompt"},
-    "prompt with a null model": {"type": "prompt", "prompt": "x", "model": None},
+    "continueOnBlock is a text": changed("prompt", continueOnBlock="x"),
     "agent without its text": {"type": "agent"},
     "http without a URL": {"type": "http"},
-    "http with another text": {"type": "http", "url": "no url"},
+    "headers with a number": changed("http", headers={"a": 5}),
+    "headers as a list": changed("http", headers=[]),
+    "allowedEnvVars with a number": changed("http", allowedEnvVars=[5]),
     "MCP tool without a name": {"type": "mcp_tool"},
+    "input as a list": changed("mcp_tool", input=[]),
+    **{
+        f"URL {url!r}": changed("http", url=url)
+        for url in ("no url", "https://", "http://a b/", "ftp:", "//h/x", "http://h:99999/", "$X/h")
+    },
 }
 """Hooks beside which Claude 2.1.358 started no hook of the same event."""
 TAKEN: dict[str, Json] = {
+    **{
+        f"{kind} with a null {field}": changed(kind, **{field: None})
+        for kind, field in NULLS
+        if field not in EVERY_TYPE | CHECKED[kind]
+    },
     "unknown field": run("other", strange=None),
     "every field": {
-        **run("other", args=["x"], once=True, statusMessage="s", timeout=5),
+        **run("other", args=["x"], once=True, statusMessage="s", timeout=5, onFailure="continue"),
         "shell": "bash",
         "async": True,
         "if": "Bash(ls *)",
     },
+    "powershell": {**run("other"), "shell": "powershell"},
     "part of a second": run("other", timeout=0.5),
-    "prompt": {"type": "prompt", "prompt": "x"},
-    "agent": {"type": "agent", "prompt": "x"},
-    "http": {"type": "http", "url": "http://127.0.0.1:9/x"},
-    "MCP tool": {"type": "mcp_tool", "server": "s", "tool": "t"},
+    "input": changed("mcp_tool", input={"a": None}),
+    **{
+        f"URL {url!r}": changed("http", url=url)
+        for url in (
+            *("http://127.0.0.1:9/x", "HTTP://127.0.0.1:9/x", "ftp://h/x", "mailto:a@b", "x:"),
+            *(" http://h/x", "http://h/a b", "http:h", "http://${X}/hook"),
+        )
+    },
 }
 """Hooks beside which it started the others. A binding holds none of them."""
 

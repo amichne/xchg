@@ -7,6 +7,8 @@ of the other events start. Measured with Claude Code 2.1.358. docs/evaluation.md
 
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
@@ -32,35 +34,76 @@ def _time(value: Json) -> bool:
 
 
 def _shell(value: Json) -> bool:
-    return value in {"bash", "powershell"} if isinstance(value, str) else False
+    return isinstance(value, str) and value in {"bash", "powershell"}
+
+
+def _failure(value: Json) -> bool:
+    return isinstance(value, str) and value in {"block", "continue"}
+
+
+def _object(value: Json) -> bool:
+    return isinstance(value, dict)
+
+
+def _headers(value: Json) -> bool:
+    return isinstance(value, dict) and all(map(_text, value.values()))
+
+
+_URL: Final = re.compile(r"([a-z][a-z0-9+.-]*):(.*)", re.DOTALL | re.IGNORECASE)
+_HOST: Final = re.compile(
+    r"[/\\]*(?:[^/\\?#]*@)?([^/\\?#@\s:<>^|%\[\]]+)(?::([0-9]{0,5}))?(?:[/\\?#].*)?", re.DOTALL
+)
+_WITH_HOST: Final = frozenset({"http", "https", "ftp", "ws", "wss"})
+_LAST_PORT: Final = 65535
 
 
 def _url(value: Json) -> bool:
-    return isinstance(value, str) and value.startswith(("http://", "https://"))
+    """A URL as browsers read one. It can have any scheme. An IPv6 address has no run, and is refused
+    here."""
+    found = _URL.fullmatch(value.strip()) if isinstance(value, str) else None
+    if found is None:
+        return False
+    scheme, rest = found.groups()
+    if scheme.lower() not in _WITH_HOST:
+        return True
+    host = _HOST.fullmatch(rest)
+    return host is not None and int(host[2] or 0) <= _LAST_PORT
 
 
-_FIELDS: Final[Mapping[str, Callable[[Json], bool]]] = {
-    "if": _text,
-    "timeout": _time,
-    "statusMessage": _text,
-    "shell": _shell,
-    "args": _texts,
-    "once": _flag,
-    "async": _flag,
-    "asyncRewake": _flag,
-    "rewakeMessage": _text,
-    "rewakeSummary": _text,
-    "model": _text,
+type _Fields = Mapping[str, Callable[[Json], bool]]
+
+
+@dataclass(frozen=True, slots=True)
+class _Shape:
+    """What Claude takes in a hook of one type. It takes any value of each other field."""
+
+    needed: _Fields
+    optional: _Fields
+
+
+_EVERY: Final[_Fields] = {"if": _text, "timeout": _time, "statusMessage": _text, "once": _flag}
+_SHAPES: Final[Mapping[str, _Shape]] = {
+    "command": _Shape(
+        {"command": _text},
+        {
+            **_EVERY,
+            "shell": _shell,
+            "args": _texts,
+            "async": _flag,
+            "asyncRewake": _flag,
+            "rewakeMessage": _text,
+            "rewakeSummary": _text,
+            "onFailure": _failure,
+        },
+    ),
+    "prompt": _Shape({"prompt": _text}, {**_EVERY, "model": _text, "continueOnBlock": _flag}),
+    "agent": _Shape({"prompt": _text}, {**_EVERY, "model": _text}),
+    "http": _Shape(
+        {"url": _url},
+        {**_EVERY, "onFailure": _failure, "headers": _headers, "allowedEnvVars": _texts},
+    ),
+    "mcp_tool": _Shape({"server": _text, "tool": _text}, {**_EVERY, "input": _object}),
 }
-"""The fields that a hook can leave out. Claude takes any value of a field that it does not know."""
-_NEEDED: Final[Mapping[str, Mapping[str, Callable[[Json], bool]]]] = {
-    "command": {"command": _text},
-    "prompt": {"prompt": _text},
-    "agent": {"prompt": _text},
-    "http": {"url": _url},
-    "mcp_tool": {"server": _text, "tool": _text},
-}
-"""The fields that a hook of each type must have."""
 
 
 def refuses_file(raw: JsonObject) -> bool:
@@ -82,8 +125,9 @@ def _takes(hook: Json) -> bool:
     if not isinstance(hook, dict):
         return False
     kind = hook.get("type")
-    if not isinstance(kind, str) or kind not in _NEEDED:
-        return False
-    return all(name in hook and legal(hook[name]) for name, legal in _NEEDED[kind].items()) and all(
-        legal(hook[name]) for name, legal in _FIELDS.items() if name in hook
+    shape = _SHAPES.get(kind) if isinstance(kind, str) else None
+    return (
+        shape is not None
+        and all(name in hook and legal(hook[name]) for name, legal in shape.needed.items())
+        and all(legal(hook[name]) for name, legal in shape.optional.items() if name in hook)
     )

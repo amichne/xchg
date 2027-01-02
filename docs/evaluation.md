@@ -2726,16 +2726,25 @@ These limits apply:
   xchg compares the commands of one hook file of Claude. No run covers equal commands of two hook files or of two
   plugins. They are two hooks for xchg, and the two cases above apply to them.
 - **Hook files that Claude refuses in part.** One value that Claude refuses stops every hook of its event, and the hooks
-  of the other events start. Each of these values did that in runs of Claude 2.1.358 on 2027-01-02: null for `if`,
-  `timeout`, `statusMessage`, `shell`, `args`, `once`, `async`, `asyncRewake`, `rewakeMessage`, `rewakeSummary` or `matcher`;
-  a number for `if`, `statusMessage`, `matcher` or an item of `args`; a text for `async` or `timeout`; a `timeout` of 0 or
-  below; the shell `zsh`; an unknown or absent `type`; a `prompt` or `agent` without its `prompt`, an `http` without a URL
-  and an `mcp_tool` without its names. A `description` of the file that is no text stops all its hooks. A field that Claude does
-  not know stops nothing, also with the value null, and so do a `timeout` of 0.5 and an event that Claude does not know.
+  of the other events start. Runs of Claude 2.1.358 on 2027-01-02 with one file for each value gave this rule:
+
+  | Hook | Must have | Checked when present |
+  | --- | --- | --- |
+  | every type | a known `type` | `if`, `timeout`, `statusMessage`, `once` |
+  | `command` | `command` | `shell`, `args`, `async`, `asyncRewake`, `rewakeMessage`, `rewakeSummary`, `onFailure` |
+  | `prompt` | `prompt` | `model`, `continueOnBlock` |
+  | `agent` | `prompt` | `model` |
+  | `http` | `url` | `headers`, `allowedEnvVars`, `onFailure` |
+  | `mcp_tool` | `server`, `tool` | `input` |
+
+  A checked field stops the event when it is null or has another type. A `timeout` of 0 or below, the shell `zsh`, and an
+  `onFailure` other than `block` and `continue` stop it too, and so do a null `matcher` and a URL without a host. A field
+  that is not in the row of its type stops nothing, also with the value null, and an unknown event stops nothing. A
+  `description` of the file that is no text stops all its hooks.
 
   `src/xchg/claudeshape.py` holds this rule. The other hooks of such an event are `UNMODELED REFUSED_EVENT`, so no
   target runs a hook that Claude did not start. When the value has a type that the reader refuses, such as a text for
-  `timeout` or a missing `type`, the whole file rejects. `powershell` and the value of `model` in a command hook had no run.
+  `timeout` or a missing `type`, the whole file rejects. An IPv6 address in a URL had no run, and xchg takes it as refused.
   What Codex does with such a value had no run either, so a Codex file loses only the hook that has it.
 - `Same` has no finding, although the translator writes its own layout and the target's spelling of
   each matcher.
