@@ -46,5 +46,17 @@
     "code": "REWRITTEN",
     "subject": "servers.json",
     "detail": "States the servers in the form of copilot"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "servers.json:remote",
+    "detail": "The variable TEAM is in a header: when it is not set, Copilot sends the text ${TEAM}, and Codex sends no such header"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "servers.json:remote",
+    "detail": "The variable TOKEN is in a header: when it is not set, Copilot sends the text ${TOKEN}, and Codex does not open the server"
   }
 ]

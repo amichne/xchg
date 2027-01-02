@@ -142,21 +142,6 @@ EXACT: dict[str, tuple[HookHost, JsonObject, HookHost, JsonObject]] = {
             "bearer_token_env_var": "TOKEN",
         },
     ),
-    "headers, from Codex": (
-        CODEX,
-        {
-            "url": "https://a.example/mcp",
-            "http_headers": {"X-A": "a"},
-            "env_http_headers": {"X-B": "B"},
-            "bearer_token_env_var": "TOKEN",
-        },
-        CLAUDE,
-        {
-            "type": "http",
-            "url": "https://a.example/mcp",
-            "headers": {"X-A": "a", "X-B": "${B}", "Authorization": "Bearer ${TOKEN}"},
-        },
-    ),
     "events, to Copilot": (
         CLAUDE,
         {"type": "sse", "url": "https://${HOST}/sse"},
@@ -197,6 +182,24 @@ def test_codex_gets_a_path_from_where_the_server_starts(cwd: str, entry: JsonObj
     assert found.entry == {"command": "./s", **entry}
     (change,) = found.changed
     assert "is now relative" in change
+
+
+def test_an_unset_header_of_codex_becomes_a_text() -> None:
+    entry: JsonObject = {
+        "url": "https://a.example/mcp",
+        "http_headers": {"X-A": "a"},
+        "env_http_headers": {"X-B": "B"},
+        "bearer_token_env_var": "TOKEN",
+    }
+    found = written(CODEX, CLAUDE, entry)
+    assert found.entry == {
+        "type": "http",
+        "url": "https://a.example/mcp",
+        "headers": {"X-A": "a", "X-B": "${B}", "Authorization": "Bearer ${TOKEN}"},
+    }
+    header, bearer = found.changed
+    assert "sends the text ${B}, and Codex sends no such header" in header
+    assert "sends the text ${TOKEN}, and Codex does not open the server" in bearer
 
 
 def test_codex_starts_a_program_of_a_claude_plugin_in_the_plugin() -> None:

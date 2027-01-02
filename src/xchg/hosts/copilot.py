@@ -300,6 +300,12 @@ class Copilot:
         kept = section(plugin.extensions, COPILOT.name, "manifest") or {}
         for component in mcp:
             if copilot_manifest(kept) is CopilotManifest.LEGACY:
+                if component.path != COPILOT_MCP and COPILOT_MCP in payload.files:
+                    raise Rejected(
+                        "STORED_SERVERS",
+                        f"{plugin.name}: Copilot reads {COPILOT_MCP} in place of {component.path}, so "
+                        "the servers that the manifest names do not start",
+                    )
                 result["mcpServers"] = "./" + component.path
             else:
                 detail = "An Agent Plugins manifest has no field that names an MCP file"

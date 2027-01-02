@@ -38,14 +38,26 @@ class Root:
     """The directory of the plugin, which the host puts in the text."""
 
 
+class Unset(StrEnum):
+    """What the origin does with a variable that is not set and has no default."""
+
+    KEEPS_BRACES = "KEEPS_BRACES"
+    """The text `${NAME}` stays."""
+    KEEPS_BARE = "KEEPS_BARE"
+    """The text `$NAME` stays."""
+    SENDS_NOTHING = "SENDS_NOTHING"
+    """Codex leaves the header out."""
+    OPENS_NOTHING = "OPENS_NOTHING"
+    """Codex does not open the server."""
+
+
 @dataclass(frozen=True, slots=True)
 class Variable:
     """An environment variable, whose value the host puts in the text."""
 
     name: str
     default: str | None = None
-    bare: bool = False
-    """Whether the author wrote it without braces. An unset variable stays in the text as written."""
+    unset: Unset = Unset.KEEPS_BRACES
 
     def spelled(self) -> str:
         return f"${{{self.name}}}" if self.default is None else f"${{{self.name}:-{self.default}}}"
@@ -372,8 +384,8 @@ def _text(host: HookHost, value: str) -> Text:
         parts.append(value[end : found.start()])
         end = found.end()
         name = found["name"] or found["bare"]
-        bare = found["name"] is None
-        parts.append(Root() if name in _roots(host) else Variable(name, found["default"], bare))
+        unset = Unset.KEEPS_BARE if found["name"] is None else Unset.KEEPS_BRACES
+        parts.append(Root() if name in _roots(host) else Variable(name, found["default"], unset))
     parts.append(value[end:])
     return tuple(part for part in parts if part != "")
 
@@ -451,12 +463,14 @@ def _remote(host: HookHost, raw: JsonObject, name: str, transport: Transport) ->
             for header, variable in obj(raw.get("env_http_headers", {}), at).items():
                 if header in headers:
                     raise _twice(name, header)
-                headers[header] = (Variable(text(variable, f"{at}.{header}")),)
+                headers[header] = (
+                    Variable(text(variable, f"{at}.{header}"), unset=Unset.SENDS_NOTHING),
+                )
             if "bearer_token_env_var" in raw:
                 token = text(raw["bearer_token_env_var"], f"{name}.bearer_token_env_var")
                 if "Authorization" in headers:
                     raise _twice(name, "Authorization")
-                headers["Authorization"] = ("Bearer ", Variable(token))
+                headers["Authorization"] = ("Bearer ", Variable(token, unset=Unset.OPENS_NOTHING))
             return Remote(transport, url, _once(name, headers))
 
 
@@ -597,12 +611,25 @@ class _Route:
                 return LeftOut(f"Codex does not expand {variable.spelled()}")
 
     def _unset(self, variable: Variable) -> tuple[str, ...]:
-        """What an unset variable without braces becomes. Claude replaces only one with braces."""
-        if not variable.bare:
-            return ()
+        """What the target does when a variable is not set, if that differs."""
+        target = _shown(self.target)
+        match variable.unset:
+            case Unset.KEEPS_BRACES:
+                return ()
+            case Unset.KEEPS_BARE:
+                return (
+                    f"${variable.name} is now {variable.spelled()}, and {target} leaves that text "
+                    "when the variable is not set",
+                )
+            case Unset.SENDS_NOTHING:
+                return (self._header(variable, "sends no such header"),)
+            case Unset.OPENS_NOTHING:
+                return (self._header(variable, "does not open the server"),)
+
+    def _header(self, variable: Variable, does: str) -> str:
         return (
-            f"${variable.name} is now {variable.spelled()}, and {_shown(self.target)} leaves that "
-            f"text when the variable is not set",
+            f"The variable {variable.name} is in a header: when it is not set, {_shown(self.target)} "
+            f"sends the text {variable.spelled()}, and {_shown(self.origin)} {does}"
         )
 
     def only_origin_sets(self, name: str) -> LeftOut | None:

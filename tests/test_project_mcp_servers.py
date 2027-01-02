@@ -155,3 +155,14 @@ def test_copilot_reads_the_default_file_and_not_the_one_that_its_manifest_names(
     _ = (place / ".mcp.json").write_text("{}")
     (plugin,) = HOSTS["copilot"].ingest(tmp_path).plugins
     assert plugin.of(ir.Mcp) == ()
+
+
+@pytest.mark.parametrize("origin", [CLAUDE, CODEX])
+def test_copilot_would_read_the_default_file_in_place_of_the_named_one(
+    origin: HookHost, tmp_path: Path
+) -> None:
+    source = with_servers(tmp_path, origin, {"s": {"command": "a"}})
+    _ = (tmp_path / PLUGIN[origin].format("kit") / ".mcp.json").write_text("{}")
+    with pytest.raises(Rejected) as refused:
+        _ = HOSTS["copilot"].project(source, tmp_path)
+    assert refused.value.code == "STORED_SERVERS"
