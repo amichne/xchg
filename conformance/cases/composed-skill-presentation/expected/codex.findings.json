@@ -1,0 +1,44 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "interface.displayName",
+    "detail": "Title-cased marketplace name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Codex marketplaces have no such field"
+  },
+  {
+    "plugin": "craft",
+    "code": "DERIVED",
+    "subject": "entry.category",
+    "detail": "Productivity"
+  },
+  {
+    "plugin": "craft",
+    "code": "DERIVED",
+    "subject": "entry.policy",
+    "detail": "Codex default policy"
+  },
+  {
+    "plugin": "craft",
+    "code": "DERIVED",
+    "subject": "manifest.interface",
+    "detail": "From shared metadata"
+  },
+  {
+    "plugin": "craft",
+    "code": "DERIVED",
+    "subject": "skills/tag/agents/openai.yaml",
+    "detail": "States how the skill looks"
+  },
+  {
+    "plugin": "craft",
+    "code": "REWRITTEN",
+    "subject": "skills/deploy/agents/openai.yaml",
+    "detail": "States how the skill looks as the IR does"
+  }
+]

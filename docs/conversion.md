@@ -51,6 +51,9 @@ Every host gets every skill. xchg also keeps the rule about who can start a skil
 If a skill has both files, they must agree.
 No run has shown that Amp and Pi obey these two keys. Test a skill that only the user can start.
 
+Codex can show another name, a short description and a first prompt for a skill, from `interface` in
+`agents/openai.yaml`. Another host gets the file, and a `DROPPED` finding names what it does not show.
+
 ## Agents
 
 | Host | Result |

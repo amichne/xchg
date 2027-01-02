@@ -1,0 +1,24 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "amp",
+  "marketplace": "workshop",
+  "plugins": [
+    {
+      "name": "craft",
+      "path": ".amp/plugins/craft",
+      "files": {
+        "index.js": "sha256:a1efab612d39f19f6c1c6ba784a67e38008bca433405d93c877269316b7fdf4b",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0",
+        "skills/deploy/SKILL.md": "sha256:5327ed74f5100e94ea93a2fc3671c7edc6387e9927c0a102853c4af44ccc0c3c",
+        "skills/deploy/agents/openai.yaml": "sha256:71f52acfdff3304ff11b757b5adae36db7d52ffc343bb96ddbb6b3acb5067dd5",
+        "skills/tag/SKILL.md": "sha256:ee89c3b738ac473d362fdfbec5db7373193b63c7a727bef6b2e3dbca54743fc1"
+      },
+      "executables": [],
+      "sources": {
+        "skills/deploy": "source/deploy",
+        "skills/tag": "source/tag"
+      }
+    }
+  ]
+}

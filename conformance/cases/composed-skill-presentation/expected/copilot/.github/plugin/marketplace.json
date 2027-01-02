@@ -1,0 +1,17 @@
+{
+  "name": "workshop",
+  "owner": {
+    "name": "Workshop Maintainers"
+  },
+  "metadata": {
+    "pluginRoot": ".github/plugin"
+  },
+  "plugins": [
+    {
+      "name": "craft",
+      "source": "craft",
+      "version": "1.0.0",
+      "description": "Ship releases."
+    }
+  ]
+}
