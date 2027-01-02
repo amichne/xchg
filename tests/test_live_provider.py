@@ -36,6 +36,7 @@ from xchglive.provider import (
 
 if TYPE_CHECKING:
     from xchg.jsonvalue import Json
+    from xchglive.livecase import Session
 
 SHELL = ShellCall("true")
 WORK = Path("/work")
@@ -209,11 +210,12 @@ def send(
         return error.code
 
 
+@pytest.mark.parametrize("session", [SHELL, FileWrite()], ids=["shell", "file"])
 @pytest.mark.parametrize("dialect", Provider)
 def test_a_script_is_finished_when_the_host_sends_the_result_of_the_tool(
-    dialect: Provider,
+    dialect: Provider, session: Session
 ) -> None:
-    with FakeProvider(dialect, SHELL, WORK) as provider:
+    with FakeProvider(dialect, session, WORK) as provider:
         assert post(provider, first(dialect)) == 200
         assert provider.progress() is Progress.STARTED
         assert post(provider, second(dialect)) == 200

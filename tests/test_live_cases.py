@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from support import ROOT
 
+from xchg.findings import Code
 from xchg.hookbinding import Event
 from xchg.hostrecord import LiveHost, Observation, PlaceFeature, Run
 from xchg.hosts import HOSTS
@@ -14,7 +15,7 @@ from xchg.jsonvalue import JsonObject, Rejected, dumps, load, obj, texts
 from xchglive.compare import against_origin
 from xchglive.directory import Directory
 from xchglive.feature import Proof
-from xchglive.livecase import Case, FileWrite, ShellCall, load_cases, read_case
+from xchglive.livecase import Case, FileWrite, FindingName, ShellCall, load_cases, read_case
 from xchglive.runhost import UnrecordedHost
 
 if TYPE_CHECKING:
@@ -232,5 +233,14 @@ def test_the_findings_of_xchg_announce_each_expected_difference(case: Case) -> N
         findings = HOSTS[target].project(market, case.input.path).findings
         pair = (case.expected[case.origin], case.expected[target])
         assert against_origin(target, *pair, case.differences, findings) == ()
+        # A dropped hook that no session starts would else look like one that stayed silent. The
+        # subject of a hook is its file, a colon, and its place.
+        dropped = {
+            FindingName(each.plugin, each.code, each.subject)
+            for each in findings
+            if each.code is Code.DROPPED and ":" in each.subject
+        }
+        named = {each.finding for each in case.differences if each.target is target}
+        assert dropped <= named
     for target, expected in case.unrecorded.items():
         assert against_origin(target, case.expected[case.origin], expected, (), ()) == ()
