@@ -8,11 +8,11 @@
       "name": "kit",
       "path": ".pi/tools/kit",
       "files": {
-        "hooks/native.json": "sha256:967ad4a874958cf0053b3c68599d314d82fc4631a8a3a6cfbc4b5f3a0ab65d4a",
         "hooks/review.sh": "sha256:28d3b9e880a77975493dc7e359144c0295a4f694cfe0af4f928c22307bc5c320",
-        "native.ts": "sha256:a5eda73e6e4ec1fd7357f65a878e741c8f3df123135e4fd1e0733bf3b3930dd5",
-        "package.json": "sha256:7ee2ad31458d262ac240dfbf185c27d479bfaeabf69a833c119dbb4a4d8f7f06",
-        "rules.md": "sha256:f32bf5e09516390e83144b4a66afea2f104e1b229bc809baed4f8efb0f3a1d39"
+        "package.json": "sha256:b6e377bb30a836d66cbe03b2a42916f23060b145e5e75a0f5139e73a2f0deb83",
+        "rules.md": "sha256:f32bf5e09516390e83144b4a66afea2f104e1b229bc809baed4f8efb0f3a1d39",
+        "xchg/extension.mjs": "sha256:eac673c83d728b7c748121a0abe4e6207ef2288cc82d5454f24124c16c60874f",
+        "xchg/plugin.json": "sha256:0190b7a15b71fa76eb83fa2f03bd7567174ad4f2f60a42c3ed92af72e46b9a62"
       },
       "executables": []
     }

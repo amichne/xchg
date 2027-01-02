@@ -15,7 +15,7 @@
     ],
     "extensions": [
       "./craft/native.ts",
-      "./notes/native.ts"
+      "./notes/xchg/extension.mjs"
     ]
   }
 }

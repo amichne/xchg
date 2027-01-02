@@ -222,6 +222,8 @@ def test_a_codex_value_without_a_meaning_rejects_for_every_target(
     assert refusal(source, target, tmp_path).code == "INVALID_EXTENSION"
 
 
+REFUSED: list[Json] = [None, [GUARD]]
+"""Values with which Claude installs no plugin, so Pi runs no hook of it. Other targets report them."""
 LISTS: list[Json] = [
     [f"./{GUARD}"],
     [f"./{DEFAULT}", f"./{GUARD}"],
@@ -229,8 +231,7 @@ LISTS: list[Json] = [
     INLINE,
     [],
     {},
-    None,
-    [GUARD],
+    *REFUSED,
 ]
 
 
@@ -246,6 +247,9 @@ def test_a_value_beside_the_default_file_of_claude_is_kept_or_reported(
     }
     extensions: JsonObject = {"claude": {"manifest": {"hooks": value}}}
     source = kit(tmp_path, "claude", Hooks("d", DEFAULT), stored=stored, extensions=extensions)
+    if target == "pi" and value in REFUSED:
+        assert refusal(source, target, tmp_path).code == "INVALID_EXTENSION"
+        return
     projection = project(source, target, tmp_path)
     if target == "claude":
         assert manifest(projection, "claude")["hooks"] == value

@@ -1,20 +1,26 @@
 [
   {
     "plugin": "kit",
-    "code": "DROPPED",
-    "subject": "hooks/conduct.hooks.json",
-    "detail": "the Pi extension of xchg does not serve hooks yet, so no file there has these 3 hooks"
+    "code": "REWRITTEN",
+    "subject": "hooks/conduct.hooks.json:bindings[1]",
+    "detail": "TOOLS_NOT_PROVEN NOT_STATED to EXACT: the hook can start for other tools; FAILURE_BLOCKS EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent blocks the tool call on the target and not on the source, and no run covers a timeout or a signal"
   },
   {
     "plugin": "kit",
-    "code": "DROPPED",
-    "subject": "hooks/guard.hooks.json",
-    "detail": "the Pi extension of xchg does not serve hooks yet, so no file there has these 2 hooks"
+    "code": "REWRITTEN",
+    "subject": "hooks/guard.hooks.json:bindings[1]",
+    "detail": "TOOLS_NOT_PROVEN NOT_STATED to EXACT: the hook can start for other tools; FAILURE_BLOCKS EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent blocks the tool call on the target and not on the source, and no run covers a timeout or a signal"
   },
   {
     "plugin": "kit",
-    "code": "DROPPED",
-    "subject": "hooks/route.hooks.json",
-    "detail": "the Pi extension of xchg does not serve hooks yet, so no file there has these 2 hooks"
+    "code": "REWRITTEN",
+    "subject": "hooks/route.hooks.json:bindings[0]",
+    "detail": "STATUS_NOT_ALWAYS_SHOWN \"Reading the prompt\": the target shows no status message in its print and JSON modes"
+  },
+  {
+    "plugin": "kit",
+    "code": "UNSUPPORTED",
+    "subject": "xchg/plugin.json",
+    "detail": "A hook before a tool runs in the session, in a child process of it, and in each child whose profile xchg wrote for this plugin. A child of pi-subagents that runs in the process of the session loads no extension of its parent, so no hook of this plugin runs there for an agent of another plugin or package, such as the built-in 'worker'"
   }
 ]

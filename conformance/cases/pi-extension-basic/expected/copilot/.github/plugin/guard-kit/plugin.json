@@ -1,0 +1,7 @@
+{
+  "name": "guard-kit",
+  "version": "1.0.0",
+  "description": "Guards edits",
+  "agents": [],
+  "hooks": "./hooks.json"
+}

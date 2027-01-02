@@ -21,6 +21,8 @@
       "./commands/review.md",
       "./prompts/example-tools-reviewer.md"
     ],
-    "extensions": []
+    "extensions": [
+      "./xchg/extension.mjs"
+    ]
   }
 }

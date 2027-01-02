@@ -1,0 +1,55 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 6,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example"
+  },
+  "plugins": [
+    {
+      "name": "guard-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/guard-kit"
+      },
+      "version": "1.0.0",
+      "description": "Guards edits",
+      "components": [
+        {
+          "kind": "AGENT",
+          "name": "editor",
+          "path": "agents/editor.md",
+          "description": "Edits a file",
+          "tools": {
+            "type": "NATIVE",
+            "host": "claude",
+            "names": [
+              "Read",
+              "Edit",
+              "Write",
+              "NotebookEdit"
+            ]
+          },
+          "model": {
+            "type": "INHERIT"
+          },
+          "skills": [],
+          "apps": "HOST_DEFAULT"
+        },
+        {
+          "kind": "HOOKS",
+          "name": "hooks",
+          "path": "hooks/hooks.json"
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "entry": {
+            "description": "Guards edits"
+          }
+        }
+      }
+    }
+  ]
+}

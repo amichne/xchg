@@ -1,0 +1,50 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Claude requires an owner; used the name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "pi.package.pi-subagents",
+    "detail": "No claude field holds this pi value"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "DERIVED",
+    "subject": "AGENT agents/editor.md",
+    "detail": "The target registers this file because of its location, but the source has no AGENT component at this path"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "DROPPED",
+    "subject": "pi.package.pi-subagents",
+    "detail": "No claude field holds this pi value"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "instructions/style.md",
+    "detail": "Claude plugins do not register INSTRUCTION components"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "prompts/example-tools-editor.md",
+    "detail": "Claude does not discover a COMMAND at this path"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/guard.json:bindings[0]",
+    "detail": "FAILURE_ALLOWS EVERY_WAY: a hook that fails blocks the tool call on the source and not on the target"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "REWRITTEN",
+    "subject": "hooks/guard.json:bindings[1]",
+    "detail": "TOOLS_NOT_PROVEN EXACT to NARROWER: the hook can start for other tools; FAILURE_ALLOWS EVERY_WAY: a hook that fails blocks the tool call on the source and not on the target"
+  }
+]

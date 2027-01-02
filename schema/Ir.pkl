@@ -277,8 +277,8 @@ class HookFile extends Placed {
 }
 
 /// Hooks without a host. The IR states them itself, so there is no `source` and no file is read.
-/// An ingest gives them for a hook file that xchg writes back with the same bytes. `path` is the
-/// file that a host with one hook file for each component gets.
+/// An ingest gives them for a hook file that xchg writes back with the same bytes, and for the
+/// hooks of a Pi package. `path` is the file that a host with one hook file for each component gets.
 class HookBindings extends Unit {
   kind: "HOOK_BINDINGS"
   bindings: Hooks.HookBindings(!this.bindings.isEmpty)

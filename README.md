@@ -40,7 +40,7 @@ The host names are `claude`, `codex`, `copilot`, `amp`, and `pi`.
 | --- | --- | --- | --- | --- | --- |
 | Skills | Yes | Yes | Yes | Yes | Yes |
 | Agents | Yes | Files that you install | Yes | Files only | Prompts, and child profiles for agents with a tool limit |
-| Hooks | Yes | Yes | Yes | No | No |
+| Hooks | Yes | Yes | Yes | No | Yes |
 | MCP servers | Yes | Yes | Files only | Files only | Files only |
 | Commands | Yes | Files only | Files only | Files only | Prompts |
 | Plugins in another repository | Only from Claude | Only from Codex | Only from Copilot | No | No |
@@ -52,9 +52,10 @@ The host names are `claude`, `codex`, `copilot`, `amp`, and `pi`.
 
 - **A tool limit can disappear.** Codex and Amp get no tool limit for an agent, so an agent that
   could only read files can use every tool there. Look for `DROPPED` findings about an agent.
-- **A guard can stop working.** A hook that protects files does not run on Amp or Pi.
-- **A broken hook can stop your work on Copilot.** When a hook before a tool call exits with
-  status 1 or its command is missing, Copilot refuses the tool call. Claude Code permits it.
+- **A guard can stop working.** A hook that protects files does not run on Amp. On Pi it runs in the
+  session, and [some children of `pi-subagents`](docs/conversion.md#hooks) run without it.
+- **A broken hook can stop your work on Copilot and Pi.** When a hook before a tool call exits with
+  status 1 or its command is missing, they refuse the tool call. Claude Code permits it.
 - **Codex agents need one more step.** Copy the converted `agents/*.toml` files to
   `~/.codex/agents/`, or to `.codex/agents/` in a trusted project.
 - **Edit the source, then convert again.** An edit in a converted tree makes the next
@@ -72,6 +73,7 @@ bin/xchg verify --from codex --source ./market-codex
 ```
 
 `verify` fails when a file of a plugin was added, removed, or changed after the conversion.
+For Pi it can also fail after an update of xchg, with `PI_RUNTIME_CHANGED`. Then convert again from the source.
 
 ## When xchg refuses
 
