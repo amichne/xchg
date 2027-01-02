@@ -4707,13 +4707,37 @@ A regression that the record holds only for an older basis of the case, as after
 writes for it, does not reject: a tree that only this case accounts for is `UNVERIFIED` with `STALE_BASIS`
 and is written, and `--require-validated` rejects it.
 
-Each version gives `NOT_RUN` today, because the shipped record has no rows until the scheduled job publishes
-one. Amp and Pi give `NO_DRIVER`.
+Each version gives `NOT_RUN` today, because the published record has no rows yet. Amp and Pi give `NO_DRIVER`.
 
-**Which record.** xchg reads its record from its own checkout: `conformance/live/record.json`, and
-`bases.json` beside it. It uses no network and no cache, so the answer is as old as the checkout. Each row
-has the time of its run in `ranAt`, and the newest `ranAt` tells how old the record is. An empty record has no
-time. Without `--host-version`, xchg opens neither file.
+**Which record.** The workflow "Host drift" publishes the record on the branch `host-record`. With
+`--host-version`, xchg gets `https://raw.githubusercontent.com/amichne/xchg/host-record/v1/record.json` and keeps
+a copy in `$XDG_CACHE_HOME/xchg`, or in `~/.cache/xchg` without that variable. The request names no host, no
+version, and nothing of the tree. `bases.json` always comes from the checkout. Without `--host-version`, xchg makes
+no request and opens none of these files.
+
+- The copy answers for 24 hours. For a version that it has no row of, it answers for one hour. After that xchg
+  asks again, with the `ETag` of the copy, so GitHub sends the record only if it changed.
+- A record never goes back. One with a lower `sequence`, or one that lost or changed a row, is not taken. The name
+  of the copy has its `sequence`, so a slow command cannot put an older one over a newer one. A copy that this
+  xchg cannot read, for example from a newer xchg, counts as none, and `problems` says so.
+- The cases and their bases are the ones of the checkout. A row of a case that the checkout does not have says
+  nothing, and a row at a newer basis is `STALE_BASIS`. So update xchg to get the answer of each new case.
+- When the request fails, the copy counts, however old it is, and without a copy the record in the checkout. The
+  request has at most 10 seconds and uses no proxy, as in the request to npm. Each later command asks again.
+- For Amp and Pi there is no request, because no record has a row of them.
+
+The outcome has a field `hostRecord` beside `hosts`:
+
+| Field | Meaning |
+| --- | --- |
+| `from` | `PUBLISHED`: GitHub sent it or confirmed it for this command. `CACHE`: the copy. `BUNDLED`: the checkout |
+| `sequence` | The number of the record. Each published one has a higher one |
+| `checkedAt` | When it was the published one. A bundled record has none |
+| `newestRun` | The newest `ranAt`, which tells how old the record is. A record without rows has none |
+| `problems` | Why the record can be old: `NOT_FETCHED`, `NOT_A_RECORD`, `NOT_NEWER`, `CACHE_UNREADABLE`, or `CACHE_UNWRITABLE`, each with a message |
+
+A problem does not change the exit status. On 2027-01-02 a run got the record from GitHub, and the next run
+took the copy. A request with the `ETag` got the status 304.
 
 **What it proves.** Only hooks. A skill, an agent, a command, or any other part is unproven, so a tree with
 one is never `VALIDATED`. "The verdict for a host version" has the whole list.
@@ -4724,7 +4748,7 @@ one is never `VALIDATED`. "The verdict for a host version" has the whole list.
 | `HOST_VERSION_MISMATCH` | The host is not the one of `--to` |
 | `REPEATED_HOST_VERSION` | The option is there more than once |
 | `MISSING_HOST_VERSION` | `--require-validated` is there without `--host-version` |
-| `HOST_RECORD_UNAVAILABLE` | A file of the record is missing or invalid. The message names the file and the reason |
+| `HOST_RECORD_UNAVAILABLE` | A file of the checkout is missing or invalid. The message names the file and the reason |
 
 ## Pkl as the IR contract
 
