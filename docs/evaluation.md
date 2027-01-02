@@ -1661,7 +1661,8 @@ projection to Codex then adds no field.
   a path, and an object. xchg gives no component for it, and the file is `DERIVED` on Claude and on Codex.
 
 An IR document of Claude or Codex without a component for a `.mcp.json` that its host starts rejects with
-`STORED_SERVERS` too. This does not hold for a composed plugin, because its files belong to no host.
+`STORED_SERVERS` too. A composed plugin has no origin that starts its files, so it rejects only for a target that would start
+the file, which is Claude or Codex. Add an `MCP` component for the file.
 
 Inline servers and a list stay in `extensions`, and no other host gets them. A `DROPPED` finding says so. The same holds
 for `mcpServers` in a catalog entry. Without a `plugin.json`, Claude starts the servers of the entry beside those of
