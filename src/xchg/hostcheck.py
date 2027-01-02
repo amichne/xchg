@@ -23,6 +23,7 @@ from xchg.hostverdict import (
     judge,
     used_features,
 )
+from xchg.installedhost import WORD, installed_version
 from xchg.jsonvalue import Rejected, load
 from xchg.publishedrecord import Current, Library, NotChecked, Origin, library
 
@@ -88,9 +89,9 @@ class Question:
 def question(
     asked: Sequence[str], need: Need, target: str, record: Callable[[], RecordSource]
 ) -> Question | NoQuestion:
-    """Read each `HOST=X.Y.Z` that the caller gave for a projection to `target`.
+    """Read each `HOST=X.Y.Z` or `HOST=installed` that the caller gave for a projection to `target`.
 
-    Only a question calls `record`.
+    Only a question calls `record`, and only the word `installed` starts the command of the host.
     """
     match asked:
         case []:
@@ -100,11 +101,12 @@ def question(
                 case Need.VALIDATED:
                     raise Rejected("MISSING_HOST_VERSION", "--require-validated needs a version")
         case [value]:
-            host, version = _host_version(value)
+            host, named = _host_version(value)
             if host.value != target:
                 raise Rejected(
                     "HOST_VERSION_MISMATCH", f"--host-version is about {host}, and --to is {target}"
                 )
+            version = named if isinstance(named, Version) else installed_version(named.host)
             return Question(host, version, need, record())
         case _:
             raise Rejected(
@@ -113,14 +115,23 @@ def question(
             )
 
 
-def _host_version(value: str) -> tuple[HostName, Version]:
+@dataclass(frozen=True, slots=True)
+class Installed:
+    """The version of the command that the caller has."""
+
+    host: LiveHost
+
+
+def _host_version(value: str) -> tuple[HostName, Version | Installed]:
     name, _, number = value.partition("=")
     try:
-        return HostName(name), Version(number)
+        host = HostName(name)
+        return host, Installed(LiveHost(name)) if number == WORD else Version(number)
     except (ValueError, Rejected) as error:
         raise Rejected(
             "INVALID_HOST_VERSION",
-            f"{value!r} is not a host and one exact version, such as codex=0.180.0",
+            f"{value!r} is not a host and one exact version, such as codex=0.180.0. "
+            f"For {', '.join(LiveHost)} it can also be {WORD!r}",
         ) from error
 
 

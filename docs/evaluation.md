@@ -4961,7 +4961,7 @@ place has a `Stop` hook. `tests/test_live_bases.py` holds these results.
 ### Ask for a host version
 
 `project` and `convert` take `--host-version HOST=X.Y.Z`. `HOST` is the host of `--to`, and the version is
-one exact version: no range, no tag, and no `installed`. xchg computes the projection, judges its files
+one exact version: no range and no tag. It can also be the word `installed`, see below. xchg computes the projection, judges its files
 against the record, and only then writes `--out`. The outcome gets a field `hosts` with one verdict, and
 the findings stay as they are. `--require-validated` also rejects what the record does not verify.
 
@@ -5001,6 +5001,23 @@ and is written, and `--require-validated` rejects it.
 
 Each version gives `NOT_RUN` today, because the published record has no rows yet. Amp and Pi give `NO_DRIVER`.
 
+**The installed version.** `--host-version codex=installed` runs `codex --version` and takes the version that
+it prints. Claude and Copilot have the same form. This is the only place where xchg starts a host, and only for
+this word. Amp and Pi have no record, so the word gives `INVALID_HOST_VERSION` for them.
+
+- xchg takes the first `codex` in an absolute folder of `PATH`. The command gets only these folders and starts
+  in `/`, because the working directory can be the marketplace. So a relative
+  folder of `PATH` and a version file there have no effect. An absolute folder of `PATH` counts, also one
+  inside the marketplace.
+- The command gets `PATH`, `HOME`, `TMPDIR`, and four `XDG` directories, and no other variable. So no token and
+  no proxy is in its environment. It can still read the files in `HOME`, as when you start it.
+- A version manager can give another version than in your project, because it does not see the files there or
+  its other variables. The verdict names the version that xchg found.
+- The command must end with 0 within 30 seconds, and its output must have exactly one version. All else gives
+  `INSTALLED_VERSION_UNKNOWN`, and nothing is written.
+
+The tests use scripts that print the lines under "Live runs". No test asks an installed host.
+
 **Which record.** The workflow "Host drift" publishes the record on the branch `host-record`. With
 `--host-version`, xchg gets `https://raw.githubusercontent.com/amichne/xchg/host-record/v1/record.json` and keeps
 a copy in `$XDG_CACHE_HOME/xchg`, or in `~/.cache/xchg` without that variable. The request names no host, no
@@ -5011,8 +5028,8 @@ no request and opens none of these files.
   asks again, with the `ETag` of the copy, so GitHub sends the record only if it changed.
 - A record never goes back. One with a lower `sequence`, or one that lost or changed a row, is not taken. The name
   of the copy has its `sequence`, so a slow command cannot put an older one over a newer one. A copy that this
-  xchg cannot read, for example from a newer xchg, counts as none, and `problems` says so. Then an older copy
-  answers only if the request fails.
+  xchg cannot read, for example from a newer xchg, counts as none, and `problems` says so. An older copy
+  beside it does not count as fresh, so xchg asks each time.
 - The cases and their bases are the ones of the checkout. A row of a case that the checkout does not have says
   nothing, and a row at a newer basis is `STALE_BASIS`. So update xchg to get the answer of each new case.
 - When the request fails, the copy counts, however old it is, and without a copy the record in the checkout. The
@@ -5037,7 +5054,8 @@ one is never `VALIDATED`. "The verdict for a host version" has the whole list.
 
 | Code | Meaning |
 | --- | --- |
-| `INVALID_HOST_VERSION` | The value is not `HOST=X.Y.Z` with a known host and one exact version |
+| `INVALID_HOST_VERSION` | The value is not `HOST=X.Y.Z` with a known host and one exact version, or `installed` for a host with a record |
+| `INSTALLED_VERSION_UNKNOWN` | For `HOST=installed`, the command of the host is not there, fails, or names no single version |
 | `HOST_VERSION_MISMATCH` | The host is not the one of `--to` |
 | `REPEATED_HOST_VERSION` | The option is there more than once |
 | `MISSING_HOST_VERSION` | `--require-validated` is there without `--host-version` |
