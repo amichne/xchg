@@ -3143,8 +3143,9 @@ A server of Codex 0.180.0 had only `HOME`, `PATH`, `PWD` and `TMPDIR` in its env
 the plugin in its own code does not say so in the file, so xchg cannot report it. A name that `env` of the server states is
 the same on each host.
 
-The table below has the facts for each row. Copilot and Amp start no server of a plugin that xchg converts, so for
-them the file only gets the root variable of the target.
+The table below has the facts for each row. For Copilot and Amp the file only gets the root variable of the target.
+Copilot starts a `.mcp.json` by itself, as [Default places of MCP files](#default-places-of-mcp-files) says, and xchg does not
+model that. Then a server can start in another way than on the origin.
 
 A file stays `REFERENCE_ONLY` with a reason in these cases, and Pi starts none of its servers:
 
