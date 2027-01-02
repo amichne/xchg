@@ -3612,11 +3612,13 @@ What the model gets then differs from the section above:
 - The text is a message of the session, at the place where the session started. It is not in the system prompt.
 - The hook runs again when a session resumes, forks, clears or compacts. The extension adds the joined text
   of the plugin's hooks only when it differs from the latest one that the model still gets, so an equal text
-  comes once. If one of the hooks prints another text each time, such as the time, the joined text comes again
-  at each start.
+  comes once for a plugin name. If one of the hooks prints another text each time, such as the time, the joined
+  text comes again at each start. Two packages that have a plugin of one name each add their text once.
+- A start whose hooks print nothing, or fail, leaves the earlier text in the session.
 - During a compaction in the middle of a run, Pi holds a message back until the turn ends. Two packages with
-  the same plugin then do not see the text of each other, and the session holds it two times.
-- A hook for `STARTUP` and `RESUME` without `COMPACT` leaves the session without its text after a compaction,
+  the same plugin then do not see the text of each other, and the session holds it two times. A text that Pi
+  holds back can also come after a newer one.
+- A hook for `STARTUP` and `RESUME` without `COMPACT` can leave the session without its text after a compaction,
   until the next resume. `FROM_HOOKS` requires all five sources, so this is only for other plugins.
 - The hook does not run at a `/reload`, so a change of a file counts from the next start.
 - A hook that fails adds no text, and Pi continues. The user reads the cause.

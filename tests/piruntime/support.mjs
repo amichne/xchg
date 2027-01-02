@@ -107,7 +107,8 @@ export function host(module, options) {
   const { cwd, hasUI = true, answer = true, session = "parent" } = options;
   const { entries = [], abandoned = [], taken = [] } = options;
   // What the model gets. Pi adds each message that an extension sends.
-  const messages = [...(options.messages ?? [])];
+  // Two packages in one session share the list.
+  const { messages = [] } = options;
   const handlers = new Map();
   const did = { shown: [], sent: [], statuses: [], asked: [], aborts: 0, servers: [] };
   const { file, header } = sessionNamed(session);

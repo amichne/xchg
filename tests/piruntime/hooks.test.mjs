@@ -160,7 +160,7 @@ test("a command gets the directories of the plugin and the session (552, 860)", 
     {
       message: {
         ...{ customType: "xchg-hook-context", content: lines.join("\n"), display: false },
-        details: { start: "craft" },
+        details: { start: "craft", root },
       },
       options: { triggerTurn: false },
     },
@@ -195,6 +195,25 @@ test("a text that changes comes each time, also when an earlier one comes back",
     ["main", "topic", "main"],
   );
 });
+
+for (const [name, second, expected] of [
+  ["different texts add each one once", "printf other", ["note", "other"]],
+  ["an equal text add it once", "printf note", ["note"]],
+]) {
+  test(`two packages with one name of a plugin and ${name}`, async (t) => {
+    const messages = [];
+    const first = await plugin(t, "SESSION_START", [script("printf note")], { messages });
+    const other = await plugin(t, "SESSION_START", [script(second)], { messages });
+    for (const source of ["session_start startup", ...again]) {
+      await first.replay(event(source));
+      await other.replay(event(source));
+    }
+    assert.deepEqual(
+      messages.map(({ content }) => content),
+      expected,
+    );
+  });
+}
 
 for (const [name, message] of [
   ["of the user", { role: "user", content: "note" }],

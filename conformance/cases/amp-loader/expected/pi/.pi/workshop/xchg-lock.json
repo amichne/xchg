@@ -16,7 +16,7 @@
         "package.json": "sha256:4f146c9861e6db52ff38d9346cccba52f78f6f5327f401c98d7eab7c1cf87fa4",
         "skills/plan/SKILL.md": "sha256:a7ace9b19e2a29e2db76da7d67de391aca305bcd5e31acb5d70e4c8a8dc5df07",
         "skills/plan/scripts/plan.py": "sha256:7d1e56d4e0a93332d01b2cd47208ab827b40ad27dc7503e7561f389886471735",
-        "xchg/extension.mjs": "sha256:cf60754499b8f19f4f093517c813f26017533f859ed2414fb4b800fb193a7684",
+        "xchg/extension.mjs": "sha256:7232ed6739009e3788b7d640c37f1bbe090b60d05efc912eb7424b073b6bb12a",
         "xchg/plugin.json": "sha256:66e36e30290c09dcf687ff5f0f5ddc3a1228882e19974de14a01f6e802e363a5"
       },
       "executables": [

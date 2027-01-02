@@ -10,7 +10,7 @@
       "files": {
         "package.json": "sha256:c2783785b5272c90059816652cb3b24a4017179845970138587b1e362bf1be56",
         "rules.md": "sha256:f32bf5e09516390e83144b4a66afea2f104e1b229bc809baed4f8efb0f3a1d39",
-        "xchg/extension.mjs": "sha256:cf60754499b8f19f4f093517c813f26017533f859ed2414fb4b800fb193a7684",
+        "xchg/extension.mjs": "sha256:7232ed6739009e3788b7d640c37f1bbe090b60d05efc912eb7424b073b6bb12a",
         "xchg/plugin.json": "sha256:a16b215bb6a002bca807db791789b80a5b0bb84c92ce32cea88a02e3ba44c083"
       },
       "executables": []

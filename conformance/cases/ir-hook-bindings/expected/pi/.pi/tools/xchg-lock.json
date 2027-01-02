@@ -17,7 +17,7 @@
         "hooks/stop.py": "sha256:6864dbe8159584fe13c85efd01a7556abd2be159cf99aac88b25763c30ae4ede",
         "package.json": "sha256:e4ee364a6f3f75d803838916fd8eb3345670942f5eb3c7decd43743438349be5",
         "rules.md": "sha256:c90821ff168f3cd90b37a04cb4552752a49434eb1f5ce6f30c918a8b382d8058",
-        "xchg/extension.mjs": "sha256:cf60754499b8f19f4f093517c813f26017533f859ed2414fb4b800fb193a7684",
+        "xchg/extension.mjs": "sha256:7232ed6739009e3788b7d640c37f1bbe090b60d05efc912eb7424b073b6bb12a",
         "xchg/plugin.json": "sha256:615ab7e953c25265cf60a987e2576b26dd91f2cd516f17defe631dc1573f72d6"
       },
       "executables": [

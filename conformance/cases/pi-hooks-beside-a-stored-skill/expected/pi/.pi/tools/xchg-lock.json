@@ -10,7 +10,7 @@
       "files": {
         "hooks/SKILL.md": "sha256:e1f8f858e768828e72493dd0405f73b885bcc3be989eabc1ef1f22262c55a8f1",
         "package.json": "sha256:0997a45e5a2de0c24531ad353e08b7679f5e3116c77ac31d3cb097859c165724",
-        "xchg/extension.mjs": "sha256:cf60754499b8f19f4f093517c813f26017533f859ed2414fb4b800fb193a7684",
+        "xchg/extension.mjs": "sha256:7232ed6739009e3788b7d640c37f1bbe090b60d05efc912eb7424b073b6bb12a",
         "xchg/plugin.json": "sha256:bfd5e1f88078c33f9a353f7144156b0c640d0b8c98a75cd344ab78da239cdf5f"
       },
       "executables": []
