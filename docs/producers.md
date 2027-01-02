@@ -54,7 +54,7 @@ component. On Pi, the extension would then give the model the text a second time
 
 The hooks that Pi runs must cover each of the five session sources. If they do not, xchg rejects the plugin with
 `INVALID_EXTENSION`. [What the model gets](evaluation.md#what-the-pi-extension-does-with-an-instruction) then
-differs in some points, such as the text after a resume.
+differs in some points, such as what a hook that fails does.
 
 ## Put the Claude bundles on another branch
 

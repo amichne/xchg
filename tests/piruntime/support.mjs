@@ -105,7 +105,7 @@ export async function plugin(t, kind, scripts, options = {}) {
 // What Pi passes to a handler, and a record of what the extension does with it.
 export function host(module, options) {
   const { cwd, hasUI = true, answer = true, session = "parent" } = options;
-  const { entries = [], abandoned = [], taken = [] } = options;
+  const { entries = [], abandoned = [], taken = [], messages = [] } = options;
   const handlers = new Map();
   const did = { shown: [], sent: [], statuses: [], asked: [], aborts: 0, servers: [] };
   const { file, header } = sessionNamed(session);
@@ -128,6 +128,8 @@ export function host(module, options) {
       getEntries: () => tree(entries, abandoned).entries,
       // From the root to the last entry of the branch where the session is.
       getBranch: () => tree(entries, abandoned).branch,
+      // What the model gets, after each compaction and each edit of the context.
+      buildSessionProjection: () => ({ messages }),
     },
   };
   module.default({

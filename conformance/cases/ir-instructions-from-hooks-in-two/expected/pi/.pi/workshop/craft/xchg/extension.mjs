@@ -646,6 +646,16 @@ const STOP_MESSAGE = "xchg-hook-stop";
 
 const impossible = (value) => new TypeError(`no case for ${JSON.stringify(value)}`);
 
+// A resumed session, a fork and what a compaction keeps hold the text of an earlier start. This asks
+// for what the model gets, so a text that Pi has left out or changed does not count.
+const holdsContext = (ctx, text) =>
+  ctx.sessionManager
+    .buildSessionProjection()
+    .messages.some(
+      ({ role, customType, content }) =>
+        role === "custom" && customType === CONTEXT_MESSAGE && content === text,
+    );
+
 // What the payloads need to know of a session. Pi replaces a context, so nothing keeps one.
 function sessionOf(ctx) {
   const manager = ctx.sessionManager;
@@ -1570,8 +1580,8 @@ function serveHooks(pi, { root, plugin, hooks }) {
   const starts = of("SESSION_START");
   const starting = (sourcesOfEvent) =>
     starts.filter((hook) => sourcesOfEvent.some((source) => startsOn(hook, source)));
-  const begin = ({ context }) => {
-    if (context === "") return;
+  const begin = ({ context }, _, ctx) => {
+    if (context === "" || holdsContext(ctx, context)) return;
     // Without `triggerTurn: false`, a message while the model works would start another turn.
     pi.sendMessage(message(CONTEXT_MESSAGE, context, false), { triggerTurn: false });
   };

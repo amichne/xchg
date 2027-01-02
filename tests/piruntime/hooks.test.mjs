@@ -164,6 +164,28 @@ test("a command gets the directories of the plugin and the session (552, 860)", 
   ]);
 });
 
+const held = (customType, content) => ({ role: "custom", customType, content, display: false });
+for (const [name, messages, sends] of [
+  ["holds the text", [held("xchg-hook-context", "note")], 0],
+  ["holds another text", [held("xchg-hook-context", "note of an earlier file")], 1],
+  ["holds the text from another extension", [held("other", "note")], 1],
+  ["holds the text as a message of the user", [{ role: "user", content: "note" }], 1],
+  ["holds nothing", [], 1],
+]) {
+  for (const source of ["session_start resume", "session_start fork", "session_compact"]) {
+    test(`${source} adds ${sends} text to a session that ${name}`, async (t) => {
+      const hooks = [script("printf note")];
+      const { did, replay } = await plugin(t, "SESSION_START", hooks, { messages });
+      await replay(event(source));
+      assert.deepEqual(
+        did.sent.map(({ message }) => message.content),
+        Array(sends).fill("note"),
+      );
+      assert.deepEqual(did.shown, []);
+    });
+  }
+}
+
 const FAILED = 'Hook "hook-0" of plugin "craft" failed: ';
 const runs = (pid) => {
   try {

@@ -10,7 +10,7 @@
       "files": {
         "hooks/guard.sh": "sha256:97bb5be74cad4a83798adbfd697788e4ff61199c6fa930f26e61503fadc9123c",
         "package.json": "sha256:c2cf85645b19bd55619759c5f38df9fd656e976b13027826b42cdd56acfcfc46",
-        "xchg/extension.mjs": "sha256:a2f93101d5ce6203ebe6c4681f9e8e339cd3bc9cd13a05f3683bcf927ab7f28f",
+        "xchg/extension.mjs": "sha256:a4f48306623c90c4fbfbe7da84650af93018c1f317242f7eba9be592fb1ea341",
         "xchg/plugin.json": "sha256:5e8d38d31ecff9bf39683ace5f3473eb7483ee9f85af47a8b5d4c354cca10ab5"
       },
       "executables": [

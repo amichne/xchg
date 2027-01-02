@@ -3610,8 +3610,9 @@ sources. Without one, with another value, or beside `runtime`, the projection re
 What the model gets then differs from the section above:
 
 - The text is a message of the session, at the place where the session started. It is not in the system prompt.
-- The hook runs again when a session resumes, forks, clears or compacts, and each run adds its text.
-  After a resume, the session can thus hold the text two times.
+- The hook runs again when a session resumes, forks, clears or compacts. The extension adds a text only when
+  what the model gets does not hold it already, so an equal text comes once. A hook that prints another text,
+  such as the time, adds it each time.
 - The hook does not run at a `/reload`, so a change of a file counts from the next start.
 - A hook that fails adds no text, and Pi continues. The user reads the cause.
 
@@ -3619,8 +3620,9 @@ What the model gets then differs from the section above:
 of the plugin, and a projection of that result to Amp has no instruction.
 
 The case of a start was run by hand on 2027-01-02 with the real Pi 1.12.0 in print mode: the first request
-had each text one time, and with a hook that could not start it had none. The other three points are from
-the source of the extension, and no run with Pi covers them.
+had each text one time, and with a hook that could not start it had none. After each of two resumes, the
+session still had each text one time. Before the extension asked for the held text, it had three copies.
+No run with Pi covers a fork, a compaction or a `/reload`.
 
 Runs by hand with the real Pi 1.12.0 in print mode, on 2027-01-01, had the section in both requests of
 one prompt, with the texts of two packages that have one name of a plugin, and with equal texts
