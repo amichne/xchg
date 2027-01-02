@@ -2,7 +2,7 @@
 
 Claude checks each event alone. A value that it refuses stops every hook of the event, and the hooks
 of the other events start. Measured with Claude Code 2.1.358. docs/evaluation.md has the runs under
-"Hook files that Claude refuses in part".
+"Hook files that a host refuses".
 """
 
 from __future__ import annotations
@@ -49,25 +49,33 @@ def _headers(value: Json) -> bool:
     return isinstance(value, dict) and all(map(_text, value.values()))
 
 
-_URL: Final = re.compile(r"([a-z][a-z0-9+.-]*):(.*)", re.DOTALL | re.IGNORECASE)
-_HOST: Final = re.compile(
-    r"[/\\]*(?:[^/\\?#]*@)?([^/\\?#@\s:<>^|%\[\]]+)(?::([0-9]{0,5}))?(?:[/\\?#].*)?", re.DOTALL
+_WITH_HOST: Final = re.compile(
+    r" *(?:https?|ftp):/*([a-z0-9$][a-z0-9._${}-]*)(?::([0-9]{1,5}))?(?:[/?#][^\x00-\x1f\x7f]*)?",
+    re.IGNORECASE,
 )
-_WITH_HOST: Final = frozenset({"http", "https", "ftp", "ws", "wss"})
+_OTHER: Final = re.compile(
+    r"(?!https?:|ftp:|wss?:|file:)[a-z][a-z0-9+.-]*:(?:[^\s/][^\s]*)?", re.IGNORECASE
+)
+_IPV4: Final = re.compile(r"(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(?:\.(?!$)|$)){4}")
+_NUMBER: Final = re.compile(r"(?:.*\.)?(?:[0-9]+|0x[0-9a-f]*)?", re.IGNORECASE)
 _LAST_PORT: Final = 65535
 
 
 def _url(value: Json) -> bool:
-    """A URL as browsers read one. It can have any scheme. An IPv6 address has no run, and is refused
-    here."""
-    found = _URL.fullmatch(value.strip()) if isinstance(value, str) else None
-    if found is None:
+    """A URL of a form that Claude took in a run.
+
+    Claude reads it as a browser does. Each other form counts as refused, also when it can be legal,
+    because the other hooks of the event would then run only on the target.
+    """
+    if not isinstance(value, str):
         return False
-    scheme, rest = found.groups()
-    if scheme.lower() not in _WITH_HOST:
-        return True
-    host = _HOST.fullmatch(rest)
-    return host is not None and int(host[2] or 0) <= _LAST_PORT
+    found = _WITH_HOST.fullmatch(value)
+    if found is None:
+        return _OTHER.fullmatch(value) is not None
+    host, port = found.groups()
+    # A host whose last part is a number must be an address.
+    named = _NUMBER.fullmatch(host) is None and "xn--" not in host.lower()
+    return (named or _IPV4.fullmatch(host) is not None) and int(port or 0) <= _LAST_PORT
 
 
 type _Fields = Mapping[str, Callable[[Json], bool]]

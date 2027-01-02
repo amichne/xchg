@@ -2798,7 +2798,7 @@ These limits apply:
   | `mcp_tool` | `server`, `tool` | `input` |
 
   A checked field stops the event when it is null or has another type. A `timeout` of 0 or below, the shell `zsh`, and an
-  `onFailure` other than `block` and `continue` stop it too, and so do a null `matcher`. A URL
+  `onFailure` other than `block` and `continue` stop it too, and so does a null `matcher`. A URL
   needs a scheme, and with `http`, `https` or `ftp` also a host without a space and a port up to 65535. A field
   that is not in the row of its type stops nothing, also with the value null, and an unknown event stops nothing. A
   `description` of the file that is no text stops all its hooks.
@@ -2806,15 +2806,15 @@ These limits apply:
   Codex 0.180.0 reads a file as a whole, so one value that it refuses stops every hook of the file. Runs on the same day
   gave these values: a known event that is no list; a `matcher` or `description` that is a number; an unknown or absent `type`,
   and `http` is unknown to it; a `command` without its text; an `mcp_tool` without its names, or with an `input` that is no
-  object or has a null; `async` that is no boolean; an `onFailure` other than null, `block` and `continue`; and for
-  `command` and `mcp_tool` a `statusMessage` that is a number and a `timeout` that is below 0, no whole number, or past 64
-  bits. It passes over each other field, whatever its value is, and over an event that it does not know.
+  object or has a null; on a `command`, an `async` that is no boolean and an `onFailure` other than null, `block` and
+  `continue`; and for `command` and `mcp_tool` a `statusMessage` that is a number and a `timeout` that is below 0, past 64
+  bits, or not written as an integer. It passes over each other field, whatever its value is, and over an event that it does not know.
 
   `src/xchg/claudeshape.py` and `src/xchg/codexshape.py` hold these rules. The other hooks that such a value stops are
   `UNMODELED REFUSED_EVENT`, so no target runs a hook that the source did not start. When the value has a type that the
   reader refuses, such as a text for `timeout` or a missing `type`, the whole file rejects. These cases go the safe way
-  without a run: an IPv6 address in a URL counts as refused, and so does a wrong value in an event that Codex may not know.
-  An invalid IPv4 address, and a bad host after a scheme other than these three, count as taken and had no run.
+  without a run: a URL counts as refused when its form is not one that Claude took, such as an address in IPv6, a user name,
+  or the scheme `ws`, and so does a wrong value in an event that Codex may not know.
 
   Two gaps are older and still open. Codex starts no hook of a file that has another name beside `hooks` and `description`,
   such as `mcpServers`, and xchg converts the hooks of such a file. What Copilot does with a refused value had no run, so a

@@ -965,7 +965,9 @@ REFUSED: dict[str, Json] = {
     "input as a list": changed("mcp_tool", input=[]),
     **{
         f"URL {url!r}": changed("http", url=url)
-        for url in ("no url", "https://", "http://a b/", "ftp:", "//h/x", "http://h:99999/", "$X/h")
+        for url in (
+            *("no url", "https://", "http://a b/", "ftp:", "//h/x", "http://h:99999/", "${X}/hook"),
+        )
     },
 }
 """Hooks beside which Claude 2.1.358 started no hook of the same event."""
@@ -1026,6 +1028,7 @@ CODEX_REFUSED: dict[str, Json] = {
     "timeout below 0": run("bad", timeout=-1),
     "part of a second": run("bad", timeout=0.5),
     "timeout past 64 bits": run("bad", timeout=2**64),
+    "timeout as a float": run("bad", timeout=1e6),
     "another onFailure": run("bad", onFailure="allow"),
     "MCP tool without a name": {"type": "mcp_tool"},
     "MCP tool with a null server": changed("mcp_tool", server=None),
@@ -1065,12 +1068,12 @@ CODEX_TAKEN: dict[str, Json] = {
     ],
     ids=[*CODEX_REFUSED, *CODEX_TAKEN],
 )
-@pytest.mark.parametrize("event", ["Stop", "UserPromptSubmit"])
+@pytest.mark.parametrize("event", ["Stop", "UserPromptSubmit", "PostToolUse"])
 def test_codex_starts_no_hook_of_a_file_with_one_that_it_refuses(
     hook: Json, expected: str, event: str
 ) -> None:
-    native: dict[str, list[Json]] = {"Stop": [{"hooks": [run("good")]}], "UserPromptSubmit": []}
-    native[event].append({"hooks": [hook]})
+    native: dict[str, list[Json]] = {"Stop": [{"hooks": [run("good")]}]}
+    native.setdefault(event, []).append({"hooks": [hook]})
     good, other = kinds(CODEX, dumps({"hooks": {name: [*each] for name, each in native.items()}}))
     assert good == expected
     assert other not in {"binding", "REFUSED_EVENT"}
@@ -1082,6 +1085,27 @@ def test_codex_starts_no_hook_of_a_file_with_one_that_it_refuses(
 def test_codex_starts_no_hook_of_a_file_with_another_description(value: Json, kind: str) -> None:
     data = dumps({"description": value, "hooks": {"Stop": [{"hooks": [run("good")]}]}})
     assert kinds(CODEX, data) == ["EXTRA_FIELD", kind]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        *("http://999.1.1.1/hook", "http://1.2.3/", "http://a.0x10/", "http://1.2.3.4./"),
+        *("http://01.2.3.4/", "http://[::1]/", "http://user@h/", "http://a%20b/", "http://h\\x"),
+        *(
+            "http://xn--a/",
+            "foo://a b/",
+            "foo://h/",
+            "ws://h/",
+            "file:///x",
+            "http://h/a\nb",
+            "x:a b",
+        ),
+    ],
+)
+def test_a_url_of_a_form_without_a_run_counts_as_refused(url: str) -> None:
+    data = entries("Stop", (None, run("good")), (None, changed("http", url=url)))
+    assert kinds(CLAUDE, data)[0] == "REFUSED_EVENT"
 
 
 def test_claude_starts_no_hook_beside_a_null_matcher() -> None:
