@@ -40,9 +40,6 @@ _PI_ROOT = "${PLUGIN_ROOT}"
 """The directory of the plugin in the file of a Pi package."""
 _TEMPLATE = "${"
 
-type Writable = Literal[HostName.CLAUDE, HostName.CODEX]
-"""The hosts that start the servers of an MCP file in a plugin."""
-
 type Started = Literal[HostName.CLAUDE, HostName.CODEX, HostName.COPILOT, HostName.PI]
 """The hosts on which a server of a plugin runs, from a file or from the extension."""
 
@@ -229,7 +226,7 @@ def _process(
     command, *args = (said for said in words if isinstance(said, str))
     stated = {name: said for name, said in env.items() if isinstance(said, str)}
     literals = [part for value in (run.command, *run.args) for part in value if type(part) is str]
-    unlike = _unlike(_STARTED[host], HostName.PI, literals, {*stated, *passed, *run.passed})
+    unlike = _unlike(_STARTED[host], literals, {*stated, *passed, *run.passed})
     if unlike is not None:
         return unlike
     result: JsonObject = {
@@ -434,73 +431,54 @@ def _native(server: McpServer) -> JsonObject:
             return {"type": "http", "url": url.text, "headers": dict[str, Json](stated)}
 
 
-@dataclass(frozen=True, slots=True)
-class Written:
-    """The MCP file of a host for servers of a Pi package, and the servers that it cannot state."""
-
-    data: bytes
-    losses: tuple[Lost, ...]
-
-
-def write(host: Writable, servers: tuple[McpServer, ...]) -> Written:
-    """The file with which the host starts each server as Pi does."""
-    native: JsonObject = {}
-    losses: list[Lost] = []
-    for server in servers:
-        match _server_of(host, server):
-            case _Why(detail=detail):
-                losses.append(Lost(f":{server.name.text}", detail))
-            case stated:
-                native[server.name.text] = stated
-    return Written(dumps({OUTER: native}), tuple(losses))
-
-
-def _server_of(host: Writable, server: McpServer) -> JsonObject | _Why:
-    match host:
-        case HostName.CLAUDE:
-            stated = _claude_server(server)
-        case HostName.CODEX:
-            stated = _codex_server(server)
-    if isinstance(stated, _Why):
-        return stated
-    match server:
-        case Stdio(command=command, args=args, env=env):
-            # The root that the target writes itself is no variable that it has to find.
-            texts = [_rooted(each.text).replace(_PI_ROOT, "") for each in (command, *args)]
-            return _unlike(HostName.PI, host, texts, {n.text for n, _ in env.entries}) or stated
-        case Http():
-            return stated
-
-
-def _claude_server(server: McpServer) -> JsonObject | _Why:
-    match server:
-        case Stdio(cwd=Unstated()):
-            return obj(_with_root(_native(server), "${CLAUDE_PLUGIN_ROOT}"), "server")
-        case Stdio():
-            return _Why(
-                "Claude starts each server in the directory of the session, not in its `cwd`"
+def package(data: bytes) -> hostservers.ServerFile | hostservers.NoServerFile:
+    """The servers that Pi starts from the file of a package, for another host to state."""
+    match _of_package(data):
+        case NoServers(detail=detail):
+            return hostservers.NoServerFile(detail)
+        case Read(servers=servers, losses=losses):
+            lost = (
+                hostservers.Unstarted(loss.subject.removeprefix(":"), loss.detail)
+                for loss in losses
+                if isinstance(loss, Lost)
             )
-        case Http():
-            return _native(server)
+            entries = (*map(_entry, servers), *lost)
+            raw = obj(load(data, "the file"), "the file")
+            unwrapped = frozenset[str]() if OUTER in raw else hostservers.unwrapped_names(raw)
+            return hostservers.ServerFile(entries, unwrapped)
 
 
-def _codex_server(server: McpServer) -> JsonObject | _Why:
+def _entry(server: McpServer) -> hostservers.Server:
     match server:
-        case Stdio(cwd=cwd):
-            native = {key: value for key, value in _native(server).items() if key != "cwd"}
-            if _has_template(native, None):
-                return _Why(
-                    "Codex does not put the directory of the plugin into a text of a server"
-                )
-            match cwd:
-                case Unstated():
-                    return native
-                case PluginRoot():
-                    return {**native, "cwd": "."}
-                case Inside(path=path):
-                    return {**native, "cwd": f"./{path.text}"}
-        case Http(url=url):
-            return {"url": url.text, "http_headers": _native(server)["headers"]}
+        case Stdio(command=command, args=args, env=env, cwd=cwd):
+            run = hostservers.Process(
+                _parts(command.text),
+                tuple(_parts(arg.text) for arg in args),
+                tuple(sorted((name.text, _parts(value.text)) for name, value in env.entries)),
+                (),
+                _entered(cwd),
+            )
+        case Http(url=url, headers=headers):
+            stated = sorted((name.text, _parts(value.text)) for name, value in headers.entries)
+            run = hostservers.Remote(hostservers.Transport.HTTP, (url.text,), tuple(stated))
+    return hostservers.Server(server.name.text, run, hostservers.Switch.ON, ())
+
+
+def _parts(text: str) -> hostservers.Text:
+    """The text of the data file, with the directory of the plugin as its own part."""
+    first, *rest = text.split(_NEUTRAL)
+    words = [first, *(part for after in rest for part in (hostservers.Root(), after))]
+    return tuple(part for part in words if part != "")
+
+
+def _entered(cwd: PluginRoot | Inside | Unstated) -> hostservers.Directory:
+    match cwd:
+        case Unstated():
+            return hostservers.InSession()
+        case PluginRoot():
+            return hostservers.InPlugin()
+        case Inside(path=path):
+            return hostservers.InPlugin(path.text)
 
 
 class _Given(Enum):
@@ -512,14 +490,13 @@ class _Given(Enum):
 
 
 _OF_CLAUDE = frozenset({"CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA", "CLAUDE_PROJECT_DIR"})
-_OF_PI = frozenset({"XCHG_PLUGIN_ROOT", "PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR"})
 _OF_COPILOT = frozenset({"PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT"})
 _OF_CODEX = frozenset({"HOME", "PATH", "PWD", "TMPDIR"})
 """All that Codex 0.180.0 gives a server. It has no variable of the plugin."""
 _OPTION = "CLAUDE_PLUGIN_OPTION_"
 """The start of the variables that Claude sets for a hook from `userConfig`. A server had no run."""
 _PLUGIN_NAME = re.compile(
-    rf"(?<!\w)(?<!\$\{{)(?:{'|'.join(sorted(_OF_CLAUDE | _OF_PI | _OF_COPILOT))}|{_OPTION}[A-Za-z0-9_]+)(?!\w)",
+    rf"(?<!\w)(?<!\$\{{)(?:{'|'.join(sorted(_OF_CLAUDE | hostservers.OF_PI | _OF_COPILOT))}|{_OPTION}[A-Za-z0-9_]+)(?!\w)",
     re.ASCII,
 )
 """The name of a variable of a plugin. One after `${` is a template, which has its own rule."""
@@ -534,42 +511,28 @@ def _given(host: Started, name: str) -> _Given:
         case HostName.COPILOT:
             own = hostservers.sets(HookHost.COPILOT, name)
         case HostName.PI:
-            own = name in _OF_PI
+            own = hostservers.sets(HostName.PI, name)
     if own:
         return _Given.PLUGIN
     return _Given.NOWHERE if _PLUGIN_NAME.fullmatch(name) else _Given.SESSION
 
 
-def _unlike(
-    origin: Started, target: Started, texts: Iterable[str], own: Collection[str]
-) -> _Why | None:
-    """Why a shell in the command can get another value on the target than on the origin.
+def _unlike(origin: Started, texts: Iterable[str], own: Collection[str]) -> _Why | None:
+    """Why a shell in the command can get another value on Pi than on the origin.
 
     `own` has the variables that the server itself gets by name.
     """
     for name in (name for text in texts for name in _variables(text)):
-        if name not in own and _given(origin, name) is not _given(target, name):
+        if name not in own and _given(origin, name) is not _given(HostName.PI, name):
             return _Why(
                 f"a text of it has {name}, which can be a variable of the environment, and {origin} "
-                f"and {target} do not set that alike"
+                f"and {HostName.PI} do not set that alike"
             )
     return None
 
 
 def _variables(text: str) -> list[str]:
     return [*_VARIABLE.findall(text), *_PLUGIN_NAME.findall(text)]
-
-
-def _with_root(value: Json, root: str) -> Json:
-    match value:
-        case str():
-            return value.replace(_PI_ROOT, root)
-        case list():
-            return [_with_root(item, root) for item in value]
-        case dict():
-            return {key: _with_root(item, root) for key, item in value.items()}
-        case None | bool() | int() | float():
-            return value
 
 
 def _rooted(text: str) -> str:

@@ -4,5 +4,17 @@
     "code": "DERIVED",
     "subject": "owner",
     "detail": "Copilot catalogs name an owner; used the name"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "States the servers in the form of copilot"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json:review-index",
+    "detail": "Copilot puts the value of a variable in place of $HOME, which Pi leaves"
   }
 ]

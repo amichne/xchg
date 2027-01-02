@@ -90,6 +90,7 @@ from xchg.hostservers import (
     SERVERS,
     LeftOut,
     NoServerFile,
+    Origin,
     ServerFile,
     Written,
     copilot_default,
@@ -145,6 +146,7 @@ from xchg.jsonvalue import (
 )
 from xchg.layout import LAYOUTS
 from xchg.lock import EXECUTABLE
+from xchg.mcpservers import package
 from xchg.nativehooks import HookHost, NotNormal, normal_form
 from xchg.paths import (
     SKIPPED,
@@ -421,7 +423,8 @@ class SourceServers:
     """The servers that the origin starts from the file of one MCP component."""
 
     path: str
-    route: HookRoute
+    origin: Origin
+    target: HookHost
     found: ServerFile | NoServerFile
 
 
@@ -2002,11 +2005,10 @@ class Builder:
                 servers = [mcp for mcp in plugin.of(Mcp) if mcp.path not in translated]
                 # The host module reports a directory.
                 servers = [mcp for mcp in servers if mcp.path in hooks.servers]
-                self._rebase(
-                    plugin, origin, self._unwritten(plugin, origin, servers, result), result
-                )
+                self._rebase(plugin, origin, servers, result)
             case DirectHooks():
-                servers = self._unwritten(plugin, origin, plugin.of(Mcp), result)
+                written = origin.name == HostName.PI and isinstance(self.target.hook_host, HookHost)
+                servers = () if written else plugin.of(Mcp)
                 self._rebase(plugin, origin, (*servers, *plugin.of(Hooks)), result)
                 self._translate_hooks(plugin, origin, result)
 
@@ -2014,22 +2016,24 @@ class Builder:
         self, plugin: Plugin, origin: Convention, tree: Mapping[str, File]
     ) -> tuple[SourceServers, ...]:
         """The servers of each MCP file, before any step changes it."""
-        match hook_route(origin, self.target):
-            case NoRoute():
+        target = self.target.hook_host
+        if isinstance(target, NoHookFile) or origin == self.target:
+            return ()
+        source: Origin
+        match HostName(origin.name), origin.hook_host:
+            case HostName.PI, _:
+                source = HostName.PI
+            case _, HookHost() as host:
+                source = host
+            case _, NoHookFile():
                 return ()
-            case HookRoute() as route:
-                return tuple(
-                    SourceServers(
-                        path,
-                        route,
-                        read_servers(
-                            route.source,
-                            component_file(tree, component, plugin.name).data,
-                            f"{plugin.name}: {path}",
-                        ),
-                    )
-                    for path, component in {mcp.path: mcp for mcp in plugin.of(Mcp)}.items()
-                )
+        found: list[SourceServers] = []
+        for path, component in {mcp.path: mcp for mcp in plugin.of(Mcp)}.items():
+            data = component_file(tree, component, plugin.name).data
+            where = f"{plugin.name}: {path}"
+            servers = package(data) if source is HostName.PI else read_servers(source, data, where)
+            found.append(SourceServers(path, source, target, servers))
+        return tuple(found)
 
     def server_field(self, plugin: Plugin, files: Mapping[str, File]) -> JsonObject:
         """The `mcpServers` field for the one MCP file that Codex or Copilot reads."""
@@ -2046,7 +2050,7 @@ class Builder:
                 return None
             case [path]:
                 return path
-            case _ if self.market.origin == CLAUDE.name and CODEX_MCP in paths:
+            case _ if self.market.origin in {CLAUDE.name, PI.name} and CODEX_MCP in paths:
                 return CODEX_MCP
             case _:
                 detail = f"{self.target.name} accepts one MCP file"
@@ -2079,10 +2083,8 @@ class Builder:
                     # Also one without a form here: Claude does not start the one it replaces.
                     names = servers.keys() & {each.name for each in stated if replaces(each)}
             written = obj(obj(load(files[path].data, path), path).get(SERVERS, {}), path)
+            self._note_replaced(plugin, source, one, names, written)
             servers = without(servers, names)
-            for name in sorted(names - written.keys()):
-                detail = f"The server is not in the output: Claude takes the one of {path} instead"
-                self.note(plugin.name, Code.DROPPED, f"{one}:{name}", detail)
             if not written:
                 continue
             servers.update(written)
@@ -2090,6 +2092,22 @@ class Builder:
             self.note(plugin.name, Code.REWRITTEN, path, detail)
         if servers or SERVERS in document:
             files[one] = File(dumps({**document, SERVERS: servers}), files[one].mode)
+
+    def _note_replaced(
+        self,
+        plugin: Plugin,
+        source: SourceServers,
+        one: str,
+        names: AbstractSet[str],
+        written: JsonObject,
+    ) -> None:
+        """Report each server of `one` that the origin does not start, and the output has not."""
+        if names and source.origin is HostName.PI:
+            detail = f"{one} and {source.path} both have the server {min(names)!r}"
+            raise Rejected("OUTPUT_CONFLICT", f"{plugin.name}: {detail}")
+        detail = f"The server is not in the output: Claude takes the one of {source.path} instead"
+        for name in sorted(names - written.keys()):
+            self.note(plugin.name, Code.DROPPED, f"{one}:{name}", detail)
 
     def write_servers(self, plugin: Plugin, payload: Payload) -> None:
         """State the servers of each MCP file for the target, and report what differs there.
@@ -2109,16 +2127,16 @@ class Builder:
                 case ServerFile() as found:
                     self._write_servers(plugin, source, found, payload.files)
         if payload.servers:
-            self._join_servers(plugin, payload.servers[0].route.target, payload)
+            self._join_servers(plugin, payload.servers[0].target, payload)
 
     def _write_servers(
         self, plugin: Plugin, source: SourceServers, found: ServerFile, files: dict[str, File]
     ) -> None:
-        path, target = source.path, source.route.target
+        path, target = source.path, source.target
         entries: JsonObject = {}
         for server in found.servers:
             subject = f"{path}:{server.name}"
-            match write_server(source.route.source, target, server):
+            match write_server(source.origin, target, server):
                 case LeftOut(reason=reason):
                     detail = f"The server is not in the output: {reason}"
                     self.note(plugin.name, Code.DROPPED, subject, detail)
@@ -2131,56 +2149,12 @@ class Builder:
         before = obj(load(files[path].data, path), path)
         kept = without(before, {SERVERS, *found.unwrapped})
         after: JsonObject = {**kept, SERVERS: entries}
-        said = passes(source.route.source, target, entries)
+        said = passes(source.origin, target, entries)
         if after != before and (found.servers or SERVERS in before):
             files[path] = File(dumps(after), files[path].mode)
             said = (f"States the servers in the form of {target.value}", *said)
         if said:
             self.note(plugin.name, Code.REWRITTEN, path, "; ".join(said))
-
-    def _unwritten(
-        self,
-        plugin: Plugin,
-        origin: Convention,
-        servers: Iterable[Mcp],
-        result: dict[str, File],
-    ) -> list[Mcp]:
-        """Write the MCP files of a Pi package in the form of the target, and give the other ones.
-
-        A host does not start a server from the text of another host, so a copy is not enough. Only
-        the file of a Pi package has a known set of servers.
-        """
-        match HostName(self.target.name):
-            case (HostName.CLAUDE | HostName.CODEX) as host if origin.name == HostName.PI.value:
-                return [
-                    mcp for mcp in servers if not self._wrote_servers(plugin, host, mcp, result)
-                ]
-            case HostName.CLAUDE | HostName.CODEX | HostName.COPILOT | HostName.AMP | HostName.PI:
-                return [*servers]
-
-    def _wrote_servers(
-        self,
-        plugin: Plugin,
-        host: mcpservers.Writable,
-        mcp: Mcp,
-        result: dict[str, File],
-    ) -> bool:
-        file = result.get(mcp.path)
-        if file is None:
-            return False
-        match mcpservers.read(HostName.PI, file.data):
-            case mcpservers.Read(servers=servers, losses=()):
-                written = mcpservers.write(host, servers)
-            case mcpservers.Read() | mcpservers.NoServers():
-                return False
-        for loss in written.losses:
-            detail = f"{host} does not get this server: {loss.detail}"
-            self.note(plugin.name, Code.DROPPED, mcp.path + loss.subject, detail)
-        result[mcp.path] = File(written.data, 0o644)
-        if written.data != file.data or file.mode & EXECUTABLE:
-            reason = f"Written with the fields and the root variable that {host} reads"
-            self.note(plugin.name, Code.REWRITTEN, mcp.path, reason)
-        return True
 
     def _translate_hooks(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
         """Convert each hook file in place for a pair of hosts that has no `HookRoute`."""

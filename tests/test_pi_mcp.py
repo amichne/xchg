@@ -15,7 +15,7 @@ from xchg.discovery import PI_DATA, HostName
 from xchg.findings import Code
 from xchg.hosts import HOSTS, pientry
 from xchg.hosts.pientry import ServersOf, Written
-from xchg.ir import Mcp
+from xchg.ir import LocalSource, Marketplace, Mcp, Plugin
 from xchg.jsonvalue import Rejected, dumps
 from xchg.mcpservers import Read, encode, read
 from xchg.paths import File
@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from xchg.ir import Marketplace
     from xchg.jsonvalue import Json, JsonObject
 
 CASES = ROOT / "conformance/cases"
@@ -295,6 +294,46 @@ def test_both_mcp_files_of_a_claude_plugin_start(tmp_path: Path) -> None:
     assert [f.subject for f in found.findings if f.code is Code.DROPPED and f.plugin] == [
         ".mcp.json:x"
     ]
+
+
+@pytest.mark.parametrize("target", ["codex", "copilot"])
+def test_two_servers_of_pi_with_one_name_reject(target: str, tmp_path: Path) -> None:
+    """A package that xchg wrote has none. No host says which one counts."""
+    for name, command in {".mcp.json": "a", "more.json": "b"}.items():
+        (tmp_path / "kit").mkdir(exist_ok=True)
+        _ = (tmp_path / "kit" / name).write_bytes(
+            dumps({"mcpServers": {"x": {"command": command}}})
+        )
+    components = (Mcp("one", ".mcp.json"), Mcp("two", "more.json"))
+    plugin = Plugin("kit", LocalSource("kit"), components=components)
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS[target].project(Marketplace("pi", "m", (plugin,)), tmp_path)
+    assert outcome.value.code == "OUTPUT_CONFLICT"
+
+
+@pytest.mark.parametrize("target", ["claude", "codex", "copilot"])
+def test_both_mcp_files_of_a_package_start_on_each_later_host(target: str, tmp_path: Path) -> None:
+    root = claude_market(tmp_path, ("a", {"x": RUN, "y": RUN}))
+    manifest: JsonObject = {"name": "a", "mcpServers": "./more.json"}
+    _ = (root / "a/.claude-plugin/plugin.json").write_bytes(dumps(manifest))
+    _ = (root / "a/more.json").write_bytes(dumps({"mcpServers": {"x": RUN, "z": RUN}}))
+    market = HOSTS["claude"].ingest(root)
+    package = stored(tmp_path / "pi", HOSTS["pi"].project(market, root).files)
+    found = HOSTS[target].project(HOSTS["pi"].ingest(package), package)
+    (base,) = (
+        path.removesuffix(".mcp.json") for path in found.files if path.endswith("/.mcp.json")
+    )
+    names = {
+        "claude": (".mcp.json", "more.json"),
+        "codex": (".mcp.json",),
+        "copilot": (".mcp.json",),
+    }
+    started = [
+        name
+        for path in names[target]
+        for name in json.loads(found.files[base + path].data)["mcpServers"]
+    ]
+    assert sorted(started) == ["x", "y", "z"]
 
 
 def test_each_item_of_the_manifest_can_take_a_name(tmp_path: Path) -> None:

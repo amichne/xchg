@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from xchg.discovery import HostName
+from xchg.hostservers import LeftOut, NoServerFile, ServerFile, Written, write
 from xchg.jsonvalue import dumps, load
 from xchg.mcpservers import (
     Idle,
@@ -16,16 +17,16 @@ from xchg.mcpservers import (
     Read,
     distinct,
     encode,
+    package,
     read,
     replaced,
     states_none,
-    write,
 )
+from xchg.nativehooks import HookHost
 from xchg.piextension import Http, Inside, PluginRoot, Stdio, Unstated
 
 if TYPE_CHECKING:
     from xchg.jsonvalue import Json, JsonObject
-    from xchg.mcpservers import Writable
 
 CLAUDE, CODEX, PI = HostName.CLAUDE, HostName.CODEX, HostName.PI
 ROOT = "${XCHG_PLUGIN_ROOT}"
@@ -420,52 +421,100 @@ SERVERS: JsonObject = {
 }
 
 
-def of_pi() -> Read:
-    found = read(HostName.PI, dumps({"mcpServers": SERVERS}))
-    assert isinstance(found, Read)
-    assert found.losses == ()
-    return found
+def given(target: HookHost, servers: JsonObject) -> tuple[JsonObject, dict[str, str]]:
+    """What a host gets from the file of a Pi package, and why it does not get the other servers."""
+    found = package(dumps({"mcpServers": servers}))
+    assert isinstance(found, ServerFile)
+    entries: JsonObject = {}
+    lost: dict[str, str] = {}
+    for server in found.servers:
+        match write(HostName.PI, target, server):
+            case Written(entry=entry):
+                entries[server.name] = entry
+            case LeftOut(reason=reason):
+                lost[server.name] = reason
+    return entries, lost
 
 
-def test_claude_gets_the_servers_of_pi_that_need_no_directory() -> None:
-    written = write(HostName.CLAUDE, of_pi().servers)
-    assert load(written.data, "x") == {
-        "mcpServers": {
-            "plain": SERVERS["plain"],
-            "rooted": {
-                "command": "${CLAUDE_PLUGIN_ROOT}/bin/x",
-                "args": [],
-                "env": {"A": "${CLAUDE_PLUGIN_ROOT}"},
-            },
-            "web": SERVERS["web"],
-        }
+def test_claude_gets_each_server_of_pi() -> None:
+    entries, lost = given(HookHost.CLAUDE, SERVERS)
+    assert lost == {}
+    assert entries == {
+        "plain": {"command": "index", "args": ["$1", "$HOME"], "env": {"A": "!x"}},
+        "rooted": {
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/x",
+            "env": {"A": "${CLAUDE_PLUGIN_ROOT}"},
+        },
+        "inside": {
+            "command": "sh",
+            "args": ["-c", 'cd "$CLAUDE_PLUGIN_ROOT"/bin && exec "$0" "$@"', "./x"],
+        },
+        "at-root": {
+            "command": "sh",
+            "args": ["-c", 'cd "$CLAUDE_PLUGIN_ROOT" && exec "$0" "$@"', "./x"],
+        },
+        "web": SERVERS["web"],
     }
-    assert [loss.subject for loss in written.losses] == [":inside", ":at-root"]
 
 
-def test_codex_gets_the_servers_of_pi_that_need_no_root_in_a_text() -> None:
-    written = write(HostName.CODEX, of_pi().servers)
-    base: JsonObject = {"command": "./x", "args": [], "env": {}}
-    assert load(written.data, "x") == {
-        "mcpServers": {
-            "plain": SERVERS["plain"],
-            "inside": {**base, "cwd": "./bin"},
-            "at-root": {**base, "cwd": "."},
-            "web": {"url": "https://example.com/mcp", "http_headers": {"A": "1"}},
-        }
+def test_codex_gets_each_server_of_pi() -> None:
+    """Codex gives a server the plugin only as its directory, so a path starts there."""
+    entries, lost = given(HookHost.CODEX, SERVERS)
+    assert lost == {}
+    assert entries == {
+        "plain": {"command": "index", "args": ["$1", "$HOME"], "env": {"A": "!x"}},
+        "rooted": {"command": "./bin/x", "env": {"A": "."}, "cwd": "."},
+        "inside": {"command": "./x", "cwd": "./bin"},
+        "at-root": {"command": "./x", "cwd": "."},
+        "web": {"url": "https://example.com/mcp", "http_headers": {"A": "1"}},
     }
-    assert [loss.subject for loss in written.losses] == [":rooted"]
 
 
-@pytest.mark.parametrize("host", [HostName.CLAUDE, HostName.CODEX])
-def test_a_host_reads_back_the_servers_that_are_written_for_it(
-    host: Writable,
-) -> None:
-    servers = of_pi().servers
-    written = write(host, servers)
-    lost = {loss.subject.removeprefix(":") for loss in written.losses}
-    kept = tuple(server for server in servers if server.name.text not in lost)
-    assert read(host, written.data) == Read(kept, ())
+def test_copilot_gets_each_server_of_pi() -> None:
+    entries, lost = given(HookHost.COPILOT, SERVERS)
+    assert lost == {}
+    assert entries == {
+        "plain": {
+            "command": "index",
+            "args": ["$1", "$HOME"],
+            "env": {"A": "!x"},
+            "cwd": ".",
+        },
+        "rooted": {
+            "command": "${PLUGIN_ROOT}/bin/x",
+            "env": {"A": "${PLUGIN_ROOT}"},
+            "cwd": ".",
+        },
+        "inside": {"command": "./x", "cwd": "${PLUGIN_ROOT}/bin"},
+        "at-root": {"command": "./x"},
+        "web": SERVERS["web"],
+    }
+
+
+@pytest.mark.parametrize("host", HookHost)
+def test_pi_gets_the_servers_back_that_are_written_for_a_host(host: HookHost) -> None:
+    """Except the text that says another thing there: a path for Codex, a variable for Copilot."""
+    other = {HookHost.CLAUDE: "", HookHost.CODEX: "rooted", HookHost.COPILOT: "plain"}[host]
+    servers: JsonObject = {name: server for name, server in SERVERS.items() if name != other}
+    entries, _ = given(host, servers)
+    back = read(HostName(host.value), dumps({"mcpServers": entries}))
+    assert back == read(PI, dumps({"mcpServers": servers}))
+
+
+def test_copilot_gets_no_server_of_pi_that_spoils_its_file() -> None:
+    odd: JsonObject = {"type": "http", "url": "https://xn--a.example/mcp", "headers": {}}
+    entries, lost = given(HookHost.COPILOT, {"odd": odd, "web": SERVERS["web"]})
+    assert entries.keys() == {"web"}
+    assert lost.keys() == {"odd"}
+
+
+def test_an_entry_that_pi_cannot_have_goes_to_no_host() -> None:
+    """Only an IR that no ingest made has one."""
+    servers: JsonObject = {"odd": {"command": "x", "oauth": 1}, "web": SERVERS["web"]}
+    for host in HookHost:
+        entries, lost = given(host, servers)
+        assert (entries.keys(), lost.keys()) == ({"web"}, {"odd"})
+    assert isinstance(package(b"["), NoServerFile)
 
 
 @pytest.mark.parametrize(
@@ -475,7 +524,7 @@ def test_a_host_reads_back_the_servers_that_are_written_for_it(
         ("XCHG_PLUGIN_ROOT", False, False),
         ("CLAUDE_PLUGIN_ROOT", True, False),
         ("CLAUDE_PROJECT_DIR", True, False),
-        ("PLUGIN_ROOTS", True, False),
+        ("PLUGIN_ROOTS", True, True),
         ("PATH", True, True),
     ],
 )
@@ -483,10 +532,8 @@ def test_a_server_that_needs_a_variable_of_pi_is_lost(
     name: str, *, claude: bool, codex: bool
 ) -> None:
     server: JsonObject = {"command": "sh", "args": ["-c", f"exec ${name}/x"], "env": {}}
-    found = read(HostName.PI, dumps({"index": server}))
-    assert isinstance(found, Read)
-    assert (write(HostName.CLAUDE, found.servers).losses == ()) is claude
-    assert (write(HostName.CODEX, found.servers).losses == ()) is codex
+    assert (given(HookHost.CLAUDE, {"index": server})[1] == {}) is claude
+    assert (given(HookHost.CODEX, {"index": server})[1] == {}) is codex
 
 
 def shell(name: str, env: JsonObject) -> bytes:
@@ -547,20 +594,38 @@ def test_a_server_can_name_a_variable_of_its_own_environment(host: HostName) -> 
     assert len(found.servers) == 1
 
 
-def test_codex_gets_no_server_that_needs_a_variable_of_the_session() -> None:
-    found = read(HostName.PI, shell("API_TOKEN", {}))
-    assert isinstance(found, Read)
-    (lost,) = write(HostName.CODEX, found.servers).losses
-    assert "API_TOKEN" in lost.detail
-    assert write(HostName.CLAUDE, found.servers).losses == ()
+@pytest.mark.parametrize("host", [HookHost.CLAUDE, HookHost.CODEX])
+def test_a_text_with_the_name_of_a_root_of_pi_goes_to_no_host_without_it(host: HookHost) -> None:
+    def run(name: str) -> JsonObject:
+        return {"command": "sh", "args": ["-c", f"$(printenv {name})"], "env": {}}
+
+    _, lost = given(host, {"index": run("PLUGIN_ROOT"), "other": run("PLUGIN_ROOTED")})
+    assert lost.keys() == {"index"}
 
 
-@pytest.mark.parametrize("host", [HostName.CLAUDE, HostName.CODEX])
-def test_a_variable_in_a_header_is_plain_text(host: Writable) -> None:
-    server: JsonObject = {"type": "http", "url": "http://h/", "headers": {"A": "$PLUGIN_ROOT"}}
-    found = read(HostName.PI, dumps({"index": server}))
-    assert isinstance(found, Read)
-    assert write(host, found.servers).losses == ()
+@pytest.mark.parametrize(
+    ("args", "env", "stays"),
+    [
+        (["-c", "test -n $CLAUDE_PLUGIN_DATA"], {}, False),
+        (["-c", "s --model $CLAUDE_MODEL"], {}, False),
+        (["-c", "s --model $CLAUDE_MODEL"], {"CLAUDE_MODEL": "x"}, True),
+        (["-c", "s --model $CLAUDE_MODEL"], {"CLAUDE_MODEL": "$XCHG_PLUGIN_ROOT"}, False),
+        (["-c", "env PLUGIN_ROOT=/work s"], {}, True),
+    ],
+    ids=["of the target", "unstated", "stated", "stated and lost", "given by the command"],
+)
+def test_claude_gets_a_server_of_pi_when_each_variable_is_the_same(
+    args: list[Json], env: JsonObject, *, stays: bool
+) -> None:
+    entries, _ = given(HookHost.CLAUDE, {"index": {"command": "sh", "args": args, "env": env}})
+    assert (entries.keys() == {"index"}) is stays
+
+
+def test_a_file_without_the_outer_field_says_which_names_are_servers() -> None:
+    """Else the file for another host keeps the old entry beside the new one."""
+    found = package(dumps({"index": RUN, "hooks": {"Stop": []}}))
+    assert isinstance(found, ServerFile)
+    assert found.unwrapped == {"index"}
 
 
 def test_a_server_that_is_lost_has_no_finding_for_a_field_of_it() -> None:

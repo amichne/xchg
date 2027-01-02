@@ -9,6 +9,6 @@
     "plugin": "index-kit",
     "code": "REWRITTEN",
     "subject": ".mcp.json",
-    "detail": "Written with the fields and the root variable that claude reads"
+    "detail": "States the servers in the form of claude"
   }
 ]

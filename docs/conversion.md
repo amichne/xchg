@@ -138,8 +138,8 @@ reason. The usual reasons are:
 - The server of a Copilot plugin has a list of permitted `tools` other than `["*"]`.
 - A Claude plugin states the server in `plugin.json` or in the catalog. Move it to `.mcp.json`.
 
-Claude, Codex, and Copilot read different fields of a server. From a Pi package, Claude and Codex get the fields that they
-read, or a finding that names the server they cannot start. Copilot gets the server as Pi states it.
+From a Pi package, Claude, Codex, and Copilot get each server by the rules above. Pi gives a server all of its variables, and
+Codex gives it only a few. So name each variable that the server needs in `env_vars` of the Codex file after the conversion.
 
 A child of `pi-subagents` gets the tools that its agent lists. The built-in `worker` lists none of an MCP server.
 
