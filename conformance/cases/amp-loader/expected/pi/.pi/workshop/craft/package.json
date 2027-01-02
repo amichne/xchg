@@ -12,7 +12,7 @@
     ],
     "prompts": [],
     "extensions": [
-      "./native.ts"
+      "./xchg/extension.mjs"
     ]
   }
 }

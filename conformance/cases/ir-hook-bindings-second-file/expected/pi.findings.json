@@ -7,14 +7,20 @@
   },
   {
     "plugin": "kit",
-    "code": "DROPPED",
-    "subject": "hooks/hooks.json",
-    "detail": "the Pi extension of xchg does not serve hooks yet, so no file there has these 2 hooks"
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json:bindings[1]",
+    "detail": "STATUS_NOT_ALWAYS_SHOWN \"Checking the edit\": the target shows no status message in its print and JSON modes; FAILURE_BLOCKS EVERY_WAY: a hook that fails blocks the tool call on the target and not on the source"
   },
   {
     "plugin": "kit",
-    "code": "REFERENCE_ONLY",
+    "code": "REWRITTEN",
     "subject": "hooks/native.json",
-    "detail": "Pi registers hooks only through a runtime named in extensions.pi.entrypoint"
+    "detail": "Pi gets the hooks of this file as bindings in xchg/plugin.json"
+  },
+  {
+    "plugin": "kit",
+    "code": "UNSUPPORTED",
+    "subject": "xchg/plugin.json",
+    "detail": "A hook before a tool runs in the session, in a child process of it, and in each child whose profile xchg wrote for this plugin. A child of pi-subagents that runs in the process of the session loads no extension of its parent, so no hook of this plugin runs there for an agent of another plugin or package, such as the built-in 'worker'"
   }
 ]

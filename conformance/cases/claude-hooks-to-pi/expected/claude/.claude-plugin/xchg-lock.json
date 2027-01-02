@@ -1,0 +1,23 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "guard-kit",
+      "path": "plugins/guard-kit",
+      "files": {
+        ".claude-plugin/plugin.json": "sha256:3827f1a74456c582b2655e31775d719dc0bb04cb6d0c5cf8d66a09f75368dcb1",
+        "agents/editor.md": "sha256:490341d71d802dc18bfab65d3f4976f0d390dbca5d4fbe71895cd58de85f6bd9",
+        "hooks/context.sh": "sha256:2e29a0484cb480e2e725a4cccd0fe009d22bc96d879aea699f2f1ba551987787",
+        "hooks/guard.sh": "sha256:92ace3ae0c590008421f15526d64ab611099c7b642980e7aeeb1d4e23e9cf015",
+        "hooks/hooks.json": "sha256:ee83af65576e9212f2a8d47750711329b8bd19d6ab244da3a4dd943425a3d91a"
+      },
+      "executables": [
+        "hooks/context.sh",
+        "hooks/guard.sh"
+      ]
+    }
+  ]
+}

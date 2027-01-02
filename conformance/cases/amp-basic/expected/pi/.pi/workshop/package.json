@@ -12,7 +12,7 @@
     ],
     "prompts": [],
     "extensions": [
-      "./craft/native.ts"
+      "./craft/xchg/extension.mjs"
     ]
   }
 }

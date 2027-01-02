@@ -66,6 +66,7 @@ MANIFEST = {
 }
 DEFAULT = {"claude": "hooks/hooks.json", "codex": "hooks/hooks.json", "copilot": "hooks.json"}
 GENERATED = {*MANIFEST.values(), "index.js"}
+SERVED = {"xchg/extension.mjs", "xchg/plugin.json"}
 SNAKE, CAMEL = Payload
 GUARD = "hooks/guard.hooks.json"
 OTHER = "hooks/other.hooks.json"
@@ -218,9 +219,17 @@ def dropped(projection: Projection, hooks: HookBindings) -> list[Binding]:
 
 def registered(projection: Projection, target: str) -> dict[str, bytes]:
     """Each hook file that an ingest of the output says the target loads."""
+    if CONVENTIONS[target].hook_host not in HookHost:
+        return {}
     (plugin,) = HOSTS[target].ingest(Memory(projection.files)).plugins
     written = files(projection, target)
     return {hooks.path: written[hooks.path] for hooks in hook_components(plugin)}
+
+
+def served(projection: Projection, target: str) -> list[Binding]:
+    """Each binding that an ingest of the output says the extension of xchg runs."""
+    (plugin,) = HOSTS[target].ingest(Memory(projection.files)).plugins
+    return [binding for hooks in plugin.of(HookBindings) for binding in hooks.bindings]
 
 
 def loaded_paths(projection: Projection, target: HookHost) -> set[str]:
@@ -249,6 +258,8 @@ def test_each_binding_is_in_a_registered_file_or_in_a_dropped_finding(
             assert kept
         case _:
             assert registered(projection, target) == {}
+            kept += served(projection, target)
+            assert (kept != []) == (target == "pi")
     lost = [binding for hooks in components for binding in dropped(projection, hooks)]
     stated = [binding for hooks in components for binding in hooks.bindings]
     assert names_of(kept) + names_of(lost) == names_of(stated)
@@ -261,7 +272,7 @@ def test_the_target_loads_each_written_hook_file_and_no_other_one(
     stored: dict[str, Json] = {"docs/hooks.json": {"hooks": {}}}
     source = kit(tmp_path, origin.value, *sampled(origin, size), stored=stored)
     projection = project(source, target, tmp_path)
-    written = files(projection, target).keys() - GENERATED - {"rules.md", "native.ts", *stored}
+    written = files(projection, target).keys() - GENERATED - {"rules.md", *SERVED, *stored}
     assert registered(projection, target).keys() == written
     value = manifest(projection, target).get("hooks", [])
     stated = {str(path)[2:] for path in (value if isinstance(value, list) else [value])}
@@ -349,21 +360,15 @@ def test_no_document_stands_for_several_components_without_a_kept_hook(tmp_path:
     assert "hooks" not in manifest(projection, "copilot")
 
 
-@pytest.mark.parametrize("target", ["amp", "pi"])
-def test_a_host_without_hook_files_gets_one_finding_for_each_component(
-    target: str, tmp_path: Path
-) -> None:
+def test_amp_gets_one_finding_for_each_component(tmp_path: Path) -> None:
     hooks = (bound(GUARD, stop("true")), bound(OTHER, stop("a"), stop("b")))
-    projection = project(kit(tmp_path, "codex", *hooks), target, tmp_path)
-    why = {
-        "amp": "amp registers no hook from a bundle",
-        "pi": "the Pi extension of xchg does not serve hooks yet",
-    }[target]
+    projection = project(kit(tmp_path, "codex", *hooks), "amp", tmp_path)
+    why = "amp registers no hook from a bundle"
     assert of_hooks(projection, GUARD, OTHER) == [
         ("DROPPED", GUARD, f"{why}, so no file there has this hook"),
         ("DROPPED", OTHER, f"{why}, so no file there has these 2 hooks"),
     ]
-    assert not {GUARD, OTHER} & files(projection, target).keys()
+    assert not {GUARD, OTHER} & files(projection, "amp").keys()
 
 
 @pytest.mark.parametrize("target", HOSTS)
@@ -397,8 +402,8 @@ def test_hooks_of_pi_keep_the_rule_about_an_unknown_failure(tmp_path: Path) -> N
     ]
     assert files(project(source, "pi", tmp_path), "pi").keys() == {
         "rules.md",
-        "native.ts",
         "package.json",
+        *SERVED,
     }
 
 

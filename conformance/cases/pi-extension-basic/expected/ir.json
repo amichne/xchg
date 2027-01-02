@@ -1,0 +1,117 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 6,
+  "origin": "pi",
+  "name": "example-tools",
+  "extensions": {
+    "pi": {
+      "package": {
+        "pi-subagents": {
+          "agents": [
+            "./guard-kit/subagents"
+          ]
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "guard-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".pi/example-tools/guard-kit"
+      },
+      "version": "1.0.0",
+      "description": "Guards edits",
+      "components": [
+        {
+          "kind": "COMMAND",
+          "name": "example-tools-editor",
+          "path": "prompts/example-tools-editor.md"
+        },
+        {
+          "kind": "HOOK_BINDINGS",
+          "name": "context",
+          "path": "hooks/context.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "SESSION_START",
+                "payload": "SNAKE_CASE",
+                "sources": {
+                  "type": "EVERY"
+                },
+                "command": "sh \"${XCHG_PLUGIN_ROOT}/hooks/context.sh\""
+              },
+              {
+                "event": "SESSION_START",
+                "payload": "SNAKE_CASE",
+                "sources": {
+                  "type": "ONLY",
+                  "names": [
+                    "STARTUP",
+                    "COMPACT"
+                  ]
+                },
+                "command": "sh \"${XCHG_PLUGIN_ROOT}/hooks/context.sh\""
+              },
+              {
+                "event": "PROMPT_SUBMIT",
+                "payload": "SNAKE_CASE",
+                "command": "sh \"${XCHG_PLUGIN_ROOT}/hooks/context.sh\"",
+                "timeout": 5,
+                "status": "Reading the prompt"
+              },
+              {
+                "event": "STOP",
+                "payload": "SNAKE_CASE",
+                "command": "sh \"${XCHG_PLUGIN_ROOT}/hooks/context.sh\""
+              }
+            ]
+          }
+        },
+        {
+          "kind": "HOOK_BINDINGS",
+          "name": "guard",
+          "path": "hooks/guard.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "PRE_TOOL",
+                "payload": "SNAKE_CASE",
+                "tool": "FILE_EDIT",
+                "command": "sh \"${XCHG_PLUGIN_ROOT}/hooks/guard.sh\""
+              },
+              {
+                "event": "PRE_TOOL",
+                "payload": "SNAKE_CASE",
+                "tool": "SHELL",
+                "command": "sh \"${XCHG_PLUGIN_ROOT}/hooks/guard.sh\""
+              }
+            ]
+          }
+        },
+        {
+          "kind": "INSTRUCTION",
+          "name": "style",
+          "path": "instructions/style.md"
+        }
+      ],
+      "extensions": {
+        "pi": {
+          "package": {
+            "pi-subagents": {
+              "agents": [
+                "./subagents"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

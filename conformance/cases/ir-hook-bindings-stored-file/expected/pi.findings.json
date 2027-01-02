@@ -1,12 +1,6 @@
 [
   {
     "plugin": "kit",
-    "code": "DROPPED",
-    "subject": "hooks/turns.json",
-    "detail": "the Pi extension of xchg does not serve hooks yet, so no file there has this hook"
-  },
-  {
-    "plugin": "kit",
     "code": "REWRITTEN",
     "subject": "hooks/turns.json",
     "detail": "The plugin stores a file here that does not hold the hooks of the IR as codex gets them. The IR decides, so the file is not copied"

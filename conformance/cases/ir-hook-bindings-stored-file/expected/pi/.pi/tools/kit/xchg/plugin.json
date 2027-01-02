@@ -1,0 +1,29 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "kit",
+  "instructions": [
+    {
+      "name": "rules",
+      "path": "rules.md"
+    }
+  ],
+  "hooks": [
+    {
+      "name": "turns",
+      "bindings": {
+        "type": "HOOK_BINDINGS",
+        "schemaVersion": 3,
+        "bindings": [
+          {
+            "event": "STOP",
+            "payload": "SNAKE_CASE",
+            "command": "echo bound"
+          }
+        ]
+      }
+    }
+  ],
+  "mcp": []
+}
