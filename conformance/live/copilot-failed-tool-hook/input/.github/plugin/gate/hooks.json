@@ -10,6 +10,7 @@
       {
         "type": "command",
         "bash": "@GUARD@",
+        "timeoutSec": 5,
         "matcher": "bash"
       }
     ]

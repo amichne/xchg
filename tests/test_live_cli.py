@@ -266,7 +266,7 @@ def test_each_failure_runs_twice_after_both_controls(
         *(kind for kind in FailureKind for _ in range(2)),
     ]
     output = capsys.readouterr().out
-    assert "tool hooks: cases=1 runs=6" in output
+    assert "tool hooks: cases=1 runs=10" in output
     assert "EXIT_1: " in output
     assert "the host told the model 'said'" in output
     assert output.splitlines()[-1] == "live: outcome=verified cases=0 runs=0 failures=0"
@@ -444,9 +444,9 @@ def test_a_directory_with_only_a_tool_hook_case_runs_it(
     _ = stand_ins(monkeypatch)
     started = tool_stand_ins(monkeypatch, LiveHost.CLAUDE)
     assert main([*only_cases(tmp_path, CLAUDE_TOOL_CASE), *options]) == 0
-    assert len(started) == 6
+    assert len(started) == 10
     output = capsys.readouterr().out
-    assert "tool hooks: cases=1 runs=6" in output
+    assert "tool hooks: cases=1 runs=10" in output
     assert output.splitlines()[-1] == "live: outcome=verified cases=0 runs=0 failures=0"
 
 
