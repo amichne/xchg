@@ -1,0 +1,199 @@
+# Runs named versions of the hosts and publishes what they did to the branch host-record.
+# docs/evaluation.md, "The workflow", says what each job may do and why.
+name: Host drift
+
+on:
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: "Exact versions, such as: codex=0.181.0 copilot=1.0.130. Empty: what the rules choose"
+        type: string
+        default: ""
+      publish:
+        description: "Push the result to host-record. Without it, the run shows what it would push"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: host-record
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash # With `pipefail`, which the default shell does not set.
+
+env:
+  RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  # It alone asks the registry which versions there are. It starts no host.
+  discover:
+    if: github.repository == 'amichne/xchg' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      now: ${{ steps.choose.outputs.now }}
+      record: ${{ steps.choose.outputs.record }}
+      versions: ${{ steps.choose.outputs.versions }}
+      contradicted: ${{ steps.choose.outputs.contradicted }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # Without the branch this fails. Nothing here ever makes it again.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: host-record
+          path: host-record
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: 0.12.9
+          enable-cache: false
+      # The output of `choose` has foreign names, so the log and the outputs get only exact versions.
+      - name: Choose the versions
+        id: choose
+        env:
+          VERSIONS: ${{ inputs.versions }}
+        run: |
+          set -f
+          words=()
+          for version in $VERSIONS; do words+=(--version "$version"); done
+          bin/drift choose --record host-record/v1/record.json "${words[@]}" > choice.json
+          record=$(git -C host-record rev-parse --verify HEAD)
+          {
+            echo "record=$record"
+            jq -r '"now=\(.now)",
+              "versions=\([.hosts[] | .host as $host | .chosen[] | "\($host)=\(.version)"] | join(" "))",
+              "contradicted=\([.hosts[].contradicted[]] | length)"' choice.json
+          } | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: choice
+          path: choice.json
+          if-no-files-found: error
+          retention-days: 90
+
+  # It runs hostile code in the sandbox of src/sandbox.sh, so nothing it makes is a result.
+  run:
+    needs: [discover]
+    if: github.repository == 'amichne/xchg' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [claude, codex, copilot]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.discover.outputs.record }}
+          path: host-record
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: 0.12.9
+          enable-cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.24.0
+          package-manager-cache: false
+      # As in the workflow "Live hosts".
+      - name: Install an npm that refuses a Git dependency
+        run: npm install --global --ignore-scripts npm@11.21.3
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: choice
+          path: ${{ runner.temp }}/choice
+      - name: Let uv find Python while there is a network
+        run: |
+          sudo useradd --system --user-group --no-create-home --home-dir /nonexistent \
+            --shell /usr/sbin/nologin xchg-live
+          mkdir "$RUNNER_TEMP/xchg-python" "$RUNNER_TEMP/xchg-python-home" "$RUNNER_TEMP/result"
+          env -i HOME="$RUNNER_TEMP/xchg-python-home" PATH="$PATH" \
+            UV_PYTHON_INSTALL_DIR="$RUNNER_TEMP/xchg-python" bin/live --help
+      - name: Judge the versions of the host
+        env:
+          HOST: ${{ matrix.host }}
+        run: |
+          bin/drift run --choice "$RUNNER_TEMP/choice/choice.json" --host "$HOST" \
+            --record host-record --hosts "$RUNNER_TEMP/hosts" --python "$RUNNER_TEMP/xchg-python" \
+            --user xchg-live --transcript "$RUNNER_TEMP/result/$HOST.json" \
+            --log "$RUNNER_TEMP/result/$HOST.log" --commit "$GITHUB_SHA" --run "$RUN_URL"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: transcript-${{ matrix.host }}
+          path: ${{ runner.temp }}/result
+          if-no-files-found: error
+          retention-days: 90
+
+  # The one job that can write. It starts no host and judges each transcript again.
+  publish:
+    needs: [discover, run]
+    if: >-
+      !cancelled() && needs.discover.result == 'success' &&
+      github.repository == 'amichne/xchg' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.discover.outputs.record }}
+          path: host-record
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: 0.12.9
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: transcript-*
+          path: ${{ runner.temp }}/transcripts
+      # A message can quote foreign text, and GitHub reads the log for commands. So the log gets the
+      # code alone, and the artifact has the rest.
+      - name: Judge the transcripts again
+        env:
+          NOW: ${{ needs.discover.outputs.now }}
+          VERSIONS: ${{ needs.discover.outputs.versions }}
+        run: sh src/publishrecord.sh judge
+      - name: Commit the new files
+        id: commit
+        run: sh src/publishrecord.sh commit
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: publication
+          path: ${{ runner.temp }}/publication
+          if-no-files-found: error
+          retention-days: 90
+      # The one push of this workflow, without force. Git refuses it if the branch moved.
+      - name: Push to host-record
+        if: inputs.publish && steps.commit.outputs.changed == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git -C host-record \
+            -c credential.helper='!f() { echo username=x-access-token; echo "password=$TOKEN"; }; f' \
+            push https://github.com/amichne/xchg.git HEAD:refs/heads/host-record
+      - name: Fail if a case has no result that a person can trust
+        env:
+          CONTRADICTED: ${{ needs.discover.outputs.contradicted }}
+        run: sh src/publishrecord.sh doubt
