@@ -8,7 +8,7 @@
       "name": "notes",
       "path": "plugins/notes",
       "files": {
-        ".claude-plugin/plugin.json": "sha256:fecbfbf72e33e9866cc5bc2af5b02bb70eff70ac147b9eda1ef4e2fe3dec3608",
+        ".claude-plugin/plugin.json": "sha256:0877b77fac8636bd3739ff744e64935ec01d0bdd65ff64c5aacd81bb09221c5b",
         "hooks/hooks.json": "sha256:140e7c3a8ef0157640d2b1659e223da7604d81237409a4afcae13400604da7de",
         "hooks/session.hooks.json": "sha256:e15b343d763cc7f63e6775a64b2b549e278f137671f9c14d6375ad6ee9073fa1",
         "hooks/start.sh": "sha256:d5789a69441be374178f196334d23afda1098d65eb4270c0981f2fd82f300d81",

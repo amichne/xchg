@@ -8,19 +8,7 @@
   {
     "plugin": "release-kit",
     "code": "DROPPED",
-    "subject": "codex.entry.category",
-    "detail": "No amp field holds this codex value"
-  },
-  {
-    "plugin": "release-kit",
-    "code": "DROPPED",
     "subject": "codex.entry.policy",
-    "detail": "No amp field holds this codex value"
-  },
-  {
-    "plugin": "release-kit",
-    "code": "DROPPED",
-    "subject": "codex.manifest.interface",
     "detail": "No amp field holds this codex value"
   },
   {
@@ -28,5 +16,17 @@
     "code": "DROPPED",
     "subject": "hooks/hooks.json",
     "detail": "amp registers no hook from a bundle, so no file there has this hook"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.category",
+    "detail": "No amp field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.displayName",
+    "detail": "No amp field holds this value"
   }
 ]

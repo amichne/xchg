@@ -1,0 +1,16 @@
+{
+  "name": "release-tools-pi",
+  "version": "1.0.0",
+  "description": "Plugins for a release.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./release-kit/skills/draft-notes"
+    ],
+    "prompts": [],
+    "extensions": []
+  }
+}

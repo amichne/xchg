@@ -1,5 +1,6 @@
 {
   "name": "ops-kit",
   "version": "1.0.0",
-  "description": "Operate a service."
+  "description": "Operate a service.",
+  "displayName": "Ops Kit"
 }

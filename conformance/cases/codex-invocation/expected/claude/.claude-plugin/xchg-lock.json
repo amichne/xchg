@@ -8,7 +8,7 @@
       "name": "release-kit",
       "path": "plugins/release-kit",
       "files": {
-        ".claude-plugin/plugin.json": "sha256:4e70aef295469aa88e55463a0d0fd907e50f6aac584e81b0a6af6e7f873f0850",
+        ".claude-plugin/plugin.json": "sha256:dcb71841adf0a2e6c7bd857ad2f53ad8bcbc923496cb066b0c7c01d076e53fb7",
         "skills/deploy/SKILL.md": "sha256:fa05b428633e1aaff639a59a01f0dd5fb3b7af2ca8ceacd681659fdd56c4e860",
         "skills/deploy/agents/openai.yaml": "sha256:c6e1ee95c943615851dbea96441023020034c1d13e447101d9b6a90414da161b",
         "skills/notes/SKILL.md": "sha256:86f6d04f6b4dbff6eec8ce9e1442a31e4a97025706b75851ed2c3ea4f930896a",

@@ -14,12 +14,6 @@
   {
     "plugin": "notes",
     "code": "DROPPED",
-    "subject": "codex.entry.category",
-    "detail": "No copilot field holds this codex value"
-  },
-  {
-    "plugin": "notes",
-    "code": "DROPPED",
     "subject": "codex.entry.policy",
     "detail": "No copilot field holds this codex value"
   },
@@ -28,5 +22,23 @@
     "code": "DROPPED",
     "subject": "codex.manifest.interface",
     "detail": "No copilot field holds this codex value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.brandColor",
+    "detail": "No copilot field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.defaultPrompts",
+    "detail": "No copilot field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.displayName",
+    "detail": "No copilot field holds this value"
   }
 ]

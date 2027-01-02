@@ -20,8 +20,8 @@
   {
     "plugin": "release-kit",
     "code": "DROPPED",
-    "subject": "codex.manifest.interface",
-    "detail": "No pi field holds this codex value"
+    "subject": "presentation.displayName",
+    "detail": "No pi field holds this value"
   },
   {
     "plugin": "release-kit",

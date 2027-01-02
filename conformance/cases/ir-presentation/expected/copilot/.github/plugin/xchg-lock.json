@@ -1,0 +1,20 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "copilot",
+  "marketplace": "release-tools",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "path": ".github/plugin/release-kit",
+      "files": {
+        "plugin.json": "sha256:c0bba0877548136b098929f5c69e1aa0060d9a37bb2f91fca6899722320019b3",
+        "skills/draft-notes/SKILL.md": "sha256:642628f2d5c966e9592975f28086816e2206742bb0bdced9a31f32ec9d45421f"
+      },
+      "executables": [],
+      "sources": {
+        "skills/draft-notes": "skills/draft-notes"
+      }
+    }
+  ]
+}
