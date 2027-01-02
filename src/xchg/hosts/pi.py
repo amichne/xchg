@@ -8,7 +8,8 @@ profile for the `pi-subagents` package, which `pisubagents.py` writes. Commands 
 already. The extension is one of two:
 
 - `xchg/extension.mjs`, which xchg owns, serves the hooks, the instructions and the MCP servers
-  that `xchg/plugin.json` states. `pientry.py` writes and reads both files.
+  that `xchg/plugin.json` states. `pientry.py` writes and reads both files. With
+  `extensions.pi.entrypoint.instructions`, the hooks of the plugin deliver the instructions.
 - With `extensions.pi.entrypoint.runtime`, a producer-supplied hook runtime inside
   the plugin, a generated `native.ts` calls that runtime's `register` with the plugin's
   instructions and command hooks. This is Slopsentral's form.
@@ -22,7 +23,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
 from xchg import agentfile, hookformat, mcpservers, piextension, pisubagents
@@ -32,6 +33,7 @@ from xchg.discovery import CLAUDE_MCP, PACKAGE, PI_DATA, PI_EXTENSION, HostName,
 from xchg.discovery import PI_ENTRYPOINT as ENTRYPOINT
 from xchg.findings import Code
 from xchg.headervalue import quoted
+from xchg.hookbinding import EverySource, OnlySources, SessionSource, SessionStart
 from xchg.hookformat import Format
 from xchg.hooktranslate import KeptBinding
 from xchg.hosts import pientry
@@ -110,6 +112,7 @@ if TYPE_CHECKING:
 
 CATALOG = "marketplace.json"
 RUNTIME = "runtime"
+INSTRUCTIONS = "instructions"
 API = "@earendil-works/pi-coding-agent"
 KEYWORD = "pi-package"
 EVENTS = ("SessionStart", "UserPromptSubmit", "Stop")
@@ -467,13 +470,13 @@ class Pi:
             build.note(plugin.name, Code.OMITTED, "source", "Pi catalogs list only local packages")
             return None
         place = build.places[plugin.name]
-        runtime = _producer_runtime(plugin)
-        foreign = market.origin != PI.name
-        if runtime is None:
-            files, script = self._serve(build, market, plugin, root)
-        else:
-            files = build.payload(market, plugin, root, Named())
-            script = self._native(build, plugin, files, runtime, report=foreign)
+        match _stated_entry(plugin):
+            case _Delivery() as delivery:
+                files, script = self._serve(build, market, plugin, root, delivery)
+            case _ProducerRuntime(path=runtime):
+                foreign = market.origin != PI.name
+                files = build.payload(market, plugin, root, Named())
+                script = self._native(build, plugin, files, runtime, report=foreign)
         for path in sorted(_entry_files(files)):
             raise pientry.taken(plugin.name, path)
         stored = tuple(files)
@@ -597,7 +600,12 @@ class Pi:
         return tuple(profiles)
 
     def _serve(
-        self, build: Builder, market: Marketplace, plugin: Plugin, root: Path
+        self,
+        build: Builder,
+        market: Marketplace,
+        plugin: Plugin,
+        root: Path,
+        delivery: _Delivery,
     ) -> tuple[dict[str, File], Entrypoint]:
         """The files of the plugin, and the extension of xchg."""
         payload = build.unpack_served(market, plugin, root, Named())
@@ -620,7 +628,8 @@ class Pi:
         registered = tuple(
             Registered(one.path, server.name) for one in started for server in one.servers
         )
-        match pientry.write(plugin.name, plugin.of(Instruction), served, started, payload.files):
+        texts = _added_texts(build, plugin, delivery, served, payload.files)
+        match pientry.write(plugin.name, texts, served, started, payload.files):
             case pientry.NothingToServe():
                 return payload.files, Entrypoint({}, pisubagents.Guard.NONE, registered)
             case pientry.Written(files=files, renamed=renamed, guards=guards):
@@ -680,11 +689,82 @@ CHILD_HOOKS = (
 )
 
 
-def _producer_runtime(plugin: Plugin) -> str | None:
-    """The hook runtime that a producer keeps inside the plugin, if the IR names one."""
+class _Delivery(StrEnum):
+    """What brings the instructions of a plugin into a session of Pi."""
+
+    EXTENSION = "EXTENSION"
+    FROM_HOOKS = "FROM_HOOKS"
+
+
+@dataclass(frozen=True, slots=True)
+class _ProducerRuntime:
+    """The hook runtime that a producer keeps inside the plugin."""
+
+    path: str
+
+
+def _stated_entry(plugin: Plugin) -> _ProducerRuntime | _Delivery:
+    """What a producer states in `extensions.pi.entrypoint`, or the default of xchg."""
     options = section(plugin.extensions, "pi", "entrypoint") or {}
     runtime = options.get(RUNTIME)
-    return relative(runtime) if isinstance(runtime, str) else None
+    produced = _ProducerRuntime(relative(runtime)) if isinstance(runtime, str) else None
+    if INSTRUCTIONS not in options:
+        return _Delivery.EXTENSION if produced is None else produced
+    where = f"{plugin.name}: extensions.pi.entrypoint.{INSTRUCTIONS}"
+    if options[INSTRUCTIONS] != _Delivery.FROM_HOOKS.value:
+        raise Rejected("INVALID_EXTENSION", f"{where} must be {_Delivery.FROM_HOOKS.value!r}")
+    if produced is not None:
+        raise Rejected("INVALID_EXTENSION", f"{where} has no effect beside {RUNTIME!r}")
+    return _Delivery.FROM_HOOKS
+
+
+def _added_texts(
+    build: Builder,
+    plugin: Plugin,
+    delivery: _Delivery,
+    served: list[pientry.HooksOf],
+    files: Mapping[str, File],
+) -> tuple[Instruction, ...]:
+    """The instructions that the extension adds, and a finding for each that a hook delivers.
+
+    xchg does not read what a command prints. It takes the word of the producer only when a hook of
+    the plugin runs on Pi at each start of a session, so no session is sure to lack the texts.
+    """
+    instructions = plugin.of(Instruction)
+    match delivery:
+        case _Delivery.EXTENSION:
+            return instructions
+        case _Delivery.FROM_HOOKS:
+            pass
+    left = sorted(frozenset(SessionSource) - _start_sources(served))
+    if left:
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{plugin.name}: extensions.pi.entrypoint.{INSTRUCTIONS} says that the hooks deliver "
+            f"the instructions, but Pi runs no SESSION_START hook for {', '.join(left)}",
+        )
+    for instruction in instructions:
+        _ = component_file(files, instruction, plugin.name)
+        reason = (
+            f"The extension does not add this text, because extensions.pi.entrypoint.{INSTRUCTIONS} "
+            "says that a SESSION_START hook of the plugin delivers it"
+        )
+        build.note(plugin.name, Code.REFERENCE_ONLY, instruction.path, reason)
+    return ()
+
+
+def _start_sources(served: list[pientry.HooksOf]) -> frozenset[SessionSource]:
+    """Each source for which Pi runs a session start hook of the plugin."""
+    found: set[SessionSource] = set()
+    for hooks in served:
+        for binding in hooks.bindings:
+            if isinstance(binding, SessionStart):
+                match binding.sources:
+                    case EverySource():
+                        found.update(SessionSource)
+                    case OnlySources(members=members):
+                        found.update(members)
+    return frozenset(found)
 
 
 def _note_hook_file(build: Builder, plugin: Plugin, path: str, *, kept: bool) -> None:

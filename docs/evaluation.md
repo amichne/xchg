@@ -3598,6 +3598,17 @@ files of the instructions and what Pi then has.
   the instructions nor **the hooks** of that plugin. The same holds for a data file that the
   extension refuses.
 
+**A hook can deliver the texts.** A producer that wants one delivery on each host can load its
+instructions with a session start hook. The extension would then add each text a second time. With
+`extensions.pi.entrypoint.instructions` as `FROM_HOOKS`, it adds none of the plugin, and each text has a
+`REFERENCE_ONLY` finding. An IR document for several hosts needs this, because Amp runs no hook and gets
+the same `INSTRUCTION` components. xchg does not read what the command prints, so it takes the word of the
+producer for that. It checks that Pi runs a `SESSION_START` hook of the plugin for each of the five
+sources. Without one, with another value, or beside `runtime`, the projection rejects with
+`INVALID_EXTENSION`. An ingest never gives this value. The cases are `ir-instructions-from-*`.
+One thing differs from the section above: a hook that fails adds no text, and Pi continues. The user then
+reads the cause.
+
 Runs by hand with the real Pi 1.12.0 in print mode, on 2027-01-01, had the section in both requests of
 one prompt, with the texts of two packages that have one name of a plugin, and with equal texts
 once. With an absent file, Pi ended with 1 before a request. No run covers a replaced prompt, a

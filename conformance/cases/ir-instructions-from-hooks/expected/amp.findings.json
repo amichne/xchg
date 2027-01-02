@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "craft",
+    "code": "DROPPED",
+    "subject": "hooks/load.hooks.json",
+    "detail": "amp registers no hook from a bundle, so no file there has this hook"
+  },
+  {
+    "plugin": "craft",
+    "code": "DROPPED",
+    "subject": "pi.entrypoint.instructions",
+    "detail": "No amp field holds this pi value"
+  }
+]
