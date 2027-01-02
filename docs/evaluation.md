@@ -2718,9 +2718,10 @@ These limits apply:
   A target file gets the first of equal commands, and each later one is dropped with `REPEATED_COMMAND`, in two
   cases. Claude would leave one of them out without a word, so a later hook is lost with the session sources that
   only it has. Copilot has no filter for session sources. When one of two equal session starts names its sources,
-  Copilot would start both for each start, and the source starts only one of them for some. So Copilot gets one. It
-  also gets one when Codex starts both for the same named source. In each other case Codex, Copilot and Pi get a
-  command as often as it is stated.
+  Copilot would start both for each start, and the source starts only one of them for some. So Copilot gets the
+  first one. It drops each later one too that is equal to a hook whose sources were lost, and that can lose starts:
+  when the source starts both for the same named source, and when several hooks for every source follow a named one.
+  In each other case Codex, Copilot and Pi get a command as often as it is stated.
 
   xchg compares the commands of one hook file of Claude. No run covers equal commands of two hook files or of two
   plugins. They are two hooks for xchg, and the two cases above apply to them.
