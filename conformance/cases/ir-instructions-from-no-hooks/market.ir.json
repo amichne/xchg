@@ -1,0 +1,37 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 9,
+  "origin": "codex",
+  "name": "workshop",
+  "plugins": [
+    {
+      "name": "craft",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "description": "Keep each plan short.",
+      "components": [
+        {
+          "kind": "INSTRUCTION",
+          "name": "style",
+          "path": "instructions/style.md",
+          "source": "source/style.md"
+        }
+      ],
+      "files": [
+        {
+          "path": "hooks/load.sh",
+          "source": "source/load.sh"
+        }
+      ],
+      "extensions": {
+        "pi": {
+          "entrypoint": {
+            "instructions": "FROM_HOOKS"
+          }
+        }
+      }
+    }
+  ]
+}

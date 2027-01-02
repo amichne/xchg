@@ -1,0 +1,8 @@
+[
+  {
+    "plugin": "craft",
+    "code": "REFERENCE_ONLY",
+    "subject": "instructions/style.md",
+    "detail": "The extension does not add this text, because extensions.pi.entrypoint.instructions says that a SESSION_START hook of the plugin delivers it"
+  }
+]
