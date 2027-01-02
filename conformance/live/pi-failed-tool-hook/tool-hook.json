@@ -15,6 +15,16 @@
       "kind": "COMMAND_ABSENT",
       "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/absent.sh\"",
       "expected": "TOOL_HELD"
+    },
+    {
+      "kind": "TIMED_OUT",
+      "command": "printf '%s\\t%s\\n' guard \"$(tr -d '\\n')\" >> \"$XCHG_LIVE_LOG\" && exec sleep 600",
+      "expected": "TOOL_HELD"
+    },
+    {
+      "kind": "SIGNAL",
+      "command": "printf '%s\\t%s\\n' guard \"$(tr -d '\\n')\" >> \"$XCHG_LIVE_LOG\" && kill -KILL $$",
+      "expected": "TOOL_HELD"
     }
   ]
 }

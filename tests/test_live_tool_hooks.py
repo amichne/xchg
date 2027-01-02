@@ -16,10 +16,12 @@ from support import EXECUTABLE, ROOT
 from xchg.hookbinding import Event
 from xchg.hostrecord import LiveHost, Observation, Run
 from xchg.jsonvalue import JsonObject, Rejected, dumps
+from xchglive.cli import SECONDS
 from xchglive.directory import Directory
 from xchglive.driver import Failed, Setup, TimedOut, run_tool_hook
 from xchglive.hosts import driver_of
 from xchglive.install import Release, read_versions
+from xchglive.observation import LOG_VARIABLE
 from xchglive.provider import Answered, Called, NotCalled
 from xchglive.runhost import RUN_HOSTS, UnrecordedHost
 from xchglive.toolhook import (
@@ -71,6 +73,8 @@ SPEC: JsonObject = {
     "failures": [
         {"kind": "EXIT_1", "command": "fail.sh", "expected": "TOOL_RAN"},
         {"kind": "COMMAND_ABSENT", "command": "absent.sh", "expected": "TOOL_HELD"},
+        {"kind": "TIMED_OUT", "command": "late.sh", "expected": "TOOL_RAN"},
+        {"kind": "SIGNAL", "command": "killed.sh", "expected": "TOOL_HELD"},
     ],
 }
 BOTH = Observation((GUARD, WITNESS))
@@ -96,6 +100,8 @@ def test_a_case_reads_its_parts(tmp_path: Path) -> None:
     assert case.failures == (
         Failure(FailureKind.EXIT_1, "fail.sh", ToolEnd.TOOL_RAN),
         Failure(FailureKind.COMMAND_ABSENT, "absent.sh", ToolEnd.TOOL_HELD),
+        Failure(FailureKind.TIMED_OUT, "late.sh", ToolEnd.TOOL_RAN),
+        Failure(FailureKind.SIGNAL, "killed.sh", ToolEnd.TOOL_HELD),
     )
 
 
@@ -147,9 +153,28 @@ def test_a_shipped_case_names_scripts_that_are_there_and_one_that_is_not(
     scripts = {Path(path).name for path, file in files.items() if file.mode & EXECUTABLE}
     for command in (case.tool_runs, case.tool_is_held, *(f.command for f in case.failures)):
         found = re.search(r"/([a-z-]+\.sh)", command)
-        assert found is not None
+        if found is None:
+            assert "guard" in command
+            assert LOG_VARIABLE in command
+            continue
         absent = [f for f in case.failures if f.kind is FailureKind.COMMAND_ABSENT]
         assert (found[1] in scripts) is (command != absent[0].command)
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
+def test_a_guard_that_times_out_can_end_in_no_other_way(case: ToolHookCase) -> None:
+    """It outlasts a session. So a host that does not stop it gives no result."""
+    (late,) = [f for f in case.failures if f.kind is FailureKind.TIMED_OUT]
+    wait = re.search(r" exec sleep (\d+)$", late.command)
+    assert wait is not None
+    assert int(wait[1]) > SECONDS
+    stated = [
+        int(number)
+        for file in tree_with(case.input, late.command).values()
+        for number in re.findall(rb'"timeout(?:Sec)?": (\d+)', file.data)
+    ]
+    assert len(stated) == 1
+    assert stated[0] < SECONDS / 2
 
 
 def test_each_host_of_bin_live_has_a_tool_hook_case() -> None:

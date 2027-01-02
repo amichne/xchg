@@ -184,6 +184,8 @@ class FailedHook(Enum):
 
     BLOCKS = "BLOCKS"
     ALLOWS = "ALLOWS"
+    BLOCKS_UNLESS_TIMED_OUT = "BLOCKS_UNLESS_TIMED_OUT"
+    """The call runs when the hook runs out of time, and every other failure blocks it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,10 +199,10 @@ class Specified:
 class MeasuredWays(Enum):
     """The ways to fail that live cases cover, by the `kind` of each one in `tool-hook.json`.
 
-    No run covers a timeout or a signal.
+    No run covers another exit code that decides nothing, or too much output.
     """
 
-    EXIT_1_OR_COMMAND_ABSENT = ("EXIT_1", "COMMAND_ABSENT")
+    EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL = ("EXIT_1", "COMMAND_ABSENT", "TIMED_OUT", "SIGNAL")
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,7 +231,16 @@ class EveryWay(Enum):
     EVERY_WAY = "EVERY_WAY"
 
 
-type FailureWays = EveryWay | MeasuredWays
+class SomeWays(Enum):
+    """The part of the measured ways in which a side with `BLOCKS_UNLESS_TIMED_OUT` differs."""
+
+    EXIT_1_ABSENT_OR_SIGNAL = "EXIT_1_ABSENT_OR_SIGNAL"
+    """It differs from a side that always allows the call."""
+    TIMEOUT = "TIMEOUT"
+    """It differs from a side that always blocks the call."""
+
+
+type FailureWays = EveryWay | MeasuredWays | SomeWays
 """The ways to fail for which the evidence of both sides states a difference."""
 
 
@@ -716,7 +727,7 @@ CLAUDE_FAILURE = Documentation(
 
 def failed_hook(side: HookSide) -> FailureFact:
     """What each side does when a hook before a tool fails, with the evidence for it."""
-    measured = MeasuredWays.EXIT_1_OR_COMMAND_ABSENT
+    measured = MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL
     match side:
         case HookHost.CLAUDE:
             runs = Measured(("claude-failed-tool-hook",), measured)
@@ -726,13 +737,13 @@ def failed_hook(side: HookSide) -> FailureFact:
             return FailureFact(FailedHook.ALLOWS, (runs,))
         case HookHost.COPILOT:
             cases = ("copilot-failed-tool-hook", "copilot-failed-tool-hook-snake-case")
-            return FailureFact(FailedHook.BLOCKS, (Measured(cases, measured),))
+            return FailureFact(FailedHook.BLOCKS_UNLESS_TIMED_OUT, (Measured(cases, measured),))
         case Extension.PI:
             runs = Measured(("pi-failed-tool-hook",), measured)
             return FailureFact(FailedHook.BLOCKS, (Specified("Hooks without a hook file"), runs))
 
 
-def _ways(read: FailureFact, written: FailureFact) -> FailureWays:
+def _ways(read: FailureFact, written: FailureFact) -> EveryWay | MeasuredWays:
     """The ways to fail that the evidence of both sides covers.
 
     Each member is named, so a new one does not type-check until its overlap with the others is
@@ -742,13 +753,13 @@ def _ways(read: FailureFact, written: FailureFact) -> FailureWays:
         case EveryWay.EVERY_WAY, ways:
             return ways
         case (
-            MeasuredWays.EXIT_1_OR_COMMAND_ABSENT,
-            (EveryWay.EVERY_WAY | MeasuredWays.EXIT_1_OR_COMMAND_ABSENT),
+            MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL,
+            (EveryWay.EVERY_WAY | MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL),
         ):
-            return MeasuredWays.EXIT_1_OR_COMMAND_ABSENT
+            return MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL
 
 
-def _covered(fact: FailureFact) -> FailureWays:
+def _covered(fact: FailureFact) -> EveryWay | MeasuredWays:
     """A page or a contract speaks of every failure. Without one, only the runs say something."""
     first, *others = fact.evidence
     ways = _covered_by(first)
@@ -756,12 +767,12 @@ def _covered(fact: FailureFact) -> FailureWays:
         match _covered_by(evidence):
             case EveryWay() as every:
                 return every
-            case MeasuredWays.EXIT_1_OR_COMMAND_ABSENT:
+            case MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL:
                 pass
     return ways
 
 
-def _covered_by(evidence: FailureEvidence) -> FailureWays:
+def _covered_by(evidence: FailureEvidence) -> EveryWay | MeasuredWays:
     match evidence:
         case Documentation() | Specified():
             return EveryWay.EVERY_WAY
@@ -769,14 +780,38 @@ def _covered_by(evidence: FailureEvidence) -> FailureWays:
             return ways
 
 
-def compared_failures(read: FailureFact, written: FailureFact) -> SameFailure | FailureDifference:
+def _some(read: FailureFact, written: FailureFact, part: SomeWays) -> SomeWays:
+    """The part, as long as the evidence covers the measured ways that it was taken from.
+
+    A new member of `MeasuredWays` does not type-check until somebody says what the part is then.
+    """
+    match _ways(read, written):
+        case EveryWay.EVERY_WAY | MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL:
+            return part
+
+
+def compared_failures(  # noqa: PLR0911 - one return for each kind of pair.
+    read: FailureFact, written: FailureFact
+) -> SameFailure | FailureDifference:
     """Whether a failed hook does something else on another side, or nobody can say so."""
     match read.call, written.call:
         case FailedHook.ALLOWS, FailedHook.BLOCKS:
             return FailureBlocks(_ways(read, written))
         case FailedHook.BLOCKS, FailedHook.ALLOWS:
             return FailureAllows(_ways(read, written))
-        case (FailedHook.ALLOWS, FailedHook.ALLOWS) | (FailedHook.BLOCKS, FailedHook.BLOCKS):
+        case FailedHook.ALLOWS, FailedHook.BLOCKS_UNLESS_TIMED_OUT:
+            return FailureBlocks(_some(read, written, SomeWays.EXIT_1_ABSENT_OR_SIGNAL))
+        case FailedHook.BLOCKS_UNLESS_TIMED_OUT, FailedHook.ALLOWS:
+            return FailureAllows(_some(read, written, SomeWays.EXIT_1_ABSENT_OR_SIGNAL))
+        case FailedHook.BLOCKS, FailedHook.BLOCKS_UNLESS_TIMED_OUT:
+            return FailureAllows(_some(read, written, SomeWays.TIMEOUT))
+        case FailedHook.BLOCKS_UNLESS_TIMED_OUT, FailedHook.BLOCKS:
+            return FailureBlocks(_some(read, written, SomeWays.TIMEOUT))
+        case (
+            (FailedHook.ALLOWS, FailedHook.ALLOWS)
+            | (FailedHook.BLOCKS, FailedHook.BLOCKS)
+            | (FailedHook.BLOCKS_UNLESS_TIMED_OUT, FailedHook.BLOCKS_UNLESS_TIMED_OUT)
+        ):
             match _ways(read, written):
                 case EveryWay.EVERY_WAY:
                     return SameFailure.SAME_FAILURE
@@ -880,7 +915,9 @@ class DifferenceCode(StrEnum):
 
 class WaysCode(StrEnum):
     EVERY_WAY = "EVERY_WAY"
-    EXIT_1_OR_COMMAND_ABSENT = "EXIT_1_OR_COMMAND_ABSENT"
+    EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL = "EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL"
+    EXIT_1_ABSENT_OR_SIGNAL = "EXIT_1_ABSENT_OR_SIGNAL"
+    TIMEOUT = "TIMEOUT"
 
 
 class ReasonCode(StrEnum):
@@ -968,8 +1005,12 @@ def _ways_code(ways: FailureWays) -> WaysCode:
     match ways:
         case EveryWay.EVERY_WAY:
             return WaysCode.EVERY_WAY
-        case MeasuredWays.EXIT_1_OR_COMMAND_ABSENT:
-            return WaysCode.EXIT_1_OR_COMMAND_ABSENT
+        case MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL:
+            return WaysCode.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL
+        case SomeWays.EXIT_1_ABSENT_OR_SIGNAL:
+            return WaysCode.EXIT_1_ABSENT_OR_SIGNAL
+        case SomeWays.TIMEOUT:
+            return WaysCode.TIMEOUT
 
 
 def _encoded_variable(difference: VariableDifference) -> JsonObject:
@@ -1411,11 +1452,13 @@ def _shown_failure(difference: FailureDifference) -> str:
     match difference.ways:
         case EveryWay():
             return f"a hook that fails {where}"
-        case MeasuredWays.EXIT_1_OR_COMMAND_ABSENT:
-            return (
-                f"a hook that exits with 1 or whose command is absent {where}, "
-                "and no run covers a timeout or a signal"
-            )
+        case MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL:
+            how = "exits with 1, runs out of time, is killed, or has no command to start"
+        case SomeWays.EXIT_1_ABSENT_OR_SIGNAL:
+            how = "exits with 1, is killed, or has no command to start"
+        case SomeWays.TIMEOUT:
+            how = "runs out of time"
+    return f"a hook that {how} {where}, and no run covers another exit code or too much output"
 
 
 def _shown_variable(difference: VariableDifference) -> str:

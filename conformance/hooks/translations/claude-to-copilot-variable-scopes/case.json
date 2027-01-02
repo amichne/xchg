@@ -30,7 +30,7 @@
         },
         {
           "type": "FAILURE_BLOCKS",
-          "ways": "EXIT_1_OR_COMMAND_ABSENT"
+          "ways": "EXIT_1_ABSENT_OR_SIGNAL"
         },
         {
           "type": "VARIABLE_NOT_DOCUMENTED",

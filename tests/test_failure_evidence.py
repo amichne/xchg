@@ -74,7 +74,14 @@ def test_a_row_type_checks_only_with_evidence(tmp_path: Path, row: str, rules: l
 
 
 def test_new_measured_ways_do_not_type_check_before_their_overlap_is_stated(tmp_path: Path) -> None:
-    ways = '    EXIT_1_OR_COMMAND_ABSENT = ("EXIT_1", "COMMAND_ABSENT")\n'
-    errors = reported(tmp_path, ways, f'{ways}    TIMEOUT = ("TIMEOUT",)\n')
-    for match in ("_covered(read), _covered(written)", "_covered_by(evidence)"):
+    ways = (
+        "    EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL = "
+        '("EXIT_1", "COMMAND_ABSENT", "TIMED_OUT", "SIGNAL")\n'
+    )
+    errors = reported(tmp_path, ways, f'{ways}    EXIT_3 = ("EXIT_3",)\n')
+    for match in (
+        "_covered(read), _covered(written)",
+        "_covered_by(evidence)",
+        "_ways(read, written)",
+    ):
         assert ("reportMatchNotExhaustive", f"match {match}:") in errors

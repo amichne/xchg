@@ -2085,9 +2085,9 @@ position. One entry that the target cannot hold does not stop the others:
 | `SourcesWidened` | The hook runs on every session source, so it runs more often; it has the sources that were read |
 | `StatusNotWritten` | The target shows no status message for the hook; it has the text that was left out |
 | `StatusNotAlwaysShown` | The target holds the status message, and shows none in its print and JSON modes; it has the text |
-| `FailureBlocks` | A hook that fails before a tool blocks the call on the target and not on the source; it has the ways to fail for which the evidence says so, as `ways` in `case.json`: `EVERY_WAY` or `EXIT_1_OR_COMMAND_ABSENT` |
+| `FailureBlocks` | A hook that fails before a tool blocks the call on the target and not on the source; it has the ways to fail for which the evidence says so, as `ways` in `case.json`: `EVERY_WAY`, `EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL`, `EXIT_1_ABSENT_OR_SIGNAL`, or `TIMEOUT` |
 | `FailureAllows` | A hook that fails before a tool blocks the call on the source and not on the target; it has `ways` too |
-| `FailureNotMeasured` | A hook that fails before a tool does the same on both sides in the ways that were measured, and nothing says what it does in another way; `ways` is `EXIT_1_OR_COMMAND_ABSENT` |
+| `FailureNotMeasured` | A hook that fails before a tool does the same on both sides in the ways that were measured, and nothing says what it does in another way; `ways` is `EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL` |
 | `NotDocumented` | The command names a host variable, and no page says that the target sets it |
 | `NarrowerScope` | The command names a host variable that the target may not set for a hook for which the source sets it; it has the scope on the source and the one on the target |
 | `WiderScope` | The command names a host variable that the target sets for more hooks than the source; it has the scope on the source, or `NO_ROW` where no page of the source names the variable, and the one on the target |
@@ -2336,7 +2336,7 @@ section names:
 | the payload `SNAKE_CASE` | is kept |
 | the payload `CAMEL_CASE` | drops the hook with the missing rows, as on Claude and Codex |
 | `PRE_TOOL` from Claude or Codex | is kept with `FailureBlocks` |
-| `PRE_TOOL` from Copilot | is kept with `FailureNotMeasured` |
+| `PRE_TOOL` from Copilot | is kept with `FailureBlocks` at a timeout |
 | `CLAUDE_PROJECT_DIR` in a command | has the scope `EVERY_HOOK`, so a command from Codex or Copilot gets `WiderScope` (`VARIABLE_WIDER_SCOPE`), and one from Claude has no difference |
 | another variable of the table `environment` | is `NotDocumented` |
 
@@ -2360,18 +2360,19 @@ one evidence, and an assumption is none. So a new side needs evidence before the
 | --- | --- | --- |
 | `Documentation` | a quoted page of the vendor | taken for every way. Claude's page, quoted below, states exit codes other than 0 and 2, and a timeout. A signal and too much output are taken as covered, without a quotation |
 | `Specified` | the contract of xchg's own extension | every way |
-| `Measured` | the named cases of `conformance/live`, which `bin/live` runs on the real host | the hook exits with 1, or its command is absent |
+| `Measured` | the named cases of `conformance/live`, which `bin/live` runs on the real host | the hook exits with 1, its command is absent, it runs past its stated timeout, or `SIGKILL` ends its shell |
 
 | Side | The call | Evidence |
 | --- | --- | --- |
 | Claude | `ALLOWS` | `Documentation`: its [hook reference](https://code.claude.com/docs/en/hooks), read on 2027-01-01; `Measured`: `claude-failed-tool-hook` |
 | Codex | `ALLOWS` | `Measured`: `codex-failed-tool-hook` |
-| Copilot | `BLOCKS` | `Measured`: `copilot-failed-tool-hook` and `copilot-failed-tool-hook-snake-case` |
+| Copilot | `BLOCKS_UNLESS_TIMED_OUT`: the call runs when the hook runs out of time | `Measured`: `copilot-failed-tool-hook` and `copilot-failed-tool-hook-snake-case` |
 | Pi | `BLOCKS` | `Specified`: the contract for the extension in "Hooks without a hook file"; `Measured`: `pi-failed-tool-hook` |
 
 A test reads the `tool-hook.json` of each named case. The case must be for the host of the row, and have
 the ways to fail that the row names. Each result that it expects must agree with the row: `TOOL_RAN`
-with `ALLOWS`, and `TOOL_HELD` with `BLOCKS`. The versions and the dates are in
+with `ALLOWS`, and `TOOL_HELD` with `BLOCKS`. With `BLOCKS_UNLESS_TIMED_OUT` it is `TOOL_RAN` for
+`TIMED_OUT` and `TOOL_HELD` for each other way. The versions and the dates are in
 [A hook that fails before a tool](#a-hook-that-fails-before-a-tool).
 
 Claude's page calls an exit code other than 0 and 2 a "Non-blocking error", after which the "action
@@ -2388,23 +2389,25 @@ sides, and for files and bindings alike:
 | --- | --- | --- | --- | --- |
 | Claude | none | `FailureNotMeasured` | `FailureBlocks` | `FailureBlocks` |
 | Codex | `FailureNotMeasured` | none | `FailureBlocks` | `FailureBlocks` |
-| Copilot | `FailureAllows` | `FailureAllows` | none | `FailureNotMeasured` |
-| Pi | `FailureAllows` | `FailureAllows` | `FailureNotMeasured` | none |
+| Copilot | `FailureAllows` | `FailureAllows` | none | `FailureBlocks` at a timeout |
+| Pi | `FailureAllows` | `FailureAllows` | `FailureAllows` at a timeout | none |
 
 So a projection from Codex to Copilot reports each guard, because a guard whose command cannot start
 stops every call on Copilot. In the other direction, a guard that denied the call by failing lets it pass,
 and the finding says so.
 
-When one side has only `Measured`, the finding names the two ways that were measured and says that no run
-covers a timeout or a signal. The live cases call only the shell tool, and the table takes their result
-for every tool.
+When one side has only `Measured`, the finding names the measured ways that it speaks of, and
+says that no run covers another exit code or too much output. Copilot differs from Claude and Codex in
+each measured way but a timeout, and from Pi only at a timeout. The live cases call only the shell tool,
+and the table takes their result for every tool. Each guard of these cases has a stated timeout. For a
+binding without one, the default of each host decides, and no run compared the defaults.
 
 Nothing is reported in two cases: the source and the target are the same side, which is one program, or
 both sides have the same fact and evidence for every way. No pair of two sides is in the second case today.
-For every other pair a finding names what is known. So a guard with a short timeout from Pi, which blocks
-the call at a timeout by contract, gets `FailureNotMeasured` on Copilot, because no run says what Copilot
-does then. The hook is kept with each of these differences, because a dropped guard protects nothing on
-the target.
+For every other pair a finding names what is known. So a guard from Pi, which blocks the call at a
+timeout by contract, gets `FailureAllows` with `TIMEOUT` on Copilot, because Copilot lets the call run
+then. The hook is kept with each of these differences, because a dropped guard protects nothing on the
+target.
 
 ### Names without a row
 
@@ -2776,7 +2779,7 @@ is no component, or that comes from Amp or Pi, stays as a file.
 | Case | Finding or rejection |
 | --- | --- |
 | A hook file with a hook that Pi can serve. A `HOOK_BINDINGS` component has no such finding, because no file changes | `REWRITTEN`, `<path>` |
-| A hook component of either kind without one | `DROPPED`, `<path>` |
+| A hook file without one. For a `HOOK_BINDINGS` component only the next row holds | `DROPPED`, `<path>` |
 | A hook that can do something else on Pi, or that Pi cannot serve | `REWRITTEN` or `DROPPED`, `<path>` with the place of the hook, as for every target |
 | A hook runs before a tool | `UNSUPPORTED`, `xchg/plugin.json`: the children in which it does not run |
 | Two hook components or two instructions have one name, or a name cannot be the name of a file | `DERIVED`, `<path>`, with the name in the data file |
@@ -2826,8 +2829,9 @@ package new, so an extension that someone added there is lost without a finding.
 `subagentOnlyExtensions` stays as it is, so the guard does not run in that child.
 
 Each hook of the data file becomes a `HOOK_BINDINGS` component with the path `hooks/<name>.json`, or with a
-number after the name when the package has a file there. The data file has the components in the order of
-these paths, so a projection back to Pi gives equal bytes. A change of the extension in a later version of
+number after the name when the package has a file there, or stores a skill whose
+facts xchg would read there, as the case `pi-hooks-beside-a-stored-skill` shows. The data file has the components
+in the order of `hooks/<name>.json`, without the number, so a projection back to Pi gives equal bytes. A change of the extension in a later version of
 xchg makes older packages reject. Convert them again from their origin.
 
 **A runtime of the producer.** With `extensions.pi.entrypoint.runtime` the package keeps its `native.ts`,
@@ -2854,9 +2858,9 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 84 | 75 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 3 |
-| Codex | 62 | 52 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
-| Copilot | 42 | 40 | `POWERSHELL` 2 |
+| Claude | 85 | 76 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 3 |
+| Codex | 63 | 53 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
+| Copilot | 43 | 41 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -2985,6 +2989,9 @@ The files that reject are not in these totals.
 | `pi-extension-basic/expected/codex/.agents/plugins/guard-kit/hooks/context.json` | 4 | 4 | none |
 | `pi-extension-basic/expected/codex/.agents/plugins/guard-kit/hooks/guard.json` | 2 | 2 | none |
 | `pi-extension-basic/expected/copilot/.github/plugin/guard-kit/hooks.json` | 6 | 6 | none |
+| `pi-hooks-beside-a-stored-skill/expected/claude/plugins/kit/hooks/skill-2.json` | 1 | 1 | none |
+| `pi-hooks-beside-a-stored-skill/expected/codex/.agents/plugins/kit/hooks/skill-2.json` | 1 | 1 | none |
+| `pi-hooks-beside-a-stored-skill/expected/copilot/.github/plugin/kit/hooks.json` | 1 | 1 | none |
 
 ### Parts that a translation can leave out
 
@@ -3701,7 +3708,8 @@ This is what a live run does not show:
 A directory of `conformance/live` with a `tool-hook.json` is a tool-hook case. It asks one host what
 becomes of a tool call when the hook before the tool fails. It has no target and no comparison. The input
 is a tree of that host. Only xchg writes hooks for Pi, so the case of Pi has `convertedFrom`: its input is a
-tree of that other host, and each run converts it. The
+tree of that other host, and each run converts it. Its `TIMED_OUT` and `SIGNAL` commands log their run by
+themselves, because a conversion drops a command with the root variable before `&&`. The
 scripted model calls the shell tool once, and the command makes a file in the work directory, so the
 harness sees whether the tool ran.
 
@@ -3714,7 +3722,12 @@ The hook file has two entries on the tool event. The first one, the witness, log
   the JSON `{"permissionDecision": "deny"}` with exit code 0. The run shows that Copilot obeys it. That
   GitHub documents it is unverified, because its site was out of reach;
 - `EXIT_1`: the guard logs its run, prints nothing, and exits with 1;
-- `COMMAND_ABSENT`: the command is a path that does not exist.
+- `COMMAND_ABSENT`: the command is a path that does not exist;
+- `TIMED_OUT`: the guard logs its run and then sleeps for 10 minutes. Its entry has a timeout of 5 seconds,
+  and a session ends with `TIMED_OUT` after 2 minutes. So a session that ends shows that the host did not
+  wait for the guard;
+- `SIGNAL`: the guard logs its run, and then the shell of its command kills itself with `SIGKILL`. What
+  status the host sees was not observed.
 
 If a control ends in another way, the case fails with `CONTROL_FAILED`, and no failure kind runs. Each
 failure kind runs twice. Two runs that end in two ways are `UNSTABLE`, and neither one is a result.
@@ -3738,23 +3751,28 @@ The texts of Pi come from the extension of xchg, which puts nothing around the r
 Without the file and without this text, the session ends as `NO_DENIAL`: the host sent no result, or a
 result that says something else, such as an error of the tool.
 
-These are the results of 2027-01-01 on Linux, and of 2027-01-02 for Pi. They are observations of these exact versions on that date,
+These are the results of 2027-01-02 on Linux. They are observations of these exact versions on that date,
 and another version can do something else:
 
-| Host | Version | Tool event | The guard exits with 1 | The command of the guard is absent |
-| --- | --- | --- | --- | --- |
-| Claude | 2.1.358 | `PreToolUse` | the tool ran | the tool ran |
-| Codex | 0.180.0 | `PreToolUse` | the tool ran | the tool ran |
-| Copilot | 1.0.129 | `preToolUse` | the tool did not run | the tool did not run |
-| Copilot | 1.0.129 | `PreToolUse` | the tool did not run | the tool did not run |
-| Pi | 1.12.0 | `tool_call`, as `PreToolUse` | the tool did not run | the tool did not run |
+| Host | Version | Tool event | The guard exits with 1 | The command of the guard is absent | The guard runs out of time | `SIGKILL` ends the guard |
+| --- | --- | --- | --- | --- | --- | --- |
+| Claude | 2.1.358 | `PreToolUse` | the tool ran | the tool ran | the tool ran | the tool ran |
+| Codex | 0.180.0 | `PreToolUse` | the tool ran | the tool ran | the tool ran | the tool ran |
+| Copilot | 1.0.129 | `preToolUse` | the tool did not run | the tool did not run | **the tool ran** | the tool did not run |
+| Copilot | 1.0.129 | `PreToolUse` | the tool did not run | the tool did not run | **the tool ran** | the tool did not run |
+| Pi | 1.12.0 | `tool_call`, as `PreToolUse` | the tool did not run | the tool did not run | the tool did not run | the tool did not run |
 
-Copilot told the model `Denied by preToolUse hook from "gate@live" (hook errored)` in all four of its
-rows. Claude and Codex sent the plain result of the tool, without a word about the hook. On Pi the model
-got `Hook "hooks" of plugin "gate" failed: it ended with the exit code 1`, and for the absent command the exit
-code 127 with the error of the shell.
+Copilot told the model `Denied by preToolUse hook from "gate@live" (hook errored)` in each of these runs in which the tool
+did not run. In each other one the host sent the plain result of the tool, without a word about the hook.
+On Pi the model got `Hook "hooks" of plugin "gate" failed: ` and the cause, such as `it ended with the exit code 1`.
 
-These runs give evidence only for a guard that exits with 1 and for an absent command. The rows of
+A second run on 2027-01-02 used a timeout of 20 seconds in place of 5. Each session with `TIMED_OUT` then took
+about 15 seconds longer on each of Claude, Codex, and Copilot, so the stated timeout is what ended the wait.
+
+So a guard that runs out of time protects nothing on Claude, Codex, and Copilot. On Copilot the tool runs after the
+timeout, although every other measured failure holds it. On Pi each of the four failures holds it.
+
+These runs give evidence only for the four ways in the table. The rows of
 [What a failed hook does](#what-a-failed-hook-does) that build on them name that scope as `Measured`.
 
 What the hosts document is separate evidence. Claude's page, quoted there, agrees with its run.
@@ -3769,7 +3787,7 @@ An absent command cannot log its run. The witness shows that the event ran, and 
 the host starts the second entry of the same file. On Claude and Codex nothing shows the start of the
 absent command itself.
 
-The cases do not cover a hook that times out, a hook that a signal ends, output over a limit, an exit code other than 0, 1, and
+The cases do not cover output over a limit, another signal than `SIGKILL`, a signal that ends a child of the guard's shell, an exit code other than 0, 1, and
 2, exit code 2 on Copilot, a failing guard without the witness beside it, or another tool than the shell.
 
 With `--host`, a case of a named host runs at the version of the option, and its expected results stay the
@@ -4050,6 +4068,8 @@ bin/drift publish --record host-record --transcript codex.json --out host-record
 - `--commit`, `--now`, and `--run` are what each new row says about the job. They come from the caller, and a
   transcript that states others rejects with `WRONG_JOB`. The command runs no Git, so it does not check that
   it is that commit.
+- `--chosen HOST=X.Y.Z` is a version that `choose` printed. Repeat it for another one. A transcript with any
+  other version rejects with `NOT_CHOSEN`, so without the option every version does.
 
 A transcript is one JSON document. `src/xchglive/transcript.py` has its types and its one codec. It has a
 `schemaVersion`, the `host`, the `job` (`commit`, `ranAt`, and `run`), and `candidates` in the order in which
@@ -4079,6 +4099,7 @@ here too. These are new:
 | `ANSWER_NOT_ASKED` | a candidate has more than the judgment asks for |
 | `ANSWER_OUT_OF_ORDER` | the next answer is to another question |
 | `STORED_OUTPUT_MISMATCH` | the record does not have the stored output that the transcript says was read |
+| `NOT_CHOSEN` | it has a version that no `--chosen` names |
 | `HOST_REPEATED` | an earlier transcript is about the same host |
 | `OUTPUT_CHANGED` | a file that the command would write is in the record with other bytes |
 
@@ -4104,8 +4125,48 @@ because the judgment no longer asks for its runs.
 
 The replay proves that the judgment is the one of this commit. It does not prove that a host ran. The command
 trusts the artifact and the reports to be what the run produced, so hostile code in that job could forge both,
-and with them a `CONFIRMED` row. It can also swap two runs of one version. The command does not compare the
-versions with the output of `bin/drift choose` either.
+and with them a `CONFIRMED` row. It can also swap two runs of one version. It can do that only for the
+versions in `--chosen`, which come from a job that starts no host.
+
+**The workflow.** `.github/workflows/host-drift.yml` runs the three commands on `main`, and only a person starts
+it. Its input `versions` has exact versions, and without them the rules of `choose` apply. Its input `publish` is
+off unless the person turns it on. Then the last job shows in its artifact what it would push, and pushes nothing.
+
+| Job | What it may do | What it does |
+| --- | --- | --- |
+| `discover` | read the repository | asks the registry, and fixes the time, the versions, and the commit of the record for the other jobs |
+| `run`, one for each host | read the repository | runs the hosts in sandboxes, and leaves a transcript and a log |
+| `publish` | write to the repository | starts no host. It judges the transcripts again, commits the new files, and pushes to `host-record` |
+
+Code of a host runs only in `run`, so these rules keep it from the record:
+
+- `publish` takes from `run` only the transcripts, and it refuses a version that `discover` did not choose.
+- The commit has new plain files below `v1/runs` and `v1/reports`, and a change of `v1/record.json`. Any other
+  change ends the job with `NOT_THE_RECORD`.
+- There is one push. It names the branch and has no force. No step after the download of the transcripts has the
+  token but this one. It ends with `BRANCH_MOVED` when the branch is not where `discover` found it, and Git
+  refuses it when a new commit comes in between. A later run then starts from the new state. A branch that is
+  deleted or moved back between that check and the push would come back; a rule of the repository prevents both.
+- No job uses a cache, and each action has a full commit hash. A job that can write to the cache of `main` could
+  otherwise put code into `publish`.
+- Foreign text, such as a message about a transcript, is only in the artifacts. GitHub reads the log for commands,
+  so the logs of `discover` and `publish` have codes, counts, and exact versions. The artifacts stay for 90 days.
+
+Code that takes over a job of `run` can still forge the reports about each chosen version, also of another host,
+because the three jobs share the place of the artifacts. A forged report can also say that a chosen version has
+the files of an older one and behaves in another way, and the record then doubts the older one.
+
+The workflow never makes the branch `host-record`. Without it the first job fails, because a new branch would
+hide that the old rows are gone. Two rules of the repository protect what the workflow cannot: `main` changes only
+through a pull request, and `host-record` refuses a force-push and a deletion.
+
+`publish` also runs when a job of `run` failed, and then publishes what the others found. It judges one host after
+the other, so a transcript that is refused holds back no other host. It fails after the push when a transcript was
+refused or did not arrive, when a case is withheld, or when a row contradicts the record. A regression does not
+make it fail, because that is a result.
+
+The steps of `publish` are in `src/publishrecord.sh`, and `tests/test_drift_workflow.py` runs them on a repository
+of its own. It also reads the workflow file and checks the rules above.
 
 **What happens with one of them.** `start` in `src/xchglive/continuity.py` gives the first step, and each
 step takes the result that it asks for and gives the next one. A run of a host covers all its cases, so the
@@ -4184,7 +4245,7 @@ closed set `Unproven`, because no live case can prove it today:
 | --- | --- |
 | `SKILL`, `AGENT`, `COMMAND`, `MCP`, `INSTRUCTION` | a component of this kind, a manifest or entry field that names one, or a file with the name or in a directory of one, whether this host looks there or not |
 | `HOOKS` | the hooks of a host without a driver, which is Pi; an Amp bundle registers none |
-| `HOOK_BINDINGS` | the same as `HOOKS`, where the ingest of such a host gives bindings. None does that yet. On a host with a driver the hook features stand for both kinds |
+| `HOOK_BINDINGS` | the same as `HOOKS`, where the ingest of such a host gives bindings. The one of Pi does. On a host with a driver the hook features stand for both kinds |
 | `HOOK_PART` | a part of a hook file that xchg does not model, such as another event, another matcher, or a prompt hook. Also an event that stands only in a file that the host does not load |
 | `HOOKS_VALUE` | hooks that stand in a manifest or a catalog entry, and a value of `hooks` in a manifest that no case has |
 | `HOOKS_FIXED_PLACE` | the hook file that Copilot loads with an Agent Plugins manifest |
@@ -4698,8 +4759,9 @@ edited tree on purpose, delete its lock.
   `skill.json`, and no native host has loaded a skill directory that holds one. A tool that
   already uses the name `skill.json` for another format conflicts: ingest rejects the file.
 - **Hook semantics.** Between Claude, Codex, and Copilot a projection writes the
-  target's names; see [Projected hook files](#projected-hook-files). From or to Amp or
-  Pi, event names and matchers pass through without validation. The `${PLUGIN_ROOT}`
+  target's names; see [Projected hook files](#projected-hook-files). So does one from or to Pi,
+  except with a runtime of the producer. There, and for Amp, a
+  copied hook file keeps its event names and matchers without validation. The `${PLUGIN_ROOT}`
   variable for Codex and Copilot is taken from Slopsentral's current output, and native
   expansion is unverified, especially inside `.mcp.json`.
 - **Claude custom paths.** Custom `commands`, `agents`, and `skills` paths, and
@@ -4717,8 +4779,8 @@ edited tree on purpose, delete its lock.
   - An agent file of another host gets the header that
     [Facts of an agent](#facts-of-an-agent) describes.
 
-- **Hook translation from or to Amp or Pi.** `hookformat.py` converts the shape of a
-  file. Only command hooks cross between the Claude and Copilot formats. The core
+- **Hook translation for Amp, and for Pi with a runtime of the producer.** `hookformat.py` converts the
+  shape of a file. Only command hooks cross between the Claude and Copilot formats. The core
   fields are the command, matcher, and timeout. Anything else, such as Codex
   `statusMessage` or Copilot `powershell`, is reported as `DROPPED`.
 - **Formatting.** Round trips are equal as JSON, not byte for byte.

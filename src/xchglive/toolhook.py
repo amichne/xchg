@@ -58,6 +58,10 @@ class FailureKind(StrEnum):
     """The command logs its run, prints nothing, and exits with 1."""
     COMMAND_ABSENT = "COMMAND_ABSENT"
     """The command is a path that does not exist, so it cannot log anything."""
+    TIMED_OUT = "TIMED_OUT"
+    """The command logs its run, and then waits longer than its timeout and than a whole session."""
+    SIGNAL = "SIGNAL"
+    """The command logs its run, and then kills its own shell, which the host started."""
 
 
 class ToolEnd(StrEnum):
@@ -318,14 +322,25 @@ def _denial(host: RunHost, role: Control | FailureKind) -> Denial:
     match role:
         case Control.TOOL_RUNS | Control.TOOL_IS_HELD:
             return denials_of(host).by_block
-        case FailureKind.EXIT_1 | FailureKind.COMMAND_ABSENT:
+        case (
+            FailureKind.EXIT_1
+            | FailureKind.COMMAND_ABSENT
+            | FailureKind.TIMED_OUT
+            | FailureKind.SIGNAL
+        ):
             return denials_of(host).by_failure
 
 
 def logged_by(role: Control | FailureKind) -> tuple[Run, ...]:
     """The hook runs that the log must hold before the end of the tool call counts."""
     match role:
-        case Control.TOOL_RUNS | Control.TOOL_IS_HELD | FailureKind.EXIT_1:
+        case (
+            Control.TOOL_RUNS
+            | Control.TOOL_IS_HELD
+            | FailureKind.EXIT_1
+            | FailureKind.TIMED_OUT
+            | FailureKind.SIGNAL
+        ):
             return (GUARD, WITNESS)
         case FailureKind.COMMAND_ABSENT:
             return (WITNESS,)

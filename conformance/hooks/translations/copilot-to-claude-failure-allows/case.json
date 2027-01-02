@@ -14,7 +14,7 @@
         },
         {
           "type": "FAILURE_ALLOWS",
-          "ways": "EXIT_1_OR_COMMAND_ABSENT"
+          "ways": "EXIT_1_ABSENT_OR_SIGNAL"
         }
       ]
     }

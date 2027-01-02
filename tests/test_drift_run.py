@@ -108,7 +108,8 @@ class Leg:
         place = ["--record", str(self.folder / "record"), "--out", str(self.folder / "record")]
         job = ["--commit", WORK.commit.text, "--now", NOW, "--run", WORK.run.url]
         file = str(self.folder / "transcript.json")
-        assert main(["publish", *place, *job, "--transcript", file]) == 0
+        chosen = [word for each in (OLD, ONE, TWO, THREE) for word in ("--chosen", f"codex={each}")]
+        assert main(["publish", *place, *job, *chosen, "--transcript", file]) == 0
         data = (self.folder / "record/v1/record.json").read_bytes()
         return decode_record(load(data, "record"))
 
