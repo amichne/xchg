@@ -215,7 +215,13 @@ const gone = async (pid) => {
   return !runs(pid);
 };
 const killLeft = (pid) => {
-  if (runs(pid)) process.kill(pid, "SIGKILL");
+  if (!runs(pid)) return;
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch (error) {
+    // It ended, and somebody waited for it, after `runs` looked.
+    if (error.code !== "ESRCH") throw error;
+  }
 };
 
 // Runs a program in another Node, with `runHook` and these values.
