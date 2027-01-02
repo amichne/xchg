@@ -123,6 +123,8 @@ def installs(releases: Mapping[LiveHost, Release]) -> tuple[Install, ...]:
 def command(npm: str, pins: Mapping[LiveHost, Pin], target: Path) -> list[str]:
     options = [
         "--ignore-scripts",
+        # npm prepares a Git dependency in its repository, and a file there can name a program to run.
+        "--allow-git=none",
         "--save-exact",
         "--no-audit",
         "--no-fund",
@@ -145,9 +147,25 @@ def script_environment(caller: Mapping[str, str], home: Path) -> dict[str, str]:
 def download(npm: str, install: Install, caller: Mapping[str, str]) -> Downloaded:
     install.folder.mkdir(parents=True, exist_ok=True)
     with _home() as home:
-        arguments = command(npm, install.pins, install.folder)
-        _npm(arguments, registry_environment(caller, home), install.folder)
+        environment = registry_environment(caller, home)
+        _check_option(npm, environment, install.folder)
+        _npm(command(npm, install.pins, install.folder), environment, install.folder)
     return Downloaded(install)
+
+
+def _check_option(npm: str, environment: Mapping[str, str], folder: Path) -> None:
+    """An older npm takes an option that it does not know, and goes on without it."""
+    ended = subprocess.run(
+        [npm, "config", "get", "allow-git"],
+        env=environment,
+        cwd=folder,
+        stdout=subprocess.PIPE,
+        check=False,
+    )
+    if ended.returncode or ended.stdout.strip() not in (b"all", b"none", b"root"):
+        raise Rejected(
+            "NPM_TOO_OLD", "This npm has no option to refuse a Git dependency; use npm 11.21.3"
+        )
 
 
 def find_download(install: Install) -> Downloaded:
