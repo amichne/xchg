@@ -730,16 +730,20 @@ def failed_hook(side: HookSide) -> FailureFact:
     measured = MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL
     match side:
         case HookHost.CLAUDE:
-            runs = Measured(("claude-failed-tool-hook",), measured)
+            runs = Measured(("claude-failed-tool-hook", "claude-failed-file-hook"), measured)
             return FailureFact(FailedHook.ALLOWS, (CLAUDE_FAILURE, runs))
         case HookHost.CODEX:
-            runs = Measured(("codex-failed-tool-hook",), measured)
+            runs = Measured(("codex-failed-tool-hook", "codex-failed-file-hook"), measured)
             return FailureFact(FailedHook.ALLOWS, (runs,))
         case HookHost.COPILOT:
-            cases = ("copilot-failed-tool-hook", "copilot-failed-tool-hook-snake-case")
+            cases = (
+                "copilot-failed-tool-hook",
+                "copilot-failed-tool-hook-snake-case",
+                "copilot-failed-file-hook",
+            )
             return FailureFact(FailedHook.BLOCKS_UNLESS_TIMED_OUT, (Measured(cases, measured),))
         case Extension.PI:
-            runs = Measured(("pi-failed-tool-hook",), measured)
+            runs = Measured(("pi-failed-tool-hook", "pi-failed-file-hook"), measured)
             return FailureFact(FailedHook.BLOCKS, (Specified("Hooks without a hook file"), runs))
 
 

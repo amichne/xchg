@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 import shutil
 import sys
+from itertools import product
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -16,7 +17,7 @@ from support import EXECUTABLE, ROOT
 
 from xchg.hookbinding import Event
 from xchg.hostrecord import LiveHost, Observation, Run
-from xchg.jsonvalue import JsonObject, Rejected, array, dumps, load, obj
+from xchg.jsonvalue import JsonObject, Rejected, array, dumps, load, obj, without
 from xchglive.cli import SECONDS
 from xchglive.directory import Directory
 from xchglive.driver import Failed, Setup, TimedOut, run_tool_hook
@@ -39,11 +40,13 @@ from xchglive.toolhook import (
     Mark,
     NoDenial,
     OwnTree,
+    Tool,
     ToolEnd,
     ToolHeld,
     ToolHookCase,
     ToolNotCalled,
     ToolRan,
+    Trial,
     judge,
     load_tool_hook_cases,
     read_tool_hook_case,
@@ -70,6 +73,7 @@ if TYPE_CHECKING:
 CASES = load_tool_hook_cases(Directory(ROOT / "conformance/live"))
 SPEC: JsonObject = {
     "host": "claude",
+    "tool": "SHELL",
     "controls": {"TOOL_RUNS": "ok.sh", "TOOL_IS_HELD": "block.sh"},
     "failures": [
         {"kind": "EXIT_1", "command": "fail.sh", "expected": "TOOL_RAN"},
@@ -127,6 +131,7 @@ ONE: JsonObject = {"kind": "EXIT_1", "command": "fail.sh", "expected": "TOOL_RAN
         ({"failures": [{**ONE, "kind": "EXIT_9"}]}, "INVALID_SHAPE"),
         ({"failures": [{**ONE, "expected": True}]}, "INVALID_SHAPE"),
         ({"skip": True}, "UNKNOWN_FIELD"),
+        ({"tool": "WEB"}, "INVALID_SHAPE"),
     ],
 )
 def test_a_case_without_its_controls_or_kinds_rejects(
@@ -135,6 +140,14 @@ def test_a_case_without_its_controls_or_kinds_rejects(
     with pytest.raises(Rejected) as outcome:
         _ = read(tmp_path, change)
     assert outcome.value.code == code
+
+
+def test_a_case_names_its_tool(tmp_path: Path) -> None:
+    (tmp_path / "input").mkdir()
+    _ = (tmp_path / "tool-hook.json").write_bytes(dumps(without(SPEC, {"tool"})))
+    with pytest.raises(Rejected, match=r"tool-hook\.json\.tool") as outcome:
+        _ = read_tool_hook_case(Directory(tmp_path))
+    assert outcome.value.code == "INVALID_SHAPE"
 
 
 @pytest.mark.parametrize("guard", ["[]", f'["{PLACEHOLDER}", "{PLACEHOLDER}"]'])
@@ -182,12 +195,15 @@ def test_a_guard_that_times_out_can_end_in_no_other_way(case: ToolHookCase) -> N
     assert stated[0] < SECONDS / 2
 
 
-def test_each_host_of_bin_live_has_a_tool_hook_case() -> None:
-    assert {case.input.host for case in CASES} == set(RUN_HOSTS)
+def test_each_host_of_bin_live_has_a_tool_hook_case_for_each_tool() -> None:
+    assert {(case.input.host, case.tool) for case in CASES} == set(product(RUN_HOSTS, Tool))
 
 
-def test_the_case_of_pi_starts_it_with_the_tree_that_xchg_writes() -> None:
-    (case,) = [case for case in CASES if case.input.host is UnrecordedHost.PI]
+PI_CASES = [case for case in CASES if case.input.host is UnrecordedHost.PI]
+
+
+@pytest.mark.parametrize("case", PI_CASES, ids=lambda c: c.name)
+def test_a_case_of_pi_starts_it_with_the_tree_that_xchg_writes(case: ToolHookCase) -> None:
     assert isinstance(case.input, ConvertedTree)
     files = tree_with(case.input, case.tool_is_held)
     (data,) = [file.data for path, file in files.items() if path.endswith("xchg/plugin.json")]
@@ -236,7 +252,7 @@ def test_one_session_shows_one_thing_and_keeps_its_evidence(
     expected: type[ToolObservation],
 ) -> None:
     evidence = Evidence(hooks, call, mark)
-    found = judge(LiveHost.CLAUDE, role, evidence)
+    found = judge(LiveHost.CLAUDE, Trial(Tool.SHELL, role), evidence)
     assert isinstance(found, expected)
     assert found.evidence is evidence
 
@@ -276,7 +292,21 @@ def test_a_call_is_held_only_when_the_host_says_that_a_hook_denied_it(
     expected: type[ToolObservation],
 ) -> None:
     hooks = ALONE if role is FailureKind.COMMAND_ABSENT else BOTH
-    assert isinstance(judge(host, role, Evidence(hooks, Answered(said), Mark.ABSENT)), expected)
+    evidence = Evidence(hooks, Answered(said), Mark.ABSENT)
+    assert isinstance(judge(host, Trial(Tool.SHELL, role), evidence), expected)
+
+
+def test_claude_names_the_tool_that_a_hook_denied() -> None:
+    written = CLAUDE_SAID.replace("Bash", "Write")
+    for tool, said, expected in (
+        (Tool.SHELL, CLAUDE_SAID, ToolHeld),
+        (Tool.FILE_WRITE, written, ToolHeld),
+        (Tool.SHELL, written, NoDenial),
+        (Tool.FILE_WRITE, CLAUDE_SAID, NoDenial),
+    ):
+        evidence = Evidence(BOTH, Answered(said), Mark.ABSENT)
+        trial = Trial(tool, Control.TOOL_IS_HELD)
+        assert isinstance(judge(LiveHost.CLAUDE, trial, evidence), expected)
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
@@ -344,7 +374,9 @@ HOOKS = 'hook("witness")\nhook("guard")\n'
 TOOL = 'pathlib.Path("tool-ran").touch()\n'
 
 
-def session(steps: str, tmp_path: Path, seconds: float = 20) -> ToolOutcome:
+def session(
+    steps: str, tmp_path: Path, seconds: float = 20, tool: Tool = Tool.SHELL
+) -> ToolOutcome:
     """One session of a script in place of Claude, with the real driver and the fake provider."""
     pin = read_versions(ROOT / "conformance/live/versions.json")[LiveHost.CLAUDE]
     binary = tmp_path / "node_modules/.bin/claude"
@@ -355,7 +387,11 @@ def session(steps: str, tmp_path: Path, seconds: float = 20) -> ToolOutcome:
     setup = Setup(tmp_path / "scratch", "/usr/bin:/bin", seconds)
     tree = Directory(ROOT / "conformance/live/claude-default-file/input")
     return run_tool_hook(
-        driver_of(LiveHost.CLAUDE), Release(pin, tmp_path), setup, tree, FailureKind.EXIT_1
+        driver_of(LiveHost.CLAUDE),
+        Release(pin, tmp_path),
+        setup,
+        tree,
+        Trial(tool, FailureKind.EXIT_1),
     )
 
 
@@ -387,6 +423,17 @@ def test_the_driver_sees_the_hooks_the_call_and_the_effect_of_the_tool(
     steps: str, expected: ToolObservation, tmp_path: Path
 ) -> None:
     assert session(steps, tmp_path) == expected
+
+
+def test_the_file_of_the_called_tool_shows_that_it_ran(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    ask = ASK.replace("Bash", "Write")
+    made = HOOKS + 'pathlib.Path("written.txt").touch()\n' + 'answer("made")'
+    ran = ToolRan(Evidence(BOTH, Answered("made"), Mark.PRESENT))
+    assert session(ask + made, tmp_path / "a", tool=Tool.FILE_WRITE) == ran
+    other = session(ask + HOOKS + TOOL + 'answer("made")', tmp_path / "b", tool=Tool.FILE_WRITE)
+    assert other == NoDenial(Evidence(BOTH, Answered("made"), Mark.ABSENT))
 
 
 def test_a_session_that_hangs_or_fails_is_no_observation(tmp_path: Path) -> None:

@@ -1,5 +1,6 @@
 {
   "host": "claude",
+  "tool": "SHELL",
   "controls": {
     "TOOL_RUNS": "\"${CLAUDE_PLUGIN_ROOT}/hooks/exit.sh\" 0",
     "TOOL_IS_HELD": "\"${CLAUDE_PLUGIN_ROOT}/hooks/block.sh\""

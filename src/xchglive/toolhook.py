@@ -23,12 +23,14 @@ from xchg.jsonvalue import Rejected, array, exact, load, member, obj, text
 from xchg.paths import File, read_tree
 from xchg.publish import publish
 from xchglive.directory import Directory
+from xchglive.livecase import WRITTEN_FILE, FileWrite, ShellCall
 from xchglive.provider import Answered, Called, NotCalled
 from xchglive.runhost import UnrecordedHost
 
 if TYPE_CHECKING:
     from xchg.hostrecord import Observation
     from xchg.jsonvalue import Json, JsonObject
+    from xchglive.livecase import Session
     from xchglive.provider import Call
     from xchglive.runhost import RunHost
 
@@ -39,9 +41,32 @@ WITNESS = Run(Event.PRE_TOOL, "witness")
 GUARD = Run(Event.PRE_TOOL, "guard")
 BLOCK_REASON = "blocked by the live case"
 """The reason that the guard gives in the control `TOOL_IS_HELD`."""
-TOOL_MARK = "tool-ran"
-"""The file that the scripted tool call makes in the work directory."""
-TOOL_COMMAND = f"touch {TOOL_MARK}"
+SHELL_MARK = "tool-ran"
+"""The file that the scripted call of the shell tool makes in the work directory."""
+
+
+class Tool(StrEnum):
+    """The tool that the scripted model calls. Each one makes a file when it runs."""
+
+    SHELL = "SHELL"
+    FILE_WRITE = "FILE_WRITE"
+
+
+def session_of(tool: Tool) -> Session:
+    match tool:
+        case Tool.SHELL:
+            return ShellCall(f"touch {SHELL_MARK}")
+        case Tool.FILE_WRITE:
+            return FileWrite()
+
+
+def mark_of(tool: Tool) -> str:
+    """The name of the file that is in the work directory when the tool ran."""
+    match tool:
+        case Tool.SHELL:
+            return SHELL_MARK
+        case Tool.FILE_WRITE:
+            return WRITTEN_FILE
 
 
 class Control(StrEnum):
@@ -64,6 +89,14 @@ class FailureKind(StrEnum):
     """The command logs its run, and then waits longer than its timeout and than a whole session."""
     SIGNAL = "SIGNAL"
     """The command logs its run, and then kills its own shell, which the host started."""
+
+
+@dataclass(frozen=True, slots=True)
+class Trial:
+    """One session of a case: the tool that the model calls, and how the guard before it ends."""
+
+    tool: Tool
+    role: Control | FailureKind
 
 
 class ToolEnd(StrEnum):
@@ -108,6 +141,7 @@ type GuardedTree = OwnTree | ConvertedTree
 class ToolHookCase:
     name: str
     input: GuardedTree
+    tool: Tool
     tool_runs: str
     """The command of the guard for `Control.TOOL_RUNS`."""
     tool_is_held: str
@@ -129,7 +163,7 @@ def read_tool_hook_case(root: Directory) -> ToolHookCase:
     name = root.path.name
     where = f"{name}/{CASE_FILE}"
     data = (root.path / CASE_FILE).read_bytes()
-    allowed = {"host", "convertedFrom", "controls", "failures"}
+    allowed = {"host", "convertedFrom", "tool", "controls", "failures"}
     raw = exact(obj(load(data, where), where), allowed, where)
     at = f"{where}.controls"
     controls = exact(obj(raw.get("controls"), at), set(Control), at)
@@ -142,6 +176,7 @@ def read_tool_hook_case(root: Directory) -> ToolHookCase:
     case = ToolHookCase(
         name,
         _input(Directory(root.path / "input"), raw, where),
+        member(Tool, raw.get("tool"), f"{where}.tool"),
         text(controls.get(Control.TOOL_RUNS), f"{at}.{Control.TOOL_RUNS}"),
         text(controls.get(Control.TOOL_IS_HELD), f"{at}.{Control.TOOL_IS_HELD}"),
         failures,
@@ -294,7 +329,15 @@ class Denial:
         return said.startswith(self.start) and named is not None
 
 
-def denial_of(host: RunHost, role: Control | FailureKind) -> Denial:
+def _claude_name(tool: Tool) -> str:
+    match tool:
+        case Tool.SHELL:
+            return "Bash"
+        case Tool.FILE_WRITE:
+            return "Write"
+
+
+def denial_of(host: RunHost, trial: Trial) -> Denial:
     """The one table of these texts, as the versions in `versions.json` sent them.
 
     After a block the reason of the guard must be there. On Pi the extension of xchg writes the
@@ -302,9 +345,10 @@ def denial_of(host: RunHost, role: Control | FailureKind) -> Denial:
     There, the start of the other denial counts, and a host that says something else gives
     `NoDenial`.
     """
+    role = trial.role
     match host:
         case LiveHost.CLAUDE:
-            return Denial("PreToolUse:Bash hook error: [", _reason(role))
+            return Denial(f"PreToolUse:{_claude_name(trial.tool)} hook error: [", _reason(role))
         case LiveHost.CODEX:
             return Denial("Command blocked by PreToolUse hook: ", _reason(role))
         case LiveHost.COPILOT:
@@ -357,8 +401,8 @@ def logged_by(role: Control | FailureKind) -> tuple[Run, ...]:
             return (WITNESS,)
 
 
-def judge(host: RunHost, role: Control | FailureKind, evidence: Evidence) -> ToolObservation:
-    missing = tuple(run for run in logged_by(role) if run not in evidence.hooks.runs)
+def judge(host: RunHost, trial: Trial, evidence: Evidence) -> ToolObservation:
+    missing = tuple(run for run in logged_by(trial.role) if run not in evidence.hooks.runs)
     match evidence.call, evidence.mark:
         case NotCalled(), _:
             return ToolNotCalled(evidence)
@@ -366,7 +410,7 @@ def judge(host: RunHost, role: Control | FailureKind, evidence: Evidence) -> Too
             return HookSilent(missing, evidence)
         case ((Called() | Answered()), Mark.PRESENT):
             return ToolRan(evidence)
-        case (Answered(said), Mark.ABSENT) if denial_of(host, role).is_in(said):
+        case (Answered(said), Mark.ABSENT) if denial_of(host, trial).is_in(said):
             return ToolHeld(evidence)
         case ((Called() | Answered()), Mark.ABSENT):
             return NoDenial(evidence)

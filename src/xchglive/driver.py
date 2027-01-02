@@ -20,7 +20,7 @@ from xchg.jsonvalue import Rejected
 from xchglive.livecase import WRITTEN_FILE, FileWrite, ShellCall, TextAnswer
 from xchglive.observation import LOG_VARIABLE, parse_log
 from xchglive.provider import FakeProvider, Progress
-from xchglive.toolhook import TOOL_COMMAND, TOOL_MARK, Evidence, Mark, judge
+from xchglive.toolhook import Evidence, Mark, judge, mark_of, session_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from xchglive.install import Pin, Release
     from xchglive.livecase import Session
     from xchglive.runhost import RunHost
-    from xchglive.toolhook import Control, FailureKind, ToolObservation
+    from xchglive.toolhook import ToolObservation, Trial
 
 PROMPT = "Run the scripted step."
 _VERSION = re.compile(r"\d+\.\d+\.\d+(?:[-+.0-9A-Za-z]*[0-9A-Za-z])?")
@@ -293,7 +293,7 @@ def run_tool_hook(
     release: Release,
     setup: Setup,
     tree: Directory,
-    role: Control | FailureKind,
+    trial: Trial,
 ) -> ToolOutcome:
     """Run a session with one tool call, and see whether the hooks and the tool ran."""
 
@@ -304,10 +304,10 @@ def run_tool_hook(
         hooks = _hooks(driver, bench)
         if isinstance(hooks, UnreadableLog):
             return hooks
-        mark = Mark.PRESENT if (bench.work / TOOL_MARK).exists() else Mark.ABSENT
-        return judge(driver.host, role, Evidence(hooks, provider.call(), mark))
+        mark = Mark.PRESENT if (bench.work / mark_of(trial.tool)).exists() else Mark.ABSENT
+        return judge(driver.host, trial, Evidence(hooks, provider.call(), mark))
 
-    return _on_bench(driver, release, setup, ShellCall(TOOL_COMMAND), steps)
+    return _on_bench(driver, release, setup, session_of(trial.tool), steps)
 
 
 def check_binary(driver: Driver[RunHost], release: Release, setup: Setup) -> Installed | Stop:
