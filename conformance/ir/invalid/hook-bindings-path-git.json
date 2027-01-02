@@ -1,0 +1,32 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 6,
+  "origin": "claude",
+  "name": "invalid",
+  "plugins": [
+    {
+      "name": "solo",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "components": [
+        {
+          "kind": "HOOK_BINDINGS",
+          "name": "turns",
+          "path": ".git/turns.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "STOP",
+                "payload": "SNAKE_CASE",
+                "command": "true"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

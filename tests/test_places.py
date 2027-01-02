@@ -9,13 +9,12 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
-from support import CASES, ROOT, case_spec, market, pkl_check, pkl_eval, tree
+from support import CASES, ROOT, case_spec, market, pkl_eval, tree
 
 from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.hosts.base import Place, decide_place, hook_components
 from xchg.ir import (
-    SCHEMA_VERSION,
     ComposedSource,
     FileRef,
     HookBindings,
@@ -29,7 +28,7 @@ from xchg.ir import (
 from xchg.jsonvalue import Rejected, dumps
 from xchg.layout import LAYOUTS
 from xchg.normal import check
-from xchg.paths import Memory
+from xchg.paths import Memory, read_tree
 from xchg.publish import publish
 
 if TYPE_CHECKING:
@@ -94,26 +93,28 @@ def test_no_part_of_a_plugin_goes_into_a_git_directory(plugin: Plugin) -> None:
     assert ".git" in outcome.value.message
 
 
-@pytest.mark.parametrize(
-    ("directory", "accepted"), [(".git", False), (".github", True)], ids=["git", "github"]
-)
-def test_the_schema_has_the_same_rule(directory: str, accepted: bool, tmp_path: Path) -> None:  # noqa: FBT001
-    for parts in ("components", "files"):
-        unit: JsonObject = {"path": f"{directory}/notes.md", "source": "notes.md"}
-        if parts == "components":
-            unit |= {"kind": "INSTRUCTION", "name": "notes"}
-        plugin: JsonObject = {"name": "kit", "source": {"type": "COMPOSED"}, parts: [unit]}
-        document: JsonObject = {
-            "type": "XCHG_MARKETPLACE",
-            "schemaVersion": SCHEMA_VERSION,
-            "origin": "codex",
-            "name": "tools",
-            "plugins": [plugin],
-        }
-        path = tmp_path / f"{parts}.json"
-        _ = path.write_bytes(dumps(document))
-        result = pkl_check(path)
-        assert (result.returncode == 0) is accepted, (parts, result.stderr)
+def test_an_ingest_rejects_a_manifest_path_in_a_git_directory(tmp_path: Path) -> None:
+    plugin = tmp_path / ".agents/plugins/kit"
+    (plugin / ".codex-plugin").mkdir(parents=True)
+    manifest: JsonObject = {"name": "kit", "mcpServers": "./.git/mcp.json"}
+    _ = (plugin / ".codex-plugin/plugin.json").write_bytes(dumps(manifest))
+    entry: JsonObject = {
+        "name": "kit",
+        "source": {"source": "local", "path": "./.agents/plugins/kit"},
+    }
+    catalog: JsonObject = {"name": "tools", "plugins": [entry]}
+    _ = (tmp_path / ".agents/plugins/marketplace.json").write_bytes(dumps(catalog))
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["codex"].ingest(tmp_path)
+    assert outcome.value.code == "UNSAFE_PATH"
+
+
+def test_a_tree_read_leaves_out_git_as_a_file_too(tmp_path: Path) -> None:
+    """A submodule has a `.git` file, which names the directory of its repository."""
+    (tmp_path / "kit/lib").mkdir(parents=True)
+    for name in (".git", "lib/.git", "lib/.gitignore"):
+        _ = (tmp_path / "kit" / name).write_text("gitdir: ../.git/modules/kit\n")
+    assert read_tree(tmp_path, "kit").keys() == {"lib/.gitignore"}
 
 
 def test_ingest_accepts_the_nearest_name(tmp_path: Path) -> None:
