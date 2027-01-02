@@ -821,7 +821,7 @@ def test_a_command_without_a_root_variable_reads_as_its_own_text(host: HookHost,
 def test_every_feature_has_a_native_entry_that_shows_it() -> None:
     # A repeated command stands beside the first one, so no entry has it alone.
     alone = {feature for _, _, feature, _ in UNMODELED}
-    assert alone | {Feature.REPEATED_COMMAND} == set(Feature)
+    assert alone | {Feature.REPEATED_COMMAND, Feature.REFUSED_EVENT} == set(Feature)
 
 
 def test_a_file_level_field_is_named_beside_the_entries() -> None:
@@ -912,6 +912,81 @@ def test_one_of_equal_commands_that_one_event_can_start_is_a_binding_of_claude(
 ) -> None:
     data = entries(event, (first, run("same", timeout=1)), (last, run("same")))
     assert kinds(CLAUDE, data) == expected
+
+
+REFUSED: dict[str, Json] = {
+    **{
+        f"null {field}": {**run("bad"), field: None}
+        for field in (
+            *("if", "timeout", "statusMessage", "shell", "args", "once", "async", "asyncRewake"),
+            *("rewakeMessage", "rewakeSummary"),
+        )
+    },
+    "if is a number": run("bad", **{"if": 5}),
+    "async is a text": run("bad", **{"async": "yes"}),
+    "args has a number": run("bad", args=[5]),
+    "another shell": run("bad", shell="zsh"),
+    "timeout 0": run("bad", timeout=0),
+    "timeout below 0": run("bad", timeout=-1),
+    "another type": {"type": "strange"},
+    "prompt without its text": {"type": "prompt"},
+    "prompt with a null model": {"type": "prompt", "prompt": "x", "model": None},
+    "agent without its text": {"type": "agent"},
+    "http without a URL": {"type": "http"},
+    "http with another text": {"type": "http", "url": "no url"},
+    "MCP tool without a name": {"type": "mcp_tool"},
+}
+"""Hooks beside which Claude 2.1.358 started no hook of the same event."""
+TAKEN: dict[str, Json] = {
+    "unknown field": run("other", strange=None),
+    "every field": run(
+        "other", args=["x"], shell="bash", once=True, **{"async": True, "if": "Bash(ls *)"}
+    ),
+    "part of a second": run("other", timeout=0.5),
+    "prompt": {"type": "prompt", "prompt": "x"},
+    "agent": {"type": "agent", "prompt": "x"},
+    "http": {"type": "http", "url": "http://127.0.0.1:9/x"},
+    "MCP tool": {"type": "mcp_tool", "server": "s", "tool": "t"},
+}
+"""Hooks beside which it started the others. A binding holds none of them."""
+
+
+@pytest.mark.parametrize("natives", [1, 2])
+@pytest.mark.parametrize(
+    ("hook", "expected"),
+    [
+        *((hook, "REFUSED_EVENT") for hook in REFUSED.values()),
+        *((hook, "binding") for hook in TAKEN.values()),
+    ],
+    ids=[*REFUSED, *TAKEN],
+)
+def test_claude_starts_no_hook_beside_one_that_it_refuses(
+    hook: Json, expected: str, natives: int
+) -> None:
+    native: Json = [{"hooks": [run("good"), hook]}]
+    if natives == 2:
+        native = [{"hooks": [run("good")]}, {"hooks": [hook]}]
+    data = dumps({"hooks": {"Stop": native, "UserPromptSubmit": [{"hooks": [run("good")]}]}})
+    good, other, prompt = kinds(CLAUDE, data)
+    assert good == expected
+    assert other not in {"binding", "REFUSED_EVENT"}
+    assert prompt == "binding"
+    # What Codex does with such a file has no run, so only the hook itself is lost there.
+    assert kinds(CODEX, data)[0] == "binding"
+
+
+def test_claude_starts_no_hook_beside_a_null_matcher() -> None:
+    native: Json = [{"hooks": [run("good")]}, {"matcher": None, "hooks": [run("bad")]}]
+    data = dumps({"hooks": {"Stop": native}})
+    assert kinds(CLAUDE, data) == ["REFUSED_EVENT", "MATCHER"]
+
+
+@pytest.mark.parametrize(
+    ("value", "kind"), [("text", "binding"), (None, "REFUSED_EVENT"), (5, "REFUSED_EVENT")]
+)
+def test_claude_starts_no_hook_of_a_file_with_another_description(value: Json, kind: str) -> None:
+    data = dumps({"description": value, "hooks": {"Stop": [{"hooks": [run("good")]}]}})
+    assert kinds(CLAUDE, data) == ["EXTRA_FIELD", kind]
 
 
 def test_other_arguments_make_another_command() -> None:

@@ -1500,6 +1500,11 @@ def _shown_reason(reason: Unmodeled | NotWritten) -> str:
                 f"{ReasonCode.UNMODELED} {feature}: the source runs equal "
                 "commands for one event only once, and this one does not convert"
             )
+        case Unmodeled(feature=Feature.REFUSED_EVENT as feature):
+            return (
+                f"{ReasonCode.UNMODELED} {feature}: the source starts no hook of this event, because "
+                "it refuses a value of the file, so the target file has no such entry"
+            )
         case Unmodeled(feature=feature):
             return (
                 f"{ReasonCode.UNMODELED} {feature}: xchg cannot translate this part, "

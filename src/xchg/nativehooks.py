@@ -14,6 +14,7 @@ from enum import Enum, StrEnum
 from typing import TYPE_CHECKING, ClassVar, Final, Literal
 from urllib.parse import urlsplit
 
+from xchg import claudeshape
 from xchg.hookbinding import (
     MAX_SECONDS,
     NEUTRAL_NAME,
@@ -726,6 +727,15 @@ class Repeats(Enum):
     EACH_RUNS = "EACH_RUNS"
 
 
+class RefusedValue(Enum):
+    """What a value that the host refuses does to the other hooks of its event."""
+
+    STOPS_THE_EVENT = "STOPS_THE_EVENT"
+    """`claudeshape` says which values."""
+    NO_RUN = "NO_RUN"
+    """No run covers the host. Only the hook with the value is lost."""
+
+
 class NoCommand(Enum):
     """A hook that is no command."""
 
@@ -736,6 +746,7 @@ class NoCommand(Enum):
 class Names:
     form: Format
     repeats: Repeats
+    refused: RefusedValue
     root: Spellings[Name[str]]
     status: Name[str] | NoRow
     snake_case: EventNames
@@ -889,6 +900,7 @@ _BEFORE_FORK = _only(
 _CLAUDE = Names(
     form=Format.CLAUDE,
     repeats=Repeats.LAST_RUNS,
+    refused=RefusedValue.STOPS_THE_EVENT,
     root=Spellings(_file("CLAUDE_PLUGIN_ROOT")),
     status=_file("statusMessage"),
     snake_case=EventNames(
@@ -931,6 +943,7 @@ _CLAUDE = Names(
 _CODEX = Names(
     form=Format.CLAUDE,
     repeats=Repeats.EACH_RUNS,
+    refused=RefusedValue.NO_RUN,
     root=Spellings(_file("PLUGIN_ROOT"), (_documented("CLAUDE_PLUGIN_ROOT"),)),
     status=_file("statusMessage"),
     snake_case=EventNames(
@@ -971,6 +984,7 @@ _CODEX = Names(
 _COPILOT = Names(
     form=Format.COPILOT,
     repeats=Repeats.EACH_RUNS,
+    refused=RefusedValue.NO_RUN,
     root=Spellings(
         _file("PLUGIN_ROOT"),
         (_documented("COPILOT_PLUGIN_ROOT"), _documented("CLAUDE_PLUGIN_ROOT")),
@@ -1046,6 +1060,8 @@ class Feature(StrEnum):
     NO_COMMAND = "NO_COMMAND"
     REPEATED_COMMAND = "REPEATED_COMMAND"
     """A command that comes again for the same event on a host that then runs only the last one."""
+    REFUSED_EVENT = "REFUSED_EVENT"
+    """The host starts no hook of the event, because it refuses a value beside this one."""
     ROOT_VARIABLE = "ROOT_VARIABLE"
     """The command names a root variable outside the forms of `hookbinding.Word` for its host."""
     TIMEOUT = "TIMEOUT"
@@ -1138,11 +1154,26 @@ def _read_file(host: HookHost, data: bytes) -> tuple[tuple[Unmodeled, ...], tupl
     entries: list[Located] = []
     for event, items in obj(raw.get("hooks"), f"{file}: hooks").items():
         parts: list[_Part] = []
+        natives: list[JsonObject] = []
         for i, value in enumerate(array(items, f"{file}: {event}")):
             place = _Place(file, f"{event}[{i}]")
-            parts += _commands(obj(value, place.full), event, place, table)
+            natives.append(obj(value, place.full))
+            parts += _commands(natives[-1], event, place, table)
+        if _refused(table.refused, raw, natives):
+            parts = [
+                _without(part, Unmodeled(Feature.REFUSED_EVENT, part.native)) for part in parts
+            ]
         entries += _stated_once(_unrepeated(table.repeats, parts))
     return extra, tuple(entries)
+
+
+def _refused(refused: RefusedValue, file: JsonObject, natives: list[JsonObject]) -> bool:
+    """Whether the host starts no hook of an event with these entries."""
+    match refused:
+        case RefusedValue.STOPS_THE_EVENT:
+            return claudeshape.refuses_file(file) or any(map(claudeshape.refuses_entry, natives))
+        case RefusedValue.NO_RUN:
+            return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1226,17 +1257,21 @@ def _unrepeated(repeats: Repeats, parts: list[_Part]) -> list[_Part]:
     match repeats:
         case Repeats.LAST_RUNS:
             kept = _kept(parts)
-            return [part if i in kept else _replaced(part) for i, part in enumerate(parts)]
+            return [
+                part
+                if i in kept
+                else _without(part, Unmodeled(Feature.REPEATED_COMMAND, part.command))
+                for i, part in enumerate(parts)
+            ]
         case Repeats.EACH_RUNS:
             return parts
 
 
-def _replaced(part: _Part) -> _Part:
-    """The command without its binding, if it has one."""
+def _without(part: _Part, reason: Unmodeled) -> _Part:
+    """The command with this reason in place of its binding, if it has one."""
     match part.found.entry:
         case Exact() | SpellingOnly() | Respelled():
-            lost = Unmodeled(Feature.REPEATED_COMMAND, part.command)
-            return replace(part, found=replace(part.found, entry=lost))
+            return replace(part, found=replace(part.found, entry=reason))
         case Unmodeled():
             return part
 

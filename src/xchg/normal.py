@@ -97,6 +97,12 @@ class _Unread:
                 "commands for one event only once, and this one does not convert"
             )
             return Finding(self.plugin, Code.UNREAD, self.subject, detail)
+        if self.reason.feature is Feature.REFUSED_EVENT:
+            detail = (
+                f"{ReasonCode.UNMODELED} {self.reason.feature}: the host starts no hook of this "
+                "event, because it refuses a value of the file"
+            )
+            return Finding(self.plugin, Code.UNREAD, self.subject, detail)
         what = f"{ReasonCode.UNMODELED} {self.reason.feature}: xchg does not model this"
         elsewhere = "so a projection to another host with hook files drops"
         match self.part:
