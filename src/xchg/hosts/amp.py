@@ -264,6 +264,7 @@ class Amp:
         self, build: Builder, market: Marketplace, plugin: Plugin, root: Path
     ) -> JsonObject | None:
         build.dropped(plugin.name, plugin.extensions, redundant_fields(plugin))
+        build.note_unshown(plugin, frozenset())
         if isinstance(plugin.source, RemoteSource):
             build.note(plugin.name, Code.OMITTED, "source", "Amp catalogs list only local bundles")
             return None

@@ -11,7 +11,8 @@
       "name": "review-kit",
       "source": "review-kit",
       "version": "1.0.0",
-      "description": "Review a change."
+      "description": "Review a change.",
+      "category": "Productivity"
     }
   ]
 }

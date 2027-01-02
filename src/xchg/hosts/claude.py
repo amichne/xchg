@@ -35,7 +35,9 @@ from xchg.discovery import (
 from xchg.findings import Code
 from xchg.hosts.base import (
     CLAUDE,
+    LABELS,
     Builder,
+    Common,
     Convention,
     InPlace,
     OneDocument,
@@ -88,6 +90,7 @@ from xchg.jsonvalue import (
     without,
 )
 from xchg.paths import read_optional, read_required, read_tree, relative
+from xchg.presentation import labelled
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -98,6 +101,7 @@ if TYPE_CHECKING:
 
 CATALOG = CLAUDE.layout.catalog
 MANIFEST = CLAUDE_MANIFEST
+DISPLAY_NAME = "displayName"
 JOINED = frozenset({"agents", "commands", "hooks", "outputStyles", "skills", "themes"})
 """The fields of an entry that Claude joins to a `plugin.json`. Its `strict` is about these only."""
 
@@ -217,7 +221,7 @@ class Claude:
         if data is None:
             _admit_installed(name, NoManifest.NO_MANIFEST, entry)
             extension["manifestless"] = True
-            shared = common(entry)
+            shared = _shared(entry, entry)
             manifest: JsonObject = {}
             named = _named(NoManifest.NO_MANIFEST, entry)
         else:
@@ -225,7 +229,7 @@ class Claude:
             if manifest.get("name") != name:
                 raise Rejected("NAME_MISMATCH", f"{name}: plugin.json names another plugin")
             _admit_installed(name, manifest, entry)
-            shared = common(manifest)
+            shared = _shared(manifest, entry)
             named = _named(manifest, entry)
         consumed = {"name", *shared.consumed}
         hooks = found(files, CLAUDE.name, Kind.HOOKS, named)
@@ -294,6 +298,7 @@ class Claude:
         self, build: Builder, market: Marketplace, plugin: Plugin, root: Path
     ) -> JsonObject | None:
         build.dropped(plugin.name, plugin.extensions, redundant_fields(plugin))
+        build.note_unshown(plugin, LABELS)
         if isinstance(plugin.source, RemoteSource):
             if plugin.source.host != CLAUDE.name:
                 build.note(
@@ -315,6 +320,7 @@ class Claude:
         if isinstance(plugin.source, RemoteSource):
             return entry
 
+        build.put_category(plugin, entry)
         place = build.places[plugin.name]
         skills = build.skills_scan(market, plugin, fixed=CLAUDE_SKILLS)
         stated = _named(claude_manifest(plugin), entry)
@@ -374,6 +380,49 @@ def _admit_installed(name: str, manifest: Manifest, entry: JsonObject) -> None:
         )
 
 
+def _shared(fields: JsonObject, entry: JsonObject) -> Common:
+    """What `fields`, the manifest or the entry in its place, says about the plugin.
+
+    Claude shows the display name of an entry and not the one of its manifest, which then stays
+    in the extension.
+    """
+    shared = common(fields)
+    own = _entry_name(entry)
+    look = labelled(own or fields.get(DISPLAY_NAME), entry.get("category"))
+    taken = own is None and look is not None and look.display_name is not None
+    consumed = {DISPLAY_NAME} if taken else set[str]()
+    return replace(shared, presentation=look, consumed=shared.consumed | consumed)
+
+
+def _entry_name(entry: JsonObject) -> str | None:
+    value = entry.get(DISPLAY_NAME)
+    return value if isinstance(value, str) and value else None
+
+
+def _shared_fields(build: Builder, plugin: Plugin, entry: JsonObject) -> JsonObject:
+    """The fields of `plugin.json` that describe the plugin. The entry can state the name."""
+    name = _display_name(build, plugin, entry)
+    kept = (section(plugin.extensions, CLAUDE.name, "manifest") or {}).get(DISPLAY_NAME)
+    if kept is not None and name.get(DISPLAY_NAME, kept) != kept:
+        detail = "The presentation of the IR states another name"
+        build.note(plugin.name, Code.DROPPED, f"claude.manifest.{DISPLAY_NAME}", detail)
+    return manifest_fields(plugin) | name
+
+
+def _display_name(build: Builder, plugin: Plugin, entry: JsonObject) -> JsonObject:
+    """The stated display name as a field, unless the entry has one, which Claude shows."""
+    look = plugin.presentation
+    if look is None or look.display_name is None:
+        return {}
+    own = _entry_name(entry)
+    if own is None:
+        return {DISPLAY_NAME: look.display_name}
+    if own != look.display_name:
+        detail = "The kept claude entry states another name, and Claude shows that one"
+        build.note(plugin.name, Code.DROPPED, f"presentation.{DISPLAY_NAME}", detail)
+    return {}
+
+
 def _keeps_files(build: Builder, plugin: Plugin) -> KeptHooks:
     """What the value that the IR keeps says about the files that Claude loaded as the origin."""
     manifest = claude_manifest(plugin)
@@ -424,11 +473,16 @@ def _manifest(
     registration = {**_registered_files(build, plugin, hooks), **servers}
     match before:
         case dict():
-            manifest = {**manifest_fields(plugin), **registration}
+            manifest = {**_shared_fields(build, plugin, entry), **registration}
             build.note_replaced_hooks(plugin, hooks, registration)
             manifest.update(without(hooks.manifest, set(manifest)))
         case NoManifest() if not withheld:
             entry.update(servers)
+            name = _display_name(build, plugin, entry)
+            if name.keys() & entry.keys():
+                detail = "The presentation of the IR states a name, and this is none"
+                build.note(plugin.name, Code.DROPPED, f"claude.entry.{DISPLAY_NAME}", detail)
+            entry.update(name)
             return before
         case NoManifest():
             default = claudehooks.read(before, entry).default
@@ -527,7 +581,7 @@ def _new_manifest(
         reasons = "; ".join(_why_moved(key, value, NOT_JOINED[key]) for key, value in moved.items())
         detail += f". It gets these fields of the entry: {reasons}"
     build.note(plugin.name, Code.DERIVED, MANIFEST, detail)
-    return {**manifest_fields(plugin), **moved, **registration}
+    return {**_shared_fields(build, plugin, entry), **moved, **registration}
 
 
 def _why_moved(key: str, value: Json, evidence: DefaultServers | Unapplied) -> str:

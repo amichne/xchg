@@ -1,0 +1,20 @@
+{
+  "name": "release-tools",
+  "owner": {
+    "name": "Example Maintainers"
+  },
+  "metadata": {
+    "description": "Plugins for a release.",
+    "pluginRoot": ".github/plugin"
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": "release-kit",
+      "version": "1.0.0",
+      "description": "Draft the notes of a release.",
+      "homepage": "https://example.com/release-kit",
+      "category": "Developer Tools"
+    }
+  ]
+}

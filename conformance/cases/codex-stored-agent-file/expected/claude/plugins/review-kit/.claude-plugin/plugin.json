@@ -1,5 +1,6 @@
 {
   "name": "review-kit",
   "version": "1.0.0",
-  "description": "Review a change."
+  "description": "Review a change.",
+  "displayName": "Review Kit"
 }

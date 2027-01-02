@@ -15,7 +15,8 @@
       "author": {
         "name": "Example Tools"
       },
-      "license": "MIT"
+      "license": "MIT",
+      "category": "Coding"
     }
   ]
 }

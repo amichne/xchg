@@ -10,7 +10,8 @@
           },
           {
             "type": "command",
-            "command": "@GUARD@"
+            "command": "@GUARD@",
+            "timeout": 5
           }
         ]
       }

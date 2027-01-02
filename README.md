@@ -55,7 +55,9 @@ The host names are `claude`, `codex`, `copilot`, `amp`, and `pi`.
 - **A guard can stop working.** A hook that protects files does not run on Amp. On Pi it runs in the
   session, and [some children of `pi-subagents`](docs/conversion.md#hooks) run without it.
 - **A broken hook can stop your work on Copilot and Pi.** When a hook before a tool call exits with
-  status 1 or its command is missing, they refuse the tool call. Claude Code permits it.
+  status 1 or its command is missing, they refuse the tool call. Claude Code and Codex permit it.
+- **A slow guard can let a tool call pass.** When a hook before a tool call takes longer than its timeout,
+  Claude Code, Codex, and Copilot run the tool. Pi refuses it.
 - **Codex agents need one more step.** Copy the converted `agents/*.toml` files to
   `~/.codex/agents/`, or to `.codex/agents/` in a trusted project.
 - **Edit the source, then convert again.** An edit in a converted tree makes the next

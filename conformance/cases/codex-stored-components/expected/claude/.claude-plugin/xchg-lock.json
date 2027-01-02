@@ -8,7 +8,7 @@
       "name": "release-kit",
       "path": "plugins/release-kit",
       "files": {
-        ".claude-plugin/plugin.json": "sha256:561ab2bc2a123598a49dc3132eba4ec6a458a3ffe15fc79932e5cf46053b0004",
+        ".claude-plugin/plugin.json": "sha256:44f312fa8c7b0ae0032445af7c42519426e381047d0ff9021d97ff153cc4d265",
         ".mcp.json": "sha256:1be85e06bfd235ebc36a1513227a9231aae8300a28c3b5700945ec34c89df828",
         "agents/notes/history.md": "sha256:12257d8d66e196c4bd553741f36d4d6cf4d76b802f973988c00766bc6fcfba1b",
         "agents/reviewer.md": "sha256:56705017b60484169532979a4b84046ea2569bca9d0711f29e73e0c4351af971",

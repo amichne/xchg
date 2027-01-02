@@ -19,6 +19,7 @@ from xchg import (
     invocation,
     lock,
     preload,
+    presentation,
     skillfacts,
 )
 from xchg.agentfile import NoInstructions
@@ -141,11 +142,13 @@ from xchg.yamltext import Missing, Text, Unread
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Container, Iterable, Mapping, Sequence
+    from collections.abc import Set as AbstractSet
     from pathlib import Path
 
     from xchg.hooktranslate import HookSide, SourceHooks
     from xchg.layout import Layout
     from xchg.paths import Root
+    from xchg.presentation import Presentation
 
 
 @dataclass(frozen=True, slots=True)
@@ -677,6 +680,21 @@ class Builder:
         subject = f"{self.target.name}.manifest.skills"
         self.note(plugin.name, Code.REFERENCE_ONLY, subject, carried.detail())
         return SkillsScan(fixed, carried, kept=True)
+
+    def note_unshown(self, plugin: Plugin, held: AbstractSet[str]) -> None:
+        """Report each value of the presentation that the target has no place for."""
+        for key in without(shown(plugin), held):
+            detail = f"No {self.target.name} field holds this value"
+            self.note(plugin.name, Code.DROPPED, f"presentation.{key}", detail)
+
+    def put_category(self, plugin: Plugin, entry: JsonObject) -> None:
+        """State the category in a catalog entry. One that the entry already has stays."""
+        look = plugin.presentation
+        if look is None or look.category is None:
+            return
+        if entry.setdefault("category", look.category) != look.category:
+            detail = f"The kept {self.target.name} entry states another category"
+            self.note(plugin.name, Code.DROPPED, "presentation.category", detail)
 
     def held_entry(self, plugin: Plugin) -> JsonObject | None:
         """The extra keys of the plugin's own catalog entry, or None if the target had no entry.
@@ -1916,10 +1934,16 @@ def redundant_fields(plugin: Plugin) -> Redundant:
         result["author"] = person_json(plugin.author)
     if plugin.keywords:
         result["keywords"] = list(plugin.keywords)
+    result.update({key: value for key, value in shown(plugin).items() if key in LABELS})
     copilot = section(plugin.extensions, HostName.COPILOT, "manifest") or {}
     stated = _states_agents(plugin, copilot)
-    agents = (HostName.COPILOT.value, "manifest", COPILOT_AGENTS)
-    return Redundant(result, frozenset({agents}) if stated else frozenset())
+    same: set[_Field] = {(HostName.COPILOT.value, "manifest", COPILOT_AGENTS)} if stated else set()
+    in_interface = presentation.in_interface(plugin.presentation)
+    codex = section(plugin.extensions, HostName.CODEX, "manifest") or {}
+    interface = codex.get("interface")
+    if isinstance(interface, dict) and interface.items() <= in_interface.items():
+        same.add((HostName.CODEX.value, "manifest", "interface"))
+    return Redundant(result, frozenset(same))
 
 
 def _states_agents(plugin: Plugin, manifest: JsonObject) -> bool:
@@ -1989,6 +2013,8 @@ class Common:
     license: str | None = None
     keywords: tuple[str, ...] = ()
     consumed: frozenset[str] = frozenset()
+    presentation: Presentation | None = None
+    """Each host has other places for it, so `common` leaves it out and the host adds it."""
 
 
 def common(raw: JsonObject) -> Common:
@@ -2046,11 +2072,21 @@ def plugin_from(
         repository=shared.repository,
         license=shared.license,
         keywords=shared.keywords,
+        presentation=shared.presentation,
         components=distinct_paths(
             tuple(sorted(components, key=lambda c: (list(Kind).index(c.kind), c.path))), name
         ),
         extensions=extensions,
     )
+
+
+LABELS = frozenset({"displayName", "category"})
+"""The values of a presentation that Claude spells as the IR does. Copilot has the category."""
+
+
+def shown(plugin: Plugin) -> JsonObject:
+    """The stated values of the presentation, by the name of their field in the IR."""
+    return {} if plugin.presentation is None else presentation.encode(plugin.presentation)
 
 
 def manifest_fields(plugin: Plugin) -> JsonObject:

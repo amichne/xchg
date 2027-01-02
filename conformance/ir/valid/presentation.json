@@ -1,0 +1,27 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 7,
+  "origin": "claude",
+  "name": "shown",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "presentation": {
+        "displayName": "Release Kit",
+        "category": "Developer Tools",
+        "brandColor": "#1f6Feb",
+        "defaultPrompts": [
+          "One.",
+          "Two.",
+          "Three."
+        ],
+        "privacyPolicy": "https://example.com/privacy",
+        "termsOfService": "https://example.com/terms"
+      }
+    }
+  ]
+}

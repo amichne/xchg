@@ -66,6 +66,7 @@ An entry that the new host cannot run is `DROPPED`, such as a Copilot hook that 
 
 - Copilot runs a `SessionStart` hook for every kind of session start, also if you selected only some.
 - Copilot and Pi refuse a tool call when a hook before it exits with 1 or its command is missing.
+- When such a hook takes longer than its timeout, Claude, Codex, and Copilot run the tool. Pi refuses the call.
 - A hook for file edits can start for other tools on the new host, because the tool names differ.
 
 Amp does not run the hooks of a converted plugin. A `DROPPED` finding names each hook file that it does not

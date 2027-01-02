@@ -8,7 +8,7 @@
       "name": "pair",
       "path": ".agents/plugins/pair",
       "files": {
-        ".codex-plugin/plugin.json": "sha256:2ca2d73f39a470ebcf7b6cf4204030c8bbd001b29a8951395146f9d531c829c9",
+        ".codex-plugin/plugin.json": "sha256:39fa66e17c0838738dcec414ede7c758decfb3a6938d530ea593737a9eff3455",
         "agents/navigator.agent.toml": "sha256:079691c0acb2a51f46069dff9926d389de51f5b821244e8aff39e86df63aa8ad",
         "hooks/greet.sh": "sha256:d76257ea310e2afb5808029e686f8348f89f545dd8c78841491d58502a47cb5f",
         "skills/handoff/SKILL.md": "sha256:44e02caece8352f026ff37021ef0e705c0ba64cf2c012a95773033ffdc37c32c"

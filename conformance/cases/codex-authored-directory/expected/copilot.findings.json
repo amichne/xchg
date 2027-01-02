@@ -14,12 +14,6 @@
   {
     "plugin": "compass",
     "code": "DROPPED",
-    "subject": "codex.entry.category",
-    "detail": "No copilot field holds this codex value"
-  },
-  {
-    "plugin": "compass",
-    "code": "DROPPED",
     "subject": "codex.entry.policy",
     "detail": "No copilot field holds this codex value"
   },
@@ -28,5 +22,11 @@
     "code": "DROPPED",
     "subject": "codex.manifest.interface",
     "detail": "No copilot field holds this codex value"
+  },
+  {
+    "plugin": "compass",
+    "code": "DROPPED",
+    "subject": "presentation.displayName",
+    "detail": "No copilot field holds this value"
   }
 ]

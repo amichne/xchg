@@ -26,7 +26,7 @@
   {
     "plugin": "release-kit",
     "code": "DROPPED",
-    "subject": "codex.manifest.interface",
-    "detail": "No copilot field holds this codex value"
+    "subject": "presentation.displayName",
+    "detail": "No copilot field holds this value"
   }
 ]

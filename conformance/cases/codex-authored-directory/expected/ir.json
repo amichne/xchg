@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "origin": "codex",
   "name": "compass",
   "extensions": {
@@ -25,6 +25,10 @@
         "name": "Example Tools"
       },
       "license": "MIT",
+      "presentation": {
+        "displayName": "Compass",
+        "category": "Coding"
+      },
       "components": [
         {
           "kind": "SKILL",
@@ -71,9 +75,7 @@
           },
           "manifest": {
             "interface": {
-              "displayName": "Compass",
               "shortDescription": "Find a declaration",
-              "category": "Coding",
               "capabilities": [
                 "Read"
               ]

@@ -7,7 +7,8 @@
     {
       "name": "review-kit",
       "source": "./plugins/review-kit",
-      "description": "Review a change."
+      "description": "Review a change.",
+      "category": "Productivity"
     }
   ]
 }

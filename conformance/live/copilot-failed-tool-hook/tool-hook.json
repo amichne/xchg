@@ -14,6 +14,16 @@
       "kind": "COMMAND_ABSENT",
       "command": "\"$PLUGIN_ROOT/hooks/absent.sh\"",
       "expected": "TOOL_HELD"
+    },
+    {
+      "kind": "TIMED_OUT",
+      "command": "\"$PLUGIN_ROOT/hooks/exit.sh\" 0 && exec sleep 600",
+      "expected": "TOOL_RAN"
+    },
+    {
+      "kind": "SIGNAL",
+      "command": "\"$PLUGIN_ROOT/hooks/exit.sh\" 0 && kill -KILL $$",
+      "expected": "TOOL_HELD"
     }
   ]
 }
