@@ -2589,8 +2589,13 @@ These limits apply:
 - An entry with several commands gives a binding for each, and the target file has an entry for each. The
   host of the source starts each one: Claude Code 2.1.358 and Codex 0.180.0 ran both commands of a
   `PreToolUse` entry in the [tool-hook cases](#a-hook-that-fails-before-a-tool) on 2027-01-02. No run covers
-  another event, or an entry that has the same command twice, which the source can run only once. The hook
-  file itself stays a file in the IR, because `render` would write another layout.
+  two commands that answer one event in different ways. The hook file itself stays a file in the IR, because
+  `render` would write another layout.
+- The second of two equal commands in one entry is `UNMODELED REPEATED_COMMAND`, also with another timeout or
+  status. Runs by hand with `bin/live` on 2027-01-02 had such an entry for each of the four modeled events. Claude
+  Code 2.1.358 ran the command once. Codex 0.180.0, Copilot 1.0.129 and Pi 1.12.0 ran it twice. So the
+  target runs it once, which loses a run only from Codex. Two entries with equal commands still run twice
+  on a target of Claude, although Claude runs them once too.
 - `Same` has no finding, although the translator writes its own layout and the target's spelling of
   each matcher.
 - A stored hook file that the source does not register is copied, unless the target would load it.

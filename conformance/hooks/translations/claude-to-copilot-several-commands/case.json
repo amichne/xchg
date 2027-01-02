@@ -41,6 +41,15 @@
           "ways": "EXIT_1_ABSENT_OR_SIGNAL"
         }
       ]
+    },
+    {
+      "position": 3,
+      "outcome": "DROPPED",
+      "reason": {
+        "type": "UNMODELED",
+        "feature": "REPEATED_COMMAND",
+        "where": "PreToolUse[0].hooks[3].command"
+      }
     }
   ]
 }

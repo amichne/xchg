@@ -16,6 +16,11 @@
             "type": "command",
             "command": "\"${PLUGIN_ROOT}/hooks/second.sh\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${PLUGIN_ROOT}/hooks/first.sh\"",
+            "timeout": 9
           }
         ]
       }

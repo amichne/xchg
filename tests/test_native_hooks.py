@@ -819,7 +819,9 @@ def test_a_command_without_a_root_variable_reads_as_its_own_text(host: HookHost,
 
 
 def test_every_feature_has_a_native_entry_that_shows_it() -> None:
-    assert {feature for _, _, feature, _ in UNMODELED} == set(Feature)
+    # A repeated command stands beside the first one, so no entry has it alone.
+    alone = {feature for _, _, feature, _ in UNMODELED}
+    assert alone | {Feature.REPEATED_COMMAND} == set(Feature)
 
 
 def test_a_file_level_field_is_named_beside_the_entries() -> None:
@@ -857,6 +859,20 @@ def test_a_file_of_another_shape_rejects(host: HookHost, document: bytes, code: 
         _ = parse(host, document)
     assert rejection.value.code == code
     assert host.value in rejection.value.message
+
+
+@pytest.mark.parametrize("host", [CLAUDE, CODEX])
+def test_a_repeated_command_of_an_entry_is_no_second_binding(host: HookHost) -> None:
+    """Claude runs the command once and Codex runs it twice, and no binding says how often."""
+    found = parse(host, grouped("Stop", run("same"), run("other"), run("same", timeout=9)))
+    assert [type(entry) for entry in found] == [SpellingOnly, SpellingOnly, Unmodeled]
+    assert found[2] == Unmodeled(Feature.REPEATED_COMMAND, "Stop[0].hooks[2].command")
+
+
+def test_a_command_beside_one_that_no_binding_states_is_not_repeated() -> None:
+    """The first one is lost, so the second one is the only run that is left."""
+    found = parse(CLAUDE, grouped("Stop", run("same", other=1), run("same")))
+    assert [type(entry) for entry in found] == [Unmodeled, SpellingOnly]
 
 
 @pytest.mark.parametrize(

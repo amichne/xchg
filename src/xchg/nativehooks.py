@@ -44,7 +44,7 @@ from xchg.hookformat import Format, timeout
 from xchg.jsonvalue import Rejected, array, dumps, exact, load, member, obj, string, text
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Sequence
+    from collections.abc import Collection, Iterable, Iterator, Sequence
 
     from xchg.hookbinding import Binding, SessionSources
     from xchg.hooktranslate import HookSide
@@ -1027,6 +1027,9 @@ class Feature(StrEnum):
     """The hook is not a command."""
     POWERSHELL = "POWERSHELL"
     NO_COMMAND = "NO_COMMAND"
+    REPEATED_COMMAND = "REPEATED_COMMAND"
+    """A command that stands before it in the same native entry. Claude runs the two once, Codex
+    runs each one, and a binding runs on every host once."""
     ROOT_VARIABLE = "ROOT_VARIABLE"
     """The command names a root variable outside the forms of `hookbinding.Word` for its host."""
     TIMEOUT = "TIMEOUT"
@@ -1183,11 +1186,25 @@ def _commands(raw: JsonObject, event: str, place: _Place, table: Names) -> tuple
     parts: list[Located] = []
     for i, hook in enumerate(hooks):
         alone: JsonObject = {**raw, "hooks": [hook]}
-        entry = _apart(_entry(alone, event, place, table, i))
+        spot = place.under(f".hooks[{i}]").spot
+        read = [
+            part.entry.binding.command for part in parts if not isinstance(part.entry, Unmodeled)
+        ]
+        entry = _once(_apart(_entry(alone, event, place, table, i)), read, spot)
         # The place of a reason about one command has the index of it, so an equal one is about all.
         if not isinstance(entry, Unmodeled) or all(part.entry != entry for part in parts):
-            parts.append(Located(place.under(f".hooks[{i}]").spot, alone, entry))
+            parts.append(Located(spot, alone, entry))
     return tuple(parts)
+
+
+def _once(entry: Entry, before: Collection[Command], spot: str) -> Entry:
+    """The entry, unless its command is one of those before it."""
+    match entry:
+        case Exact() | SpellingOnly() | Respelled():
+            repeated = entry.binding.command in before
+            return Unmodeled(Feature.REPEATED_COMMAND, f"{spot}.command") if repeated else entry
+        case Unmodeled():
+            return entry
 
 
 def _apart(entry: Entry) -> Entry:
