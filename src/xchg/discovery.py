@@ -175,6 +175,11 @@ AGENT_PLUGINS_SCHEMAS = {
 }
 
 
+def copilot_server_file(named: str, files: Container[str]) -> str:
+    """The MCP file that Copilot reads from a plugin whose legacy manifest names `named`."""
+    return COPILOT_MCP if COPILOT_MCP in files else named
+
+
 def copilot_manifest(manifest: JsonObject) -> CopilotManifest:
     schema = manifest.get("$schema")
     if not isinstance(schema, str) or not schema.startswith(AGENT_PLUGINS):

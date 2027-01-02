@@ -20,7 +20,6 @@ from xchg.discovery import (
     COPILOT_DEFAULT_AGENTS,
     COPILOT_HOOKS,
     COPILOT_MANIFEST,
-    COPILOT_MCP,
     AgentsUndecided,
     CopilotAgents,
     CopilotAgentsRefused,
@@ -31,6 +30,7 @@ from xchg.discovery import (
     copilot_agents,
     copilot_manifest,
     copilot_registers,
+    copilot_server_file,
     found,
     with_manifest,
 )
@@ -300,10 +300,11 @@ class Copilot:
         kept = section(plugin.extensions, COPILOT.name, "manifest") or {}
         for component in mcp:
             if copilot_manifest(kept) is CopilotManifest.LEGACY:
-                if component.path != COPILOT_MCP and COPILOT_MCP in payload.files:
+                read = copilot_server_file(component.path, payload.files)
+                if read != component.path:
                     raise Rejected(
                         "STORED_SERVERS",
-                        f"{plugin.name}: Copilot reads {COPILOT_MCP} in place of {component.path}, so "
+                        f"{plugin.name}: Copilot reads {read} in place of {component.path}, so "
                         "the servers that the manifest names do not start",
                     )
                 result["mcpServers"] = "./" + component.path
@@ -609,8 +610,7 @@ def _components(
     servers = manifest.get("mcpServers")
     if isinstance(servers, str) and copilot_manifest(manifest) is CopilotManifest.LEGACY:
         path = relative(servers)
-        # Copilot reads the default file in place of another one that the manifest names.
-        if path == COPILOT_MCP or COPILOT_MCP not in files:
+        if copilot_server_file(path, files) == path:
             consumed.add("mcpServers")
             components.append(Mcp("mcp", path))
     return components
