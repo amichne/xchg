@@ -316,7 +316,7 @@ def test_only_a_host_without_a_listing_is_fetched(job: Job, printed: Read) -> No
 
     def fetch(package: str) -> Fetched:
         asked.append(package)
-        host = next(host for host, pin in PINS.items() if pin.package == package)
+        host = next(host for host in LiveHost if PINS[host].package == package)
         return Fetched(registry(host, BACKPORT))
 
     arguments = ["choose", "--record", str(job.folder / "record.json")]

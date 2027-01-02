@@ -1,11 +1,10 @@
 {
   "version": 1,
   "hooks": {
-    "PreToolUse": [
+    "Stop": [
       {
         "type": "command",
-        "bash": "true",
-        "matcher": "Edit|Write"
+        "bash": "echo stop"
       }
     ]
   }

@@ -76,6 +76,30 @@
       }
     ]
   },
+  "unrecorded": {
+    "pi": [
+      {
+        "event": "SESSION_START",
+        "marker": "first-start"
+      },
+      {
+        "event": "SESSION_START",
+        "marker": "second-start"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "first-tool"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "second-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "second-stop"
+      }
+    ]
+  },
   "differences": [],
   "proves": {
     "codex": [

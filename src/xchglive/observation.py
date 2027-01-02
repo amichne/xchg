@@ -8,22 +8,24 @@ from xchg.hookbinding import Event
 from xchg.hostrecord import LiveHost, Observation, Run
 from xchg.jsonvalue import Rejected, load, obj, text
 from xchg.nativehooks import HookHost, names
+from xchglive.runhost import UnrecordedHost
 
 if TYPE_CHECKING:
     from xchg.jsonvalue import JsonObject
+    from xchglive.runhost import RunHost
 
 LOG_VARIABLE = "XCHG_LIVE_LOG"
 """Each hook of a live case appends one line to the file that this variable names."""
 
 
-def parse_log(host: LiveHost, data: bytes) -> Observation:
+def parse_log(host: RunHost, data: bytes) -> Observation:
     """Read `marker<TAB>payload` lines. The event comes from the payload, so from the host."""
     if data and not data.endswith(b"\n"):
         raise Rejected("UNREADABLE_LOG", f"The last line of the {host} log has no end")
     return Observation(tuple(_run(host, line) for line in data.split(b"\n")[:-1]))
 
 
-def _run(host: LiveHost, line: bytes) -> Run:
+def _run(host: RunHost, line: bytes) -> Run:
     marker, tab, payload = line.partition(b"\t")
     if not tab or not marker:
         raise Rejected("UNREADABLE_LOG", f"A line of the {host} log is not a marker and a payload")
@@ -31,10 +33,10 @@ def _run(host: LiveHost, line: bytes) -> Run:
     return Run(_event(host, obj(load(payload, where), where)), marker.decode(errors="replace"))
 
 
-def _event(host: LiveHost, payload: JsonObject) -> Event:
+def _event(host: RunHost, payload: JsonObject) -> Event:
     if "hook_event_name" in payload:
         native = text(payload["hook_event_name"], "hook_event_name")
-        found = names(HookHost(host.value)).event_of(native)
+        found = names(_names_of(host)).event_of(native)
         if found is not None:
             return found.event
         raise Rejected(
@@ -43,8 +45,17 @@ def _event(host: LiveHost, payload: JsonObject) -> Event:
     match host:
         case LiveHost.COPILOT:
             return _event_by_fields(payload)
-        case LiveHost.CLAUDE | LiveHost.CODEX:
+        case LiveHost.CLAUDE | LiveHost.CODEX | UnrecordedHost.PI:
             raise Rejected("UNKNOWN_EVENT", f"A {host} payload does not name its event")
+
+
+def _names_of(host: RunHost) -> HookHost:
+    """Whose event names the payload has. The extension of xchg sends the ones of Claude on Pi."""
+    match host:
+        case LiveHost():
+            return HookHost(host.value)
+        case UnrecordedHost.PI:
+            return HookHost.CLAUDE
 
 
 def _event_by_fields(payload: JsonObject) -> Event:

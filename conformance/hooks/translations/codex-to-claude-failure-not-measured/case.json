@@ -1,0 +1,17 @@
+{
+  "source": "codex",
+  "target": "claude",
+  "result": "WRITTEN",
+  "outcomes": [
+    {
+      "position": 0,
+      "outcome": "CHANGED",
+      "differences": [
+        {
+          "type": "FAILURE_NOT_MEASURED",
+          "ways": "EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL"
+        }
+      ]
+    }
+  ]
+}

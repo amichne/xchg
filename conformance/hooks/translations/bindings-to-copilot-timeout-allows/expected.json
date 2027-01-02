@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "sleep 10",
+        "timeoutSec": 5,
+        "matcher": "Edit|Write"
+      }
+    ]
+  }
+}
