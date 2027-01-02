@@ -47,7 +47,7 @@ provenance slice, the same tree (now 545 files) also passed `verify`, and
 reprojecting the locked output was byte-identical.
 
 None of this shows that a host loads the output. `bin/live` shows it for the hooks of Claude,
-Codex, and Copilot: see [Live runs](#live-runs). `claude plugin validate` and the discovery of
+Codex, Copilot, and Pi: see [Live runs](#live-runs). `claude plugin validate` and the discovery of
 skills, agents, and MCP servers remain separate evidence.
 
 ## Design
@@ -2778,7 +2778,7 @@ is no component, or that comes from Amp or Pi, stays as a file.
 | Case | Finding or rejection |
 | --- | --- |
 | A hook file with a hook that Pi can serve. A `HOOK_BINDINGS` component has no such finding, because no file changes | `REWRITTEN`, `<path>` |
-| A hook component of either kind without one | `DROPPED`, `<path>` |
+| A hook file without one. For a `HOOK_BINDINGS` component only the next row holds | `DROPPED`, `<path>` |
 | A hook that can do something else on Pi, or that Pi cannot serve | `REWRITTEN` or `DROPPED`, `<path>` with the place of the hook, as for every target |
 | A hook runs before a tool | `UNSUPPORTED`, `xchg/plugin.json`: the children in which it does not run |
 | Two hook components or two instructions have one name, or a name cannot be the name of a file | `DERIVED`, `<path>`, with the name in the data file |
@@ -2828,8 +2828,9 @@ package new, so an extension that someone added there is lost without a finding.
 `subagentOnlyExtensions` stays as it is, so the guard does not run in that child.
 
 Each hook of the data file becomes a `HOOK_BINDINGS` component with the path `hooks/<name>.json`, or with a
-number after the name when the package has a file there. The data file has the components in the order of
-these paths, so a projection back to Pi gives equal bytes. A change of the extension in a later version of
+number after the name when the package has a file there, or stores a skill whose
+facts xchg would read there, as the case `pi-hooks-beside-a-stored-skill` shows. The data file has the components
+in the order of `hooks/<name>.json`, without the number, so a projection back to Pi gives equal bytes. A change of the extension in a later version of
 xchg makes older packages reject. Convert them again from their origin.
 
 **A runtime of the producer.** With `extensions.pi.entrypoint.runtime` the package keeps its `native.ts`,
@@ -2856,9 +2857,9 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 87 | 79 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `UNKNOWN_EVENT` 3 |
-| Codex | 64 | 56 | `EXTRA_FIELD` 7, `UNKNOWN_EVENT` 1 |
-| Copilot | 42 | 40 | `POWERSHELL` 2 |
+| Claude | 88 | 80 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `UNKNOWN_EVENT` 3 |
+| Codex | 65 | 57 | `EXTRA_FIELD` 7, `UNKNOWN_EVENT` 1 |
+| Copilot | 43 | 41 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -2987,6 +2988,9 @@ The files that reject are not in these totals.
 | `pi-extension-basic/expected/codex/.agents/plugins/guard-kit/hooks/context.json` | 4 | 4 | none |
 | `pi-extension-basic/expected/codex/.agents/plugins/guard-kit/hooks/guard.json` | 2 | 2 | none |
 | `pi-extension-basic/expected/copilot/.github/plugin/guard-kit/hooks.json` | 6 | 6 | none |
+| `pi-hooks-beside-a-stored-skill/expected/claude/plugins/kit/hooks/skill-2.json` | 1 | 1 | none |
+| `pi-hooks-beside-a-stored-skill/expected/codex/.agents/plugins/kit/hooks/skill-2.json` | 1 | 1 | none |
+| `pi-hooks-beside-a-stored-skill/expected/copilot/.github/plugin/kit/hooks.json` | 1 | 1 | none |
 
 ### Parts that a translation can leave out
 
@@ -3445,7 +3449,7 @@ no refusal for `PROMPT_SUBMIT` and `STOP`, when the command printed nothing and 
 
 ## Live runs
 
-`bin/live` runs the real binaries of Claude, Codex, and Copilot on the cases in `conformance/live`.
+`bin/live` runs the real binaries of Claude, Codex, Copilot, and Pi on the cases in `conformance/live`.
 It is apart from `bin/check`, because the binaries take about 1 GB. `bin/check` runs the unit tests
 of its pure parts, and holds the differences that each case names to the findings of xchg.
 
@@ -3463,14 +3467,29 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 
 | Case | Origin | Targets | What it proves |
 | --- | --- | --- | --- |
-| `claude-default-file` | Claude | Codex, Copilot | `hooks/hooks.json` beside a `plugin.json` runs on all three |
-| `codex-default-file` | Codex | Claude, Copilot | `hooks/hooks.json` runs on Codex when the manifest names no hook file, and on both targets |
-| `codex-own-file` | Codex | Claude, Copilot | the one file that the manifest names runs, and another stored file does not |
+| `claude-default-file` | Claude | Codex, Copilot, Pi | `hooks/hooks.json` beside a `plugin.json` runs on all four |
+| `codex-default-file` | Codex | Claude, Copilot, Pi | `hooks/hooks.json` runs on Codex when the manifest names no hook file, and on each target |
+| `codex-own-file` | Codex | Claude, Copilot, Pi | the one file that the manifest names runs, and another stored file does not |
 | `codex-own-file-beside-default` | Codex | none, so no peer comparison | a file that the manifest names replaces `hooks/hooks.json` on Codex |
-| `codex-two-files` | Codex | Claude, Copilot | both files of a manifest list run on Codex, and their one document on each target runs each hook once. Two hooks share `SessionStart`, and two share `PreToolUse` |
+| `codex-two-files` | Codex | Claude, Copilot, Pi | both files of a manifest list run on Codex, and their one document on each target runs each hook once. Pi has the hooks of both in one data file. Two hooks share `SessionStart`, and two share `PreToolUse` |
 | `copilot-basic` | Copilot | Claude, Codex | both hooks of the conformance case of this name are dropped, each with its finding, and an added `Stop` hook runs on all three |
 | `copilot-camel-case-event` | Copilot | Claude, Codex | `SessionStart` runs everywhere, and a `DROPPED` finding announces that `preToolUse` does not |
-| `copilot-snake-case-events` | Copilot | Claude, Codex | all four modeled events run on all three |
+| `copilot-snake-case-events` | Copilot | Claude, Codex, Pi | all four modeled events run on all four |
+
+Pi has no hook file: [the extension of xchg](#hooks-and-instructions-in-a-pi-package) runs the hooks of a
+plugin there. So no feature of the host record below fits Pi. A case lists what Pi must run in `unrecorded`,
+beside `expected`, and has no `proves` entry for it. `UnrecordedHost` in `src/xchglive/runhost.py` names such
+a host:
+
+- Both comparisons hold for it. The case can name no difference, so Pi must run what the origin runs.
+- It gives no row. A file of `--report` does not have it, and `--host-version` answers `NO_DRIVER` for Pi.
+  So no check finds a change in the installed files of Pi between two runs.
+- `bin/live` installs the one package that holds every plugin with `pi install`, and starts
+  `pi --offline -na --provider live --model live/fake-model -p`.
+- The extension gives each hook a process group of its own. So a hook can go on when `bin/live` kills a Pi that
+  took longer than its limit of 120 seconds. The hooks of the cases end at once.
+- Three cases have no run on Pi. `codex-own-file-beside-default` has no target, and in the two others a hook is
+  dropped, which a case cannot state for Pi.
 
 Each `case.json` also lists, in `proves`, the features that the case proves on each of its hosts. The set
 is closed: `PlaceFeature` in `src/xchg/hostrecord.py` has each name, and a test fails for one that no
@@ -3498,9 +3517,10 @@ hook ran, or an unexpected one did, every feature that `proves` lists for the ho
 Every host of a case must run at least one hook. Without that rule, a plugin that did not load would
 pass where the case expects nothing.
 
-The cases passed on 2027-01-01 on Linux, and `codex-two-files` on 2027-01-02, with these versions from
-`conformance/live/versions.json`: Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129. They also
-passed in a network namespace with only the loopback interface, so they need no account and no vendor.
+The cases passed on 2027-01-01 on Linux, and `codex-two-files` and the five cases with Pi on 2027-01-02, with these
+versions from `conformance/live/versions.json`: Claude Code 2.1.358, Codex 0.180.0, Copilot CLI 1.0.129, and
+Pi 1.12.0. They also passed in a network namespace with only the loopback interface, so they need no account
+and no vendor.
 
 The `live` workflow starts every command that runs code of a host through `src/sandbox.sh`, each in a
 sandbox of its own. The sandbox has only the loopback interface, so no host can reach a vendor. That
@@ -3575,10 +3595,11 @@ Before each run, a driver calls the binary with `--version`. The call must exit 
 must hold exactly one version: the one that the run asks for. On 2027-01-01 the outputs were
 `2.1.358 (Claude Code)`, `codex-cli 0.180.0`, and `GitHub Copilot CLI 1.0.129.` with a second line that
 says that offline mode is on and names no version. Codex 0.181.0-alpha.34 and Copilot CLI 1.0.130-23
-print the same forms.
+print the same forms. Pi prints `1.12.0` alone.
 
 `bin/live --install` downloads the packages with `npm --ignore-scripts --allow-git=none`, and only npm itself gets the
-proxy variables of the caller. Codex and Copilot have no install script. Claude Code needs its own, which
+proxy variables of the caller. Codex and Copilot have no install script, and the one of `protobufjs`, a
+dependency of Pi, does not run. Claude Code needs its own, which
 puts the binary for the platform in place. npm runs that one script in a second step, and gives it
 `PATH`, a new empty `HOME`, and npm's own variables, without a proxy or a token. The script still runs
 as the user, so it can read each file that the user can read. Then each binary must report its exact
@@ -3613,7 +3634,7 @@ The pinned versions share the hosts directory. Another version has its own direc
 **The report.** `--report FILE` writes one JSON document after the last case. It empties the file as soon
 as it has read the options, so a run that stops leaves an empty file and no older report.
 `src/xchglive/report.py` holds its codec. The document has a `schemaVersion` and one entry for each host
-that ran:
+of the record that ran:
 
 - the host, its exact version, and the protocol of the fake provider;
 - `artifact`: the npm integrity value of each installed package that the host needs, and the SHA-256 of
@@ -3644,7 +3665,7 @@ with `REPORT_WITHOUT_RUN` before a host starts. Also, no row of the host record 
 a run with such a failure can also fail while every entry of its report is `MATCHED`. `--skip-tool-hooks`
 leaves these cases out.
 
-`--identify` with one `--host` prints the `artifact` that a report would have, and starts no host. It does
+`--identify` with one `--host` of the host record prints the `artifact` that a report would have, and starts no host. It does
 not change what a caller may believe: the files are what the install left.
 
 The first run of `codex-default-file` found a defect. Claude completed no hook of the converted tree:
@@ -3677,7 +3698,8 @@ This is what a live run does not show:
 - a file edit, a resumed session, or an event outside the model;
 - a hook of a subagent: a camelCase payload of Copilot names no event, so its fields tell it, and no
   run has measured the fields of a subagent's stop;
-- Amp and Pi, which have no driver yet.
+- Amp, which has no driver yet;
+- on Pi, a hook that blocks, a child of `pi-subagents`, and an instruction.
 
 ### A hook that fails before a tool
 
@@ -4025,6 +4047,8 @@ bin/drift publish --record host-record --transcript codex.json --out host-record
 - `--commit`, `--now`, and `--run` are what each new row says about the job. They come from the caller, and a
   transcript that states others rejects with `WRONG_JOB`. The command runs no Git, so it does not check that
   it is that commit.
+- `--chosen HOST=X.Y.Z` is a version that `choose` printed. Repeat it for another one. A transcript with any
+  other version rejects with `NOT_CHOSEN`, so without the option every version does.
 
 A transcript is one JSON document. `src/xchglive/transcript.py` has its types and its one codec. It has a
 `schemaVersion`, the `host`, the `job` (`commit`, `ranAt`, and `run`), and `candidates` in the order in which
@@ -4054,6 +4078,7 @@ here too. These are new:
 | `ANSWER_NOT_ASKED` | a candidate has more than the judgment asks for |
 | `ANSWER_OUT_OF_ORDER` | the next answer is to another question |
 | `STORED_OUTPUT_MISMATCH` | the record does not have the stored output that the transcript says was read |
+| `NOT_CHOSEN` | it has a version that no `--chosen` names |
 | `HOST_REPEATED` | an earlier transcript is about the same host |
 | `OUTPUT_CHANGED` | a file that the command would write is in the record with other bytes |
 
@@ -4079,8 +4104,48 @@ because the judgment no longer asks for its runs.
 
 The replay proves that the judgment is the one of this commit. It does not prove that a host ran. The command
 trusts the artifact and the reports to be what the run produced, so hostile code in that job could forge both,
-and with them a `CONFIRMED` row. It can also swap two runs of one version. The command does not compare the
-versions with the output of `bin/drift choose` either.
+and with them a `CONFIRMED` row. It can also swap two runs of one version. It can do that only for the
+versions in `--chosen`, which come from a job that starts no host.
+
+**The workflow.** `.github/workflows/host-drift.yml` runs the three commands on `main`, and only a person starts
+it. Its input `versions` has exact versions, and without them the rules of `choose` apply. Its input `publish` is
+off unless the person turns it on. Then the last job shows in its artifact what it would push, and pushes nothing.
+
+| Job | What it may do | What it does |
+| --- | --- | --- |
+| `discover` | read the repository | asks the registry, and fixes the time, the versions, and the commit of the record for the other jobs |
+| `run`, one for each host | read the repository | runs the hosts in sandboxes, and leaves a transcript and a log |
+| `publish` | write to the repository | starts no host. It judges the transcripts again, commits the new files, and pushes to `host-record` |
+
+Code of a host runs only in `run`, so these rules keep it from the record:
+
+- `publish` takes from `run` only the transcripts, and it refuses a version that `discover` did not choose.
+- The commit has new plain files below `v1/runs` and `v1/reports`, and a change of `v1/record.json`. Any other
+  change ends the job with `NOT_THE_RECORD`.
+- There is one push. It names the branch and has no force. No step after the download of the transcripts has the
+  token but this one. It ends with `BRANCH_MOVED` when the branch is not where `discover` found it, and Git
+  refuses it when a new commit comes in between. A later run then starts from the new state. A branch that is
+  deleted or moved back between that check and the push would come back; a rule of the repository prevents both.
+- No job uses a cache, and each action has a full commit hash. A job that can write to the cache of `main` could
+  otherwise put code into `publish`.
+- Foreign text, such as a message about a transcript, is only in the artifacts. GitHub reads the log for commands,
+  so the logs of `discover` and `publish` have codes, counts, and exact versions. The artifacts stay for 90 days.
+
+Code that takes over a job of `run` can still forge the reports about each chosen version, also of another host,
+because the three jobs share the place of the artifacts. A forged report can also say that a chosen version has
+the files of an older one and behaves in another way, and the record then doubts the older one.
+
+The workflow never makes the branch `host-record`. Without it the first job fails, because a new branch would
+hide that the old rows are gone. Two rules of the repository protect what the workflow cannot: `main` changes only
+through a pull request, and `host-record` refuses a force-push and a deletion.
+
+`publish` also runs when a job of `run` failed, and then publishes what the others found. It judges one host after
+the other, so a transcript that is refused holds back no other host. It fails after the push when a transcript was
+refused or did not arrive, when a case is withheld, or when a row contradicts the record. A regression does not
+make it fail, because that is a result.
+
+The steps of `publish` are in `src/publishrecord.sh`, and `tests/test_drift_workflow.py` runs them on a repository
+of its own. It also reads the workflow file and checks the rules above.
 
 **What happens with one of them.** `start` in `src/xchglive/continuity.py` gives the first step, and each
 step takes the result that it asks for and gives the next one. A run of a host covers all its cases, so the
@@ -4159,7 +4224,7 @@ closed set `Unproven`, because no live case can prove it today:
 | --- | --- |
 | `SKILL`, `AGENT`, `COMMAND`, `MCP`, `INSTRUCTION` | a component of this kind, a manifest or entry field that names one, or a file with the name or in a directory of one, whether this host looks there or not |
 | `HOOKS` | the hooks of a host without a driver, which is Pi; an Amp bundle registers none |
-| `HOOK_BINDINGS` | the same as `HOOKS`, where the ingest of such a host gives bindings. None does that yet. On a host with a driver the hook features stand for both kinds |
+| `HOOK_BINDINGS` | the same as `HOOKS`, where the ingest of such a host gives bindings. The one of Pi does. On a host with a driver the hook features stand for both kinds |
 | `HOOK_PART` | a part of a hook file that xchg does not model, such as another event, another matcher, or a prompt hook. Also an event that stands only in a file that the host does not load |
 | `HOOKS_VALUE` | hooks that stand in a manifest or a catalog entry, and a value of `hooks` in a manifest that no case has |
 | `HOOKS_FIXED_PLACE` | the hook file that Copilot loads with an Agent Plugins manifest |
@@ -4673,8 +4738,9 @@ edited tree on purpose, delete its lock.
   `skill.json`, and no native host has loaded a skill directory that holds one. A tool that
   already uses the name `skill.json` for another format conflicts: ingest rejects the file.
 - **Hook semantics.** Between Claude, Codex, and Copilot a projection writes the
-  target's names; see [Projected hook files](#projected-hook-files). From or to Amp or
-  Pi, event names and matchers pass through without validation. The `${PLUGIN_ROOT}`
+  target's names; see [Projected hook files](#projected-hook-files). So does one from or to Pi,
+  except with a runtime of the producer. There, and for Amp, a
+  copied hook file keeps its event names and matchers without validation. The `${PLUGIN_ROOT}`
   variable for Codex and Copilot is taken from Slopsentral's current output, and native
   expansion is unverified, especially inside `.mcp.json`.
 - **Claude custom paths.** Custom `commands`, `agents`, and `skills` paths, and
@@ -4692,8 +4758,8 @@ edited tree on purpose, delete its lock.
   - An agent file of another host gets the header that
     [Facts of an agent](#facts-of-an-agent) describes.
 
-- **Hook translation from or to Amp or Pi.** `hookformat.py` converts the shape of a
-  file. Only command hooks cross between the Claude and Copilot formats. The core
+- **Hook translation for Amp, and for Pi with a runtime of the producer.** `hookformat.py` converts the
+  shape of a file. Only command hooks cross between the Claude and Copilot formats. The core
   fields are the command, matcher, and timeout. Anything else, such as Codex
   `statusMessage` or Copilot `powershell`, is reported as `DROPPED`.
 - **Formatting.** Round trips are equal as JSON, not byte for byte.

@@ -259,7 +259,7 @@ type _Part = LoadedHook | PlaceFeature | Unproven
 
 
 class NoDriver(Enum):
-    """No live run starts the host, so it has no row."""
+    """No live run gives the host a row: none starts Amp, and Pi is not in the record."""
 
     NO_DRIVER = "NO_DRIVER"
 
@@ -1100,7 +1100,7 @@ class Reason(StrEnum):
     """
 
     NO_DRIVER = "NO_DRIVER"
-    """No live run starts the host. It has no row, so no reason about a run comes with this one."""
+    """The host is not in the record. It has no row, so no reason about a run comes with this one."""
     NOT_RUN = "NOT_RUN"
     """A case that could prove a used feature has no row for this exact version."""
     STALE_BASIS = "STALE_BASIS"

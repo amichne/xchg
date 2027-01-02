@@ -1,0 +1,6 @@
+{
+  "name": "kit",
+  "version": "1.0.0",
+  "description": "Hooks beside a stored skill.",
+  "hooks": "./hooks/skill-2.json"
+}

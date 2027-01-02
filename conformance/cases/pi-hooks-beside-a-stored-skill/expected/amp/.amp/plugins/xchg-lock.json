@@ -1,0 +1,18 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "amp",
+  "marketplace": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "path": ".amp/plugins/kit",
+      "files": {
+        "hooks/SKILL.md": "sha256:e1f8f858e768828e72493dd0405f73b885bcc3be989eabc1ef1f22262c55a8f1",
+        "index.js": "sha256:6a9f2fddbc774328e8aec7d2487dbe5a628c369f848b7a26aa9a038f80525539",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0"
+      },
+      "executables": []
+    }
+  ]
+}

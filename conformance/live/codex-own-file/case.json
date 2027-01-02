@@ -64,6 +64,26 @@
       }
     ]
   },
+  "unrecorded": {
+    "pi": [
+      {
+        "event": "SESSION_START",
+        "marker": "own-start"
+      },
+      {
+        "event": "PROMPT_SUBMIT",
+        "marker": "own-prompt"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "own-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "own-stop"
+      }
+    ]
+  },
   "differences": [],
   "proves": {
     "codex": [
