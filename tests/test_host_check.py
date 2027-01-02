@@ -359,7 +359,7 @@ def test_a_host_that_no_run_starts_has_no_driver(
         *(
             (("--host-version", value), "INVALID_HOST_VERSION")
             for value in (
-                "codex=installed",
+                "codex=INSTALLED",
                 "codex=latest",
                 "codex=0.180",
                 "codex=v0.180.0",
@@ -397,7 +397,7 @@ def test_options_that_ask_no_clear_question_are_rejected(
 @pytest.mark.parametrize(
     ("values", "message"),
     [
-        (["codex=installed"], "one exact version"),
+        (["codex=latest"], "one exact version"),
         (["codex=0.180.0", "claude=2.1.358"], "takes one --host-version, for the host of --to"),
     ],
 )
