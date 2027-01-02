@@ -3330,6 +3330,7 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 | `codex-default-file` | Codex | Claude, Copilot | `hooks/hooks.json` runs on Codex when the manifest names no hook file, and on both targets |
 | `codex-own-file` | Codex | Claude, Copilot | the one file that the manifest names runs, and another stored file does not |
 | `codex-own-file-beside-default` | Codex | none, so no peer comparison | a file that the manifest names replaces `hooks/hooks.json` on Codex |
+| `codex-two-files` | Codex | Claude, Copilot | both files of a manifest list run on Codex, and their one document on each target runs each hook once. Two hooks share `SessionStart`, and two share `PreToolUse` |
 | `copilot-basic` | Copilot | Claude, Codex | both hooks of the conformance case of this name are dropped, each with its finding, and an added `Stop` hook runs on all three |
 | `copilot-camel-case-event` | Copilot | Claude, Codex | `SessionStart` runs everywhere, and a `DROPPED` finding announces that `preToolUse` does not |
 | `copilot-snake-case-events` | Copilot | Claude, Codex | all four modeled events run on all three |
@@ -3341,10 +3342,10 @@ stands for its run on the host of the column:
 
 | Feature | The host | Claude | Codex | Copilot |
 | --- | --- | --- | --- | --- |
-| `HOOKS_DEFAULT_PLACE` | runs the file at its default place when the manifest names none | `claude-default-file`, `codex-default-file` | `codex-default-file` | no case |
+| `HOOKS_DEFAULT_PLACE` | runs the file at its default place when the manifest names none | `claude-default-file`, `codex-default-file`, `codex-two-files` | `codex-default-file` | no case |
 | `HOOKS_DEFAULT_PLACE_NAMED` | runs the file at a default place once when the manifest names it | no case | `claude-default-file` | every case with Copilot |
 | `HOOKS_DEFAULT_PLACE_REPLACED` | does not run the file at the default place when the manifest names another one | not a rule of Claude | `codex-own-file-beside-default` | no case |
-| `HOOKS_MANIFEST_FILE` | runs a file that only the manifest leads to | `codex-own-file`, each `copilot-*` case | `codex-own-file`, `codex-own-file-beside-default`, each `copilot-*` case | no case |
+| `HOOKS_MANIFEST_FILE` | runs a file that only the manifest leads to | `codex-own-file`, each `copilot-*` case | `codex-own-file`, `codex-own-file-beside-default`, `codex-two-files`, each `copilot-*` case | no case |
 | `HOOKS_SNAKE_CASE_EVENTS` | runs an entry with the event name of its snake_case payloads, as `PreToolUse` | no second name | no second name | every case with Copilot |
 | `HOOKS_CAMEL_CASE_EVENTS` | runs an entry with the event name of its camelCase payloads, as `preToolUse` | no second name | no second name | `copilot-basic`, `copilot-camel-case-event` |
 
@@ -4053,6 +4054,7 @@ skill. A test holds this table to the cases:
 | claude | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
 | claude | `"./hooks.json"` | `hooks.json` | Stop | `$CLAUDE_PLUGIN_ROOT` |
 | claude | `"./hooks/own.json"` | `hooks/own.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
+| claude | none | `hooks/hooks.json` | SessionStart, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
 | claude | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
 | claude | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${CLAUDE_PLUGIN_ROOT}` |
 | codex | `"./hooks/own.json"` | `hooks/hooks.json`, `hooks/own.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
@@ -4060,8 +4062,10 @@ skill. A test holds this table to the cases:
 | codex | `["./hooks.json"]` | `hooks.json` | SessionStart | `$PLUGIN_ROOT` |
 | codex | `["./hooks.json"]` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | codex | `["./hooks.json"]` | `hooks.json` | Stop | `$PLUGIN_ROOT` |
+| codex | `["./hooks/first.hooks.json", "./hooks/second.hooks.json"]` | `hooks/first.hooks.json`, `hooks/second.hooks.json` | SessionStart, PreToolUse, SessionStart, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | codex | `["./hooks/hooks.json"]` | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 | codex | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
+| copilot | `"./hooks.json"` | `hooks.json` | SessionStart, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, preToolUse | `$PLUGIN_ROOT` |
