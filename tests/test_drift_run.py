@@ -25,6 +25,7 @@ from xchg.hostrecord import (
 from xchg.hostrecordjson import decode_record, encode_record
 from xchg.jsonvalue import JsonObject, dumps, load, obj
 from xchglive import bench, driftcli
+from xchglive.bench import Room
 from xchglive.driftcli import main
 from xchglive.transcript import HostRan, Transcript, decode
 
@@ -138,12 +139,12 @@ def test_each_version_has_its_own_hosts_and_its_own_sandbox(
         "judged": [ONE, TWO],
         "postponed": [],
         "lost": [],
-        "failed": [],
     }
     first, *others = leg.calls("sudo")
     path = os.environ["PATH"]
     sandbox = ["sudo", "-n", "timeout", "--signal=KILL", "600", "sh", str(ROOT / "src/sandbox.sh")]
     assert first[:7] == sandbox
+    assert first[8:10] == [str(leg.folder / "hosts/empty"), str(leg.python)]
     assert first[-4:] == ["nobody", "run", "bin/live", "--help"]
     wanted = [
         [
@@ -159,6 +160,7 @@ def test_each_version_has_its_own_hosts_and_its_own_sandbox(
     ]
     assert others == wanted
     assert all("--ignore-scripts" in call for call in leg.calls("npm"))
+    assert all("--allow-git=none" in call for call in leg.calls("npm"))
     assert len(leg.calls("npm")) == 2
     record = leg.publish()
     assert len(record.rows) == 2 * CASES
@@ -178,43 +180,45 @@ def test_exit_1_with_a_valid_report_is_read(leg: Leg) -> None:
     assert outcomes(leg.publish(), ONE) == {"Concluded"}
 
 
-def test_a_download_that_fails_keeps_what_was_judged_before(
+def test_a_version_that_npm_does_not_get_is_a_try(
     leg: Leg, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Its publisher can name a dependency that does not exist, and it would come first every day."""
     plan = {ONE: ["matched"], THREE: ["matched"], "download fails": [TWO]}
     assert leg.run(ONE, TWO, THREE, plan=plan) == 1
     output = printed(capsys)
     assert output["outcome"] == "INCOMPLETE"
-    assert output["judged"] == [ONE, THREE]
-    assert output["failed"] == [{"version": TWO, "code": "DOWNLOAD_FAILED"}]
-    versions = [each.candidate.release.version.text for each in leg.transcript.tried]
-    assert versions == [ONE, THREE]
+    assert output["judged"] == [ONE, TWO, THREE]
+    assert output["lost"] == [{"version": TWO, "code": "DOWNLOAD_FAILED"}]
+    assert not (leg.folder / "hosts/codex" / TWO).exists()
     record = leg.publish()
     assert outcomes(record, ONE) == outcomes(record, THREE) == {"Concluded"}
-    assert outcomes(record, TWO) == set()
+    assert outcomes(record, TWO) == {"Inconclusive"}
 
 
-def test_a_control_that_cannot_run_stops_the_job(
+def test_a_control_that_npm_no_longer_gets_holds_up_no_other_version(
     leg: Leg, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Without its control the difference of this version means nothing, and it has no try."""
+    """Without its control the difference of this version means nothing, so it is withheld."""
     assert leg.run(OLD.text, plan={OLD.text: ["matched"]}) == 0
     _ = leg.publish()
     leg.again()
-    plan = {ONE: ["differed"], "download fails": [OLD.text]}
+    plan = {ONE: ["differed", "differed"], TWO: ["matched"], "download fails": [OLD.text]}
     _ = capsys.readouterr()
     assert leg.run(ONE, TWO, plan=plan) == 1
     output = printed(capsys)
-    assert output["outcome"] == "STOPPED"
-    assert output["stopped"] == {"version": ONE, "code": "DOWNLOAD_FAILED"}
-    assert (output["judged"], output["postponed"]) == ([], [TWO])
-    assert leg.transcript.tried == ()
+    assert (output["outcome"], output["judged"]) == ("INCOMPLETE", [ONE, TWO])
+    assert output["lost"] == [{"version": OLD.text, "code": "DOWNLOAD_FAILED"}]
+    record = leg.publish()
+    assert outcomes(record, ONE) == {"Withheld"}
+    assert outcomes(record, TWO) == {"Concluded"}
 
 
+@pytest.mark.parametrize("plan", [{TWO: ["the sandbox is gone"]}, {"identify loses it": [TWO]}])
 def test_a_sandbox_that_fails_later_costs_no_try(
-    leg: Leg, capsys: pytest.CaptureFixture[str]
+    plan: dict[str, list[str]], leg: Leg, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    plan = {ONE: ["matched"], TWO: ["the sandbox is gone"]}
+    plan = {ONE: ["matched"], **plan}
     assert leg.run(ONE, TWO, THREE, plan=plan) == 1
     output = printed(capsys)
     assert output["stopped"] == {"version": TWO, "code": "SANDBOX_UNUSABLE"}
@@ -300,23 +304,52 @@ def test_an_install_that_nobody_can_read_is_a_try(
     assert outcomes(leg.publish(), ONE) == {"Inconclusive"}
 
 
+@pytest.mark.parametrize(
+    "room",
+    [
+        [Room(1000, 1000), Room(499, 1000)],
+        [Room(1000, 1000), Room(1000, 499)],
+        [Room(1000, 1000), Room(1000, 1000), Room(499, 1000)],
+        [Room(1000, 1000), Room(1000, 1000), Room(1000, 499)],
+    ],
+    ids=["bytes of the download", "its files", "bytes of the script", "its files too"],
+)
 def test_an_install_that_fills_the_disk_is_removed(
-    leg: Leg, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    room: list[Room], leg: Leg, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    free = iter([1000, 499, 1000, 999])
+    """A full disk, or one without a place for another file, would lose the transcript."""
+    left = iter(room)
 
-    def free_bytes(folder: Path) -> int:
+    def measure(folder: Path) -> Room:
         assert folder.is_dir()
-        return next(free)
+        return next(left, Room(1000, 1000))
 
-    monkeypatch.setattr(bench, "free_bytes", free_bytes)
+    monkeypatch.setattr(bench, "room_at", measure)
     assert leg.run(ONE, TWO, plan={TWO: ["matched"]}) == 1
-    assert printed(capsys)["lost"] == [{"version": ONE, "code": "INSTALL_UNREADABLE"}]
-    assert ["sudo", "-n", "rm", "-rf", "--", str(leg.folder / "hosts/codex" / ONE)] in leg.calls(
-        "sudo"
-    )
+    output = printed(capsys)
+    assert output["judged"] == [ONE, TWO]
+    assert output["lost"] == [{"version": ONE, "code": "INSTALL_UNREADABLE"}]
+    removed = ["sudo", "-n", "rm", "-rf", "--", str(leg.folder / "hosts/codex" / ONE)]
+    assert removed in leg.calls("sudo")
     assert not (leg.folder / "hosts/codex" / ONE).exists()
     assert outcomes(leg.publish(), ONE) == {"Inconclusive"}
+
+
+def test_too_many_versions_stop_before_the_first(
+    leg: Leg, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert leg.run(*(f"1.0.{at}" for at in range(21))) == 2
+    assert "outcome=TOO_MANY_CANDIDATES" in capsys.readouterr().err
+    assert not (leg.folder / "calls").exists()
+
+
+def test_an_old_npm_stops_before_the_first_version(
+    leg: Leg, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The runner is at fault, so no version loses a try."""
+    assert leg.run(ONE, plan={"old npm": []}) == 2
+    assert "outcome=NPM_TOO_OLD" in capsys.readouterr().err
+    assert leg.transcript.tried == ()
 
 
 def test_the_log_has_a_limit_for_each_command(leg: Leg) -> None:

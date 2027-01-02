@@ -3446,22 +3446,24 @@ What can go wrong, and what follows:
 
 | What | The version | The command |
 | --- | --- | --- |
-| a sandbox with `bin/live --help` fails before the first version | nothing is tried | `SANDBOX_UNUSABLE`, exit code 2 |
-| a sandbox fails later, which `bin/live --help` shows after a command that ends in a wrong way | has no try, and no later version starts | `STOPPED` with `SANDBOX_UNUSABLE`, exit code 1 |
-| `npm` does not get a version | has no try | goes on, and ends as `INCOMPLETE`, exit code 1 |
-| `npm` does not get a control | its difference means nothing without the control, so it has no try, and no later version starts | `STOPPED` with `DOWNLOAD_FAILED`, exit code 1 |
-| `--identify` gives no artifact, or `prepare` used more than half of the free disk | never runs, and each case counts as `INCONCLUSIVE` with `FAILED`. That is a try. The bench removes the files that fill the disk | goes on with `INSTALL_UNREADABLE` in `lost`, and ends as `INCOMPLETE`, exit code 1 |
+| npm has no option to refuse a Git dependency, or a sandbox with `bin/live --help` fails, before the first version | nothing is tried | `NPM_TOO_OLD` or `SANDBOX_UNUSABLE`, exit code 2 |
+| a sandbox fails later, which `bin/live --help` shows after a command that ends in a wrong way. That sandbox has no file of a host | has no try, and no later version starts | `STOPPED` with `SANDBOX_UNUSABLE`, exit code 1 |
+| `npm` does not get a version in 600 seconds | never runs, and each case counts as `INCONCLUSIVE` with `FAILED`. That is a try | goes on with `DOWNLOAD_FAILED` in `lost`, and ends as `INCOMPLETE`, exit code 1 |
+| `--identify` gives no artifact, or the version took more than half of the free bytes or files of the disk | as above | goes on with `INSTALL_UNREADABLE` in `lost`, and ends as `INCOMPLETE`, exit code 1 |
+| one of these two happens to a control | has a difference that means nothing without its control, so the case is withheld | the same, and `lost` names the control |
+| the transcript or a directory cannot be written, or a directory cannot be removed | has no try, and no later version starts | `STOPPED` with `TRANSCRIPT_UNWRITABLE`, `HOSTS_UNWRITABLE`, or `HOSTS_NOT_REMOVED`, exit code 1 |
 | `--install prepare` fails | runs all the same, and the run says why it gives no result | goes on |
 | `bin/live` exits with 1 and its report is valid | is judged, because a difference is a result | goes on |
 | a run gives no valid report | each case counts as `INCONCLUSIVE`, with `TIMED_OUT` after 600 seconds and else with `FAILED`. That is a try | goes on, and ends as `INCOMPLETE`, exit code 1 |
 
 A report is valid when it is about this host, version, protocol, and files, has each case once, and has at
 most 48 KiB. Anything else counts as no report. If such a version had no try, it would come first again every
-day, and the versions after it would never run.
+day, and the versions after it would never run. The same holds for a version that npm does not get: its publisher
+can name a dependency that does not exist. So a registry that fails costs a try too, and after three of them only
+a person can start the version again. The bench removes the files of a version that never runs.
 
 Standard output has one JSON document: the `outcome` (`COMPLETE`, `INCOMPLETE`, or `STOPPED`), the versions in
-`judged` and in `postponed`, each run without a report in `lost` with its code, each version that npm did not get
-in `failed`, and for `STOPPED` the version and the code in `stopped`.
+`judged` and in `postponed`, each run without a report in `lost` with its code, and for `STOPPED` the version and the code in `stopped`.
 
 What a host can use up is limited: the log takes 1 MiB of each command, and each of the three places in memory
 where a host can write has at most a quarter of it. The memory and the number of its processes have no limit.

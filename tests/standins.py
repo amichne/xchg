@@ -101,6 +101,8 @@ def prepare(hosts: Path, version: str, plan: dict[str, list[str]]) -> int:
 def identify(hosts: Path, version: str, plan: dict[str, list[str]], command: list[str]) -> int:
     if version in plan.get("identify fails", []):
         return 1
+    if version in plan.get("identify loses it", []):
+        return without_report("the sandbox is gone", hosts.parents[2], 0, plan)
     live = [sys.executable, str(ROOT / "live.py"), "--hosts", str(hosts), *command[1:]]
     return subprocess.run(live, check=False).returncode
 
@@ -147,6 +149,9 @@ def sudo(folder: Path, arguments: list[str], plan: dict[str, list[str]]) -> int:
 def main() -> int:
     folder, name, arguments = Path(sys.argv[1]), sys.argv[2], sys.argv[3:]
     plan: dict[str, list[str]] = json.loads((folder / "plan.json").read_text())
+    if arguments[:2] == ["config", "get"]:
+        print("undefined" if "old npm" in plan else "all")
+        return 0
     with (folder / "calls").open("a") as calls:
         _ = calls.write(json.dumps([name, *arguments]) + "\n")
     if name == "npm":

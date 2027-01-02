@@ -9,7 +9,6 @@ only a limited number of bytes.
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -17,13 +16,14 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from threading import Thread
-from typing import IO, TYPE_CHECKING, ClassVar
+from typing import IO, TYPE_CHECKING
 
 from xchg.hostrecord import Gap, Inconclusive, StopCode, Unidentified, output_path
 from xchg.hostrecordjson import decode_artifact, decode_output
 from xchg.jsonvalue import Rejected, load, obj
 from xchglive import report
 from xchglive.hosts import driver_of
+from xchglive.install import check_npm, tool
 from xchglive.recording import check
 from xchglive.transcript import HostRan, Refusal
 
@@ -38,15 +38,27 @@ ROOT = Path(__file__).resolve().parents[2]
 SECONDS = 600
 """The limit of one command. All cases of one host take about ten seconds."""
 MOST_OUTPUT_BYTES = 48 * 1024
-"""Of a report or an artifact. A real one has about 3 kB. A full transcript has room for 80 of these."""
+"""Of a report or an artifact. A real one has about 3 kB. A transcript has room for a few dozen of these."""
 MOST_LOG_BYTES = 1024 * 1024
 """Of one command. The rest is read and dropped."""
 _RESULTS = (0, 1)
 """How `bin/live` ends when it ran every case. It is 1 for a difference, which is a result."""
 
 
-def free_bytes(folder: Path) -> int:
-    return shutil.disk_usage(folder).free
+@dataclass(frozen=True, slots=True)
+class Room:
+    """What the disk has left. Many small files can use up the second and not the first."""
+
+    bytes: int
+    files: int
+
+    def halved(self, after: Room) -> bool:
+        return after.bytes < self.bytes // 2 or after.files < self.files // 2
+
+
+def room_at(folder: Path) -> Room:
+    disk = os.statvfs(folder)
+    return Room(disk.f_bavail * disk.f_frsize, disk.f_favail)
 
 
 class _Mode(StrEnum):
@@ -59,6 +71,8 @@ class _Mode(StrEnum):
 class NoReport(StrEnum):
     """Why a run has no report, besides the codes of the codec and of the judgment."""
 
+    DOWNLOAD_FAILED = "DOWNLOAD_FAILED"
+    """npm did not get the version. Its publisher can cause that too, so it counts as a run."""
     INSTALL_UNREADABLE = "INSTALL_UNREADABLE"
     """Nobody could say which files the version has, so nothing of it starts."""
     NO_REPORT = "NO_REPORT"
@@ -87,23 +101,16 @@ class Expired:
 
 
 @dataclass(frozen=True, slots=True)
-class Downloaded:
-    """The packages of one version, as npm unpacked them."""
+class NoInstall:
+    """Nothing of the version may start."""
 
-    folder: Path
-
-
-@dataclass(frozen=True, slots=True)
-class NotDownloaded:
-    """The registry or the network is at fault, so the version has no try."""
-
-    code: ClassVar[str] = "DOWNLOAD_FAILED"
-    version: Version
+    gap: Gap
+    code: NoReport
 
 
-@dataclass(frozen=True, slots=True)
-class Unreadable:
-    """The install script left files that no reader gets through, or it filled the disk."""
+_NOT_DOWNLOADED = NoInstall(Gap.PACKAGE_MISSING, NoReport.DOWNLOAD_FAILED)
+_UNREADABLE = NoInstall(Gap.LOCK_UNREADABLE, NoReport.INSTALL_UNREADABLE)
+"""The version left files that no reader gets through, or it filled the disk."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,13 +120,13 @@ class Ready:
     host: LiveHost
     version: Version
     folder: Path
-    files: Artifact | Unreadable
+    files: Artifact | NoInstall
 
     @property
     def artifact(self) -> Artifact:
         match self.files:
-            case Unreadable():
-                return Unidentified(Gap.LOCK_UNREADABLE)
+            case NoInstall(gap):
+                return Unidentified(gap)
             case files:
                 return files
 
@@ -137,14 +144,14 @@ class Places:
     """The checkout of the record branch."""
 
 
-def _identified(output: bytes) -> Artifact | Unreadable:
+def _identified(output: bytes) -> Artifact | NoInstall:
     """Take what `bin/live --identify` printed after it read files of the host."""
     if len(output) > MOST_OUTPUT_BYTES:
-        return Unreadable()
+        return _UNREADABLE
     try:
         return decode_artifact(obj(load(output, "artifact"), "artifact"), "artifact")
     except Rejected:
-        return Unreadable()
+        return _UNREADABLE
 
 
 def _limited(*command: str) -> tuple[str, ...]:
@@ -170,34 +177,21 @@ class HostBench:
         self._places = places
         self._sides = sides
         self._log = log
-        self._folders: dict[Version, Path] = {}
         self._ready: dict[Version, Ready] = {}
         self.lost: list[Lost] = []
 
+    def check_runner(self) -> None:
+        """Find what is wrong with the runner before a version pays for it."""
+        check_npm(tool("npm"), os.environ)
+        self.check_sandbox()
+
     def check_sandbox(self) -> None:
-        """Start a command without a host. If that fails, the runner is at fault and no version."""
-        self._places.hosts.mkdir(parents=True, exist_ok=True)
-        ended = self._sandboxed(_Mode.RUN, self._places.hosts, "--help")
+        """Start a command without a host, where no file of a host is. So no version is at fault."""
+        empty = self._places.hosts / "empty"
+        empty.mkdir(parents=True, exist_ok=True)
+        ended = self._sandboxed(_Mode.RUN, empty, "--help")
         if not isinstance(ended, Ended) or ended.code:
             raise Rejected("SANDBOX_UNUSABLE", "The log says which check of the sandbox failed")
-
-    def download(self, host: LiveHost, version: Version) -> Downloaded | NotDownloaded:
-        """Get the packages into a new directory. No code of them runs."""
-        if version in self._folders:
-            return Downloaded(self._folders[version])
-        folder = self._places.hosts / host.value / version.text
-        try:
-            folder.mkdir(parents=True)
-        except FileExistsError as error:
-            raise Rejected("HOSTS_NOT_EMPTY", f"{folder} is there already") from error
-        live = (sys.executable, str(ROOT / "live.py"), "--hosts", str(folder))
-        named = ("--host", f"{host}={version}")
-        match self._call(_limited(*live, "--install", "download", *named), keep=False):
-            case Ended(0, _):
-                self._folders[version] = folder
-                return Downloaded(folder)
-            case Ended() | Expired():
-                return NotDownloaded(version)
 
     def install(self, release: Published) -> Artifact:
         return self._installed(release.host, release.version).artifact
@@ -205,8 +199,8 @@ class HostBench:
     def run(self, host: LiveHost, version: Version) -> report.HostReport:
         """Run every case. A run without a report that fits counts as one that gave no result."""
         ready = self._installed(host, version)
-        if isinstance(ready.files, Unreadable):
-            return self._without(ready, NoReport.INSTALL_UNREADABLE, StopCode.FAILED)
+        if isinstance(ready.files, NoInstall):
+            return self._without(ready, ready.files.code, StopCode.FAILED)
         named = ("--host", f"{host}={version}")
         ended = self._sandboxed(
             _Mode.RUN, ready.folder, "--skip-tool-hooks", *named, "--report", "-"
@@ -233,28 +227,42 @@ class HostBench:
 
     def _installed(self, host: LiveHost, version: Version) -> Ready:
         if version not in self._ready:
-            match self.download(host, version):
-                case Downloaded(folder):
-                    files = self._prepare(folder, f"{host}={version}")
-                    self._ready[version] = Ready(host, version, folder, files)
-                case NotDownloaded():
-                    raise Rejected(NotDownloaded.code, f"npm did not get {host} {version}")
+            folder = self._places.hosts / host.value / version.text
+            try:
+                folder.mkdir(parents=True)
+            except FileExistsError as error:
+                raise Rejected("HOSTS_NOT_EMPTY", f"{folder} is there already") from error
+            except OSError as error:
+                raise Rejected("HOSTS_UNWRITABLE", f"{folder}: {error.strerror}") from error
+            files = self._install(folder, f"{host}={version}")
+            if isinstance(files, NoInstall):
+                self._remove(folder)
+            self._ready[version] = Ready(host, version, folder, files)
         return self._ready[version]
 
-    def _prepare(self, folder: Path, named: str) -> Artifact | Unreadable:
-        """Run the install script, which can write anything into the directory of its version."""
-        before = free_bytes(folder)
+    def _install(self, folder: Path, named: str) -> Artifact | NoInstall:
+        """Get the packages, run the install script, and ask which files are there.
+
+        The publisher decides how much a package unpacks to, and the script can write anything.
+        """
+        before = room_at(folder)
+        # npm's cache is there too, so it goes away with the version when the command is killed.
+        live = ("env", f"TMPDIR={folder}", sys.executable, str(ROOT / "live.py"))
+        command = _limited(*live, "--hosts", str(folder), "--install", "download", "--host", named)
+        if self._call(command, keep=False) != Ended(0, b""):
+            return _NOT_DOWNLOADED
+        if before.halved(room_at(folder)):
+            return _UNREADABLE
         # If this fails, the run says why: the binary is missing, or it reports another version.
         _ = self._sandboxed(_Mode.PREPARE, folder, "--install", "prepare", "--host", named)
-        if free_bytes(folder) < before // 2:
-            self._remove(folder)
-            return Unreadable()
+        if before.halved(room_at(folder)):
+            return _UNREADABLE
         match self._sandboxed(_Mode.RUN, folder, "--identify", "--host", named):
             case Ended(0, output):
                 return _identified(output)
             case Ended() | Expired():
                 self.check_sandbox()
-                return Unreadable()
+                return _UNREADABLE
 
     def _remove(self, folder: Path) -> None:
         """Give the disk back, or the next versions and the transcript have no place."""

@@ -133,10 +133,7 @@ class Transcript:
     tried: tuple[Tried, ...]
 
     def __post_init__(self) -> None:
-        if len(self.tried) > MOST_CANDIDATES:
-            raise Rejected(
-                Refusal.TOO_MANY_CANDIDATES, f"A transcript has at most {MOST_CANDIDATES} versions"
-            )
+        check_count(len(self.tried))
         hosts = {
             host
             for each in self.tried
@@ -207,6 +204,13 @@ def _shown(at: datetime) -> str:
 def _check_size(size: int) -> None:
     if size > MOST_BYTES:
         raise Rejected(Refusal.TRANSCRIPT_TOO_LARGE, f"A transcript has at most {MOST_BYTES} bytes")
+
+
+def check_count(candidates: int) -> None:
+    if candidates > MOST_CANDIDATES:
+        raise Rejected(
+            Refusal.TOO_MANY_CANDIDATES, f"A transcript has at most {MOST_CANDIDATES} versions"
+        )
 
 
 def read_file(path: Path) -> bytes:

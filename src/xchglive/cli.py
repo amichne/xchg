@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import os
 import resource
-import shutil
 import sys
 import tempfile
 from contextlib import contextmanager, redirect_stdout
@@ -22,7 +21,16 @@ from xchglive.compare import against_expected, against_origin
 from xchglive.directory import Directory
 from xchglive.driver import Installed, Ran, Setup, check_binary, run_host, run_tool_hook
 from xchglive.hosts import driver_of
-from xchglive.install import Step, download, find_download, installs, prepare, read_versions, select
+from xchglive.install import (
+    Step,
+    download,
+    find_download,
+    installs,
+    prepare,
+    read_versions,
+    select,
+    tool,
+)
 from xchglive.livecase import load_cases
 from xchglive.report import CaseRun, HostReport, Report, conclude, encode
 from xchglive.toolhook import (
@@ -98,13 +106,6 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _tool(name: str) -> str:
-    found = shutil.which(name)
-    if found is None:
-        raise Rejected("TOOL_MISSING", f"{name} is not on PATH; install Node.js, which has it")
-    return found
-
-
 def _hosts(argument: str | None) -> Path:
     value = argument or os.environ.get(HOSTS_VARIABLE)
     if not value:
@@ -114,7 +115,7 @@ def _hosts(argument: str | None) -> Path:
 
 @contextmanager
 def _setup() -> Iterator[Setup]:
-    path = f"{Path(_tool('node')).parent}:/usr/bin:/bin"
+    path = f"{Path(tool('node')).parent}:/usr/bin:/bin"
     with tempfile.TemporaryDirectory(prefix="xchg-live-") as scratch:
         yield Setup(Path(scratch).resolve(), path, SECONDS)
 
@@ -239,7 +240,7 @@ def _compare(
 
 
 def _install(step: Step, releases: Mapping[LiveHost, Release], hosts: Path) -> None:
-    npm = _tool("npm")
+    npm = tool("npm")
     wanted = installs(releases)
     match step:
         case Step.ALL | Step.DOWNLOAD:
