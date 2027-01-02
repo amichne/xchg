@@ -1,0 +1,18 @@
+{
+  "name": "live",
+  "owner": {
+    "name": "live"
+  },
+  "metadata": {
+    "pluginRoot": ".github/plugin"
+  },
+  "plugins": [
+    {
+      "name": "notes",
+      "source": "notes",
+      "version": "0.1.0",
+      "description": "Record each hook that the host runs.",
+      "category": "Productivity"
+    }
+  ]
+}

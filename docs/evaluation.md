@@ -2758,7 +2758,8 @@ a category such as `hooks` holds no file. Only a string, or a string in a list, 
 `manifest` or `entry` section counts. A projection never removes a file with a second use. It
 writes the translated `hooks` into it, or an empty object when the target can hold no hook. Every
 other field stays, and no finding calls it dropped. The file is registered as a hook file only when
-a hook is kept. No page that was read says whether a host accepts such other fields in a hook file.
+a hook is kept. No page that was read says whether a host accepts such other fields in a hook file. Runs do:
+Codex starts no hook beside them, so such a file with a hook rejects for Codex. Claude and Copilot start each one.
 
 In the names and values of these other fields, the variable that the source host writes for the
 plugin root becomes the one of the target, with the same `REWRITTEN` finding as in a command. This
@@ -2884,16 +2885,20 @@ These limits apply:
   without a run: a URL counts as refused when its form is not one that Claude took, such as an address in IPv6, a user name,
   or the scheme `ws`, and so does a wrong value in an event that Codex may not know.
 
-  Two gaps are older and still open. Codex starts no hook of a file that has another name beside `hooks` and `description`,
-  such as `mcpServers`, and xchg converts the hooks of such a file. What Copilot does with a refused value had no run, so a
+  Codex also starts no hook of a file that has another name beside `hooks` and `description`. The names `note`, `version`,
+  `$schema`, and `mcpServers` each had a run, and Claude and Copilot start the hooks beside them. So a hook of such a Codex file is
+  `UNMODELED REFUSED_EVENT` too. When another part of a plugin needs fields in a hook file, a projection to Codex rejects with
+  `OUTPUT_CONFLICT`. Another file of the same plugin stays in force: with the case
+  `codex-refused-hook-file`, the hooks of its second file alone ran on Codex, Claude, Copilot, and Pi.
+
+  One gap is older and still open. What Copilot does with a refused value had no run, so a
   Copilot file loses only the hook that has it.
 - `Same` has no finding, although the translator writes its own layout and the target's spelling of
   each matcher.
 - A stored hook file that the source does not register is copied, unless the target would load it.
 
 A test projects every case to both other hosts. The target can read each entry of every hook file
-that stands for a component of the source, except the field of `ir-shared-hook-file` that belongs to
-no hook. Every path that a manifest or a catalog entry names in a path field of its host exists.
+that stands for a component of the source. Every path that a manifest or a catalog entry names in a path field of its host exists.
 When the two hosts have different root variables, no projected hook file or MCP file names the one
 of the source.
 
@@ -3140,7 +3145,7 @@ xchg makes older packages reject. Convert them again from their origin.
 
 **A runtime of the producer.** With `extensions.pi.entrypoint.runtime` the package keeps its `native.ts`,
 which calls that runtime. It has no file of xchg, and its hook files stay. The rule about a hook
-file that the origin does not load does not hold here. Slopsentral has this form until
+file that the origin does not load does not hold here, except that a hook file that Codex refuses stays out. Slopsentral has this form until
 it takes the extension of xchg.
 
 #### MCP servers in a Pi package
@@ -3253,9 +3258,9 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 88 | 78 | `EXTRA_FIELD` 3, `REPEATED_COMMAND` 2, `ROOT_VARIABLE` 2, `UNKNOWN_EVENT` 3 |
-| Codex | 65 | 57 | `EXTRA_FIELD` 7, `UNKNOWN_EVENT` 1 |
-| Copilot | 42 | 40 | `POWERSHELL` 2 |
+| Claude | 95 | 83 | `EXTRA_FIELD` 5, `REPEATED_COMMAND` 2, `ROOT_VARIABLE` 2, `UNKNOWN_EVENT` 3 |
+| Codex | 77 | 61 | `EXTRA_FIELD` 9, `REFUSED_EVENT` 6, `UNKNOWN_EVENT` 1 |
+| Copilot | 45 | 43 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -3279,6 +3284,7 @@ The files that reject are not in these totals.
 | `claude-entry-hooks/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-entry-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-entry-hooks-path-without-json/input/kit/hooks/hooks.json` | 1 | 1 | none |
+| `claude-hooks-beside-servers/input/plugins/kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
 | `claude-hooks-to-pi/expected/claude/plugins/guard-kit/hooks/hooks.json` | 7 | 5 | `REPEATED_COMMAND` 1, `UNKNOWN_EVENT` 1 |
 | `claude-hooks-to-pi/input/plugins/guard-kit/hooks/hooks.json` | 7 | 5 | `REPEATED_COMMAND` 1, `UNKNOWN_EVENT` 1 |
 | `claude-stored-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
@@ -3299,6 +3305,14 @@ The files that reject are not in these totals.
 | `codex-locked/expected/codex/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-locked/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-malformed-hooks/input/.agents/plugins/notes/hooks/session.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
+| `codex-refused-hook-file/expected/claude/plugins/notes/hooks/first.hooks.json` | 3 | 2 | `EXTRA_FIELD` 1 |
+| `codex-refused-hook-file/expected/claude/plugins/notes/hooks/hooks.json` | 3 | 3 | none |
+| `codex-refused-hook-file/expected/codex/.agents/plugins/notes/hooks/first.hooks.json` | 3 | 0 | `EXTRA_FIELD` 1, `REFUSED_EVENT` 2 |
+| `codex-refused-hook-file/expected/codex/.agents/plugins/notes/hooks/second.hooks.json` | 3 | 3 | none |
+| `codex-refused-hook-file/expected/copilot/.github/plugin/notes/hooks/first.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
+| `codex-refused-hook-file/expected/copilot/.github/plugin/notes/hooks.json` | 3 | 3 | none |
+| `codex-refused-hook-file/input/.agents/plugins/notes/hooks/first.hooks.json` | 3 | 0 | `EXTRA_FIELD` 1, `REFUSED_EVENT` 2 |
+| `codex-refused-hook-file/input/.agents/plugins/notes/hooks/second.hooks.json` | 3 | 3 | none |
 | `codex-stored-components/expected/claude/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/expected/codex/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/expected/copilot/.github/plugin/release-kit/hooks.json` | 1 | 1 | none |
@@ -3369,11 +3383,11 @@ The files that reject are not in these totals.
 | `ir-hooks-kept-value-names-another-file/input/kit/hooks/x.json` | 1 | 1 | none |
 | `ir-hooks-stored-default-file/input/kit/hooks/a.json` | 1 | 1 | none |
 | `ir-hooks-stored-default-file/input/kit/hooks/hooks.json` | 1 | 1 | none |
-| `ir-shared-hook-file/expected/claude/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
-| `ir-shared-hook-file/input/.agents/plugins/review-kit/kit.json` | 2 | 1 | `EXTRA_FIELD` 1 |
+| `ir-shared-hook-file/expected/claude/plugins/review-kit/kit.json` | 1 | 0 | `EXTRA_FIELD` 1 |
+| `ir-shared-hook-file/input/.agents/plugins/review-kit/kit.json` | 2 | 0 | `EXTRA_FIELD` 1, `REFUSED_EVENT` 1 |
 | `ir-shared-hook-file-bare-path/expected/claude/plugins/review-kit/kit.json` | 0 | 0 | none |
 | `ir-shared-hook-file-bare-path/input/.agents/plugins/review-kit/kit.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
-| `ir-shared-hook-file-collision/input/.agents/plugins/review-kit/kit.json` | 3 | 1 | `EXTRA_FIELD` 2 |
+| `ir-shared-hook-file-collision/input/.agents/plugins/review-kit/kit.json` | 3 | 0 | `EXTRA_FIELD` 2, `REFUSED_EVENT` 1 |
 | `ir-shared-hook-file-directory/expected/codex/.agents/plugins/review-kit/style/kit.json` | 0 | 0 | none |
 | `ir-shared-hook-file-directory/input/plugins/review-kit/style/kit.json` | 1 | 0 | `UNKNOWN_EVENT` 1 |
 | `ir-stored-claude-manifest/input/source/stored.json` | 1 | 1 | none |

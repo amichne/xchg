@@ -1,0 +1,25 @@
+{
+  "name": "notes",
+  "version": "0.1.0",
+  "description": "Record each hook that the host runs.",
+  "skills": "./skills/",
+  "hooks": [
+    "./hooks/first.hooks.json",
+    "./hooks/second.hooks.json"
+  ],
+  "interface": {
+    "displayName": "Notes",
+    "shortDescription": "Record each hook that the host runs.",
+    "longDescription": "Capture decisions as notes during a session.",
+    "developerName": "Example Maintainers",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "brandColor": "#7C3AED",
+    "defaultPrompt": [
+      "Use Notes for this task."
+    ]
+  }
+}

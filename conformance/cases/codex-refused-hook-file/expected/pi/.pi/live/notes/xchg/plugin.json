@@ -1,0 +1,38 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "notes",
+  "instructions": [],
+  "hooks": [
+    {
+      "name": "second.hooks",
+      "bindings": {
+        "type": "HOOK_BINDINGS",
+        "schemaVersion": 3,
+        "bindings": [
+          {
+            "event": "SESSION_START",
+            "payload": "SNAKE_CASE",
+            "sources": {
+              "type": "EVERY"
+            },
+            "command": "\"$XCHG_PLUGIN_ROOT/hooks/record.sh\" second-start"
+          },
+          {
+            "event": "PRE_TOOL",
+            "payload": "SNAKE_CASE",
+            "tool": "SHELL",
+            "command": "\"$XCHG_PLUGIN_ROOT/hooks/record.sh\" second-tool"
+          },
+          {
+            "event": "STOP",
+            "payload": "SNAKE_CASE",
+            "command": "\"$XCHG_PLUGIN_ROOT/hooks/record.sh\" second-stop"
+          }
+        ]
+      }
+    }
+  ],
+  "mcp": []
+}

@@ -1,0 +1,26 @@
+{
+  "note": "Codex knows no such name.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$PLUGIN_ROOT/hooks/record.sh\" first-start"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$PLUGIN_ROOT/hooks/record.sh\" first-tool"
+          }
+        ]
+      }
+    ]
+  }
+}

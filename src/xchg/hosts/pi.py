@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
-from xchg import agentfile, hookformat, mcpservers, piextension, pisubagents
+from xchg import agentfile, codexshape, hookformat, mcpservers, piextension, pisubagents
 from xchg.agentfile import Instructions, NoInstructions
 from xchg.claudehooks import NoManifest
 from xchg.discovery import CLAUDE_MCP, PACKAGE, PI_DATA, PI_EXTENSION, HostName, Named, steps_back
@@ -136,6 +136,13 @@ _ADAPTER = "import.meta.url)), "
 
 def _ignore(_subject: str, _detail: str) -> None:
     return None
+
+
+def _refused_by_codex(plugin: Plugin, hooks: Hooks, files: dict[str, File]) -> bool:
+    where = f"{plugin.name}: {hooks.path}"
+    return codexshape.refuses(
+        obj(load(component_file(files, hooks, plugin.name).data, where), where)
+    )
 
 
 def _hook_entries(
@@ -658,11 +665,14 @@ class Pi:
             raise Rejected("MISSING_COMPONENT", f"{plugin.name}: Pi runtime {runtime} is missing")
         registered: list[Hooks] = []
         for hook in plugin.of(Hooks):
-            if hook.path == f"hooks/{hook.name}.hooks.json":
-                registered.append(hook)
-            else:
+            if hook.path != f"hooks/{hook.name}.hooks.json":
                 reason = "The Pi runtime registers only hooks/<name>.hooks.json"
                 build.note(plugin.name, Code.REFERENCE_ONLY, hook.path, reason)
+            elif build.market.origin == HostName.CODEX and _refused_by_codex(plugin, hook, files):
+                reason = "Codex starts no hook of this file, because it refuses a value of the file"
+                build.note(plugin.name, Code.DROPPED, hook.path, reason)
+            else:
+                registered.append(hook)
         for hooks in plugin.of(HookBindings):
             build.lose_bindings(
                 plugin, hooks, "the runtime of extensions.pi.entrypoint runs only hook files"

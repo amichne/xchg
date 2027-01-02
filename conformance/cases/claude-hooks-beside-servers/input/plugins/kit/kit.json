@@ -1,0 +1,22 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo stop"
+          }
+        ]
+      }
+    ]
+  },
+  "mcpServers": {
+    "index": {
+      "command": "npx",
+      "args": [
+        "example"
+      ]
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "live",
+  "owner": {
+    "name": "live"
+  },
+  "plugins": [
+    {
+      "name": "notes",
+      "source": "./plugins/notes",
+      "description": "Record each hook that the host runs.",
+      "category": "Productivity"
+    }
+  ]
+}
