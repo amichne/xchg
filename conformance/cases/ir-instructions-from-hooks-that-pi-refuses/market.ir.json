@@ -1,0 +1,56 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 9,
+  "origin": "copilot",
+  "name": "workshop",
+  "plugins": [
+    {
+      "name": "craft",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "description": "Keep each plan short.",
+      "components": [
+        {
+          "kind": "INSTRUCTION",
+          "name": "style",
+          "path": "instructions/style.md",
+          "source": "source/style.md"
+        },
+        {
+          "kind": "HOOK_BINDINGS",
+          "name": "load",
+          "path": "hooks/load.hooks.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "SESSION_START",
+                "payload": "CAMEL_CASE",
+                "sources": {
+                  "type": "EVERY"
+                },
+                "command": "sh \"$XCHG_PLUGIN_ROOT/hooks/load.sh\""
+              }
+            ]
+          }
+        }
+      ],
+      "files": [
+        {
+          "path": "hooks/load.sh",
+          "source": "source/load.sh"
+        }
+      ],
+      "extensions": {
+        "pi": {
+          "entrypoint": {
+            "instructions": "FROM_HOOKS"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -706,14 +706,15 @@ class _ProducerRuntime:
 def _stated_entry(plugin: Plugin) -> _ProducerRuntime | _Delivery:
     """What a producer states in `extensions.pi.entrypoint`, or the default of xchg."""
     options = section(plugin.extensions, "pi", "entrypoint") or {}
-    runtime = options.get(RUNTIME)
-    produced = _ProducerRuntime(relative(runtime)) if isinstance(runtime, str) else None
     if INSTRUCTIONS not in options:
-        return _Delivery.EXTENSION if produced is None else produced
+        runtime = options.get(RUNTIME)
+        return (
+            _ProducerRuntime(relative(runtime)) if isinstance(runtime, str) else _Delivery.EXTENSION
+        )
     where = f"{plugin.name}: extensions.pi.entrypoint.{INSTRUCTIONS}"
     if options[INSTRUCTIONS] != _Delivery.FROM_HOOKS.value:
         raise Rejected("INVALID_EXTENSION", f"{where} must be {_Delivery.FROM_HOOKS.value!r}")
-    if produced is not None:
+    if RUNTIME in options:
         raise Rejected("INVALID_EXTENSION", f"{where} has no effect beside {RUNTIME!r}")
     return _Delivery.FROM_HOOKS
 
