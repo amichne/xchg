@@ -9,7 +9,8 @@
       "env": {
         "INDEX_MODE": "!fast",
         "INDEX_PRICE": "$5"
-      }
+      },
+      "cwd": "."
     },
     "tracker": {
       "type": "http",

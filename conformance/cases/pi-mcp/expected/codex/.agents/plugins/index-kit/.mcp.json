@@ -1,5 +1,17 @@
 {
   "mcpServers": {
+    "review-index": {
+      "command": "./bin/index-server",
+      "args": [
+        "--data=./data",
+        "$HOME"
+      ],
+      "env": {
+        "INDEX_MODE": "!fast",
+        "INDEX_PRICE": "$5"
+      },
+      "cwd": "."
+    },
     "tracker": {
       "url": "https://example.com/mcp",
       "http_headers": {

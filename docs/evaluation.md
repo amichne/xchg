@@ -3163,23 +3163,30 @@ when that changes it, or when it was executable. When Pi gets none of them, the 
 conversion starts none either. Ingest compares it with the data file. The root variable in it is
 `${PLUGIN_ROOT}`.
 
-A conversion from the package writes the file again with the fields that the target reads, and a server that the target
-cannot start in the same way is `DROPPED`:
+A conversion from the package to Claude, Codex, or Copilot writes the file with the rules of [MCP servers](#mcp-servers), as
+from each other host. `mcpservers.package` reads the file, and `hostservers.write` states each server:
 
-| In the package | For Claude | For Codex |
-| --- | --- | --- |
-| `${PLUGIN_ROOT}` in a text | `${CLAUDE_PLUGIN_ROOT}` | the server is dropped, because Codex expands nothing there |
-| `cwd` | the server is dropped, because Claude ignores the field | relative to the plugin, such as `.` or `./bin` |
-| `headers` | `headers` | `http_headers` |
-| `$NAME` in `command` or `args`, which a shell there can read | the server is dropped for `XCHG_PLUGIN_ROOT` and `PLUGIN_ROOT` | the server is dropped, except for `HOME`, `PATH`, `PWD` and `TMPDIR` |
+| In the package | For Claude | For Codex | For Copilot |
+| --- | --- | --- | --- |
+| `${PLUGIN_ROOT}` in a text | `${CLAUDE_PLUGIN_ROOT}` | a path from the directory where the server starts, which is then in the plugin. In the middle of a name, the server is dropped | `${PLUGIN_ROOT}` |
+| `cwd` in the plugin | `sh` goes to the directory and then starts the server | relative to the plugin, such as `.` or `./bin` | below `${PLUGIN_ROOT}` |
+| no `cwd` | no `cwd` | no `cwd`, but `.` for a server with the root in a text | `.`, the directory of the session |
+| `headers` | `headers` | `http_headers` | `headers` |
+| The name of a variable in `command` or `args` that only Pi or only the target sets, such as `$CLAUDE_MODEL`, or `PLUGIN_ROOT` also without a `$`, and that `env` does not state | the server is dropped | the server is dropped | the server is dropped |
+| `$PLUGIN_ROOT` in `env` or a header. In a URL, the server is dropped in place of the part | that part is dropped | that part is dropped | a copy, because Copilot sets it |
+| `$TOKEN` in a text, a variable of the session | a shell there gets it | the finding says that Codex passes only a few variables | Copilot puts the value there, and a finding says so |
 
-A server of Codex 0.180.0 had only `HOME`, `PATH`, `PWD` and `TMPDIR` in its environment. A program that reads a variable of
-the plugin in its own code does not say so in the file, so xchg cannot report it. A name that `env` of the server states is
-the same on each host. Pi refuses the names of its own variables there. A variable of the session counts only with the `$`.
+A server of Codex 0.180.0 had only `HOME`, `PATH`, `PWD` and `TMPDIR` in its environment, and the variables that `env_vars`
+names. Pi passes its whole environment, and the package has no such list. So a server that needs one more variable
+starts without it on Codex. A program that reads a variable in its own code does not say so in the file. A name that `env`
+of the server states is the same on each host. Pi refuses the names of its own variables there.
 
-The table below has the facts for each row. For Copilot and Amp the file only gets the root variable of the target.
-Copilot then starts its servers, also those that start in another way than on Pi. Among Claude, Codex, and Copilot,
-[MCP servers](#mcp-servers) has the rules.
+On 2027-01-02 the packages that xchg made from the live cases `codex-mcp-servers` and `copilot-mcp-servers` went on to Claude
+2.1.358, Codex 0.180.0, and Copilot 1.0.129. Each server started in the same directory and with the same data as on its
+first host. On Codex this needed `"env_vars": ["XCHG_LIVE_LOG"]` by hand in each server, because the program writes to the
+file that this variable names. Without it, the run on Codex failed.
+
+For Amp the file only gets the root variable of the target.
 
 A file stays `REFERENCE_ONLY` with a reason in these cases, and Pi starts none of its servers:
 

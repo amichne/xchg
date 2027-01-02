@@ -264,6 +264,13 @@ LOST: dict[str, tuple[HookHost, HookHost, JsonObject, JsonObject, str]] = {
         {"command": "s"},
         "only Codex sets CODEX_HOME",
     ),
+    "a variable that only Claude sets, as the text of a header": (
+        CLAUDE,
+        COPILOT,
+        {"type": "http", "url": "https://a.example", "headers": {"X": "$CLAUDE_CODE_X"}},
+        {"type": "http", "url": "https://a.example"},
+        "only Claude sets CLAUDE_CODE_X",
+    ),
     "the URL beside a command": (
         CLAUDE,
         COPILOT,
@@ -291,6 +298,16 @@ def test_a_part_that_the_target_cannot_state_is_named(name: str) -> None:
 
 
 OUT: dict[str, tuple[HookHost, HookHost, Json, str]] = {
+    "a variable of Claude that its environment states too": (
+        CLAUDE,
+        CODEX,
+        {
+            "command": "sh",
+            "args": ["-c", "cd $CLAUDE_PROJECT_DIR"],
+            "env": {"CLAUDE_PROJECT_DIR": "${CLAUDE_PROJECT_DIR}"},
+        },
+        "only Claude sets CLAUDE_PROJECT_DIR",
+    ),
     "a directory of the user": (CODEX, CLAUDE, {"command": "s", "cwd": "~/x"}, "cwd ~/x"),
     "a transport of Claude that xchg does not model": (
         CLAUDE,

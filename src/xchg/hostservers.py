@@ -12,9 +12,9 @@ import re
 import shlex
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
-from xchg.discovery import CopilotDefault
+from xchg.discovery import CopilotDefault, HostName
 from xchg.jsonvalue import (
     Json,
     JsonObject,
@@ -30,9 +30,12 @@ from xchg.nativehooks import HookHost
 from xchg.weburl import Verdict, check
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
 
 SERVERS = "mcpServers"
+
+type Origin = HookHost | Literal[HostName.PI]
+"""Where a server comes from. `mcpservers` reads the file of a Pi package."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,12 +227,26 @@ def _roots(host: HookHost) -> tuple[str, ...]:
             return ("PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT", _CLAUDE_ROOT)
 
 
-def sets(host: HookHost, name: str) -> bool:
+OF_PI = frozenset({"XCHG_PLUGIN_ROOT", "PLUGIN_ROOT", _CLAUDE_ROOT, "CLAUDE_PROJECT_DIR"})
+"""The variables that the extension of a Pi package sets for a server."""
+_OF_A_PLUGIN = re.compile(
+    rf"(?<!\w)(?:{'|'.join(sorted(OF_PI))}|COPILOT_PLUGIN_ROOT|CLAUDE_PLUGIN_DATA"
+    r"|CLAUDE_PLUGIN_OPTION_\w+)(?![\w=])",
+    re.ASCII,
+)
+"""A variable of a plugin by its name alone, as in `printenv PLUGIN_ROOT`. `=` gives it a value."""
+
+
+def sets(host: Origin, name: str) -> bool:
     """Whether the host itself sets a variable, so another host has no value for it."""
-    return name in _roots(host) or name.startswith(f"{host.name}_")
+    match host:
+        case HostName.PI:
+            return name in OF_PI
+        case HookHost():
+            return name in _roots(host) or name.startswith(f"{host.name}_")
 
 
-def _shown(host: HookHost) -> str:
+def _shown(host: Origin) -> str:
     return host.value.capitalize()
 
 
@@ -243,7 +260,7 @@ def read(host: HookHost, data: bytes, where: str) -> ServerFile | NoServerFile:
     """
     try:
         raw = obj(load(data, where), where)
-        unwrapped = frozenset[str]() if SERVERS in raw else _unwrapped(raw)
+        unwrapped = frozenset[str]() if SERVERS in raw else unwrapped_names(raw)
         named = (
             obj(raw[SERVERS], f"{where}.{SERVERS}")
             if SERVERS in raw
@@ -267,7 +284,7 @@ def copilot_default(data: bytes, where: str) -> CopilotDefault:
             return CopilotDefault.SKIPPED if wrong else CopilotDefault.READ
 
 
-def _unwrapped(raw: JsonObject) -> frozenset[str]:
+def unwrapped_names(raw: JsonObject) -> frozenset[str]:
     """The names of the servers in a file without the field `mcpServers`."""
     return frozenset(
         name
@@ -639,7 +656,7 @@ def _unquoted(path: str) -> str:
 # Writing
 
 
-def passes(origin: HookHost, target: HookHost, entries: JsonObject) -> tuple[str, ...]:
+def passes(origin: Origin, target: HookHost, entries: JsonObject) -> tuple[str, ...]:
     """What the target does with the variables of the servers that it starts from these entries."""
     match target:
         case HookHost.CLAUDE | HookHost.COPILOT:
@@ -677,7 +694,7 @@ class _Said:
 class _Route:
     """The two hosts, and the directory of the plugin where the target starts the server."""
 
-    origin: HookHost
+    origin: Origin
     target: HookHost
     start: InPlugin | None = None
 
@@ -767,8 +784,22 @@ class _Route:
                 return only
         return literal
 
+    def read(self, word: Text, own: Collection[str]) -> LeftOut | None:
+        """Why a word of a server from Pi can name a variable with another value on the target.
 
-def write(origin: HookHost, target: HookHost, server: Entry) -> Written | LeftOut:
+        `own` has the variables that the server itself states.
+        """
+        if self.origin is not HostName.PI:
+            return None
+        for literal in (part for part in word if isinstance(part, str)):
+            for name in (*_NAMED.findall(literal), *_OF_A_PLUGIN.findall(literal)):
+                if name not in own and sets(self.origin, name) != sets(self.target, name):
+                    one = self.origin if sets(self.origin, name) else self.target
+                    return LeftOut(f"only {_shown(one)} sets {name}")
+        return None
+
+
+def write(origin: Origin, target: HookHost, server: Entry) -> Written | LeftOut:
     """A server of `origin` in the form of another host."""
     if isinstance(server, Unstarted | Undecided | PassedOver):
         return LeftOut(server.reason)
@@ -835,22 +866,24 @@ _RELATIVE = (
 )
 
 
-def _write_process(origin: HookHost, target: HookHost, run: Process) -> Written | LeftOut:
+def _write_process(origin: Origin, target: HookHost, run: Process) -> Written | LeftOut:
     if isinstance(run.directory, Elsewhere):
         return LeftOut(f"its cwd {run.directory.spelled} is not in the plugin")
     if isinstance(run.directory, InPlugin) and _expanded(target).search(run.directory.path):
         return LeftOut(f"{_shown(target)} replaces a variable in its cwd {run.directory.path}")
     directory, differs = _start(target, run, run.directory)
     changed = list(differs)
-    route = _Route(origin, target, directory if isinstance(directory, InPlugin) else None)
+    start = directory if isinstance(directory, InPlugin) else None
+    route = _Route(origin, target, start)
     words = _shell(target, directory)
+    env = _write_env(route, run)
+    own = obj(env.entry.get("env", {}), "env").keys()
     for value in (run.command, *run.args):
-        said = route.say(value)
+        said = route.read(value, own) or route.say(value)
         if isinstance(said, LeftOut):
             return said
         words.append(said.text)
         changed += said.changed
-    env = _write_env(route, run)
     command, *args = words
     entry: JsonObject = {"command": command}
     if args:
@@ -925,7 +958,7 @@ def _by_name(target: HookHost) -> bool:
             return True
 
 
-def _write_remote(origin: HookHost, target: HookHost, run: Remote) -> Written | LeftOut:
+def _write_remote(origin: Origin, target: HookHost, run: Remote) -> Written | LeftOut:
     route = _Route(origin, target)
     url = route.say(run.url)
     if isinstance(url, LeftOut):
