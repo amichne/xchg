@@ -251,6 +251,14 @@ def _publish_options(publish: argparse.ArgumentParser) -> None:
         help="What a job did with one host. Repeat it for another host",
     )
     _ = publish.add_argument(
+        "--chosen",
+        action="append",
+        default=[],
+        metavar="HOST=X.Y.Z",
+        help="A version that `choose` printed. Repeat it for another one. A transcript with any "
+        "other version is refused",
+    )
+    _ = publish.add_argument(
         "--out",
         required=True,
         metavar="DIR",
@@ -273,12 +281,17 @@ def _host(name: str) -> LiveHost:
     return LiveHost(name)
 
 
-def _request(arguments: Iterable[str]) -> Request:
+def _versions(arguments: Iterable[str]) -> dict[LiveHost, tuple[Version, ...]]:
     found: dict[LiveHost, tuple[Version, ...]] = {}
     for argument in arguments:
         name, _, version = argument.partition("=")
         host = _host(name)
         found[host] = (*found.get(host, ()), Version(version))
+    return found
+
+
+def _request(arguments: Iterable[str]) -> Request:
+    found = _versions(arguments)
     return Requested(found) if found else Scheduled()
 
 
@@ -408,6 +421,7 @@ class _Published(StrEnum):
 
 class _Conflict(StrEnum):
     HOST_REPEATED = "HOST_REPEATED"
+    NOT_CHOSEN = "NOT_CHOSEN"
     OUTPUT_CHANGED = "OUTPUT_CHANGED"
 
 
@@ -438,7 +452,12 @@ def _received(path: Path) -> Transcript | Refused:
         raise Rejected("TRANSCRIPT_UNREADABLE", f"{path}: {error.strerror}") from error
 
 
-def _publication(paths: Iterable[Path], checkout: Path, job: Job) -> Publication | Refused:
+def _publication(
+    paths: Iterable[Path],
+    chosen: Mapping[LiveHost, tuple[Version, ...]],
+    checkout: Path,
+    job: Job,
+) -> Publication | Refused:
     """Judge every transcript on the rows of those before it. This writes nothing."""
     held = record = _record(checkout / RECORD)
     sides = _sides()
@@ -453,6 +472,10 @@ def _publication(paths: Iterable[Path], checkout: Path, job: Job) -> Publication
         if received.host in {each.transcript.host for each in told}:
             repeated = f"{received.host} has a transcript already"
             return Refused(path, Rejected(_Conflict.HOST_REPEATED, repeated))
+        for each in received.tried:
+            if each.candidate.release.version not in chosen.get(received.host, ()):
+                other = f"{received.host} {each.candidate.release.version} is no --chosen version"
+                return Refused(path, Rejected(_Conflict.NOT_CHOSEN, other))
         try:
             judged = transcript.replay(
                 record, received, sides, job, lambda each: _stored(checkout / output_path(each))
@@ -548,7 +571,8 @@ def _told_json(told: Told) -> JsonObject:
 def _publish(args: argparse.Namespace) -> Publication | Refused:
     job = Job(Commit(args.commit), Instant(args.now), ActionsRun(args.run))
     checkout, out = Path(args.record).resolve(), Path(args.out).resolve()
-    publication = _publication(map(Path, args.transcript), checkout, job)
+    chosen = _versions(args.chosen)
+    publication = _publication(map(Path, args.transcript), chosen, checkout, job)
     match publication:
         case Publication(files=files):
             _check_out(out, checkout, files)

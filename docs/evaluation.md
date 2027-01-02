@@ -4023,6 +4023,8 @@ bin/drift publish --record host-record --transcript codex.json --out host-record
 - `--commit`, `--now`, and `--run` are what each new row says about the job. They come from the caller, and a
   transcript that states others rejects with `WRONG_JOB`. The command runs no Git, so it does not check that
   it is that commit.
+- `--chosen HOST=X.Y.Z` is a version that `choose` printed. Repeat it for another one. A transcript with any
+  other version rejects with `NOT_CHOSEN`, so without the option every version does.
 
 A transcript is one JSON document. `src/xchglive/transcript.py` has its types and its one codec. It has a
 `schemaVersion`, the `host`, the `job` (`commit`, `ranAt`, and `run`), and `candidates` in the order in which
@@ -4052,6 +4054,7 @@ here too. These are new:
 | `ANSWER_NOT_ASKED` | a candidate has more than the judgment asks for |
 | `ANSWER_OUT_OF_ORDER` | the next answer is to another question |
 | `STORED_OUTPUT_MISMATCH` | the record does not have the stored output that the transcript says was read |
+| `NOT_CHOSEN` | it has a version that no `--chosen` names |
 | `HOST_REPEATED` | an earlier transcript is about the same host |
 | `OUTPUT_CHANGED` | a file that the command would write is in the record with other bytes |
 
@@ -4077,8 +4080,48 @@ because the judgment no longer asks for its runs.
 
 The replay proves that the judgment is the one of this commit. It does not prove that a host ran. The command
 trusts the artifact and the reports to be what the run produced, so hostile code in that job could forge both,
-and with them a `CONFIRMED` row. It can also swap two runs of one version. The command does not compare the
-versions with the output of `bin/drift choose` either.
+and with them a `CONFIRMED` row. It can also swap two runs of one version. It can do that only for the
+versions in `--chosen`, which come from a job that starts no host.
+
+**The workflow.** `.github/workflows/host-drift.yml` runs the three commands on `main`, and only a person starts
+it. Its input `versions` has exact versions, and without them the rules of `choose` apply. Its input `publish` is
+off unless the person turns it on. Then the last job shows in its artifact what it would push, and pushes nothing.
+
+| Job | What it may do | What it does |
+| --- | --- | --- |
+| `discover` | read the repository | asks the registry, and fixes the time, the versions, and the commit of the record for the other jobs |
+| `run`, one for each host | read the repository | runs the hosts in sandboxes, and leaves a transcript and a log |
+| `publish` | write to the repository | starts no host. It judges the transcripts again, commits the new files, and pushes to `host-record` |
+
+Code of a host runs only in `run`, so these rules keep it from the record:
+
+- `publish` takes from `run` only the transcripts, and it refuses a version that `discover` did not choose.
+- The commit has new plain files below `v1/runs` and `v1/reports`, and a change of `v1/record.json`. Any other
+  change ends the job with `NOT_THE_RECORD`.
+- There is one push. It names the branch and has no force. No step after the download of the transcripts has the
+  token but this one. It ends with `BRANCH_MOVED` when the branch is not where `discover` found it, and Git
+  refuses it when a new commit comes in between. A later run then starts from the new state. A branch that is
+  deleted or moved back between that check and the push would come back; a rule of the repository prevents both.
+- No job uses a cache, and each action has a full commit hash. A job that can write to the cache of `main` could
+  otherwise put code into `publish`.
+- Foreign text, such as a message about a transcript, is only in the artifacts. GitHub reads the log for commands,
+  so the logs of `discover` and `publish` have codes, counts, and exact versions. The artifacts stay for 90 days.
+
+Code that takes over a job of `run` can still forge the reports about each chosen version, also of another host,
+because the three jobs share the place of the artifacts. A forged report can also say that a chosen version has
+the files of an older one and behaves in another way, and the record then doubts the older one.
+
+The workflow never makes the branch `host-record`. Without it the first job fails, because a new branch would
+hide that the old rows are gone. Two rules of the repository protect what the workflow cannot: `main` changes only
+through a pull request, and `host-record` refuses a force-push and a deletion.
+
+`publish` also runs when a job of `run` failed, and then publishes what the others found. It judges one host after
+the other, so a transcript that is refused holds back no other host. It fails after the push when a transcript was
+refused or did not arrive, when a case is withheld, or when a row contradicts the record. A regression does not
+make it fail, because that is a result.
+
+The steps of `publish` are in `src/publishrecord.sh`, and `tests/test_drift_workflow.py` runs them on a repository
+of its own. It also reads the workflow file and checks the rules above.
 
 **What happens with one of them.** `start` in `src/xchglive/continuity.py` gives the first step, and each
 step takes the result that it asks for and gives the next one. A run of a host covers all its cases, so the
