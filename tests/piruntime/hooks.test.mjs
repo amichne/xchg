@@ -158,32 +158,56 @@ test("a command gets the directories of the plugin and the session (552, 860)", 
   const lines = [root, root, root, work, work, "__proto__=kept"];
   assert.deepEqual(did.sent, [
     {
-      message: { customType: "xchg-hook-context", content: lines.join("\n"), display: false },
+      message: {
+        ...{ customType: "xchg-hook-context", content: lines.join("\n"), display: false },
+        details: { start: "craft" },
+      },
       options: { triggerTurn: false },
     },
   ]);
 });
 
-const held = (customType, content) => ({ role: "custom", customType, content, display: false });
-for (const [name, messages, sends] of [
-  ["holds the text", [held("xchg-hook-context", "note")], 0],
-  ["holds another text", [held("xchg-hook-context", "note of an earlier file")], 1],
-  ["holds the text from another extension", [held("other", "note")], 1],
-  ["holds the text as a message of the user", [{ role: "user", content: "note" }], 1],
-  ["holds nothing", [], 1],
-]) {
-  for (const source of ["session_start resume", "session_start fork", "session_compact"]) {
-    test(`${source} adds ${sends} text to a session that ${name}`, async (t) => {
-      const hooks = [script("printf note")];
-      const { did, replay } = await plugin(t, "SESSION_START", hooks, { messages });
-      await replay(event(source));
-      assert.deepEqual(
-        did.sent.map(({ message }) => message.content),
-        Array(sends).fill("note"),
-      );
-      assert.deepEqual(did.shown, []);
-    });
+const again = ["session_start resume", "session_start fork", "session_compact"];
+for (const source of again) {
+  test(`${source} adds a text that the session does not hold, and not a second time`, async (t) => {
+    const host = await plugin(t, "SESSION_START", [script("printf note")]);
+    const sent = () => host.did.sent.map(({ message }) => message.content);
+    await host.replay(event("session_start startup"));
+    await host.replay(event(source));
+    await host.replay(event(source));
+    assert.deepEqual(sent(), ["note"]);
+    // A compaction or an edit of the context takes the text from the model.
+    host.messages.length = 0;
+    await host.replay(event(source));
+    assert.deepEqual(sent(), ["note", "note"]);
+    assert.deepEqual(host.did.shown, []);
+  });
+}
+
+test("a text that changes comes each time, also when an earlier one comes back", async (t) => {
+  const host = await plugin(t, "SESSION_START", [script("cat branch")]);
+  for (const text of ["main", "topic", "topic", "main"]) {
+    writeFileSync(join(host.work, "branch"), text);
+    await host.replay(event("session_start resume"));
   }
+  assert.deepEqual(
+    host.did.sent.map(({ message }) => message.content),
+    ["main", "topic", "main"],
+  );
+});
+
+for (const [name, message] of [
+  ["of the user", { role: "user", content: "note" }],
+  ["of another extension", { customType: "other", content: "note", details: { start: "craft" } }],
+  ["of another plugin", { customType: "xchg-hook-context", content: "note", details: { start: "b" } }],
+  ["of a hook for a prompt", { customType: "xchg-hook-context", content: "note" }],
+]) {
+  test(`an equal message ${name} is no text of a start`, async (t) => {
+    const messages = [{ role: "custom", ...message }];
+    const host = await plugin(t, "SESSION_START", [script("printf note")], { messages });
+    await host.replay(event("session_start resume"));
+    assert.equal(host.did.sent.length, 1);
+  });
 }
 
 const FAILED = 'Hook "hook-0" of plugin "craft" failed: ';

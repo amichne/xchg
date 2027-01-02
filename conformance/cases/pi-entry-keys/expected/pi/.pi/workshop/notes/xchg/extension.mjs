@@ -646,15 +646,16 @@ const STOP_MESSAGE = "xchg-hook-stop";
 
 const impossible = (value) => new TypeError(`no case for ${JSON.stringify(value)}`);
 
-// A resumed session, a fork and what a compaction keeps hold the text of an earlier start. This asks
-// for what the model gets, so a text that Pi has left out or changed does not count.
-const holdsContext = (ctx, text) =>
+// A resumed session, a fork and what a compaction keeps hold the text of an earlier start. Each such
+// message names its plugin, and the latest one is what the model now takes as true. This asks for
+// what the model gets, so a text that Pi has left out or changed does not count.
+const holdsStart = (ctx, plugin, text) =>
   ctx.sessionManager
     .buildSessionProjection()
-    .messages.some(
-      ({ role, customType, content }) =>
-        role === "custom" && customType === CONTEXT_MESSAGE && content === text,
-    );
+    .messages.findLast(
+      ({ role, customType, details }) =>
+        role === "custom" && customType === CONTEXT_MESSAGE && details?.start === plugin,
+    )?.content === text;
 
 // What the payloads need to know of a session. Pi replaces a context, so nothing keeps one.
 function sessionOf(ctx) {
@@ -1581,9 +1582,10 @@ function serveHooks(pi, { root, plugin, hooks }) {
   const starting = (sourcesOfEvent) =>
     starts.filter((hook) => sourcesOfEvent.some((source) => startsOn(hook, source)));
   const begin = ({ context }, _, ctx) => {
-    if (context === "" || holdsContext(ctx, context)) return;
+    if (context === "" || holdsStart(ctx, plugin, context)) return;
     // Without `triggerTurn: false`, a message while the model works would start another turn.
-    pi.sendMessage(message(CONTEXT_MESSAGE, context, false), { triggerTurn: false });
+    const start = { ...message(CONTEXT_MESSAGE, context, false), details: { start: plugin } };
+    pi.sendMessage(start, { triggerTurn: false });
   };
   const sourcesAtStart = SOURCES.filter((source) => source !== "COMPACT");
   serve("session_start", "SESSION_START", starting(sourcesAtStart), begin);
