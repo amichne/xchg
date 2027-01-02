@@ -33,7 +33,6 @@ from xchg.discovery import (
     copilot_manifest,
     copilot_registers,
     copilot_server_file,
-    found,
     steps_back,
     with_manifest,
 )
@@ -55,6 +54,7 @@ from xchg.hosts.base import (
     common,
     component_file,
     copilot_nameable,
+    copilot_names_a_file,
     copilot_no_portable,
     copilot_one_file,
     copilot_ranked,
@@ -82,7 +82,6 @@ from xchg.ir import (
     HookBindings,
     Hooks,
     Instruction,
-    Kind,
     LocalSource,
     Marketplace,
     Mcp,
@@ -281,7 +280,7 @@ class Copilot:
         manifest.update(without(hooks.manifest, {*manifest, COPILOT_AGENTS}))
         copilot_read_first(plugin.name, files, manifest)
         copilot_no_portable(plugin.name, files, manifest)
-        _names_a_file(plugin.name, files, manifest)
+        copilot_names_a_file(plugin.name, files, manifest)
         agents = _read(plugin.name, _modeled(plugin.name, manifest), files)
         build.put_json(place, MANIFEST, manifest)
         named = Named(skills=skills.directory, copilot_agents=agents)
@@ -327,22 +326,6 @@ class Copilot:
         files = len({component.path for component in plugin.of(Hooks)})
         detail = f"Translated {files} hook file(s) to Copilot's single hooks document"
         return build.register_hooks(plugin, payload, OneDocument(COPILOT_HOOKS, detail), entry)
-
-
-def _names_a_file(plugin: str, files: Mapping[str, File], manifest: JsonObject) -> None:
-    """Reject a `hooks` path of a legacy manifest without a file, beside a default hook file.
-
-    Copilot then loads the default file, so such a value does not replace it.
-    """
-    value = manifest.get("hooks")
-    legacy = copilot_manifest(manifest) is CopilotManifest.LEGACY
-    absent = legacy and isinstance(value, str) and relative(value) not in files
-    if absent and found(files, COPILOT.name, Kind.HOOKS, Named()):
-        raise Rejected(
-            "INVALID_EXTENSION",
-            f"{plugin}: extensions.copilot.manifest.hooks names {value!r}, where the output has no "
-            "file, and Copilot CLI 1.0.129 then loads the default hook file",
-        )
 
 
 def _spelled(place: Place, plugin_root: str | None) -> str:

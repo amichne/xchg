@@ -749,7 +749,7 @@ def test_a_kept_path_of_copilot_without_a_file_rejects(value: str, tmp_path: Pat
         _ = HOSTS["copilot"].project(source, tmp_path)
     assert (outcome.value.code, outcome.value.message) == (
         "INVALID_EXTENSION",
-        f"kit: extensions.copilot.manifest.hooks names {value!r}, where the output has no file, and "
+        f"kit: extensions.copilot.manifest.hooks names {value!r}, where the plugin has no file, and "
         "Copilot CLI 1.0.129 then loads the default hook file",
     )
     alone = composed(tmp_path, origin="copilot", sections=sections)

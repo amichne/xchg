@@ -54,6 +54,7 @@ from xchg.discovery import (
     HooksRule,
     HostName,
     KeptFiles,
+    KeptHooks,
     KeptOther,
     McpPlace,
     Named,
@@ -1056,18 +1057,12 @@ class Builder:
         bound: Sequence[SourceBindings],
         files: Mapping[str, File],
     ) -> ServedHooks:
-        """The hooks to serve. A file of an origin that registers no hook file has none.
-
-        A file that the origin does not load rejects, so Pi never runs a hook that the origin does
-        not run.
-        """
+        """The hooks to serve. A file of an origin that registers no hook file has none."""
         servers = {mcp.path: files[mcp.path].data for mcp in plugin.of(Mcp) if mcp.path in files}
         match origin.hook_host:
             case NoHookFile():
                 return ServedHooks(tuple(bound), servers)
             case HookHost() as host:
-                if hook_components(plugin):
-                    _admit_files(plugin, origin, files)
                 sources = _sources(plugin, host, hook_components(plugin), bound, files)
                 return ServedHooks(sources, servers)
 
@@ -2781,8 +2776,7 @@ def admit_bindings(  # noqa: PLR0913
 ) -> None:
     """Refuse hooks that the origin would not load, with the manifest that the IR has for it.
 
-    A plugin without bindings has the rules for a kept value, for a stored file and for what Claude
-    does not install, and one with bindings has every rule here.
+    A plugin without bindings has fewer rules when the target is the origin, which decides again.
 
     Otherwise a target would run hooks that the origin never loads. So every projection asks the
     rules that the one to the origin has, and rejects with the same code. `named` says where the
@@ -2794,7 +2788,10 @@ def admit_bindings(  # noqa: PLR0913
         if origin is CLAUDE:
             _claude_installs(plugin)
         _admit_kept(plugin, origin)
-        _admit_stored(plugin, origin, files)
+        if origin == target:
+            _admit_stored(plugin, origin, files)
+        else:
+            _admit_left(plugin, origin, files)
         if origin is CLAUDE:
             _claude_takes(plugin)
         return
@@ -2807,6 +2804,45 @@ def admit_bindings(  # noqa: PLR0913
     _admit_places(plugin, target, named)
     if origin is CLAUDE:
         _claude_takes(plugin)
+
+
+def _admit_left(plugin: Plugin, origin: Convention, files: Mapping[str, File]) -> None:
+    """Refuse a hook that another host would run or lose, because the IR does not state it right.
+
+    A projection to the origin reports these itself, and then the same host decides again.
+    """
+    manifest = section(plugin.extensions, origin.name, "manifest") or {}
+    kept = kept_hooks(origin.name, manifest)
+    if hook_paths(plugin):
+        _admit_files(plugin, origin, files)
+    else:
+        _admit_stored(plugin, origin, files)
+    _admit_unnamed(plugin, origin, kept, files)
+    if origin is COPILOT:
+        copilot_read_first(plugin.name, files, manifest)
+        copilot_no_portable(plugin.name, files, manifest)
+        if found(files, COPILOT.name, Kind.HOOKS, Named()):
+            copilot_names_a_file(plugin.name, files, manifest)
+
+
+def _admit_unnamed(
+    plugin: Plugin, origin: Convention, kept: KeptHooks, files: Container[str]
+) -> None:
+    """Refuse a file that the kept value names and that no component of the plugin has.
+
+    Claude's ingest keeps a list and makes no component of its paths, so a finding reports it.
+    """
+    manifest = section(plugin.extensions, origin.name, "manifest") or {}
+    listed = origin is CLAUDE and isinstance(manifest.get("hooks"), list)
+    if listed or not isinstance(kept, KeptFiles):
+        return
+    for path in sorted(kept.named - hook_paths(plugin)):
+        if path in files:
+            raise Rejected(
+                "INVALID_EXTENSION",
+                f"{plugin.name}: extensions.{origin.name}.manifest.hooks names {path}, so "
+                f"{origin.name} loads its hooks, but the plugin has no hook component there",
+            )
 
 
 def _admit_files(plugin: Plugin, origin: Convention, files: Mapping[str, File]) -> None:
@@ -3079,6 +3115,22 @@ def copilot_no_portable(plugin: str, files: Container[str], manifest: JsonObject
             "UNSUPPORTED_HOOKS",
             f"{plugin}: with an Agent Plugins 1.1.0 manifest, copilot also loads a {path} at the root "
             "in the portable form, which xchg does not model",
+        )
+
+
+def copilot_names_a_file(plugin: str, files: Mapping[str, File], manifest: JsonObject) -> None:
+    """Reject a `hooks` path of a legacy manifest without a file, beside a default hook file.
+
+    Copilot then loads the default file, so such a value does not replace it.
+    """
+    value = manifest.get("hooks")
+    legacy = copilot_manifest(manifest) is CopilotManifest.LEGACY
+    absent = legacy and isinstance(value, str) and relative(value) not in files
+    if absent and found(files, COPILOT.name, Kind.HOOKS, Named()):
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{plugin}: extensions.copilot.manifest.hooks names {value!r}, where the plugin has no "
+            "file, and Copilot CLI 1.0.129 then loads the default hook file",
         )
 
 

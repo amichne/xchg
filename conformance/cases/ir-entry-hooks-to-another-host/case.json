@@ -1,6 +1,9 @@
 {
   "ir": "market.ir.json",
   "targets": [
+    "codex",
+    "copilot",
+    "amp",
     "pi"
   ],
   "projectRejects": "INVALID_EXTENSION"

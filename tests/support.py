@@ -86,9 +86,14 @@ The origin does not start the stored MCP file, and the target would. Another cas
 NOT_A_FILE = (
     "the generated entrypoint reads each instruction as a file, and this one is a directory"
 )
-NOT_LOADED = "Claude does not load the hook file, as the case ir-entry-hooks-to-pi declares"
+UNLOADED_HOOKS = {("ir-entry-hooks", target) for target in ("codex", "copilot", "amp", "pi")}
+"""Projections that a case does not list and that reject with `INVALID_EXTENSION`.
+
+Claude does not load the hook file, as the case `ir-entry-hooks-to-another-host` declares.
+"""
+
+
 REFUSED = {
-    ("ir-entry-hooks", "pi"): NOT_LOADED,
     ("composed-directories", "amp"): NOT_A_FILE,
     ("composed-directories", "pi"): NOT_A_FILE,
     ("composed-directory-sidecar", "amp"): NOT_A_FILE,
@@ -106,6 +111,8 @@ def declared(case: Path, target: str, code: str) -> bool:
     if (case.name, target) in STORED_HOOKS and code == "STORED_HOOKS":
         return True
     if (case.name, target) in STORED_SERVERS and code == "STORED_SERVERS":
+        return True
+    if (case.name, target) in UNLOADED_HOOKS and code == "INVALID_EXTENSION":
         return True
     return code in (rejection(case), check_rejection(case), projection_rejection(case))
 
