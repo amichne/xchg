@@ -3702,8 +3702,16 @@ sources. Without one, with another value, or beside `runtime`, the projection re
 What the model gets then differs from the section above:
 
 - The text is a message of the session, at the place where the session started. It is not in the system prompt.
-- The hook runs again when a session resumes, forks, clears or compacts, and each run adds its text.
-  After a resume, the session can thus hold the text two times.
+- The hook runs again when a session resumes, forks, clears or compacts. The extension adds the joined text
+  of the plugin's hooks only when it differs from the latest one that the model still gets, so an equal text
+  comes once for a plugin name. If one of the hooks prints another text each time, such as the time, the joined
+  text comes again at each start. Two packages that have a plugin of one name each add their text once.
+- A start whose hooks print nothing, or fail, leaves the earlier text in the session.
+- During a compaction in the middle of a run, Pi holds a message back until the turn ends. Two packages with
+  the same plugin then do not see the text of each other, and the session holds it two times. A text that Pi
+  holds back can also come after a newer one.
+- A hook for `STARTUP` and `RESUME` without `COMPACT` can leave the session without its text after a compaction,
+  until the next resume. `FROM_HOOKS` requires all five sources, so this is only for other plugins.
 - The hook does not run at a `/reload`, so a change of a file counts from the next start.
 - A hook that fails adds no text, and Pi continues. The user reads the cause.
 
@@ -3711,8 +3719,10 @@ What the model gets then differs from the section above:
 of the plugin, and a projection of that result to Amp has no instruction.
 
 The case of a start was run by hand on 2027-01-02 with the real Pi 1.12.0 in print mode: the first request
-had each text one time, and with a hook that could not start it had none. The other three points are from
-the source of the extension, and no run with Pi covers them.
+had each text one time, and with a hook that could not start it had none. After each of two resumes, the
+session still had each text one time. Before the extension asked for the held text, it had three copies.
+No run with Pi covers a fork, a compaction or a `/reload`: what this list says about them is from the source
+of Pi 1.12.0 and of the extension.
 
 Runs by hand with the real Pi 1.12.0 in print mode, on 2027-01-01, had the section in both requests of
 one prompt, with the texts of two packages that have one name of a plugin, and with equal texts

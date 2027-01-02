@@ -106,6 +106,9 @@ export async function plugin(t, kind, scripts, options = {}) {
 export function host(module, options) {
   const { cwd, hasUI = true, answer = true, session = "parent" } = options;
   const { entries = [], abandoned = [], taken = [] } = options;
+  // What the model gets. Pi adds each message that an extension sends.
+  // Two packages in one session share the list.
+  const { messages = [] } = options;
   const handlers = new Map();
   const did = { shown: [], sent: [], statuses: [], asked: [], aborts: 0, servers: [] };
   const { file, header } = sessionNamed(session);
@@ -128,11 +131,16 @@ export function host(module, options) {
       getEntries: () => tree(entries, abandoned).entries,
       // From the root to the last entry of the branch where the session is.
       getBranch: () => tree(entries, abandoned).branch,
+      // What the model gets, after each compaction and each edit of the context.
+      buildSessionProjection: () => ({ messages }),
     },
   };
   module.default({
     on: (type, handler) => void handlers.set(type, [...(handlers.get(type) ?? []), handler]),
-    sendMessage: (message, options) => void did.sent.push({ message, options }),
+    sendMessage: (message, options) => {
+      did.sent.push({ message, options });
+      messages.push({ role: "custom", ...message });
+    },
     registerMcpServer: (name, config) => {
       if (taken.includes(name)) throw new Error(`MCP server "${name}" is already registered`);
       did.servers.push([name, config]);
@@ -150,7 +158,7 @@ export function host(module, options) {
     }
     return answer;
   };
-  return { ctx, did, entries, handlers, replay };
+  return { ctx, did, entries, messages, handlers, replay };
 }
 
 // A text of the contract: one string, or parts of it.

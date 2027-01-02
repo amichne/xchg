@@ -11,7 +11,7 @@
         ".mcp.json": "sha256:a9893dcd7311c20aeeaaa8ca757761ab9ae795712c86f65dcf7491b580eaed06",
         "bin/index-server": "sha256:132b88acd1bf02907da8575ae792af99c5288cda8b1467b3c387d396428cfd04",
         "package.json": "sha256:f4920d011c84b20e5d4737d2eac4556a36edfc155f8017bf27aaf9c685150cf6",
-        "xchg/extension.mjs": "sha256:a2f93101d5ce6203ebe6c4681f9e8e339cd3bc9cd13a05f3683bcf927ab7f28f",
+        "xchg/extension.mjs": "sha256:7232ed6739009e3788b7d640c37f1bbe090b60d05efc912eb7424b073b6bb12a",
         "xchg/plugin.json": "sha256:4b7a27f7ce9f0f5170e00504a6b3e77dd638a1da925d21033c8b62b762953096"
       },
       "executables": []

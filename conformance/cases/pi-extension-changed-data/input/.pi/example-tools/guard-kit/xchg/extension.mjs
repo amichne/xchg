@@ -646,6 +646,22 @@ const STOP_MESSAGE = "xchg-hook-stop";
 
 const impossible = (value) => new TypeError(`no case for ${JSON.stringify(value)}`);
 
+// A resumed session, a fork and what a compaction keeps hold the text of an earlier start. Each such
+// message names its plugin and the directory of its package. The latest one of this package is what
+// the model now takes as true from it. Another package can have the same plugin, so the latest one of
+// the plugin counts too. This asks for what the model gets, so a text that Pi has left out or changed
+// does not count.
+function holdsStart(ctx, { start, root }, text) {
+  const ofPlugin = ctx.sessionManager
+    .buildSessionProjection()
+    .messages.filter(
+      ({ role, customType, details }) =>
+        role === "custom" && customType === CONTEXT_MESSAGE && details?.start === start,
+    );
+  const ofPackage = ofPlugin.filter(({ details }) => details.root === root);
+  return [ofPlugin, ofPackage].some((messages) => messages.at(-1)?.content === text);
+}
+
 // What the payloads need to know of a session. Pi replaces a context, so nothing keeps one.
 function sessionOf(ctx) {
   const manager = ctx.sessionManager;
@@ -1570,10 +1586,11 @@ function serveHooks(pi, { root, plugin, hooks }) {
   const starts = of("SESSION_START");
   const starting = (sourcesOfEvent) =>
     starts.filter((hook) => sourcesOfEvent.some((source) => startsOn(hook, source)));
-  const begin = ({ context }) => {
-    if (context === "") return;
+  const begin = ({ context }, _, ctx) => {
+    const details = { start: plugin, root: own.root };
+    if (context === "" || holdsStart(ctx, details, context)) return;
     // Without `triggerTurn: false`, a message while the model works would start another turn.
-    pi.sendMessage(message(CONTEXT_MESSAGE, context, false), { triggerTurn: false });
+    pi.sendMessage({ ...message(CONTEXT_MESSAGE, context, false), details }, { triggerTurn: false });
   };
   const sourcesAtStart = SOURCES.filter((source) => source !== "COMPACT");
   serve("session_start", "SESSION_START", starting(sourcesAtStart), begin);

@@ -17,7 +17,7 @@
         "prompts/example-tools-reviewer.md": "sha256:aea7de5db61d6569a732dba064687f616ea8d17025ffde5691a14ea601aafe1b",
         "skills/review/SKILL.md": "sha256:e78c008116dfe6be718f369d7bcd2d4f5fc33f88ff586dfed0b54ce0bd69b418",
         "skills/review/scripts/check.sh": "sha256:4b3a58f734169db26e920058130cbbcc24b9b1d056f3b9ddb449e1df1599780f",
-        "xchg/extension.mjs": "sha256:a2f93101d5ce6203ebe6c4681f9e8e339cd3bc9cd13a05f3683bcf927ab7f28f",
+        "xchg/extension.mjs": "sha256:7232ed6739009e3788b7d640c37f1bbe090b60d05efc912eb7424b073b6bb12a",
         "xchg/plugin.json": "sha256:2c5339e530995db3d04d0f9b76ec6176837fbdd02a0bb5557f08e3acf8b16904"
       },
       "executables": [
