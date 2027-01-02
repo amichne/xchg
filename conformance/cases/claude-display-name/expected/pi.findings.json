@@ -1,0 +1,26 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "claude.marketplace.metadata",
+    "detail": "No pi field holds this claude value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.category",
+    "detail": "No pi field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.displayName",
+    "detail": "No pi field holds this value"
+  }
+]

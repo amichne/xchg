@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "origin": "codex",
   "name": "notebook",
   "extensions": {
@@ -28,6 +28,14 @@
       "keywords": [
         "notes"
       ],
+      "presentation": {
+        "displayName": "Notes",
+        "category": "Productivity",
+        "brandColor": "#7C3AED",
+        "defaultPrompts": [
+          "Use Notes for this task."
+        ]
+      },
       "components": [
         {
           "kind": "SKILL",
@@ -67,18 +75,12 @@
           },
           "manifest": {
             "interface": {
-              "displayName": "Notes",
               "shortDescription": "Capture decisions as notes during a session.",
               "longDescription": "Capture decisions as notes during a session.",
               "developerName": "Example Maintainers",
-              "category": "Productivity",
               "capabilities": [
                 "Interactive",
                 "Write"
-              ],
-              "brandColor": "#7C3AED",
-              "defaultPrompt": [
-                "Use Notes for this task."
               ]
             }
           }

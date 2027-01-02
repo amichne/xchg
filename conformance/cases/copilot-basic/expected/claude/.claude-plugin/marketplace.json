@@ -10,7 +10,8 @@
     {
       "name": "pair",
       "source": "./plugins/pair",
-      "description": "Hand work between a driver and a navigator."
+      "description": "Hand work between a driver and a navigator.",
+      "category": "Engineering"
     }
   ]
 }

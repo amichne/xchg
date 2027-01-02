@@ -64,6 +64,26 @@
       }
     ]
   },
+  "unrecorded": {
+    "pi": [
+      {
+        "event": "SESSION_START",
+        "marker": "pair-start"
+      },
+      {
+        "event": "PROMPT_SUBMIT",
+        "marker": "pair-prompt"
+      },
+      {
+        "event": "PRE_TOOL",
+        "marker": "pair-tool"
+      },
+      {
+        "event": "STOP",
+        "marker": "pair-stop"
+      }
+    ]
+  },
   "differences": [],
   "proves": {
     "copilot": [

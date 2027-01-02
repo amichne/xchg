@@ -1,0 +1,35 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 7,
+  "origin": "pi",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".pi/tools/kit"
+      },
+      "version": "1.0.0",
+      "description": "Hooks beside a stored skill.",
+      "components": [
+        {
+          "kind": "HOOK_BINDINGS",
+          "name": "skill",
+          "path": "hooks/skill-2.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "STOP",
+                "payload": "SNAKE_CASE",
+                "command": "echo stop"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

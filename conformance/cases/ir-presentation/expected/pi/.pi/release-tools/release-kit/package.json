@@ -1,0 +1,17 @@
+{
+  "name": "release-tools-pi-release-kit",
+  "version": "1.0.0",
+  "description": "Draft the notes of a release.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "homepage": "https://example.com/release-kit",
+  "pi": {
+    "skills": [
+      "./skills/draft-notes"
+    ],
+    "prompts": [],
+    "extensions": []
+  }
+}

@@ -58,6 +58,19 @@ bin/xchg project --to claude --ir market.ir.json --source ./market --out ./catal
 
 Write both from the same IR. An entry names the directory of its bundle, so a new plugin needs both.
 
+## Say how a plugin looks in a list
+
+`presentation` is optional. State only the values that you want to choose yourself:
+
+```json
+"presentation": {"displayName": "Release Notes", "category": "Developer Tools", "brandColor": "#1F6FEB",
+                 "defaultPrompts": ["Draft the notes of this release."]}
+```
+
+`privacyPolicy` and `termsOfService` are links. Put the link to your website in `homepage` of the plugin.
+Codex gets every value, and at most three prompts. Claude gets the name and the category, and Copilot the category.
+A `DROPPED` finding names each value that a host does not get.
+
 ## Check your file
 
 With [Pkl](https://pkl-lang.org) 0.32 or later, you can check a file without xchg:
@@ -72,7 +85,7 @@ pkl eval -p input=file:///absolute/path/market.ir.json schema/Check.pkl
 | `xchg-lock.json` | [`schema/Lock.pkl`](../schema/Lock.pkl) | `schema/CheckLock.pkl` |
 | `skill.json` | [`schema/SkillFacts.pkl`](../schema/SkillFacts.pkl) | `schema/CheckSkillFacts.pkl` |
 
-The schema version of the IR changes when a required fact is added. xchg refuses a file with an earlier version.
+The schema version of the IR changes when its shape changes. xchg refuses a file with an earlier version.
 
 ## Get the same bytes each time
 

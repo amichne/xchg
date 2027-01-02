@@ -270,10 +270,10 @@
     {
       "host": "claude",
       "case": "copilot-basic",
-      "basis": "sha256:f7fcfa99828c39def93555a626a06c4824c393745bfcff3ca70bb5b38d86193c",
+      "basis": "sha256:91233063020c17e9a939cae6ef6d1c6b886fbaefcd3c7569713f9f7789c2e23d",
       "frame": {
         "marketplace": "sha256:a2f533e2d75fcb6046b13bf3147c487c65ddd032c148743808952ad63c9763bf",
-        "entry": "sha256:6c3206b67bcb5b00fa50d1a8a6ce86a7e8dba56a19e1ee3a0ae8ccd74dc97454",
+        "entry": "sha256:2d3433ed6da41ab19ca763574fd1bb8afb36ecfaf24f9d79e777e186c23c6264",
         "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
         "hooks": "sha256:9b384dfaf19def0be82b06a84e9510637b500e8fe48b6bdab7a45072af78846c",
         "files": "sha256:9d33aa62aade7ead838e3a65b2bd891c54856b986ccb2845f93e5a430df3346d"
@@ -298,10 +298,10 @@
     {
       "host": "claude",
       "case": "copilot-camel-case-event",
-      "basis": "sha256:3ae1bcad53abe7c9ec343e4aa0fe86ea43e9fad8ab145aaef32570e026b940a9",
+      "basis": "sha256:46f75712900b993eaf9ecd3d8dc8c7ecc8591600f5761ee9ec30ee958b368965",
       "frame": {
         "marketplace": "sha256:a2f533e2d75fcb6046b13bf3147c487c65ddd032c148743808952ad63c9763bf",
-        "entry": "sha256:6c3206b67bcb5b00fa50d1a8a6ce86a7e8dba56a19e1ee3a0ae8ccd74dc97454",
+        "entry": "sha256:2d3433ed6da41ab19ca763574fd1bb8afb36ecfaf24f9d79e777e186c23c6264",
         "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
         "hooks": "sha256:9b384dfaf19def0be82b06a84e9510637b500e8fe48b6bdab7a45072af78846c",
         "files": "sha256:9d33aa62aade7ead838e3a65b2bd891c54856b986ccb2845f93e5a430df3346d"
@@ -326,10 +326,10 @@
     {
       "host": "claude",
       "case": "copilot-snake-case-events",
-      "basis": "sha256:8263433c7868f640cbc19876a1205f765729b6a5eed1d81759b2a27a12ceb72c",
+      "basis": "sha256:7fdb0ffff712fd77df31a16c779ca2da91ac9d49ad45e292022ea6bd734f9a38",
       "frame": {
         "marketplace": "sha256:a2f533e2d75fcb6046b13bf3147c487c65ddd032c148743808952ad63c9763bf",
-        "entry": "sha256:6c3206b67bcb5b00fa50d1a8a6ce86a7e8dba56a19e1ee3a0ae8ccd74dc97454",
+        "entry": "sha256:2d3433ed6da41ab19ca763574fd1bb8afb36ecfaf24f9d79e777e186c23c6264",
         "manifest": "sha256:d5e78c2fef16f34afa73fa18272e9a2f915ef4fe7873aa96eb933b3a462bac1c",
         "hooks": "sha256:9b384dfaf19def0be82b06a84e9510637b500e8fe48b6bdab7a45072af78846c",
         "files": "sha256:9d33aa62aade7ead838e3a65b2bd891c54856b986ccb2845f93e5a430df3346d"
@@ -764,11 +764,11 @@
     {
       "host": "codex",
       "case": "copilot-basic",
-      "basis": "sha256:73f556b2d71d7367be319d1815de4132ed910c91a54c250be06eb90bcb92ef74",
+      "basis": "sha256:a6ae0eed63080da0a84733f7a2bfb7b1f70b9e9066b7d058f18942731c2ebb70",
       "frame": {
         "marketplace": "sha256:5542084ef5502a32325ab337dfbddf4e5833fcfa387fc9264b3d2bdc999fd5af",
-        "entry": "sha256:83d63e69155c23525f67a30d0e6e76d82de6329b569a044c6d9885142b5b850f",
-        "manifest": "sha256:cc490ae781d2bbc7dc544353c35e37596f77de20600fda5cc002cca985440946",
+        "entry": "sha256:29735d475f17b7bafce8144c011607d43b4df27e3e9088fe5b933847e142dc1e",
+        "manifest": "sha256:6b34aa85d207d04ac38de01f901ac19dc136be7ce2a7b0f979550aa2aca941e9",
         "hooks": "sha256:e4b844934830aaf300689c1446d78c4fe5a081c38480e8a782d91d25c44c9146",
         "files": "sha256:9d33aa62aade7ead838e3a65b2bd891c54856b986ccb2845f93e5a430df3346d"
       },
@@ -792,11 +792,11 @@
     {
       "host": "codex",
       "case": "copilot-camel-case-event",
-      "basis": "sha256:4e4ade3084386f5d326d1e7f9e0dceebdc8388863b61ce70b639cd48354bb667",
+      "basis": "sha256:c4bc4c752f9d2e5af04def127ff58e963ca9d1f4cf79c5139183fba561898802",
       "frame": {
         "marketplace": "sha256:5542084ef5502a32325ab337dfbddf4e5833fcfa387fc9264b3d2bdc999fd5af",
-        "entry": "sha256:83d63e69155c23525f67a30d0e6e76d82de6329b569a044c6d9885142b5b850f",
-        "manifest": "sha256:cc490ae781d2bbc7dc544353c35e37596f77de20600fda5cc002cca985440946",
+        "entry": "sha256:29735d475f17b7bafce8144c011607d43b4df27e3e9088fe5b933847e142dc1e",
+        "manifest": "sha256:6b34aa85d207d04ac38de01f901ac19dc136be7ce2a7b0f979550aa2aca941e9",
         "hooks": "sha256:e4b844934830aaf300689c1446d78c4fe5a081c38480e8a782d91d25c44c9146",
         "files": "sha256:9d33aa62aade7ead838e3a65b2bd891c54856b986ccb2845f93e5a430df3346d"
       },
@@ -820,11 +820,11 @@
     {
       "host": "codex",
       "case": "copilot-snake-case-events",
-      "basis": "sha256:8c5d2961cdc6b5af862e169fad692953aabbb27873bb7a4b9094cb9c835bebc3",
+      "basis": "sha256:1b8f4ae749592cd7095d17c1ab8b07348b7eefe6b064fd0dfba7a41df952d096",
       "frame": {
         "marketplace": "sha256:5542084ef5502a32325ab337dfbddf4e5833fcfa387fc9264b3d2bdc999fd5af",
-        "entry": "sha256:83d63e69155c23525f67a30d0e6e76d82de6329b569a044c6d9885142b5b850f",
-        "manifest": "sha256:cc490ae781d2bbc7dc544353c35e37596f77de20600fda5cc002cca985440946",
+        "entry": "sha256:29735d475f17b7bafce8144c011607d43b4df27e3e9088fe5b933847e142dc1e",
+        "manifest": "sha256:6b34aa85d207d04ac38de01f901ac19dc136be7ce2a7b0f979550aa2aca941e9",
         "hooks": "sha256:e4b844934830aaf300689c1446d78c4fe5a081c38480e8a782d91d25c44c9146",
         "files": "sha256:9d33aa62aade7ead838e3a65b2bd891c54856b986ccb2845f93e5a430df3346d"
       },

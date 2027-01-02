@@ -1,0 +1,42 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 7,
+  "origin": "claude",
+  "name": "release-tools",
+  "owner": {
+    "name": "Example Maintainers"
+  },
+  "description": "Plugins for a release.",
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "type": "COMPOSED"
+      },
+      "version": "1.0.0",
+      "description": "Draft the notes of a release.",
+      "homepage": "https://example.com/release-kit",
+      "presentation": {
+        "displayName": "Release Notes",
+        "category": "Developer Tools",
+        "brandColor": "#1F6FEB",
+        "defaultPrompts": [
+          "Draft the notes of this release.",
+          "List the changes that break a caller."
+        ],
+        "privacyPolicy": "https://example.com/privacy",
+        "termsOfService": "https://example.com/terms"
+      },
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "draft-notes",
+          "path": "skills/draft-notes",
+          "source": "skills/draft-notes",
+          "invocation": "IMPLICIT",
+          "governs": []
+        }
+      ]
+    }
+  ]
+}

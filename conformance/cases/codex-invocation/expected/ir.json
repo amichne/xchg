@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "origin": "codex",
   "name": "example-tools",
   "extensions": {
@@ -21,6 +21,9 @@
       },
       "version": "1.0.0",
       "description": "Release a change.",
+      "presentation": {
+        "displayName": "Release Kit"
+      },
       "components": [
         {
           "kind": "SKILL",
@@ -61,9 +64,7 @@
             "category": "Productivity"
           },
           "manifest": {
-            "interface": {
-              "displayName": "Release Kit"
-            }
+            "interface": {}
           }
         }
       }

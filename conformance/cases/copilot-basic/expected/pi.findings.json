@@ -14,12 +14,6 @@
   {
     "plugin": "pair",
     "code": "DROPPED",
-    "subject": "copilot.entry.category",
-    "detail": "No pi field holds this copilot value"
-  },
-  {
-    "plugin": "pair",
-    "code": "DROPPED",
     "subject": "copilot.entry.strict",
     "detail": "No pi field holds this copilot value"
   },
@@ -27,12 +21,6 @@
     "plugin": "pair",
     "code": "DROPPED",
     "subject": "copilot.entry.tags",
-    "detail": "No pi field holds this copilot value"
-  },
-  {
-    "plugin": "pair",
-    "code": "DROPPED",
-    "subject": "copilot.manifest.category",
     "detail": "No pi field holds this copilot value"
   },
   {
@@ -58,6 +46,12 @@
     "code": "DROPPED",
     "subject": "hooks.json:sessionStart[0].powershell",
     "detail": "UNMODELED POWERSHELL: xchg cannot translate this part, so the target file has no such entry"
+  },
+  {
+    "plugin": "pair",
+    "code": "DROPPED",
+    "subject": "presentation.category",
+    "detail": "No pi field holds this value"
   },
   {
     "plugin": "pair",

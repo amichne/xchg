@@ -1,0 +1,14 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "claude.marketplace.metadata",
+    "detail": "No copilot field holds this claude value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.displayName",
+    "detail": "No copilot field holds this value"
+  }
+]

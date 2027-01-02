@@ -21,7 +21,7 @@
     "shortDescription": "Review a change with a checklist, a reviewer agent, and a session hook.",
     "longDescription": "Review a change with a checklist, a reviewer agent, and a session hook.",
     "developerName": "Example Maintainers",
-    "category": "Productivity",
+    "category": "development",
     "capabilities": [
       "Interactive",
       "Write"

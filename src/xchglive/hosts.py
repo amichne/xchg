@@ -7,19 +7,39 @@ import subprocess
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from threading import Event, Timer
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, overload
 
 from xchg.hostrecord import LiveHost, Provider
-from xchg.jsonvalue import array, load, obj, text
+from xchg.hosts import HOSTS
+from xchg.jsonvalue import Rejected, array, dumps, load, obj, text
+from xchg.paths import holders
 from xchglive.driver import Failed, Stopped, TimedOut, end
 from xchglive.provider import KEY, shell_of
+from xchglive.runhost import UnrecordedHost
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
     from xchg.jsonvalue import JsonObject
+    from xchglive.directory import Directory
     from xchglive.driver import Bench, Driver
+    from xchglive.runhost import RunHost
+
+
+def _from_marketplace(host: LiveHost, verb: str, tree: Directory) -> tuple[tuple[str, ...], ...]:
+    """Add the tree as a marketplace, then install each of its plugins."""
+    path = HOSTS[host].convention.layout.catalog
+    catalog = obj(load((tree.path / path).read_bytes(), path), path)
+    market = text(catalog.get("name"), f"{path}.name")
+    plugins = [
+        text(obj(entry, path).get("name"), f"{path}.plugins[].name")
+        for entry in array(catalog.get("plugins"), f"{path}.plugins")
+    ]
+    return (
+        ("plugin", "marketplace", "add", str(tree.path)),
+        *(("plugin", verb, f"{plugin}@{market}") for plugin in plugins),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,7 +48,6 @@ class Claude:
 
     host: LiveHost = LiveHost.CLAUDE
     dialect: Provider = Provider.MESSAGES
-    install_verb: str = "install"
     account_marks: tuple[str, ...] = ("Please run /login",)
     natives: tuple[str, ...] = ()
     """`.bin/claude` is the binary itself, since the install script put it there."""
@@ -45,6 +64,9 @@ class Claude:
     def configure(self, home: Path, provider: str) -> None:
         """The environment holds every setting."""
 
+    def installs(self, tree: Directory) -> tuple[tuple[str, ...], ...]:
+        return _from_marketplace(self.host, "install", tree)
+
     def trust(self, bench: Bench) -> None:
         """A session without a terminal runs the hooks of each installed plugin."""
 
@@ -58,7 +80,6 @@ class Codex:
 
     host: LiveHost = LiveHost.CODEX
     dialect: Provider = Provider.RESPONSES
-    install_verb: str = "add"
     account_marks: tuple[str, ...] = ("Run `codex login`",)
     natives: tuple[str, ...] = ("@openai/codex-*/vendor/*/bin/codex",)
     """`.bin/codex` is a Node script, and it starts the binary of the platform."""
@@ -87,6 +108,9 @@ supports_websockets = false
 request_max_retries = 0
 stream_max_retries = 0
 """)
+
+    def installs(self, tree: Directory) -> tuple[tuple[str, ...], ...]:
+        return _from_marketplace(self.host, "add", tree)
 
     def trust(self, bench: Bench) -> None:
         """Codex runs no hook of a plugin, and says nothing, until the user trusts its hash.
@@ -198,7 +222,6 @@ class Copilot:
 
     host: LiveHost = LiveHost.COPILOT
     dialect: Provider = Provider.CHAT_COMPLETIONS
-    install_verb: str = "install"
     account_marks: tuple[str, ...] = ("To authenticate, you can use",)
     natives: tuple[str, ...] = ("@github/copilot-*/copilot",)
     """`.bin/copilot` is a Node script, and it starts the binary of the platform."""
@@ -217,6 +240,9 @@ class Copilot:
     def configure(self, home: Path, provider: str) -> None:
         """The environment holds every setting."""
 
+    def installs(self, tree: Directory) -> tuple[tuple[str, ...], ...]:
+        return _from_marketplace(self.host, "install", tree)
+
     def trust(self, bench: Bench) -> None:
         """A session without a terminal runs the hooks of each installed plugin."""
 
@@ -224,7 +250,58 @@ class Copilot:
         return ("-p", prompt, "--allow-all-tools", "--no-ask-user")
 
 
-def driver_of(host: LiveHost) -> Driver:
+@dataclass(frozen=True, slots=True)
+class Pi:
+    """`pi -p` against a provider of `models.json`. An installed package needs no more trust."""
+
+    host: UnrecordedHost = UnrecordedHost.PI
+    dialect: Provider = Provider.CHAT_COMPLETIONS
+    account_marks: tuple[str, ...] = ("Use /login to log into a provider",)
+    natives: tuple[str, ...] = ()
+    """`.bin/pi` is a Node script with the whole host."""
+
+    def environment(self, home: Path, provider: str) -> dict[str, str]:
+        del provider  # `models.json` names it.
+        return {
+            "PI_CODING_AGENT_DIR": str(home / ".pi/agent"),
+            "PI_SUBAGENTS_TEMP_ROOT": str(home / "subagents"),
+            "PI_OFFLINE": "1",
+            "NO_COLOR": "1",
+        }
+
+    def configure(self, home: Path, provider: str) -> None:
+        folder = home / ".pi/agent"
+        folder.mkdir(parents=True)
+        live: JsonObject = {
+            "baseUrl": f"{provider}/v1",
+            "api": "openai-completions",
+            "apiKey": KEY,
+            "models": [{"id": "fake-model"}],
+        }
+        _ = (folder / "models.json").write_bytes(dumps({"providers": {"live": live}}))
+
+    def installs(self, tree: Directory) -> tuple[tuple[str, ...], ...]:
+        """Install the one package that holds every plugin. Pi has no marketplace."""
+        found = holders(tree.path, ".pi", "marketplace.json")
+        if len(found) != 1:
+            raise Rejected("INVALID_SHAPE", f"{tree.path}/.pi holds {len(found)} marketplaces")
+        return (("install", str(tree.path / ".pi" / found[0])),)
+
+    def trust(self, bench: Bench) -> None:
+        """A session runs the extensions of each installed package."""
+
+    def session(self, prompt: str) -> tuple[str, ...]:
+        # `-na` ignores the files of the project, so Pi asks for no trust in the directory.
+        model = ("--provider", "live", "--model", "live/fake-model")
+        # Only the text mode exits with 1 when the last answer of the model fails.
+        return ("--offline", "-na", *model, "-p", prompt)
+
+
+@overload
+def driver_of(host: LiveHost) -> Driver[LiveHost]: ...
+@overload
+def driver_of(host: RunHost) -> Driver[RunHost]: ...
+def driver_of(host: RunHost) -> Driver[RunHost]:
     match host:
         case LiveHost.CLAUDE:
             return Claude()
@@ -232,3 +309,5 @@ def driver_of(host: LiveHost) -> Driver:
             return Codex()
         case LiveHost.COPILOT:
             return Copilot()
+        case UnrecordedHost.PI:
+            return Pi()

@@ -25,12 +25,6 @@
   },
   {
     "plugin": "release-kit",
-    "code": "DROPPED",
-    "subject": "codex.manifest.interface",
-    "detail": "No claude field holds this codex value"
-  },
-  {
-    "plugin": "release-kit",
     "code": "REWRITTEN",
     "subject": "skills/deploy/SKILL.md",
     "detail": "States the skill's invocation policy as EXPLICIT_ONLY"

@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "origin": "claude",
   "name": "example-tools",
   "owner": {
@@ -36,6 +36,9 @@
         "review",
         "checklist"
       ],
+      "presentation": {
+        "category": "development"
+      },
       "components": [
         {
           "kind": "SKILL",

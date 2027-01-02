@@ -9,5 +9,6 @@
   "keywords": [
     "notes"
   ],
+  "displayName": "Notes",
   "hooks": "./hooks/session.hooks.json"
 }

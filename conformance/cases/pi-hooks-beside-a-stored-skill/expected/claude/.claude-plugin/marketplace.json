@@ -1,0 +1,13 @@
+{
+  "name": "tools",
+  "owner": {
+    "name": "tools"
+  },
+  "plugins": [
+    {
+      "name": "kit",
+      "source": "./plugins/kit",
+      "description": "Hooks beside a stored skill."
+    }
+  ]
+}
