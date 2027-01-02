@@ -360,7 +360,7 @@ def test_the_umask_of_a_checkout_changes_nothing(mode: int) -> None:
 def test_pi_gets_the_default_hook_file_beside_a_hooks_value_of_claude(
     value: Json, tmp_path: Path
 ) -> None:
-    """Claude loads that file whatever the value is, and a finding reports a value that is kept."""
+    """Claude loads that file beside each of these, and a finding reports a value that is kept."""
     plugin = {"name": "kit", "version": "1.0.0", "hooks": value}
     catalog = {"name": "tools", "owner": {"name": "A"}}
     for path, document in {

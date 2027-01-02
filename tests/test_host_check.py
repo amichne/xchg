@@ -65,7 +65,8 @@ CASE = "claude-default-file"
 LOST = Regressed((Run(Event.STOP, "default-stop"),), (), frozenset({EventFeature.HOOK_EVENT_STOP}))
 EMPTY = (
     "The shipped record has rows now. test_the_shipped_record_verifies_no_version_yet and the example "
-    "in docs/evaluation.md, 'Ask for a host version', describe the empty record. Make them say what "
+    "in docs/evaluation.md, 'Ask for a host version', describe the empty record, and so does "
+    "docs/conversion.md, 'Ask about one version of the host'. Make them say what "
     "the new rows prove, add a VALIDATED run on the shipped files, and then replace this test."
 )
 
