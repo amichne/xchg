@@ -3235,6 +3235,10 @@ Copilot 1.0.129 has these rules, from runs on 2027-01-02:
 
 Copilot gives a server the whole environment of its process. So a server from Codex finds more variables there.
 
+Three plugins, one of each host, and their conversions ran on Claude 2.1.358, Codex 0.180.0, and Copilot 1.0.129 on 2027-01-02.
+Each server that a host got started with the arguments, the stated variables, the headers, and the kind of directory that it
+had on its origin. The servers that xchg dropped for a host did not start there.
+
 Claude joins the servers of `mcpServers` in `plugin.json` with those of `.mcp.json`. For one name it starts the server of
 the manifest, which can be inline or in a file that the manifest names. In a plugin without `plugin.json`, `mcpServers` of
 the catalog entry has this effect. Claude 2.1.358 started these on 2027-01-02, in all
