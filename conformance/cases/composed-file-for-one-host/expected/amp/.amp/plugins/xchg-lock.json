@@ -1,0 +1,23 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "amp",
+  "marketplace": "workshop",
+  "plugins": [
+    {
+      "name": "craft",
+      "path": ".amp/plugins/craft",
+      "files": {
+        "hooks/load.mjs": "sha256:3f7c3658bb0a303f2ef5e2c8fb8fd17724b782495faee250c99688f3d028aba5",
+        "index.js": "sha256:91706335ac281bb147dc5a3e706e18ce1f9e82a37240ae94d21e3e6f5b97ff1c",
+        "instructions/style.md": "sha256:81f3bc03bb5835fd283a41780a511b44f90400d771aabdb43a278c797f35caeb",
+        "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0"
+      },
+      "executables": [],
+      "sources": {
+        "hooks/load.mjs": "source/amp/load.mjs",
+        "instructions/style.md": "source/instructions/style.md"
+      }
+    }
+  ]
+}

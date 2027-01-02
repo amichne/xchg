@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 7.0,
+  "schemaVersion": 8.0,
   "origin": "claude",
   "name": "invalid",
   "plugins": [

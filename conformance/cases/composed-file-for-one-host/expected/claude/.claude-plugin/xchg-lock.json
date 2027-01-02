@@ -1,0 +1,20 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "workshop",
+  "plugins": [
+    {
+      "name": "craft",
+      "path": "plugins/craft",
+      "files": {
+        ".claude-plugin/plugin.json": "sha256:ae600e838c9e8ffed6dc851e138c148f7408b3f0f60299fda9940c18ed987c59",
+        "instructions/style.md": "sha256:81f3bc03bb5835fd283a41780a511b44f90400d771aabdb43a278c797f35caeb"
+      },
+      "executables": [],
+      "sources": {
+        "instructions/style.md": "source/instructions/style.md"
+      }
+    }
+  ]
+}

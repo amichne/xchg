@@ -1,4 +1,4 @@
-/// The host-neutral marketplace IR, schema version 7.
+/// The host-neutral marketplace IR, schema version 8.
 ///
 /// This module is the language-neutral contract. Implementations decode IR JSON
 /// into their own types; the conformance suite checks that each one accepts and
@@ -302,6 +302,9 @@ typealias Component = Skill | Agent | Command | HookFile | HookBindings | Mcp | 
 class FileRef {
   path: StoredPath
   source: RelativePath
+  /// The one host that gets the file, such as a module that only its runtime loads. Without it,
+  /// every host gets the file.
+  host: Identity?
 }
 
 /// Whether each agent preloads only skills that are components of the same plugin.
@@ -390,7 +393,7 @@ class Provenance {
 
 class Marketplace {
   type: "XCHG_MARKETPLACE"
-  schemaVersion: Int(this == 7)
+  schemaVersion: Int(this == 8)
   /// The host whose conventions the referenced payload bytes follow.
   origin: Identity
   name: Identity

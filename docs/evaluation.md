@@ -201,7 +201,8 @@ that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two: `invocation` and 
 `AGENT` has five: `description`, `tools`, `model`, `skills`, and `apps`. A document that omits one, or that
 gives one to another kind, does not decode. Schema version 2 introduced the facts of a skill,
 version 3 the skills of an agent, version 4 its description, tools, and model, version 5 its
-`apps`, version 6 the kind `HOOK_BINDINGS`, and version 7 the `presentation` of a plugin. Documents of an earlier version are rejected, because a reader cannot know what they
+`apps`, version 6 the kind `HOOK_BINDINGS`, version 7 the `presentation` of a plugin, and version 8 the
+`host` of a support file. Documents of an earlier version are rejected, because a reader cannot know what they
 left out.
 
 **Hooks as a file or as bindings.** Two kinds hold hooks. `HOOKS` is a file in the form of the
@@ -1809,6 +1810,27 @@ These results come from runs on 2027-01-02, without an account:
 
 No run covers Amp and Pi. That neither has a place for these values comes from the files that xchg writes for
 them. So on Claude and Copilot the category is a value that the host accepts, and no claim that a user sees it.
+
+### A support file of one host
+
+A file in `files` of a composed plugin can name a `host`. Only that host gets the file, and every other
+projection has a `DROPPED` finding with its path. Without a `host`, every host gets it.
+
+It exists for a file that only the runtime of one host loads, such as the module that
+`extensions.amp.entrypoint.instructionLoader` names. Without it, a producer had to keep one IR document for
+each host, or put the module in the tree of every host. Two hosts can each have a file of their own at one
+path. A file for every host and one for a host at the same path are two sources for it, so the projection to
+that host rejects with `OUTPUT_CONFLICT`, unless the bytes and the modes are equal.
+
+Two inputs reject with `INVALID_SHAPE`. One is a file that the target gets at a path that the origin
+owns, such as `index.js` of Amp, with or without a `host`: no projection copies that path, so the file would be lost. The other is a file of one host
+inside or around a skill that only the target finds by its location. That file can hold the policy of the skill, and
+a `SKILL` component states the policy instead.
+
+xchg does not know the name of every host, so a `host` that is not one of the five is no error. No host then
+gets the file, and each projection reports it. A value that the IR keeps in an extension can name the path of a
+file that the host does not get, and only some of these values are checked. An ingest never gives a `host`,
+because it reads a plugin that has its own directory, and such a plugin has no `files`.
 
 ## Hook bindings
 

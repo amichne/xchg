@@ -55,7 +55,7 @@ def build(
             "executables": executables,
         }
         sources = {c.path: c.source for c in plugin.placed if c.source is not None}
-        sources.update({f.path: f.source for f in plugin.files})
+        sources.update({f.path: f.source for f in plugin.files_for(host)})
         if sources:
             entry["sources"] = dict[str, Json](sorted(sources.items()))
         plugins.append(entry)
