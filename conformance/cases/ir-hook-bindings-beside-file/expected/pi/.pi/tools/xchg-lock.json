@@ -11,7 +11,7 @@
         "hooks/review.sh": "sha256:28d3b9e880a77975493dc7e359144c0295a4f694cfe0af4f928c22307bc5c320",
         "package.json": "sha256:20ddffe45775476f6382dd248d6c6edef39528747a93303022d53ebc832bcc2f",
         "rules.md": "sha256:f32bf5e09516390e83144b4a66afea2f104e1b229bc809baed4f8efb0f3a1d39",
-        "xchg/extension.mjs": "sha256:a2f93101d5ce6203ebe6c4681f9e8e339cd3bc9cd13a05f3683bcf927ab7f28f",
+        "xchg/extension.mjs": "sha256:7232ed6739009e3788b7d640c37f1bbe090b60d05efc912eb7424b073b6bb12a",
         "xchg/plugin.json": "sha256:e6b85faed474f0eee6920d2280b31a99a6b5fa93fbd2da13b667a085cbfc4598"
       },
       "executables": []
