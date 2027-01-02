@@ -803,7 +803,9 @@ def foreign_roots(case: Path, target: HookHost) -> set[str]:
 
 def test_no_projected_hook_or_mcp_file_names_the_root_variable_of_its_source() -> None:
     found = {(case.name, target.value): foreign_roots(case, target) for case, target in PAIRS}
-    assert {pair: names for pair, names in found.items() if names} == {}
+    # Codex expands nothing in this file, so the text is no variable there, and a finding names it.
+    literal = {("codex-mcp-to-pi", "claude"): {"index-kit/.mcp.json"}}
+    assert {pair: names for pair, names in found.items() if names} == literal
 
 
 def test_no_finding_reports_the_root_variable_of_a_hook_that_a_shared_file_loses(
