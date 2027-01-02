@@ -1,0 +1,18 @@
+{
+  "name": "live-pi-notes",
+  "version": "0.1.0",
+  "description": "Record each hook that the host runs.",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./skills/take-notes"
+    ],
+    "prompts": [],
+    "extensions": [
+      "./xchg/extension.mjs"
+    ]
+  }
+}

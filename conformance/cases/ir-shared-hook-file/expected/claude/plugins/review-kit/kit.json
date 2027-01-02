@@ -4,16 +4,5 @@
       "command": "${CLAUDE_PLUGIN_ROOT}/server.sh"
     }
   },
-  "hooks": {
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/stop.sh"
-          }
-        ]
-      }
-    ]
-  }
+  "hooks": {}
 }

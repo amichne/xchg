@@ -1,0 +1,13 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Tools"
+  },
+  "plugins": [
+    {
+      "name": "kit",
+      "source": "./plugins/kit",
+      "description": "Hooks and a server in one file."
+    }
+  ]
+}

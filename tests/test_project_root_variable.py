@@ -8,7 +8,16 @@ from typing import TYPE_CHECKING
 import pytest
 from support import ALL_CASES, REFUSED, declared, market
 from test_conformance import stored
-from test_project_hooks import PLUGIN, document, files, grouped, kit, with_component, with_values
+from test_project_hooks import (
+    PLUGIN,
+    document,
+    files,
+    flat,
+    grouped,
+    kit,
+    with_component,
+    with_values,
+)
 
 from xchg import ir
 from xchg.hosts import HOSTS
@@ -23,7 +32,7 @@ if TYPE_CHECKING:
     from xchg.hosts.base import Convention, Projection
     from xchg.jsonvalue import Json, JsonObject
 
-CLAUDE, CODEX, _ = HookHost
+CLAUDE, CODEX, COPILOT = HookHost
 HOOK: JsonObject = document(CODEX, "true")
 ROOTS = "'$PLUGIN_ROOT' and '${PLUGIN_ROOT}' both become '${CLAUDE_PLUGIN_ROOT}'"
 TO_AMP = "'$CLAUDE_PLUGIN_ROOT' and '${CLAUDE_PLUGIN_ROOT}' both become '${PLUGIN_ROOT}'"
@@ -161,9 +170,9 @@ def test_a_file_that_xchg_cannot_check_is_not_rewritten(
 
 def test_a_name_in_a_part_that_the_target_does_not_get_cannot_collide(tmp_path: Path) -> None:
     """The entry is dropped, so the file that Claude gets has neither name."""
-    entry: Json = {"hooks": [], "$PLUGIN_ROOT": 1, "${PLUGIN_ROOT}": 2}
-    held: Json = {"hooks": {"Stop": [entry, grouped("true")]}, "s": 1}
-    source = kit(tmp_path, CODEX, {"kit.json": held}, "kit.json")
+    entry: Json = {"type": "prompt", "$PLUGIN_ROOT": 1, "${PLUGIN_ROOT}": 2}
+    held: Json = {"version": 1, "hooks": {"Stop": [entry, flat("true")]}, "s": 1}
+    source = kit(tmp_path, COPILOT, {"kit.json": held}, "kit.json")
     source = with_component(source, ir.Mcp("mcp", "kit.json"))
     written = files(HOSTS["claude"].project(source, tmp_path), CLAUDE, "kit")
     assert json.loads(written["kit.json"]) == {"hooks": {"Stop": [grouped("true")]}, "s": 1}
@@ -176,7 +185,7 @@ def test_a_field_that_the_merged_document_replaces_cannot_collide(tmp_path: Path
     }
     projection = HOSTS["claude"].project(kit(tmp_path, CODEX, held, *held), tmp_path)
     merged = json.loads(files(projection, CLAUDE, "kit")["hooks/hooks.json"])
-    assert merged == {"hooks": {"Stop": [grouped("true"), grouped("false")]}}
+    assert merged == {"hooks": {"Stop": [grouped("true")]}}  # Codex starts no hook of the other one
 
 
 def respelled(value: Json, origin: Convention, target: Convention) -> Json:
@@ -210,8 +219,9 @@ def projected(case: Path, target: str) -> tuple[ir.Marketplace, Projection] | No
 def copies(case: Path, target: str) -> dict[str, tuple[bytes, bytes, Convention]]:
     """Each hook and MCP file that a projection copies with another root variable.
 
-    For a pair of hosts with a route, a hook file is a copy only beside a merged document, and an MCP
-    file never is. An MCP file whose servers the extension of Pi starts is written new too.
+    For a pair of hosts with a route, a hook file is a copy only beside a merged document, and a
+    file with MCP servers never is. An MCP file whose servers the extension of Pi starts is written new
+    too, and so is a file with hooks and servers.
     """
     result = projected(case, target)
     if result is None:
@@ -230,8 +240,9 @@ def copies(case: Path, target: str) -> dict[str, tuple[bytes, bytes, Convention]
         f"{plugin.name}/{component.path}": (authored[component.path].data, file.data, origin)
         for plugin in source.plugins
         for authored in [stored(case / "input", plugin)]
+        for both in [{h.path for h in plugin.of(ir.Hooks)} & {m.path for m in plugin.of(ir.Mcp)}]
         for component in (*plugin.of(ir.Hooks), *plugin.of(ir.Mcp))
-        if (plugin.name, component.path) not in started
+        if component.path not in both and (plugin.name, component.path) not in started
         if not translated
         or (
             isinstance(component, ir.Hooks)

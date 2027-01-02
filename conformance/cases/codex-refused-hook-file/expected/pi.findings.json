@@ -1,0 +1,80 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "codex.marketplace.interface",
+    "detail": "No pi field holds this codex value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "codex.entry.policy",
+    "detail": "No pi field holds this codex value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "codex.manifest.interface",
+    "detail": "No pi field holds this codex value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "hooks/first.hooks.json",
+    "detail": "Pi gets no hook of this file"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "hooks/first.hooks.json.note",
+    "detail": "UNMODELED EXTRA_FIELD: xchg cannot translate this part, so the target file has no such entry"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "hooks/first.hooks.json:PreToolUse[0]",
+    "detail": "UNMODELED REFUSED_EVENT: the source starts no hook of this event, because it refuses a value of the file, so the target file has no such entry"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "hooks/first.hooks.json:SessionStart[0]",
+    "detail": "UNMODELED REFUSED_EVENT: the source starts no hook of this event, because it refuses a value of the file, so the target file has no such entry"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.brandColor",
+    "detail": "No pi field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.category",
+    "detail": "No pi field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.defaultPrompts",
+    "detail": "No pi field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.displayName",
+    "detail": "No pi field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "REWRITTEN",
+    "subject": "hooks/second.hooks.json:bindings[1]",
+    "detail": "TOOLS_NOT_PROVEN NOT_STATED to EXACT: the hook can start for other tools; FAILURE_BLOCKS EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL: a hook that exits with 1, runs out of time, is killed, or has no command to start blocks the tool call on the target and not on the source, and no run covers another exit code or too much output"
+  },
+  {
+    "plugin": "notes",
+    "code": "UNSUPPORTED",
+    "subject": "xchg/plugin.json",
+    "detail": "A hook before a tool runs in the session, in a child process of it, and in each child whose profile xchg wrote for this plugin. A child of pi-subagents that runs in the process of the session loads no extension of its parent, so no hook of this plugin runs there for an agent of another plugin or package, such as the built-in 'worker'"
+  }
+]

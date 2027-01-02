@@ -1,0 +1,22 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "copilot",
+  "marketplace": "live",
+  "plugins": [
+    {
+      "name": "notes",
+      "path": ".github/plugin/notes",
+      "files": {
+        "hooks.json": "sha256:923e6218e2522d1304538a8431eca07fda156c915ce6662b1b4f1a54d48c59d2",
+        "hooks/first.hooks.json": "sha256:6b711195f1435420120462bbc34749c3939911940252a2c7ff02db99408b2c55",
+        "hooks/record.sh": "sha256:e6bba4fd68c0e74d93d63375ec924a5e9f90d8d9485ff57f598efd43acc82d52",
+        "plugin.json": "sha256:b5e9aab121650a024889a783ca431a51ce90b629b2c875dca5f6a87f1f731fff",
+        "skills/take-notes/SKILL.md": "sha256:efae2b1e32421b7d1473d45907405b3e94bfe81f88563e6b6280a706d6fc59c0"
+      },
+      "executables": [
+        "hooks/record.sh"
+      ]
+    }
+  ]
+}

@@ -81,6 +81,10 @@ An entry that the new host cannot run is `DROPPED`, such as a Copilot hook that 
 - Copilot and Pi refuse a tool call when a hook before it exits with 1 or its command is missing.
 - When such a hook takes longer than its timeout, Claude, Codex, and Copilot run the tool. Pi refuses the call.
 - A hook for file edits can start for other tools on the new host, because the tool names differ.
+- Codex runs no hook of a file that has another name beside `hooks` and `description`, such as `$schema` or `mcpServers`. Such hooks
+  of a Codex plugin are `DROPPED`. When the file is `hooks/hooks.json` and no other hook file is left, Copilot would run it, so xchg refuses with `STORED_HOOKS`.
+  Remove the other name to keep the hooks. If a Claude or Copilot plugin has hooks and servers in one file, give each its own file.
+  xchg removes each other name for Codex, or refuses with `OUTPUT_CONFLICT` when the plugin needs it.
 
 Amp does not run the hooks of a converted plugin. A `DROPPED` finding names each hook file that it does not
 get. If xchg cannot write the file back exactly, Amp gets a copy that it does not load, and a `REFERENCE_ONLY` finding.

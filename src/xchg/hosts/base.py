@@ -13,6 +13,7 @@ from xchg import (
     agentlist,
     agenttools,
     claudehooks,
+    codexshape,
     copilotheader,
     headerkey,
     hookformat,
@@ -1642,6 +1643,32 @@ class Builder:
             self._keep_named(plugin, "entry", entry, nameable)
         return RegisteredHooks(paths, own, manifest)
 
+    def check_codex_starts(
+        self, plugin: Plugin, hooks: RegisteredHooks, files: Mapping[str, File]
+    ) -> None:
+        """Reject a written file in which Codex would start no hook, because of what else it holds.
+
+        It needs the last content of each file, so the servers must be in it already. A Codex plugin
+        keeps the file of its author, in which Codex starts nothing either.
+        """
+        if self.market.origin == HostName.CODEX:
+            return
+        for path in hooks.paths:
+            where = f"{plugin.name}: {path}"
+            file = files.get(path)
+            if file is None:
+                raise Rejected("INVALID_SHAPE", f"{where} is not a file")
+            document = obj(load(file.data, where), where)
+            events = document.get("hooks")
+            holds = any(events.values()) if isinstance(events, dict) else bool(events)
+            if holds and codexshape.refuses(document):
+                raise Rejected(
+                    "OUTPUT_CONFLICT",
+                    f"{where} holds hooks, and Codex starts no hook of it because of another value "
+                    f"in the file. Give the hooks their own file, with no name beside 'hooks' and "
+                    f"'description'",
+                )
+
     def _keep_named(self, plugin: Plugin, part: str, fields: JsonObject, own: set[str]) -> None:
         """Remove each path from `hooks` that is not in `own`. An inline value names no path.
 
@@ -2057,7 +2084,8 @@ class Builder:
             servers.update(written)
             detail = f"{target.value} reads one file of servers, so {one} has its servers"
             self.note(plugin.name, Code.REWRITTEN, path, detail)
-        files[one] = File(dumps({**document, SERVERS: servers}), files[one].mode)
+        if servers or SERVERS in document:
+            files[one] = File(dumps({**document, SERVERS: servers}), files[one].mode)
 
     def write_servers(self, plugin: Plugin, payload: Payload) -> None:
         """State the servers of each MCP file for the target, and report what differs there.

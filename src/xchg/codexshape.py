@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING, Final
 if TYPE_CHECKING:
     from xchg.jsonvalue import Json, JsonObject
 
+FIELDS: Final = frozenset({"hooks", "description"})
+"""The names that a file can have. Codex starts no hook of a file with another one."""
 _LAST_TIME: Final = 2**64 - 1
 
 
@@ -18,12 +20,11 @@ def refuses(raw: JsonObject) -> bool:
     """Whether Codex starts no hook of the file.
 
     It passes over an event that it does not know. xchg has no list of those, so it checks each one.
-    Codex also refuses a file with another name beside `hooks` and `description`. That is not here,
-    because xchg still converts a file that has hooks and something else.
     """
     events = raw.get("hooks")
     return (
-        not _text_or_null(raw.get("description"))
+        not raw.keys() <= FIELDS
+        or not _text_or_null(raw.get("description"))
         or not isinstance(events, dict)
         or not all(map(_takes_entries, events.values()))
     )

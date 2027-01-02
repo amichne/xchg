@@ -1,0 +1,9 @@
+{
+  "name": "live",
+  "plugins": [
+    {
+      "name": "notes",
+      "path": "notes"
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 9,
+  "origin": "codex",
+  "name": "live",
+  "extensions": {
+    "codex": {
+      "marketplace": {
+        "interface": {
+          "displayName": "Live"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "notes",
+      "source": {
+        "type": "LOCAL",
+        "path": ".agents/plugins/notes"
+      },
+      "version": "0.1.0",
+      "description": "Record each hook that the host runs.",
+      "presentation": {
+        "displayName": "Notes",
+        "category": "Productivity",
+        "brandColor": "#7C3AED",
+        "defaultPrompts": [
+          "Use Notes for this task."
+        ]
+      },
+      "components": [
+        {
+          "kind": "SKILL",
+          "name": "take-notes",
+          "path": "skills/take-notes",
+          "invocation": "IMPLICIT",
+          "governs": []
+        },
+        {
+          "kind": "HOOKS",
+          "name": "first.hooks",
+          "path": "hooks/first.hooks.json"
+        },
+        {
+          "kind": "HOOK_BINDINGS",
+          "name": "second.hooks",
+          "path": "hooks/second.hooks.json",
+          "bindings": {
+            "type": "HOOK_BINDINGS",
+            "schemaVersion": 3,
+            "bindings": [
+              {
+                "event": "SESSION_START",
+                "payload": "SNAKE_CASE",
+                "sources": {
+                  "type": "EVERY"
+                },
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/record.sh\" second-start"
+              },
+              {
+                "event": "PRE_TOOL",
+                "payload": "SNAKE_CASE",
+                "tool": "SHELL",
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/record.sh\" second-tool"
+              },
+              {
+                "event": "STOP",
+                "payload": "SNAKE_CASE",
+                "command": "\"$XCHG_PLUGIN_ROOT/hooks/record.sh\" second-stop"
+              }
+            ]
+          }
+        }
+      ],
+      "extensions": {
+        "codex": {
+          "entry": {
+            "policy": {
+              "installation": "AVAILABLE",
+              "authentication": "ON_INSTALL"
+            },
+            "category": "Productivity"
+          },
+          "manifest": {
+            "interface": {
+              "shortDescription": "Record each hook that the host runs.",
+              "longDescription": "Capture decisions as notes during a session.",
+              "developerName": "Example Maintainers",
+              "capabilities": [
+                "Interactive",
+                "Write"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

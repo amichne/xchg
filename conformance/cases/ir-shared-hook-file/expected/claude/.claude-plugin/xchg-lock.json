@@ -8,8 +8,8 @@
       "name": "review-kit",
       "path": "plugins/review-kit",
       "files": {
-        ".claude-plugin/plugin.json": "sha256:37f7793ec70075317a339fdd7c4d1e314c2f817b19290ec6dad52337fbb4924c",
-        "kit.json": "sha256:cefe9a07aeab9938d52fe644a3e7083af8fe165738f7ae41292609e25fbb61a2"
+        ".claude-plugin/plugin.json": "sha256:de65c22365ee1eab45ed4143cc38fc2cb0c74604724cac792b2ab219d34e8dc1",
+        "kit.json": "sha256:9dc4695870257ef00c6c830916cbb226e673a2a7bc8f9a39b0edf0ad8fa49dbb"
       },
       "executables": []
     }

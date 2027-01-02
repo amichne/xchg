@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
@@ -21,7 +22,7 @@ from xchg.hosts import HOSTS
 from xchg.hosts.base import CONVENTIONS, hook_components
 from xchg.hostservers import ServerFile, Written, read, write
 from xchg.jsonvalue import Rejected, dumps
-from xchg.nativehooks import Feature, HookHost, Unmodeled, parse
+from xchg.nativehooks import HookHost, Unmodeled, parse
 from xchg.paths import Memory, PluginPath, plugin_path
 
 if TYPE_CHECKING:
@@ -221,14 +222,6 @@ PAIRS = [
 ]
 
 
-HELD_FIELDS = {
-    ("ir-shared-hook-file", HookHost.CLAUDE): [
-        ("review-kit/kit.json", Unmodeled(Feature.EXTRA_FIELD, "lspServers"))
-    ],
-}
-"""The fields that belong to no hook, in a file that something else names too."""
-
-
 @pytest.mark.parametrize(
     ("case", "target"), PAIRS, ids=lambda v: v.value if isinstance(v, HookHost) else v.name
 )
@@ -243,7 +236,7 @@ def test_the_target_can_read_every_entry_of_a_projected_hook_file(
         for entry in parse(target, data)
         if isinstance(entry, Unmodeled)
     ]
-    assert unread == HELD_FIELDS.get((case.name, target), [])
+    assert unread == []
 
 
 def test_the_cases_have_a_hook_file_for_every_ordered_pair_of_hosts() -> None:
@@ -552,6 +545,8 @@ def test_a_file_that_two_components_name_is_translated_once(
 
 SERVERS = [(HookHost.CLAUDE, HookHost.CODEX), (HookHost.CODEX, HookHost.CLAUDE)]
 """Two hosts that state a server of the plugin in different forms."""
+HELD = [(HookHost.COPILOT, HookHost.CLAUDE)]
+"""Hosts that start the hooks of a file with other names in it. Codex starts none."""
 
 
 def shared(root: Path, origin: HookHost, hooks: JsonObject) -> ir.Marketplace:
@@ -563,7 +558,138 @@ def shared(root: Path, origin: HookHost, hooks: JsonObject) -> ir.Marketplace:
     return HOSTS[origin].ingest(root)
 
 
-@pytest.mark.parametrize(("origin", "target"), SERVERS)
+def test_codex_gets_no_hook_file_that_holds_servers_too(tmp_path: Path) -> None:
+    """Codex would start none of its hooks, and nothing else would say so."""
+    source = shared(tmp_path, HookHost.CLAUDE, document(HookHost.CLAUDE, "true"))
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["codex"].project(source, tmp_path)
+    assert (outcome.value.code, "kit.json" in outcome.value.message) == ("OUTPUT_CONFLICT", True)
+
+
+@pytest.mark.parametrize("target", ["claude", "copilot", "pi"])
+@pytest.mark.parametrize("name", ["note", "version", "$schema"])
+def test_no_hook_of_a_codex_file_with_another_name_goes_to_a_host(
+    name: str, target: str, tmp_path: Path
+) -> None:
+    held = {**document(HookHost.CODEX, "touch ran"), name: 1}
+    source = kit(tmp_path, HookHost.CODEX, {"h.json": held}, "h.json")
+    projection = HOSTS[target].project(source, tmp_path)
+    found = {path for path, f in projection.files.items() if b"touch ran" in f.data}
+    assert found <= {".github/plugin/kit/h.json"}  # a copy that Copilot does not load
+    assert ("DROPPED", "h.json:Stop[0]") in [(c, s) for c, s, _ in of_hooks(projection, "h.json")]
+
+
+def test_servers_that_join_the_hook_file_of_codex_reject(tmp_path: Path) -> None:
+    """Codex reads one file of servers, so those of `x.json` go to `.mcp.json`."""
+    held: dict[str, Json] = {
+        ".mcp.json": document(HookHost.CLAUDE, "true"),
+        "x.json": {"mcpServers": {"s": {"command": "npx"}}},
+    }
+    _ = kit(tmp_path, HookHost.CLAUDE, held, ".mcp.json")
+    stated = {"name": "kit", "hooks": "./.mcp.json", "mcpServers": "./x.json"}
+    place = tmp_path / PLUGIN[HookHost.CLAUDE].format("kit") / MANIFEST[HookHost.CLAUDE]
+    _ = place.write_text(json.dumps(stated))
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["codex"].project(HOSTS["claude"].ingest(tmp_path), tmp_path)
+    assert outcome.value.code == "OUTPUT_CONFLICT"
+
+
+def test_a_second_file_without_a_server_adds_nothing_to_the_hook_file(tmp_path: Path) -> None:
+    held: dict[str, Json] = {
+        ".mcp.json": document(HookHost.CLAUDE, "true"),
+        "x.json": {"mcpServers": {}},
+    }
+    _ = kit(tmp_path, HookHost.CLAUDE, held, ".mcp.json")
+    stated = {"name": "kit", "hooks": "./.mcp.json", "mcpServers": "./x.json"}
+    place = tmp_path / PLUGIN[HookHost.CLAUDE].format("kit") / MANIFEST[HookHost.CLAUDE]
+    _ = place.write_text(json.dumps(stated))
+    projection = HOSTS["codex"].project(HOSTS["claude"].ingest(tmp_path), tmp_path)
+    assert json.loads(files(projection, HookHost.CODEX, "kit")[".mcp.json"]).keys() == {"hooks"}
+
+
+def test_a_copied_directory_of_hooks_rejects_for_codex(tmp_path: Path) -> None:
+    held = document(HookHost.CLAUDE, "true")
+    source = kit(tmp_path, HookHost.CODEX, {"hooks/h.hooks.json": held}, "hooks/h.hooks.json")
+    (tmp_path / PLUGIN[HookHost.CODEX].format("kit") / MANIFEST[HookHost.CODEX]).unlink()
+    (plugin,) = source.plugins
+    plugin = replace(plugin, components=(ir.Hooks("h", "hooks"),))
+    source = replace(source, origin="amp", extensions={}, plugins=(plugin,))
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["codex"].project(ir.decode(ir.encode(source)), tmp_path)
+    assert outcome.value.code == "INVALID_SHAPE"
+
+
+def test_a_shared_file_that_never_had_a_hook_goes_to_codex(tmp_path: Path) -> None:
+    held: JsonObject = {"hooks": {"Stop": []}, "mcpServers": {"s": {"command": "npx"}}}
+    _ = kit(tmp_path, HookHost.CLAUDE, {"kit.json": held}, "kit.json")
+    stated = {"name": "kit", "hooks": "./kit.json", "mcpServers": "./kit.json"}
+    place = tmp_path / PLUGIN[HookHost.CLAUDE].format("kit") / MANIFEST[HookHost.CLAUDE]
+    _ = place.write_text(json.dumps(stated))
+    projection = HOSTS["codex"].project(HOSTS["claude"].ingest(tmp_path), tmp_path)
+    written = json.loads(files(projection, HookHost.CODEX, "kit")["kit.json"])
+    assert written["mcpServers"].keys() == {"s"}
+
+
+@pytest.mark.parametrize("origin", ["pi", "amp"])
+def test_a_copied_hook_file_that_codex_refuses_rejects(origin: str, tmp_path: Path) -> None:
+    held = document(HookHost.CLAUDE, "true", note=1)
+    source = kit(tmp_path, HookHost.CODEX, {"hooks/h.hooks.json": held}, "hooks/h.hooks.json")
+    (tmp_path / PLUGIN[HookHost.CODEX].format("kit") / MANIFEST[HookHost.CODEX]).unlink()
+    source = ir.decode(ir.encode(replace(source, origin=origin, extensions={})))
+    with pytest.raises(Rejected, match=re.escape("hooks/h.hooks.json")) as outcome:
+        _ = HOSTS["codex"].project(source, tmp_path)
+    assert outcome.value.code == "OUTPUT_CONFLICT"
+
+
+@pytest.mark.parametrize(("note", "starts"), [({}, True), ({"note": 1}, False)])
+def test_the_runtime_of_a_producer_gets_no_hook_that_codex_refuses(
+    note: JsonObject, *, starts: bool, tmp_path: Path
+) -> None:
+    path = "hooks/h.hooks.json"
+    hook: JsonObject = {"hooks": {"UserPromptSubmit": [grouped("echo prompt")]}, **note}
+    source = kit(tmp_path, HookHost.CODEX, {path: hook}, path)
+    place = tmp_path / PLUGIN[HookHost.CODEX].format("kit")
+    _ = (place / "run.ts").write_text("")
+    (plugin,) = source.plugins
+    runtime: JsonObject = {**plugin.extensions, "pi": {"entrypoint": {"runtime": "run.ts"}}}
+    plugin = replace(plugin, components=(ir.Hooks("h", path),), extensions=runtime)
+    source = ir.decode(ir.encode(replace(source, plugins=(plugin,))))
+    projection = HOSTS["pi"].project(source, tmp_path)
+    scripts = [f.data for name, f in projection.files.items() if name.endswith("native.ts")]
+    assert any(b"echo prompt" in data for data in scripts) is starts
+    lost = [f for f in projection.findings if f.code is Code.DROPPED and f.subject == path]
+    assert bool(lost) is not starts
+
+
+def test_a_refused_codex_file_at_the_default_place_starts_on_no_host(tmp_path: Path) -> None:
+    path = "hooks/hooks.json"
+    held = {**document(HookHost.CODEX, "true"), "$schema": "https://a.example"}
+    source = kit(tmp_path, HookHost.CODEX, {path: held}, path)
+    projection = HOSTS["claude"].project(source, tmp_path)
+    assert path not in files(projection, HookHost.CLAUDE, "kit")
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["copilot"].project(source, tmp_path)
+    assert outcome.value.code == "STORED_HOOKS"
+
+
+@pytest.mark.parametrize("fields", [{}, {"description": "d"}, {"description": None}])
+def test_a_hook_of_a_codex_file_with_a_description_goes_to_a_host(
+    fields: JsonObject, tmp_path: Path
+) -> None:
+    held = {**document(HookHost.CODEX, "touch ran"), **fields}
+    source = kit(tmp_path, HookHost.CODEX, {"h.json": held}, "h.json")
+    projection = HOSTS["claude"].project(source, tmp_path)
+    assert registered(projection, HookHost.CLAUDE) == [document(HookHost.CLAUDE, "touch ran")]
+
+
+def test_a_codex_file_that_is_also_the_mcp_file_gives_only_the_servers(tmp_path: Path) -> None:
+    source = shared(tmp_path, HookHost.CODEX, document(HookHost.CODEX, "true"))
+    projection = HOSTS["claude"].project(source, tmp_path)
+    held = json.loads(files(projection, HookHost.CLAUDE, "kit")["kit.json"])
+    assert held == {"hooks": {}, **converted(HookHost.CODEX, HookHost.CLAUDE)}
+
+
+@pytest.mark.parametrize(("origin", "target"), HELD)
 def test_a_file_that_is_also_the_mcp_file_holds_the_hook_and_the_servers(
     origin: HookHost, target: HookHost, tmp_path: Path
 ) -> None:
@@ -596,11 +722,11 @@ def test_a_shared_file_without_a_kept_hook_stays_for_the_other_component(
 
 def test_a_merged_document_keeps_the_servers_of_the_file_that_it_replaces(tmp_path: Path) -> None:
     """Claude finds `hooks/hooks.json` by itself, and here that is also the MCP file."""
-    path = "hooks/hooks.json"
-    both = {"a.json": document(HookHost.CODEX, "a"), path: document(HookHost.CODEX, "b", s={})}
-    source = kit(tmp_path, HookHost.CODEX, {**both}, "a.json", path)
+    path, origin = "hooks/hooks.json", HookHost.COPILOT
+    both = {"a.json": document(origin, "a"), path: document(origin, "b", s={})}
+    source = kit(tmp_path, origin, {**both}, "a.json")
     (plugin,) = source.plugins
-    components = (*plugin.components, ir.Mcp("mcp", path))
+    components = (ir.Hooks("a", "a.json"), ir.Hooks("b", path), ir.Mcp("mcp", path))
     source = replace(source, plugins=(replace(plugin, components=components),))
     projection = HOSTS["claude"].project(source, tmp_path)
     assert absent(projection, HookHost.CLAUDE) == []
@@ -708,7 +834,7 @@ USES = {
 
 
 @pytest.mark.parametrize("use", USES.values(), ids=USES.keys())
-@pytest.mark.parametrize(("origin", "target"), SERVERS)
+@pytest.mark.parametrize(("origin", "target"), HELD)
 def test_the_other_fields_of_a_shared_file_get_the_root_variable_of_the_target(
     origin: HookHost, target: HookHost, use: Use, tmp_path: Path
 ) -> None:
@@ -719,7 +845,8 @@ def test_the_other_fields_of_a_shared_file_get_the_root_variable_of_the_target(
     assert registered(projection, target) == [document(target, "true", **rooted(target))]
     root = f"{ROOTED[origin].removesuffix('/a.sh')} -> {ROOTED[target].removesuffix('/a.sh')}"
     assert of_hooks(projection, use.path) == [
-        ("REWRITTEN", use.path, f"{root}; target expansion is unverified")
+        ("REWRITTEN", use.path, f"{root}; target expansion is unverified"),
+        ("REWRITTEN", use.path, "Translated copilot hooks to the claude format"),
     ]
 
 
@@ -733,11 +860,11 @@ def test_a_shared_file_of_copilot_keeps_its_fields_without_the_version(tmp_path:
     assert registered(projection, HookHost.CLAUDE) == [expected]
 
 
-@pytest.mark.parametrize(("origin", "target"), SERVERS)
+@pytest.mark.parametrize(("origin", "target"), HELD)
 def test_a_field_of_a_shared_file_is_kept_under_its_rewritten_name(
     origin: HookHost, target: HookHost, tmp_path: Path
 ) -> None:
-    names = {HookHost.CLAUDE: "$CLAUDE_PLUGIN_ROOT", HookHost.CODEX: "$PLUGIN_ROOT"}
+    names = {HookHost.COPILOT: "$PLUGIN_ROOT"}
     written = ROOTED[target].removesuffix("/a.sh")
     value: Json = {"a": 1}
     source = shared(tmp_path, origin, {**document(origin, "true"), names[origin]: value})
@@ -891,10 +1018,10 @@ def test_a_field_keeps_the_second_spelling_that_copilot_has_for_its_root(tmp_pat
     servers: Json = {"s": {"command": command}}
     held = document(HookHost.COPILOT, command, mcpServers=servers)
     source = kit(tmp_path, HookHost.COPILOT, {"kit.json": held}, "kit.json")
-    source = with_values(source, HookHost.CODEX, mcpServers="./kit.json")
-    projection = HOSTS["codex"].project(source, tmp_path)
-    expected = document(HookHost.CODEX, "$PLUGIN_ROOT/a.sh", mcpServers=servers)
-    assert registered(projection, HookHost.CODEX) == [expected]
+    source = with_values(source, HookHost.CLAUDE, mcpServers="./kit.json")
+    projection = HOSTS["claude"].project(source, tmp_path)
+    expected = document(HookHost.CLAUDE, "$CLAUDE_PLUGIN_ROOT/a.sh", mcpServers=servers)
+    assert registered(projection, HookHost.CLAUDE) == [expected]
 
 
 READ = {

@@ -1,0 +1,6 @@
+{
+  "name": "kit",
+  "version": "1.0.0",
+  "hooks": "./kit.json",
+  "mcpServers": "./kit.json"
+}

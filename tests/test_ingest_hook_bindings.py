@@ -108,7 +108,9 @@ def test_each_case_with_a_hook_file_in_normal_form_ingests_as_bindings() -> None
         "codex-stored-components",
         "copilot-agent-plugin",
     }
-    assert with_hooks.keys() - bound == STAYS.keys() | SHARED
+    mixed = {name for name, held in with_hooks.items() if len(held) > 1}
+    assert mixed == {"codex-refused-hook-file"}  # Codex starts the hooks of one of its two files
+    assert with_hooks.keys() - bound - mixed == STAYS.keys() | SHARED
 
 
 @pytest.mark.parametrize("name", STAYS)

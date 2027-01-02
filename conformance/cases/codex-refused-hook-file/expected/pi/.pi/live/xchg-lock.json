@@ -1,0 +1,22 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "live",
+  "plugins": [
+    {
+      "name": "notes",
+      "path": ".pi/live/notes",
+      "files": {
+        "hooks/record.sh": "sha256:e6bba4fd68c0e74d93d63375ec924a5e9f90d8d9485ff57f598efd43acc82d52",
+        "package.json": "sha256:3d9b99338cf300d7ae47f979c7e5fdd12666c52cb8eda1f33aeb6f317ab68aac",
+        "skills/take-notes/SKILL.md": "sha256:efae2b1e32421b7d1473d45907405b3e94bfe81f88563e6b6280a706d6fc59c0",
+        "xchg/extension.mjs": "sha256:7232ed6739009e3788b7d640c37f1bbe090b60d05efc912eb7424b073b6bb12a",
+        "xchg/plugin.json": "sha256:0ac00d3a580a898bd25d414a2024ea37e68b366a8ce5d989f9c9378e823e42ca"
+      },
+      "executables": [
+        "hooks/record.sh"
+      ]
+    }
+  ]
+}

@@ -106,8 +106,8 @@ def test_the_servers_of_an_agent_plugins_manifest_are_no_component(tmp_path: Pat
 
 SHARED: dict[str, tuple[HookHost, HookHost, JsonObject]] = {
     "a server with the name of the field": (
+        COPILOT,
         CLAUDE,
-        CODEX,
         {"mcpServers": {"hooks": {"command": "x"}}},
     ),
     "servers without a field of their own": (COPILOT, CLAUDE, {"s": {"command": "x"}}),

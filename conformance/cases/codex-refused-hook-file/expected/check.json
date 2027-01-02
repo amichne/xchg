@@ -1,0 +1,26 @@
+{
+  "type": "CHECKED",
+  "host": "codex",
+  "marketplace": "live",
+  "plugins": 1,
+  "findings": [
+    {
+      "plugin": "notes",
+      "code": "UNREAD",
+      "subject": "hooks/first.hooks.json.note",
+      "detail": "UNMODELED EXTRA_FIELD: xchg does not model this field, so a projection to another host with hook files drops it, unless something else uses the file"
+    },
+    {
+      "plugin": "notes",
+      "code": "UNREAD",
+      "subject": "hooks/first.hooks.json:PreToolUse[0]",
+      "detail": "UNMODELED REFUSED_EVENT: the host starts no hook of this event, because it refuses a value of the file"
+    },
+    {
+      "plugin": "notes",
+      "code": "UNREAD",
+      "subject": "hooks/first.hooks.json:SessionStart[0]",
+      "detail": "UNMODELED REFUSED_EVENT: the host starts no hook of this event, because it refuses a value of the file"
+    }
+  ]
+}

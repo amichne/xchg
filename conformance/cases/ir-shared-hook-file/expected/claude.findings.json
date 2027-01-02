@@ -1,6 +1,12 @@
 [
   {
     "plugin": "review-kit",
+    "code": "DROPPED",
+    "subject": "kit.json:Stop[0]",
+    "detail": "UNMODELED REFUSED_EVENT: the source starts no hook of this event, because it refuses a value of the file, so the target file has no such entry"
+  },
+  {
+    "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": "kit.json",
     "detail": "${PLUGIN_ROOT} -> ${CLAUDE_PLUGIN_ROOT}; target expansion is unverified"

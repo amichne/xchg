@@ -1,0 +1,7 @@
+{
+  "origin": "claude",
+  "targets": [
+    "codex"
+  ],
+  "projectRejects": "OUTPUT_CONFLICT"
+}

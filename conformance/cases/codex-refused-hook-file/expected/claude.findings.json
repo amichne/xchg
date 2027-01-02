@@ -1,0 +1,74 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Claude requires an owner; used the name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "codex.marketplace.interface",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "codex.entry.policy",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "codex.manifest.interface",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "hooks/first.hooks.json.note",
+    "detail": "UNMODELED EXTRA_FIELD: xchg cannot translate this part, so the target file has no such entry"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "hooks/first.hooks.json:PreToolUse[0]",
+    "detail": "UNMODELED REFUSED_EVENT: the source starts no hook of this event, because it refuses a value of the file, so the target file has no such entry"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "hooks/first.hooks.json:SessionStart[0]",
+    "detail": "UNMODELED REFUSED_EVENT: the source starts no hook of this event, because it refuses a value of the file, so the target file has no such entry"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.brandColor",
+    "detail": "No claude field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "DROPPED",
+    "subject": "presentation.defaultPrompts",
+    "detail": "No claude field holds this value"
+  },
+  {
+    "plugin": "notes",
+    "code": "REWRITTEN",
+    "subject": "hooks/first.hooks.json",
+    "detail": "${PLUGIN_ROOT} -> ${CLAUDE_PLUGIN_ROOT}; target expansion is unverified"
+  },
+  {
+    "plugin": "notes",
+    "code": "REWRITTEN",
+    "subject": "hooks/hooks.json",
+    "detail": "Merged 1 hook file into Claude's single hooks document"
+  },
+  {
+    "plugin": "notes",
+    "code": "REWRITTEN",
+    "subject": "hooks/second.hooks.json:bindings[1]",
+    "detail": "TOOLS_NOT_PROVEN NOT_STATED to NARROWER: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL: a hook that exits with 1, runs out of time, is killed, or has no command to start does the same to the tool call on both sides, and no run covers another exit code or too much output"
+  }
+]
