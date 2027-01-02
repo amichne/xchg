@@ -925,7 +925,7 @@ REFUSED: dict[str, Json] = {
     "if is a number": run("bad", **{"if": 5}),
     "async is a text": run("bad", **{"async": "yes"}),
     "args has a number": run("bad", args=[5]),
-    "another shell": run("bad", shell="zsh"),
+    "another shell": {**run("bad"), "shell": "zsh"},
     "timeout 0": run("bad", timeout=0),
     "timeout below 0": run("bad", timeout=-1),
     "another type": {"type": "strange"},
@@ -939,9 +939,10 @@ REFUSED: dict[str, Json] = {
 """Hooks beside which Claude 2.1.358 started no hook of the same event."""
 TAKEN: dict[str, Json] = {
     "unknown field": run("other", strange=None),
-    "every field": run(
-        "other", args=["x"], shell="bash", once=True, **{"async": True, "if": "Bash(ls *)"}
-    ),
+    "every field": {
+        **run("other", args=["x"], once=True, statusMessage="s", timeout=5),
+        **{"shell": "bash", "async": True, "if": "Bash(ls *)"},
+    },
     "part of a second": run("other", timeout=0.5),
     "prompt": {"type": "prompt", "prompt": "x"},
     "agent": {"type": "agent", "prompt": "x"},
