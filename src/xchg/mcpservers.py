@@ -194,7 +194,11 @@ def _without(read: Read, names: Collection[str], why: str) -> Read:
 def _beside(read: Read, gone: Collection[McpServer]) -> tuple[Left | Lost | Replaced, ...]:
     """The losses without those of the fields of the servers that are gone."""
     fields = tuple(f":{server.name.text}." for server in gone)  # no such name has a dot
-    return tuple(loss for loss in read.losses if not loss.subject.startswith(fields))
+    return tuple(
+        loss
+        for loss in read.losses
+        if not (isinstance(loss, Left) and loss.subject.startswith(fields))
+    )
 
 
 def replaced(read: Read, by: Mapping[str, bytes | None], inline: Collection[str]) -> Read:
