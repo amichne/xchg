@@ -129,9 +129,7 @@ PAIRS: list[tuple[str, Origin, str, str, str]] = [
     ("claude", codex, "skills/stored/SKILL.md", "SKILL", "skills/stored"),
     ("claude", codex, "agents/stored.md", "AGENT", "agents/stored.md"),
     ("claude", codex, "commands/deep/stored.md", "COMMAND", "commands/deep/stored.md"),
-    ("claude", copilot, ".mcp.json", "MCP", ".mcp.json"),
     ("codex", pi, "skills/stored/SKILL.md", "SKILL", "skills/stored"),
-    ("codex", copilot, ".mcp.json", "MCP", ".mcp.json"),
     ("copilot", pi, "skills/stored/SKILL.md", "SKILL", "skills/stored"),
 ]
 

@@ -103,17 +103,22 @@ new host would start to run it. Move or delete the file.
 
 ## MCP servers, commands, and other files
 
-Claude and Codex load MCP servers from a plugin. On Pi, the extension from xchg starts them. On Copilot and Amp, add
+Claude, Codex, and Copilot load MCP servers from a plugin. On Pi, the extension from xchg starts them. On Amp, add
 the server to the host configuration yourself.
 
-Claude, Codex, and Pi read different fields of a server. Each one gets the fields that it reads. It does not get a server
+These hosts read different fields of a server. Each one gets the fields that it reads. It does not get a server
 that it cannot start as the first host does. A `DROPPED` finding then names the server and the reason. The usual reasons are:
 
 - The server of a Claude plugin uses a variable such as `${API_TOKEN}`, and the new host is Codex. Codex takes only a whole
   header, a bearer token, or a variable of the same name in `env`. Pi takes each variable of the user.
 - The server of a Claude plugin names the directory of the plugin, and the new host is Codex, which puts no such directory
   into a text.
-- The server has a `cwd`, and the new host is Claude, which ignores it.
+- The server has a `cwd`, and the new host is Claude, which ignores it. A server of a Copilot plugin runs in the directory of
+  the plugin when it states no `cwd`, so Claude does not get it. State `"cwd": "."` when it can run in the directory of the
+  session.
+- The server of a Copilot plugin has `"disabled": true`, or a list of `tools`.
+- A text has a `$NAME` without braces, and the new host is Copilot, which puts the value there. Write `${NAME}` when you
+  want the value.
 - A command or an argument has a `$NAME` that only one of the two hosts sets. State the name in `env` of the server,
   as in `"API_TOKEN": "${API_TOKEN}"` on Claude. On Codex, state it in `env_vars`. This does not work for a variable of the
   plugin, such as `PLUGIN_ROOT`.
@@ -124,8 +129,8 @@ that it cannot start as the first host does. A `DROPPED` finding then names the 
 
 A child of `pi-subagents` gets the tools that its agent lists. The built-in `worker` lists none of an MCP server.
 
-Codex takes one MCP file. When `plugin.json` of Claude names a second one beside `.mcp.json`, Codex gets only the named
-file, and a finding names the other. Put all servers in one file.
+Codex and Copilot take one MCP file. When `plugin.json` of Claude names a second one beside `.mcp.json`, Codex gets only the
+named file, and Copilot only `.mcp.json`. A finding names the other. Put all servers in one file.
 Claude loads commands, and Pi gets each one as a prompt. To reach every host, write a skill in place of a command.
 
 xchg changes the plugin root variable for the new host, such as `${CLAUDE_PLUGIN_ROOT}` to `${PLUGIN_ROOT}`.

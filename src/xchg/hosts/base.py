@@ -1112,11 +1112,19 @@ class Builder:
             f"{origin} does not start them for this plugin" if local else "no component names it"
         )
         for path in found(written, self.target.name, Kind.MCP, named):
-            if path not in own and not mcpservers.states_none(written[path].data):
+            if path in own:
+                continue
+            if not mcpservers.states_none(written[path].data):
                 raise Rejected(
                     "STORED_SERVERS",
                     f"{plugin.name}: {self.target.name} starts the MCP servers of {path} by "
                     f"default, but {reason}",
+                )
+            if own and self.target.name is HostName.COPILOT:
+                raise Rejected(
+                    "STORED_SERVERS",
+                    f"{plugin.name}: copilot takes {path}, which has no server, in place of "
+                    f"{', '.join(sorted(own))}",
                 )
 
     def _refuse_lost_servers(
@@ -1958,7 +1966,8 @@ class Builder:
         """Write the MCP files of a plugin in the form of the target, and give the other ones.
 
         A host does not start a server from the text of another host as that host does, so a copy is
-        not enough. xchg knows the form of each host but Amp, which starts none. Pi has no file to write here.
+        not enough. xchg knows the form of each host but Amp, which starts none. Pi has no file to
+        write here.
         """
         servers = [*servers]
         match HostName(origin.name), HostName(self.target.name):

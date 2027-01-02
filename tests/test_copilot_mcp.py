@@ -365,3 +365,23 @@ def test_a_host_reads_back_what_is_written_for_it_from_copilot(host: Writable) -
     again = read(host, written.data)
     assert isinstance(again, Read)
     assert {s.name.text for s in again.servers} == {s.name.text for s in kept}
+
+
+def test_an_empty_file_that_copilot_takes_first_rejects(tmp_path: Path) -> None:
+    """Codex starts the file that its manifest names, and Copilot would stop at the empty one."""
+    source: JsonObject = {"source": "local", "path": "./kit"}
+    catalog: JsonObject = {"name": "tools", "plugins": [{"name": "kit", "source": source}]}
+    files: dict[str, JsonObject] = {
+        ".agents/plugins/marketplace.json": catalog,
+        "kit/.codex-plugin/plugin.json": {"name": "kit", "mcpServers": "./a.json"},
+        "kit/a.json": ONE,
+        "kit/.mcp.json": {"mcpServers": {}},
+    }
+    for path, value in files.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        _ = (tmp_path / path).write_bytes(dumps(value))
+    market = HOSTS["codex"].ingest(tmp_path)
+    assert started(market) == ["a.json"]
+    with pytest.raises(Rejected, match=r"a\.json") as outcome:
+        _ = HOSTS["copilot"].project(market, tmp_path)
+    assert outcome.value.code == "STORED_SERVERS"

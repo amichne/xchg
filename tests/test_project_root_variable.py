@@ -218,7 +218,7 @@ def copies(case: Path, target: str) -> dict[str, tuple[bytes, bytes, Convention]
     started = {
         (plugin.name, mcp.path)
         for plugin in read
-        if target in {"claude", "codex", "pi"}
+        if target in {"claude", "codex", "copilot", "pi"}
         for mcp in plugin.of(ir.Mcp)
     }
     return {
