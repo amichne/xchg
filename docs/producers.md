@@ -45,6 +45,17 @@ file for it. Pi gets them in the extension that xchg writes. Amp gets no file, a
 component. A finding about one hook names the path and the binding, such as `hooks/guard.hooks.json:bindings[0]`.
 [`conformance/cases/ir-hook-bindings`](../conformance/cases/ir-hook-bindings) is an example.
 
+A session start hook can print the same text that an `INSTRUCTION` component holds. Amp runs no hook, so it needs the
+component. On Pi, the extension would then give the model the text a second time. State that the hook delivers it:
+
+```json
+"extensions": {"pi": {"entrypoint": {"instructions": "FROM_HOOKS"}}}
+```
+
+The hooks that Pi runs must cover each of the five session sources. If they do not, xchg rejects the plugin with
+`INVALID_EXTENSION`. [What the model gets](evaluation.md#what-the-pi-extension-does-with-an-instruction) then
+differs in some points, such as the text after a resume.
+
 ## Put the Claude bundles on another branch
 
 To keep the catalog on your default branch and the bundles out of it, publish the projected tree on a branch of
