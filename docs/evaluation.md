@@ -1475,6 +1475,23 @@ a `REFERENCE_ONLY` finding, and every other projection in a `DERIVED` one. `HIDD
 the exception: it also rejects when the entry has every event of the file, where the new `plugin.json`
 would uncover nothing.
 
+### Hooks of a Claude manifest
+
+`installs` in `src/xchg/claudehooks.py` says with which `hooks` in `plugin.json` Claude installs the plugin.
+This was measured on 2027-01-02 with Claude Code 2.1.358 through `bin/live`. Each plugin had a
+`hooks/hooks.json` for four events, and the session ran the fake model:
+
+| `hooks` in `plugin.json` | Claude |
+| --- | --- |
+| absent, `{}`, `[]`, or `[{}]` | Runs the default file |
+| an object with hooks, `"./extra.json"`, or a list with one of these | Runs the default file and the other hooks. A file that a list names twice runs once |
+| `"./gone.json"` without such a file, a file that is not JSON, an object with an unknown event or a value that is no list | Runs the default file |
+| `null`, a number, a boolean, `""`, `"extra.json"`, `"./notes.txt"`, or a list with such an item or with a list | Refuses to install the plugin: `has an invalid manifest file`, `Validation errors: hooks` |
+
+No hook of a refused plugin runs. So an ingest rejects the values of the last row with `UNSUPPORTED_HOOKS`.
+When an IR by hand keeps such a value, a projection to Pi rejects with `INVALID_EXTENSION`, and so does one of
+hook bindings to any host.
+
 ### Default places of hook files
 
 Three hosts load a hook file that no manifest names. `location` in `src/xchg/discovery.py` is the one
@@ -2631,12 +2648,9 @@ When the extension of the origin keeps a `hooks` value for the manifest, `kept_h
 `src/xchg/discovery.py` says which files the origin loads because of it. They must be exactly the paths
 of the hook components, of both kinds. An inline value, a path that no component has, and a component
 that the value does not name all reject. So does a spelling that xchg cannot say the origin loads: for
-Claude and Codex a path without `./`. Copilot takes both spellings. xchg takes `hooks/hooks.json` as loaded
-by Claude whatever the value is, so the value need not name that one. An Agent Plugins manifest of Copilot has no
-`hooks` field, so a value there says nothing.
-
-Claude's ingest accepts a manifest hook path without `./`, and the admission of bindings rejects it, until
-a run of the real Claude shows which spelling it loads.
+Claude and Codex a path without `./`. Copilot takes both spellings. Claude also loads `hooks/hooks.json`
+beside each value [with which it installs the plugin](#hooks-of-a-claude-manifest), so the value need not name
+that one. An Agent Plugins manifest of Copilot has no `hooks` field, so a value there says nothing.
 
 The rule asks about the path of each component. So a Claude plugin without a `plugin.json` cannot have
 two of them, although a projection to Claude merges several into the one file that it loads.
@@ -2651,11 +2665,10 @@ Pi has no hook file and no manifest value about hooks, so its only rule is the o
 For the target Claude the rule about the catalog entry holds too. An ingest gives a
 `HOOKS` component only for a file that the origin loads, but an IR by hand can state another one. For that
 component a projection to Pi rejects too, as the case `ir-entry-hooks-to-pi` shows. A Claude plugin can
-also have hooks in a kept `hooks` value beside its default file. Claude lists the
-events of that file beside the path of another file, `{}`, `[]`, or an object, so Pi gets the file, and a
-`DROPPED` finding names the key. No run covers another value there, such as a list of paths, `null`, or a
-number: xchg takes the default file for those too, which is unverified. The targets Codex and Copilot do not reject such a component yet, and only a projection
-to the origin then reports or rejects it.
+also have hooks in a kept `hooks` value beside its default file. Claude runs that file beside each
+[value with which it installs the plugin](#hooks-of-a-claude-manifest), so Pi gets the file, and a `DROPPED`
+finding names the key. The targets Codex and Copilot do not reject a component that the origin does not load
+yet, and only a projection to the origin then reports or rejects it.
 
 The Claude rule follows [Hooks of a Claude entry](#hooks-of-a-claude-entry). Beside a `plugin.json`
 inline hooks replace single events, which gives the same finding as for a file.

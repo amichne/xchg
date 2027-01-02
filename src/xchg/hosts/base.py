@@ -2213,6 +2213,7 @@ def _admit_files(plugin: Plugin, origin: Convention, files: Mapping[str, File]) 
     """
     match origin.name:
         case HostName.CLAUDE:
+            _claude_installs(plugin)
             _claude_loads(plugin, sorted(hook_paths(plugin)))
             _claude_names(plugin)
             _admit_stored(plugin, origin, files)
@@ -2220,6 +2221,16 @@ def _admit_files(plugin: Plugin, origin: Convention, files: Mapping[str, File]) 
             _admit_exact(plugin, origin, files)
         case HostName.AMP | HostName.PI:
             pass  # These hosts have no hook file.
+
+
+def _claude_installs(plugin: Plugin) -> None:
+    """Refuse a kept value with which Claude does not install the plugin, so runs no hook of it."""
+    if not claudehooks.installs(claude_manifest(plugin)):
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{plugin.name}: claude installs no plugin with the value of "
+            "extensions.claude.manifest.hooks",
+        )
 
 
 def _claude_names(plugin: Plugin) -> None:
@@ -2246,6 +2257,7 @@ def _admit_exact(plugin: Plugin, origin: Convention, files: Mapping[str, File]) 
     """Refuse hook components of either kind that are not exactly what the origin loads."""
     match origin.name:
         case HostName.CLAUDE:
+            _claude_installs(plugin)
             _claude_loads(plugin, sorted(hook_paths(plugin)))
         case HostName.CODEX:
             codex_check_kept_hooks(plugin)

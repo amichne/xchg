@@ -865,7 +865,10 @@ def test_each_part_that_no_run_shows_has_its_name(name: str) -> None:
 def test_the_parts_that_only_a_whole_tree_shows_have_a_name() -> None:
     claude, codex = SHIPPED["codex-own-file-claude"], SHIPPED["codex-default-file-codex"]
     copilot = SHIPPED["copilot-snake-case-events-copilot"]
-    assert unproven(claude.naming("hooks/own.json")) == {"HOOKS_VALUE"}
+    listed = unproven(claude.naming(["./hooks/own.json"]))  # No component has the file then.
+    assert listed == {"HOOKS_VALUE", "TREE_SHAPE", "UNKNOWN_FILE"}
+    with pytest.raises(Rejected, match="Claude installs no plugin"):
+        _ = unproven(claude.naming("hooks/own.json"))
     default = SHIPPED["codex-default-file-claude"]
     assert "HOST_FIELD" in unproven(default.drop(MANIFESTS[LiveHost.CLAUDE]))
     policy = codex.tree[MARKETS[LiveHost.CODEX]].data.replace(b'"AVAILABLE"', b'"NOT_AVAILABLE"')

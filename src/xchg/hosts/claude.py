@@ -218,6 +218,12 @@ class Claude:
             manifest = obj(load(data, f"{path}/{MANIFEST}"), MANIFEST)
             if manifest.get("name") != name:
                 raise Rejected("NAME_MISMATCH", f"{name}: plugin.json names another plugin")
+            if not claudehooks.installs(manifest):
+                raise Rejected(
+                    "UNSUPPORTED_HOOKS",
+                    f"{name}: Claude installs no plugin with this 'hooks' in plugin.json. It takes "
+                    "hooks, a path as './extra.json', or a list of those",
+                )
             shared = common(manifest)
             named = _named(manifest, entry)
         consumed = {"name", *shared.consumed}

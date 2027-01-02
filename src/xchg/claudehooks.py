@@ -11,7 +11,7 @@ from xchg.discovery import ClaudeHooks
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from xchg.jsonvalue import JsonObject
+    from xchg.jsonvalue import Json, JsonObject
 
 HOOKS = "hooks"
 """The field of a manifest or a catalog entry that has hooks or names hook files."""
@@ -37,6 +37,33 @@ class NoInlineHooks(Enum):
     """The entry has no hook. Claude refuses a path or a list there, and keeps the hook file."""
 
     NO_INLINE_HOOKS = "NO_INLINE_HOOKS"
+
+
+def installs(manifest: Manifest) -> bool:
+    """Whether Claude installs a plugin with the `hooks` of this `plugin.json`.
+
+    It takes hooks, a path as `./extra.json`, or a list of those, and runs the default hook file
+    beside each of them. It refuses the whole plugin for any other value. Measured with Claude Code
+    2.1.358.
+    """
+    match manifest:
+        case NoManifest():
+            return True
+        case dict():
+            if HOOKS not in manifest:
+                return True
+            value = manifest[HOOKS]
+            return all(map(_taken, value)) if isinstance(value, list) else _taken(value)
+
+
+def _taken(item: Json) -> bool:
+    match item:
+        case dict():
+            return True
+        case str():
+            return item.startswith("./") and item.endswith(".json")
+        case None | bool() | int() | float() | list():
+            return False
 
 
 def inline(entry: JsonObject) -> InlineHooks | NoInlineHooks:

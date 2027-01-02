@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from xchg.hookbinding import Binding
-    from xchg.jsonvalue import Json
+    from xchg.jsonvalue import Json, JsonObject
 
 EXTENSION = (ROOT / "src/xchg/piruntime/extension.mjs").read_bytes()
 TEXT = {"a.md": File(b"A\n", 0o644), "b.md": File(b"B\n", 0o644)}
@@ -356,25 +356,61 @@ def test_the_umask_of_a_checkout_changes_nothing(mode: int) -> None:
     assert pientry.read("kit", files, "kit") == pientry.read("kit", made, "kit")
 
 
-@pytest.mark.parametrize("value", [{"Stop": []}, ["./extra.json"], "./extra.json", {}])
-def test_pi_gets_the_default_hook_file_beside_a_hooks_value_of_claude(
-    value: Json, tmp_path: Path
-) -> None:
-    """xchg takes that file as loaded beside each of these, and a finding reports a value that is kept."""
-    plugin = {"name": "kit", "version": "1.0.0", "hooks": value}
-    catalog = {"name": "tools", "owner": {"name": "A"}}
+def claude_kit(root: Path, value: Json) -> Path:
+    """A Claude plugin with a default hook file, and with this value of `hooks` in `plugin.json`."""
     for path, document in {
         ".claude-plugin/marketplace.json": {
-            **catalog,
+            "name": "tools",
+            "owner": {"name": "A"},
             "plugins": [{"name": "kit", "source": f"./{PLUGIN}"}],
         },
-        f"{PLUGIN}/.claude-plugin/plugin.json": plugin,
+        f"{PLUGIN}/.claude-plugin/plugin.json": {"name": "kit", "version": "1.0.0", "hooks": value},
         f"{PLUGIN}/hooks/hooks.json": json.loads(STOP),
         f"{PLUGIN}/extra.json": json.loads(STOP),
     }.items():
-        file = tmp_path / path
+        file = root / path
         file.parent.mkdir(parents=True, exist_ok=True)
         _ = file.write_text(json.dumps(document))
+    return root
+
+
+REFUSED_BY_CLAUDE: list[Json] = [
+    *(None, 5, True, False, "", "extra.json", "./notes.txt"),
+    *([5], [None], ["extra.json"], ["./extra.json", 5], [["./extra.json"]]),
+]
+"""Claude Code 2.1.358 installs no plugin with one of these values, so none of its hooks run."""
+
+
+@pytest.mark.parametrize("value", REFUSED_BY_CLAUDE, ids=json.dumps)
+def test_a_hooks_value_with_which_claude_refuses_the_plugin_rejects(
+    value: Json, tmp_path: Path
+) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["claude"].ingest(claude_kit(tmp_path, value))
+    assert outcome.value.code == "UNSUPPORTED_HOOKS"
+
+
+@pytest.mark.parametrize("value", REFUSED_BY_CLAUDE, ids=json.dumps)
+def test_pi_gets_no_hook_of_an_ir_that_keeps_such_a_value(value: Json, tmp_path: Path) -> None:
+    source = HOSTS["claude"].ingest(claude_kit(tmp_path, {}))
+    (plugin,) = source.plugins
+    extensions: JsonObject = {"claude": {"manifest": {"hooks": value}}}
+    market = replace(source, plugins=(replace(plugin, extensions=extensions),))
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["pi"].project(market, tmp_path)
+    assert outcome.value.code == "INVALID_EXTENSION"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [{"Stop": []}, {"Stop": 5}, {}, [], [{}], ["./extra.json"], [{"Stop": []}], "./extra.json"],
+    ids=json.dumps,
+)
+def test_pi_gets_the_default_hook_file_beside_a_hooks_value_of_claude(
+    value: Json, tmp_path: Path
+) -> None:
+    """Claude Code 2.1.358 ran that file beside each of these. A finding reports a kept value."""
+    _ = claude_kit(tmp_path, value)
     source = HOSTS["claude"].ingest(tmp_path)
     projection = HOSTS["pi"].project(source, tmp_path)
     (got,) = HOSTS["pi"].ingest(Memory(projection.files)).plugins
