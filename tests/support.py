@@ -63,7 +63,7 @@ def rejection(case: Path) -> str | None:
 
 STORED_HOOKS = {
     (case, target)
-    for case in ("claude-entry-hooks", "ir-hidden-hooks", "ir-stored-claude-manifest")
+    for case in ("claude-entry-hooks", "ir-hidden-hooks")
     for target in ("codex", "copilot")
 }
 """Projections that a case does not list and that reject with this code.

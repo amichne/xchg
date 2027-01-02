@@ -1,0 +1,34 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 6,
+  "origin": "claude",
+  "name": "tools",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "kit"
+      },
+      "version": "1.0.0",
+      "description": "The kept value and the hook components name different files.",
+      "components": [
+        {
+          "kind": "HOOKS",
+          "name": "a",
+          "path": "hooks/a.json"
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "manifest": {
+            "hooks": [
+              "./hooks/a.json",
+              "./hooks/x.json"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
