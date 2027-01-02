@@ -13,6 +13,7 @@ import pytest
 from test_project_hooks import MANIFEST, PLUGIN, files, kit
 
 from xchg import ir
+from xchg.findings import Code
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Json, JsonObject, Rejected
 from xchg.nativehooks import HookHost
@@ -303,6 +304,17 @@ def test_claude_falls_back_when_it_cannot_start_the_named_server(
     projection = HOSTS[target].project(plugin(tmp_path, CLAUDE, NAMED, stored), tmp_path)
     assert set(joined(projection, target)) == {"a"}
     assert not [f for f in projection.findings if f.subject == OTHER and "one file" in f.detail]
+
+
+@pytest.mark.parametrize("target", [CODEX, COPILOT])
+def test_a_server_that_claude_replaces_is_named(target: HookHost, tmp_path: Path) -> None:
+    """Claude accepts the type `ws`, so it does not start the one of `.mcp.json`."""
+    named = {"mcpServers": {"a": {"type": "ws", "url": "wss://a.example"}}}
+    stored = {DEFAULT: servers("a", "b"), OTHER: json.dumps(named)}
+    projection = HOSTS[target].project(plugin(tmp_path, CLAUDE, NAMED, stored), tmp_path)
+    assert set(joined(projection, target)) == {"b"}
+    lost = {f.subject for f in projection.findings if f.code is Code.DROPPED}
+    assert {f"{DEFAULT}:a", f"{OTHER}:a"} <= lost
 
 
 def test_a_mark_rejects_when_copilot_passes_over_the_default_file(tmp_path: Path) -> None:

@@ -75,5 +75,25 @@
       "HOOKS_DEFAULT_PLACE_NAMED",
       "HOOKS_SNAKE_CASE_EVENTS"
     ]
+  },
+  "unrecorded": {
+    "pi": [
+      {
+        "event": "SESSION_START",
+        "marker": "session-start"
+      },
+      {
+        "event": "STOP",
+        "marker": "below-in-plugin/servers-with-data"
+      },
+      {
+        "event": "STOP",
+        "marker": "root-in-plugin-with-data"
+      },
+      {
+        "event": "STOP",
+        "marker": "plain-in-session"
+      }
+    ]
   }
 }

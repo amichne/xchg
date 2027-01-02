@@ -8,10 +8,10 @@
       "name": "kit",
       "path": ".pi/servers/kit",
       "files": {
-        ".mcp.json": "sha256:dc974b16bb2f1e6d8e3fd7c232b340be3050db4cb6639fbf7ae2635b22b73e9e",
+        ".mcp.json": "sha256:aecf808e13194e64d67dec056f5f1b92845f04d4d499b55df1e07df3a4cf669e",
         "package.json": "sha256:4da4bbb1e5e340cad752bfc053d765df6e146a1661ead75d8f9969db34d91b5d",
         "xchg/extension.mjs": "sha256:7232ed6739009e3788b7d640c37f1bbe090b60d05efc912eb7424b073b6bb12a",
-        "xchg/plugin.json": "sha256:8c1d46e455383906ce98e84d53c5b7f35d1f920d4c843002cd52ddc4ddda830f"
+        "xchg/plugin.json": "sha256:698e775b37ad0bb85ea53de572c6e77437c419421c22bea21342d9d18e435aeb"
       },
       "executables": []
     }

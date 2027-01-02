@@ -9,13 +9,13 @@
     "plugin": "index-kit",
     "code": "DROPPED",
     "subject": ".mcp.json.note",
-    "detail": "no host reads a name beside 'mcpServers' as a server"
+    "detail": "no host reads this name as a server"
   },
   {
     "plugin": "index-kit",
     "code": "DROPPED",
     "subject": ".mcp.json:events",
-    "detail": "Pi does not get this server: its `type`, `command` and `url` state no server that xchg knows"
+    "detail": "Pi does not get this server: Pi has no transport for an sse server"
   },
   {
     "plugin": "index-kit",
@@ -45,7 +45,7 @@
     "plugin": "index-kit",
     "code": "DROPPED",
     "subject": ".mcp.json:with-token",
-    "detail": "Pi does not get this server: 'headers' has a ${…} that Pi would not replace as the origin does"
+    "detail": "Pi does not get this server: a text of it has the variable INDEX_TOKEN, which Pi would not replace"
   },
   {
     "plugin": "index-kit",

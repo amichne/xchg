@@ -24,6 +24,19 @@
         },
         {
           "type": "STDIO",
+          "name": "below",
+          "command": "./serve",
+          "args": [],
+          "env": {
+            "MODE": "fast"
+          },
+          "cwd": {
+            "type": "INSIDE",
+            "path": "my bin"
+          }
+        },
+        {
+          "type": "STDIO",
           "name": "packaged",
           "command": "npx",
           "args": [

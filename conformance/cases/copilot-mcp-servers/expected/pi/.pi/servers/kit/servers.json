@@ -1,20 +1,19 @@
 {
   "mcpServers": {
     "root": {
-      "type": "local",
-      "command": "$PLUGIN_ROOT/bin/serve",
+      "command": "${PLUGIN_ROOT}/bin/serve",
       "args": [
-        "${COPILOT_PLUGIN_ROOT}/data"
+        "${PLUGIN_ROOT}/data"
       ],
-      "tools": [
-        "*"
-      ]
+      "env": {},
+      "cwd": "${PLUGIN_ROOT}"
     },
     "below": {
       "command": "./serve",
       "args": [
         "${PLUGIN_ROOT}/data"
       ],
+      "env": {},
       "cwd": "${PLUGIN_ROOT}/bin"
     },
     "session": {
@@ -22,21 +21,7 @@
       "args": [
         "example"
       ],
-      "cwd": "."
-    },
-    "off": {
-      "command": "npx",
-      "args": [
-        "example"
-      ],
-      "cwd": ".",
-      "disabled": true
-    },
-    "remote": {
-      "url": "https://mcp.example.com/mcp",
-      "headers": {
-        "X-Team": "$TEAM"
-      }
+      "env": {}
     }
   }
 }

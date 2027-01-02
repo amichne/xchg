@@ -128,12 +128,14 @@ A server that cannot run as you wrote it is `DROPPED`, and the finding says why.
 Pi does not get a server when it cannot start it as the first host does. A `DROPPED` finding then names the server and the
 reason. The usual reasons are:
 
-- The server uses a variable such as `${API_TOKEN}`. Add that server to the `mcp.json` of Pi.
+- A text of the server has a variable such as `${API_TOKEN}`. Add that server to the `mcp.json` of Pi.
+  Only `"env": {"API_TOKEN": "${API_TOKEN}"}`, with the same name two times, is no problem, because Pi gives a server each
+  variable that Pi has.
 - A command or an argument has a `$NAME` that only one of the two hosts sets. State a value that is no secret in
   `env` of the server. Add a server with a secret to the `mcp.json` of Pi.
 - The server uses the SSE transport.
 - The name of the server has a character other than a letter, a digit, `_`, or `-`.
-- The plugin is from Copilot. xchg cannot give its servers to Pi yet.
+- The server of a Copilot plugin has a list of permitted `tools` other than `["*"]`.
 - A Claude plugin states the server in `plugin.json` or in the catalog. Move it to `.mcp.json`.
 
 Claude, Codex, and Copilot read different fields of a server. From a Pi package, Claude and Codex get the fields that they

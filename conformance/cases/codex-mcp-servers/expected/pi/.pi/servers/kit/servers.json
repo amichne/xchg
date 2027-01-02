@@ -8,6 +8,14 @@
       "env": {},
       "cwd": "${PLUGIN_ROOT}"
     },
+    "below": {
+      "command": "./serve",
+      "args": [],
+      "env": {
+        "MODE": "fast"
+      },
+      "cwd": "${PLUGIN_ROOT}/my bin"
+    },
     "packaged": {
       "command": "npx",
       "args": [

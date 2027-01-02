@@ -2077,8 +2077,12 @@ class Builder:
                     continue
                 case ServerFile(servers=stated):
                     # Also one without a form here: Claude does not start the one it replaces.
-                    servers = without(servers, {each.name for each in stated if replaces(each)})
+                    names = servers.keys() & {each.name for each in stated if replaces(each)}
             written = obj(obj(load(files[path].data, path), path).get(SERVERS, {}), path)
+            servers = without(servers, names)
+            for name in sorted(names - written.keys()):
+                detail = f"The server is not in the output: Claude takes the one of {path} instead"
+                self.note(plugin.name, Code.DROPPED, f"{one}:{name}", detail)
             if not written:
                 continue
             servers.update(written)

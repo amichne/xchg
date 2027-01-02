@@ -1,0 +1,50 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "kit",
+  "instructions": [],
+  "hooks": [],
+  "mcp": [
+    {
+      "name": "mcp",
+      "source": "servers.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "root",
+          "command": "${XCHG_PLUGIN_ROOT}/bin/serve",
+          "args": [
+            "${XCHG_PLUGIN_ROOT}/data"
+          ],
+          "env": {},
+          "cwd": {
+            "type": "PLUGIN_ROOT"
+          }
+        },
+        {
+          "type": "STDIO",
+          "name": "below",
+          "command": "./serve",
+          "args": [
+            "${XCHG_PLUGIN_ROOT}/data"
+          ],
+          "env": {},
+          "cwd": {
+            "type": "INSIDE",
+            "path": "bin"
+          }
+        },
+        {
+          "type": "STDIO",
+          "name": "session",
+          "command": "npx",
+          "args": [
+            "example"
+          ],
+          "env": {}
+        }
+      ]
+    }
+  ]
+}
