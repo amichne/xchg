@@ -1479,7 +1479,7 @@ would uncover nothing.
 
 ### Hooks of a Claude manifest
 
-`installs` in `src/xchg/claudehooks.py` says with which `hooks` in `plugin.json` Claude installs the plugin.
+`refused` in `src/xchg/claudehooks.py` says with which `hooks` Claude does not install the plugin.
 This was measured on 2027-01-02 with Claude Code 2.1.358 through `bin/live`. Each plugin had a
 `hooks/hooks.json` for four events, and the session ran the fake model:
 
@@ -1488,11 +1488,29 @@ This was measured on 2027-01-02 with Claude Code 2.1.358 through `bin/live`. Eac
 | absent, `{}`, `[]`, or `[{}]` | Runs the default file |
 | an object with hooks, `"./extra.json"`, or a list with one of these | Runs the default file and the other hooks. A file that a list names twice runs once |
 | `"./gone.json"` without such a file, a file that is not JSON, an object with an unknown event or a value that is no list | Runs the default file |
-| `null`, a number, a boolean, `""`, `"extra.json"`, `"./notes.txt"`, or a list with such an item or with a list | Refuses to install the plugin: `has an invalid manifest file`, `Validation errors: hooks` |
+| `null`, a number, a boolean, `""`, `"extra.json"`, a path that does not end in `.json` as written here, or a list with such an item or with a list | Refuses to install the plugin: `has an invalid manifest file`, `Validation errors: hooks` |
 
-No hook of a refused plugin runs. So an ingest rejects the values of the last row with `UNSUPPORTED_HOOKS`.
-When an IR by hand keeps such a value, a projection to Pi rejects with `INVALID_EXTENSION`, and so does one of
-hook bindings to any host.
+In the catalog entry Claude refuses the same values: `This plugin's marketplace entry is invalid`. It was run
+there with most of them, with and without a `plugin.json`. The items of a list were run only beside one, except `[5]`. There Claude also reads the shape of inline hooks, alone and in a list. These
+ran beside a `plugin.json`:
+
+| Inline hooks in the entry | Claude Code 2.1.358 |
+| --- | --- |
+| `{"Stop": 5}`, `{"Stop": null}`, `{"Stop": [5]}`, `{"Stop": [{}]}`, `{"Stop": [{"hooks": [{}]}]}`, `[{"Stop": 5}]`, `{"hooks": {"Stop": [...]}}` | Refuses to install the plugin |
+| An event that Claude does not know, or a hook with the `type` `other` | Refuses to install the plugin. xchg accepts one with a list of well-formed groups, because it does not know each event and type of Claude |
+| `{}`, `[]`, `[{}]`, `{"Stop": []}`, `[{"Stop": [...]}]`, `"./extra.json"`, `["./extra.json"]` | Installs the plugin. What runs is in [Hooks of a Claude entry](#hooks-of-a-claude-entry) |
+
+No hook of a refused plugin runs. So for a plugin whose files are in the marketplace, an ingest rejects what
+Claude refuses with `UNSUPPORTED_HOOKS`, and so does a projection to Claude that would write it, as for a hook
+file of Codex at `hooks/guard`. The cases `claude-entry-hooks-path-without-json`
+and `codex-hook-file-without-json` have one each. When an IR by
+hand from Claude keeps such a value, or has a hook component whose path does not end in `.json`, a projection to
+any host rejects with `INVALID_EXTENSION`.
+
+xchg rejects some values with which Claude installs the plugin. They are about a single path in
+`plugin.json`, which an ingest gives as a component. A path that leaves the plugin is `UNSAFE_PATH`. Without the
+named file a projection rejects with `MISSING_COMPONENT`, and a file that is not JSON rejects when a projection
+or `check` reads it. A list stays as it is.
 
 ### Default places of hook files
 
@@ -2609,7 +2627,7 @@ a path. The page about the plugin manifest of each vendor is the evidence:
 
 Claude and Codex want each path to start with `./`. A path without it still keeps its file, and the
 manifest gets the value as the IR spells it. For [bindings](#bindings-in-a-projection) from Claude such a
-path in `hooks` rejects, because no run shows that Claude loads it. In `hooks` of Codex such a path
+path in `hooks` rejects, because Claude [refuses the plugin](#hooks-of-a-claude-manifest). In `hooks` of Codex such a path
 rejects, because Codex 0.180.0 ignores it. No page that was read states these fields for Amp and Pi, and
 no projection to them asks for the fields.
 
@@ -2739,6 +2757,7 @@ projection to any host. The code is the one of a projection to the origin:
 
 | Origin | Rejects | Code |
 | --- | --- | --- |
+| Claude | The `hooks` value of the manifest or of the entry is one that [Claude refuses](#hooks-of-a-claude-manifest), or the path of a hook component does not end in `.json` | `INVALID_EXTENSION` |
 | Claude | The catalog entry is the manifest, and its inline hooks replace every hook file, or the path of a hook component is not `hooks/hooks.json` | `INVALID_EXTENSION` |
 | Claude, Copilot | The plugin stores a hook file at a place that the origin loads by itself, and no component stands for it | `STORED_HOOKS` |
 | Claude, Codex, Copilot | The kept `hooks` value of the manifest loads other files than the hook components say | `INVALID_EXTENSION` |
@@ -2757,8 +2776,8 @@ Claude and Codex a path without `./`. Copilot takes both spellings. Claude also 
 beside each value [with which it installs the plugin](#hooks-of-a-claude-manifest), so the value need not name
 that one. An Agent Plugins manifest of Copilot has no `hooks` field, so a value there says nothing.
 
-Claude refuses a plugin whose manifest names a hook path without `./`, so the ingest and the admission of
-bindings both reject it.
+Claude refuses a plugin whose manifest names a hook path without `./`, so an ingest and
+each projection reject it.
 
 The rule asks about the path of each component. So a Claude plugin without a `plugin.json` cannot have
 two of them, although a projection to Claude merges several into the one file that it loads.
@@ -2773,18 +2792,20 @@ Pi has no hook file and no manifest value about hooks, so its only rule is the o
 For the target Claude the rule about the catalog entry holds too.
 
 A plugin without bindings has these rules, also for every target: the one of the kept `hooks` value, the
-one of the mark of the default place, and the one of a stored file that the origin loads by itself.
+one of the mark of the default place, and the one of a stored file that the origin loads by itself. From
+Claude, the one about a value that Claude refuses and the one about the end of each path hold too.
 Without the first one, a file that the value names and no component has would lose its hooks when xchg
 writes another value, and a component that the value does not name would run on the target and not on
 the origin. Without the last one, a target that does not load the stored file would lose its hooks with
 no finding. The first rule has one exception. Claude's ingest models no list and no inline hooks, and
-keeps them beside the component at `hooks/hooks.json`. Claude loads that file whatever the value is. So
+keeps them beside the component at `hooks/hooks.json`. Claude loads that file with each such value that it accepts. So
 the value comes back as it was, and another target reports it as `DROPPED`.
 
 These rules do not find every `HOOKS` component or stored file that an IR by hand can state wrongly. Each
 of these still projects to hosts other than the origin:
 
-- A component at a place that the origin does not load, without a kept value.
+- A component at a place that the origin does not load, without a kept value. From Claude its path ends in
+  `.json`.
 - A component at `hooks/hooks.json` of a plugin without a `plugin.json`, whose catalog entry has inline
   hooks. Claude runs only the inline ones. The projection to Claude reports the file as
   `REFERENCE_ONLY`, and Codex and Copilot get its hooks.
@@ -2919,7 +2940,7 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 85 | 76 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 3 |
+| Claude | 86 | 77 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 3 |
 | Codex | 63 | 53 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
 | Copilot | 43 | 41 | `POWERSHELL` 2 |
 
@@ -2944,6 +2965,7 @@ The files that reject are not in these totals.
 | `claude-edit-guard/input/plugins/guard-kit/hooks/hooks.json` | 3 | 3 | none |
 | `claude-entry-hooks/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-entry-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
+| `claude-entry-hooks-path-without-json/input/kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-hooks-to-pi/expected/claude/plugins/guard-kit/hooks/hooks.json` | 7 | 6 | `UNKNOWN_EVENT` 1 |
 | `claude-hooks-to-pi/input/plugins/guard-kit/hooks/hooks.json` | 7 | 6 | `UNKNOWN_EVENT` 1 |
 | `claude-stored-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
