@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -154,3 +155,36 @@ def test_every_server_of_the_cases_is_in_the_package_or_has_a_finding() -> None:
                 assert (server.split(".")[0] in served) or server in lost, server
                 seen += 1
     assert seen
+
+
+def test_a_server_that_the_manifest_of_claude_states_too_is_lost(tmp_path: Path) -> None:
+    root = claude_market(tmp_path, ("a", {"x": RUN, "y": RUN}))
+    manifest: JsonObject = {"name": "a", "mcpServers": {"x": {"command": "other"}}}
+    _ = (root / "a/.claude-plugin/plugin.json").write_bytes(dumps(manifest))
+    found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
+    (lost,) = (one for one in found.findings if one.subject == ".mcp.json:x")
+    assert lost.code is Code.DROPPED
+    assert "plugin.json" in lost.detail
+    assert list(json.loads(found.files[".pi/tools/a/.mcp.json"].data)["mcpServers"]) == ["y"]
+
+
+def test_an_mcp_file_that_the_data_file_cannot_name_stays_a_file(tmp_path: Path) -> None:
+    root = claude_market(tmp_path, ("a", {"x": RUN}))
+    _ = (root / "a/.mcp.json").rename(root / "a/servers#1.json")
+    manifest: JsonObject = {"name": "a", "mcpServers": "./servers#1.json"}
+    _ = (root / "a/.claude-plugin/plugin.json").write_bytes(dumps(manifest))
+    found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
+    (kept,) = (one for one in found.findings if one.subject == "servers#1.json")
+    assert kept.code is Code.REFERENCE_ONLY
+
+
+def test_an_executable_mcp_file_loses_the_bit_with_a_finding(tmp_path: Path) -> None:
+    root = claude_market(tmp_path, ("a", {"x": RUN}))
+    path = root / "a/.mcp.json"
+    found = read(HostName.CLAUDE, path.read_bytes())
+    assert isinstance(found, Read)
+    _ = path.write_bytes(encode(found.servers))
+    path.chmod(0o755)
+    projection = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
+    assert projection.files[".pi/tools/a/.mcp.json"].mode == 0o644
+    assert Code.REWRITTEN in {f.code for f in projection.findings if f.subject == ".mcp.json"}

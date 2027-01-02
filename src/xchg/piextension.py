@@ -583,6 +583,11 @@ def decode(data: bytes) -> PiExtension | Refusal:
         return refused.refusal
 
 
+def is_path(path: str) -> bool:
+    """Whether the data file can name this file."""
+    return len(path) <= PluginPath.longest and PluginPath.pattern.fullmatch(path) is not None
+
+
 def server(value: Json) -> McpServer | Refusal:
     """Read one server in the form of the data file. The place in a refusal is inside the server."""
     try:

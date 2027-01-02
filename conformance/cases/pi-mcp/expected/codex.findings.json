@@ -22,5 +22,17 @@
     "code": "DERIVED",
     "subject": "manifest.interface",
     "detail": "From shared metadata"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:review-index",
+    "detail": "codex does not get this server: Codex does not put the directory of the plugin into a text of a server"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "Written with the fields and the root variable that codex reads"
   }
 ]

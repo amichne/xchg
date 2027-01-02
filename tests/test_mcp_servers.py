@@ -8,11 +8,12 @@ import pytest
 
 from xchg.discovery import HostName
 from xchg.jsonvalue import dumps, load
-from xchg.mcpservers import Left, Lost, NoServers, Read, distinct, encode, read
+from xchg.mcpservers import Left, Lost, NoServers, Read, claude_names, distinct, encode, read, write
 from xchg.piextension import Http, Inside, PluginRoot, Stdio, Unstated
 
 if TYPE_CHECKING:
     from xchg.jsonvalue import Json, JsonObject
+    from xchg.mcpservers import Writable
 
 CLAUDE, CODEX, PI = HostName.CLAUDE, HostName.CODEX, HostName.PI
 ROOT = "${XCHG_PLUGIN_ROOT}"
@@ -163,7 +164,9 @@ def test_codex_sends_only_its_own_field_of_headers() -> None:
 CODEX_LOST: list[tuple[JsonObject, str]] = [
     ({**RUN, "enabled": False}, "does not start"),
     ({**RUN, "enabled": "no"}, "enabled"),
-    ({**RUN, "cwd": "/srv"}, "UNSAFE_PATH"),
+    ({**RUN, "cwd": "/srv"}, "outside the plugin"),
+    ({**RUN, "cwd": "/"}, "outside the plugin"),
+    ({**RUN, "cwd": "../"}, "UNSAFE_PATH"),
     ({**RUN, "cwd": "../x"}, "UNSAFE_PATH"),
     ({**RUN, "cwd": 1}, "cwd"),
     ({"command": "${PLUGIN_ROOT}/x"}, "${"),
@@ -246,3 +249,79 @@ def test_servers_that_pi_would_give_one_name_are_all_lost() -> None:
     assert [loss.subject for found in kept.values() for loss in found.losses] == [":x-1", ":x_1"]
     alone = {"a.json": named("x", "y")}
     assert distinct(alone) == alone
+
+
+def test_a_lost_server_of_another_file_takes_its_name_too() -> None:
+    """The origin can start that one, so Pi does not start the other one."""
+    sse: JsonObject = {"type": "sse", "url": "https://example.com"}
+    first = read(CLAUDE, dumps({"x": sse}))
+    second = read(CLAUDE, dumps({"x": RUN, "y": RUN}))
+    assert isinstance(first, Read)
+    assert isinstance(second, Read)
+    found = distinct({"a": first, "b": second})
+    assert found["a"] == first
+    assert [server.name.text for server in found["b"].servers] == ["y"]
+
+
+SERVERS: JsonObject = {
+    "plain": {"command": "index", "args": ["$PLUGIN_ROOT", "$HOME"], "env": {"A": "!x"}},
+    "rooted": {"command": "${PLUGIN_ROOT}/bin/x", "args": [], "env": {"A": "${PLUGIN_ROOT}"}},
+    "inside": {"command": "./x", "args": [], "env": {}, "cwd": "${PLUGIN_ROOT}/bin"},
+    "at-root": {"command": "./x", "args": [], "env": {}, "cwd": "${PLUGIN_ROOT}"},
+    "web": {"type": "http", "url": "https://example.com/mcp", "headers": {"A": "1"}},
+}
+
+
+def of_pi() -> Read:
+    found = read(HostName.PI, dumps({"mcpServers": SERVERS}))
+    assert isinstance(found, Read)
+    assert found.losses == ()
+    return found
+
+
+def test_claude_gets_the_servers_of_pi_that_need_no_directory() -> None:
+    written = write(HostName.CLAUDE, of_pi().servers)
+    assert load(written.data, "x") == {
+        "mcpServers": {
+            "plain": SERVERS["plain"],
+            "rooted": {
+                "command": "${CLAUDE_PLUGIN_ROOT}/bin/x",
+                "args": [],
+                "env": {"A": "${CLAUDE_PLUGIN_ROOT}"},
+            },
+            "web": SERVERS["web"],
+        }
+    }
+    assert [loss.subject for loss in written.losses] == [":inside", ":at-root"]
+
+
+def test_codex_gets_the_servers_of_pi_that_need_no_root_in_a_text() -> None:
+    written = write(HostName.CODEX, of_pi().servers)
+    base: JsonObject = {"command": "./x", "args": [], "env": {}}
+    assert load(written.data, "x") == {
+        "mcpServers": {
+            "plain": SERVERS["plain"],
+            "inside": {**base, "cwd": "./bin"},
+            "at-root": {**base, "cwd": "."},
+            "web": {"url": "https://example.com/mcp", "http_headers": {"A": "1"}},
+        }
+    }
+    assert [loss.subject for loss in written.losses] == [":rooted"]
+
+
+@pytest.mark.parametrize("host", [HostName.CLAUDE, HostName.CODEX])
+def test_a_host_reads_back_the_servers_that_are_written_for_it(
+    host: Writable,
+) -> None:
+    servers = of_pi().servers
+    written = write(host, servers)
+    lost = {loss.subject.removeprefix(":") for loss in written.losses}
+    kept = tuple(server for server in servers if server.name.text not in lost)
+    assert read(host, written.data) == Read(kept, ())
+
+
+def test_the_names_that_a_claude_manifest_states() -> None:
+    files = {"a.json": dumps({"mcpServers": {"x": RUN}}), "b.json": dumps({"y": RUN}), "c": b"{"}
+    assert claude_names({"z": RUN}, files) == {"z"}
+    assert claude_names(["./a.json", "b.json", "c", "absent", {"z": RUN}], files) == {"x", "y", "z"}
+    assert claude_names(None, files) == frozenset()

@@ -1,4 +1,5 @@
-"""The one reading of a host's MCP file: which servers the host starts, and what Pi can have of each.
+"""The one reading and writing of a host's MCP file: which servers the host starts, what Pi can have
+of each, and what another host can have of a server of Pi.
 
 docs/evaluation.md has the runs behind each rule, under "MCP servers in a Pi package". A server that
 xchg cannot give to Pi as the origin starts it is lost, with the reason, and the others stay.
@@ -9,12 +10,12 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from xchg import piextension
 from xchg.discovery import HostName
 from xchg.hookbinding import NEUTRAL_NAME
-from xchg.jsonvalue import Json, JsonObject, Rejected, dumps, load
+from xchg.jsonvalue import Json, JsonObject, Rejected, dumps, load, obj
 from xchg.piextension import (
     DirectoryType,
     Http,
@@ -28,7 +29,7 @@ from xchg.piextension import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Collection, Mapping
 
 OUTER = "mcpServers"
 """The name that holds the servers. Claude and Codex also read a file that is only the servers."""
@@ -138,10 +139,62 @@ def read(host: HostName, data: bytes) -> Read | NoServers:
 def distinct(files: Mapping[str, Read]) -> dict[str, Read]:
     """The files of one plugin without the servers that Pi would give one name.
 
-    Which of two the origin starts is unknown, so Pi gets none of them.
+    Which of two the origin starts is unknown, so Pi gets none of them. A lost server of another
+    file counts too, because the origin can start that one.
     """
     times = Counter(server.name.namespace for read in files.values() for server in read.servers)
-    return {path: _unrepeated(read, times) for path, read in files.items()}
+    lost = {path: _lost_names(read) for path, read in files.items()}
+    return {
+        path: without(
+            _unrepeated(read, times),
+            {name for other, names in lost.items() if other != path for name in names},
+            "another file of the plugin has a server with this name",
+        )
+        for path, read in files.items()
+    }
+
+
+def _lost_names(read: Read) -> set[str]:
+    return {loss.subject.removeprefix(":") for loss in read.losses if isinstance(loss, Lost)}
+
+
+def without(read: Read, names: Collection[str], why: str) -> Read:
+    """The servers that have another name. Each other one is lost with this reason."""
+    kept = tuple(server for server in read.servers if server.name.text not in names)
+    lost = [server.name.text for server in read.servers if server.name.text in names]
+    return Read(kept, (*read.losses, *(Lost(f":{name}", why) for name in lost)))
+
+
+def claude_names(value: Json, files: Mapping[str, bytes]) -> frozenset[str]:
+    """The servers that the `mcpServers` of a Claude manifest states, or a file that it names there.
+
+    Claude 2.1.358 starts these in place of a server with the same name in `.mcp.json`.
+    """
+    match value:
+        case dict():
+            return frozenset(value)
+        case list():
+            return frozenset(name for item in value for name in claude_names(item, files))
+        case str():
+            data = files.get(value.removeprefix("./"))
+            return frozenset() if data is None else frozenset(_stated_servers(data))
+        case None | bool() | int() | float():
+            return frozenset()
+
+
+def _stated_servers(data: bytes) -> JsonObject:
+    """The servers of a file in either layout, or none when it is no such file."""
+    try:
+        document = load(data, "the file")
+    except Rejected:
+        return {}
+    match document:
+        case {"mcpServers": dict() as stated}:
+            return stated
+        case dict():
+            return document
+        case _:
+            return {}
 
 
 def _unrepeated(read: Read, times: Mapping[str, int]) -> Read:
@@ -184,6 +237,74 @@ def _native(server: McpServer) -> JsonObject:
         case Http(url=url, headers=headers):
             stated = sorted((n.text, v.text) for n, v in headers.entries)
             return {"type": "http", "url": url.text, "headers": dict[str, Json](stated)}
+
+
+@dataclass(frozen=True, slots=True)
+class Written:
+    """The MCP file of a host for servers of a Pi package, and the servers that it cannot state."""
+
+    data: bytes
+    losses: tuple[Lost, ...]
+
+
+type Writable = Literal[HostName.CLAUDE, HostName.CODEX]
+"""The hosts that start the servers of an MCP file in a plugin."""
+
+
+def write(host: Writable, servers: tuple[McpServer, ...]) -> Written:
+    """The file with which the host starts each server as Pi does."""
+    native: JsonObject = {}
+    losses: list[Lost] = []
+    for server in servers:
+        match _claude_server(server) if host is HostName.CLAUDE else _codex_server(server):
+            case _Why(detail=detail):
+                losses.append(Lost(f":{server.name.text}", detail))
+            case stated:
+                native[server.name.text] = stated
+    return Written(dumps({OUTER: native}), tuple(losses))
+
+
+def _claude_server(server: McpServer) -> JsonObject | _Why:
+    match server:
+        case Stdio(cwd=Unstated()):
+            return obj(_with_root(_native(server), "${CLAUDE_PLUGIN_ROOT}"), "server")
+        case Stdio():
+            return _Why(
+                "Claude starts each server in the directory of the session, not in its `cwd`"
+            )
+        case Http():
+            return _native(server)
+
+
+def _codex_server(server: McpServer) -> JsonObject | _Why:
+    match server:
+        case Stdio(cwd=cwd):
+            native = {key: value for key, value in _native(server).items() if key != "cwd"}
+            if _has_template(native, None):
+                return _Why(
+                    "Codex does not put the directory of the plugin into a text of a server"
+                )
+            match cwd:
+                case Unstated():
+                    return native
+                case PluginRoot():
+                    return {**native, "cwd": "."}
+                case Inside(path=path):
+                    return {**native, "cwd": f"./{path.text}"}
+        case Http(url=url):
+            return {"url": url.text, "http_headers": _native(server)["headers"]}
+
+
+def _with_root(value: Json, root: str) -> Json:
+    match value:
+        case str():
+            return value.replace(_PI_ROOT, root)
+        case list():
+            return [_with_root(item, root) for item in value]
+        case dict():
+            return {key: _with_root(item, root) for key, item in value.items()}
+        case None | bool() | int() | float():
+            return value
 
 
 def _rooted(text: str) -> str:
@@ -330,6 +451,8 @@ def _codex(_name: str, raw: JsonObject) -> JsonObject | _Why:
         case Unstated():
             return rest
         case str() as cwd:
+            if cwd.startswith("/"):
+                return _Why(f"its `cwd` {cwd!r} is outside the plugin")
             return {**rest, "cwd": _directory(cwd.removeprefix("./").removesuffix("/"))}
         case _:
             return _Why("its `cwd` is no text")

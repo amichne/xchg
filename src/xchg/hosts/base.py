@@ -18,6 +18,7 @@ from xchg import (
     hookformat,
     invocation,
     lock,
+    mcpservers,
     preload,
     presentation,
     skillfacts,
@@ -1846,10 +1847,57 @@ class Builder:
             case AuthoredHooks(sources=sources) | ServedHooks(sources=sources):
                 translated = {source.path for source in sources}
                 servers = [mcp for mcp in plugin.of(Mcp) if mcp.path not in translated]
-                self._rebase(plugin, origin, servers, result)
+                self._rebase(
+                    plugin, origin, self._unwritten(plugin, origin, servers, result), result
+                )
             case DirectHooks():
-                self._rebase(plugin, origin, (*plugin.of(Mcp), *plugin.of(Hooks)), result)
+                servers = self._unwritten(plugin, origin, plugin.of(Mcp), result)
+                self._rebase(plugin, origin, (*servers, *plugin.of(Hooks)), result)
                 self._translate_hooks(plugin, origin, result)
+
+    def _unwritten(
+        self,
+        plugin: Plugin,
+        origin: Convention,
+        servers: Iterable[Mcp],
+        result: dict[str, File],
+    ) -> list[Mcp]:
+        """Write the MCP files of a Pi package in the form of the target, and give the other ones.
+
+        A host does not start a server from the text of another host, so a copy is not enough. Only
+        the file of a Pi package has a known set of servers.
+        """
+        match HostName(self.target.name):
+            case (HostName.CLAUDE | HostName.CODEX) as host if origin.name == HostName.PI.value:
+                return [
+                    mcp for mcp in servers if not self._wrote_servers(plugin, host, mcp, result)
+                ]
+            case HostName.CLAUDE | HostName.CODEX | HostName.COPILOT | HostName.AMP | HostName.PI:
+                return [*servers]
+
+    def _wrote_servers(
+        self,
+        plugin: Plugin,
+        host: mcpservers.Writable,
+        mcp: Mcp,
+        result: dict[str, File],
+    ) -> bool:
+        file = result.get(mcp.path)
+        if file is None:
+            return False
+        match mcpservers.read(HostName.PI, file.data):
+            case mcpservers.Read(servers=servers, losses=()):
+                written = mcpservers.write(host, servers)
+            case mcpservers.Read() | mcpservers.NoServers():
+                return False
+        for loss in written.losses:
+            detail = f"{host} does not get this server: {loss.detail}"
+            self.note(plugin.name, Code.DROPPED, mcp.path + loss.subject, detail)
+        result[mcp.path] = File(written.data, 0o644)
+        if written.data != file.data:
+            reason = f"Written with the fields and the root variable that {host} reads"
+            self.note(plugin.name, Code.REWRITTEN, mcp.path, reason)
+        return True
 
     def _translate_hooks(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
         """Convert each hook file in place for a pair of hosts that has no `HookRoute`."""

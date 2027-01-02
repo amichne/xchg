@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from xchg import agentfile, hookformat, mcpservers, pisubagents
+from xchg import agentfile, hookformat, mcpservers, piextension, pisubagents
 from xchg.agentfile import Instructions, NoInstructions
 from xchg.discovery import PACKAGE, PI_DATA, PI_EXTENSION, HostName, Named
 from xchg.discovery import PI_ENTRYPOINT as ENTRYPOINT
@@ -701,20 +701,9 @@ def _start_servers(
     The MCP file in the package then has the same servers, so another host gets those back.
     """
     named = plugin.of(Mcp)
-    hooks = {source.path for source in payload.hooks.sources}
     read: dict[str, mcpservers.Read] = {}
     for mcp in named:
-        others = (c.path for c in plugin.components if not isinstance(c, Mcp))
-        if mcp.path in hooks or build.named_by(plugin, mcp.path, others):
-            reason = "Pi starts no server of this file, because another component has it too"
-            build.note(plugin.name, Code.REFERENCE_ONLY, mcp.path, reason)
-            continue
-        data = payload.hooks.servers.get(mcp.path)
-        if data is None:
-            reason = "Pi starts no server of a directory"
-            build.note(plugin.name, Code.REFERENCE_ONLY, mcp.path, reason)
-            continue
-        match mcpservers.read(HostName(market.origin), data):
+        match _read_servers(build, market, plugin, payload, mcp.path):
             case mcpservers.NoServers(detail=detail):
                 reason = f"Pi starts no server of this file: {detail}"
                 build.note(plugin.name, Code.REFERENCE_ONLY, mcp.path, reason)
@@ -731,11 +720,42 @@ def _start_servers(
         name = next(mcp.name for mcp in named if mcp.path == path)
         started.append(pientry.ServersOf(name, path, found.servers))
         written = File(mcpservers.encode(found.servers), 0o644)
-        if payload.files[path].data != written.data:
+        if payload.files[path] != written:
             reason = f"The extension starts the servers that {PI_DATA} and this file now state"
             build.note(plugin.name, Code.REWRITTEN, path, reason)
         payload.files[path] = written
     return started
+
+
+def _read_servers(
+    build: Builder, market: Marketplace, plugin: Plugin, payload: ServedPayload, path: str
+) -> mcpservers.Read | mcpservers.NoServers:
+    """What Pi can have of one MCP component."""
+    others = (c.path for c in plugin.components if not isinstance(c, Mcp))
+    hooks = {source.path for source in payload.hooks.sources}
+    if path in hooks or build.named_by(plugin, path, others):
+        return mcpservers.NoServers("another component has it too")
+    if not piextension.is_path(path):
+        return mcpservers.NoServers(f"{PI_DATA} cannot state its path")
+    data = payload.hooks.servers.get(path)
+    if data is None:
+        return mcpservers.NoServers("it is a directory")
+    match mcpservers.read(HostName(market.origin), data):
+        case mcpservers.NoServers() as none:
+            return none
+        case mcpservers.Read() as found:
+            why = "Claude starts the server with this name that plugin.json states"
+            return mcpservers.without(found, _stated_in_manifest(plugin, payload), why)
+
+
+def _stated_in_manifest(plugin: Plugin, payload: ServedPayload) -> frozenset[str]:
+    """The servers of a Claude manifest that the IR keeps as it was."""
+    match plugin.extensions.get("claude"):
+        case {"manifest": {"mcpServers": value}}:
+            stored = {path: file.data for path, file in payload.files.items()}
+            return mcpservers.claude_names(value, stored)
+        case _:
+            return frozenset()
 
 
 def _note_server_loss(

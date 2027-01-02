@@ -99,6 +99,10 @@ reason. The usual reasons are:
 - The server uses a variable such as `${API_TOKEN}`. Add that server to the `mcp.json` of Pi.
 - The server uses the SSE transport.
 - The name of the server has a character other than a letter, a digit, `_`, or `-`.
+- A Claude plugin states the server in `plugin.json`. Move it to `.mcp.json`.
+
+Claude and Codex read different fields of a server. From a Pi package, each of the two gets the fields that it reads, or a
+finding that names the server it cannot start.
 
 A child of `pi-subagents` gets the tools that its agent lists. The built-in `worker` lists none of an MCP server.
 

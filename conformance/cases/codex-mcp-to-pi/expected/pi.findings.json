@@ -21,7 +21,7 @@
     "plugin": "index-kit",
     "code": "DROPPED",
     "subject": ".mcp.json:outside",
-    "detail": "Pi does not get this server: UNSAFE_PATH at $.cwd.path: '/srv' is no PluginPath"
+    "detail": "Pi does not get this server: its `cwd` '/srv' is outside the plugin"
   },
   {
     "plugin": "index-kit",

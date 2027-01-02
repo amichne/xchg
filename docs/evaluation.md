@@ -2957,13 +2957,26 @@ Each other server, and each field without an effect, is `DROPPED` with its place
 `.mcp.json:index.cwd`.
 
 The MCP file stays in the package and has the servers that Pi starts, in one layout, with a `REWRITTEN` finding
-when that changes it. Ingest compares it with the data file. So a later conversion from the package gives another host the
-same servers. The root variable in it is `${PLUGIN_ROOT}`.
+when that changes it, or when it was executable. Ingest compares it with the data file. The root variable in it is
+`${PLUGIN_ROOT}`.
+
+A conversion from the package writes the file again with the fields that the target reads, and a server that the target
+cannot start in the same way is `DROPPED`:
+
+| In the package | For Claude | For Codex |
+| --- | --- | --- |
+| `${PLUGIN_ROOT}` in a text | `${CLAUDE_PLUGIN_ROOT}` | the server is dropped, because Codex expands nothing there |
+| `cwd` | the server is dropped, because Claude ignores the field | relative to the plugin, such as `.` or `./bin` |
+| `headers` | `headers` | `http_headers` |
+
+The table below has the facts for each row. Copilot and Amp start no server of a plugin that xchg converts, so for
+them the file only gets the root variable of the target.
 
 A file stays `REFERENCE_ONLY` with a reason in these cases, and Pi starts none of its servers:
 
 - Pi can have none of its servers.
 - Another component names the file too, so it cannot be rewritten.
+- The component is a directory, or `xchg/plugin.json` cannot state its path, such as one with a `#`.
 - The origin is Copilot or Amp. xchg reads no MCP component there, so only an IR written by hand has one.
 - The package has a runtime of the producer.
 
@@ -2987,6 +3000,15 @@ rules:
 | `http_headers` | not run | sent | sent from Codex |
 | A server name with a space or a `.` | runs | does not run with a space | the server is dropped, because Pi refuses the name |
 
+Claude joins the servers of `mcpServers` in `plugin.json` with those of `.mcp.json`. For one name it starts the server of
+the manifest, which can be inline or in a file that the manifest names. Claude 2.1.358 started these on 2027-01-02, in all
+three forms: an object, a path, and a list of both. So Pi does not get a server of `.mcp.json` whose name the manifest
+states too. An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
+claude.manifest.mcpServers` says so, without the names.
+
+Within one file, or in two files of one plugin, Pi gets none of the servers whose names it takes for equal. A server that
+was lost for another reason counts too, because the origin can start that one.
+
 A field that xchg does not know drops the server, because it can change what starts. Pi gets no time limit of a
 server, so `startup_timeout_sec` is dropped and the server starts.
 
@@ -2998,6 +3020,9 @@ These limits apply:
 - A server with a variable of the user, such as `${API_TOKEN}`, does not start on Pi. Add it to the `mcp.json` of Pi.
 - A server on Claude gets `CLAUDE_PLUGIN_DATA`, and Pi has no such directory. A server that needs it can fail.
 - Pi gives a server the whole environment of its process. What Claude and Codex withhold was not run.
+- One MCP file can have at most 256 servers for Pi. More reject the conversion with a named code.
+- From the code of Pi 1.12.0 and without a run: what it does with `cwd`, with a leading `~`, and with a server of the same
+  name in its `mcp.json`. A reload and a change of the session had no run either.
 
 ### Hook files in the cases
 
@@ -4973,8 +4998,8 @@ edited tree on purpose, delete its lock.
   target's names; see [Projected hook files](#projected-hook-files). So does one from or to Pi,
   except with a runtime of the producer. There, and for Amp, a
   copied hook file keeps its event names and matchers without validation. The `${PLUGIN_ROOT}`
-  variable for Codex and Copilot is taken from Slopsentral's current output, and native
-  expansion is unverified, especially inside `.mcp.json`.
+  variable for Codex and Copilot is taken from Slopsentral's current output. Codex 0.180.0 does not expand
+  it in `.mcp.json`, so a server from Claude that uses it does not start there. What Copilot does has no run.
 - **Claude custom paths.** Custom `commands`, `agents`, and `skills` paths, and
   inline `hooks` or `mcpServers` objects, are kept only as extensions. A custom `skills`
   path is carried unread by a Claude-to-Claude projection.

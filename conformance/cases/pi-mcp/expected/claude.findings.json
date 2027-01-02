@@ -9,6 +9,6 @@
     "plugin": "index-kit",
     "code": "REWRITTEN",
     "subject": ".mcp.json",
-    "detail": "${PLUGIN_ROOT} -> ${CLAUDE_PLUGIN_ROOT}; target expansion is unverified"
+    "detail": "Written with the fields and the root variable that claude reads"
   }
 ]
