@@ -1,0 +1,140 @@
+"""With which `hooks` Claude installs a plugin, and that xchg neither reads nor writes another one.
+
+Each value was measured with Claude Code 2.1.358. docs/evaluation.md has the tables.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+import pytest
+
+from xchg.hosts import HOSTS
+from xchg.hosts.base import hook_components
+from xchg.ir import Hooks, LocalSource, Marketplace, Plugin
+from xchg.jsonvalue import Rejected
+from xchg.paths import Memory
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from xchg.jsonvalue import Json, JsonObject
+
+ROOT = "plugins/kit"
+INLINE: JsonObject = {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}
+HOOKS = json.dumps({"hooks": INLINE})
+REFUSED: list[Json] = [
+    *(None, 5, True, "", "extra.json", "./notes.txt", "./x.JSON", "./x"),
+    *([5], [None], [True], [""], ["extra.json"], ["./notes.txt"], ["./extra.json", 5]),
+]
+"""Refused in `plugin.json` and in the entry."""
+OF_THE_ENTRY: list[Json] = [
+    *({"Stop": 5}, {"Stop": None}, {"Stop": [5]}, {"Stop": [{}]}, {"Stop": [{"hooks": [{}]}]}),
+    *([{"Stop": 5}], ["./extra.json", {"Stop": [{}]}]),
+]
+"""Refused in the entry only. In `plugin.json` Claude installs a plugin with such hooks."""
+READ: list[Json] = [
+    *({}, [], [{}], {"Stop": []}, INLINE, [INLINE], "./extra.json", ["./extra.json"]),
+]
+
+
+def tree(root: Path, entry: JsonObject, manifest: JsonObject | None) -> Path:
+    catalog: JsonObject = {
+        "name": "tools",
+        "owner": {"name": "A"},
+        "plugins": [{"name": "kit", "source": f"./{ROOT}", **entry}],
+    }
+    files = {
+        ".claude-plugin/marketplace.json": json.dumps(catalog),
+        f"{ROOT}/hooks/hooks.json": HOOKS,
+        f"{ROOT}/extra.json": HOOKS,
+    }
+    if manifest is not None:
+        fields = {"name": "kit", "version": "1.0.0", **manifest}
+        files[f"{ROOT}/.claude-plugin/plugin.json"] = json.dumps(fields)
+    for path, text in files.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        _ = (root / path).write_text(text)
+    return root
+
+
+@pytest.mark.parametrize("manifest", [None, {}], ids=["entry alone", "with plugin.json"])
+@pytest.mark.parametrize("value", [*REFUSED, *OF_THE_ENTRY], ids=json.dumps)
+def test_an_entry_with_which_claude_refuses_the_plugin_rejects(
+    value: Json, manifest: JsonObject | None, tmp_path: Path
+) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["claude"].ingest(tree(tmp_path, {"hooks": value}, manifest))
+    assert outcome.value.code == "UNSUPPORTED_HOOKS"
+
+
+@pytest.mark.parametrize("manifest", [None, {}], ids=["entry alone", "with plugin.json"])
+@pytest.mark.parametrize("value", READ, ids=json.dumps)
+def test_an_entry_with_which_claude_installs_the_plugin_is_read(
+    value: Json, manifest: JsonObject | None, tmp_path: Path
+) -> None:
+    (plugin,) = HOSTS["claude"].ingest(tree(tmp_path, {"hooks": value}, manifest)).plugins
+    assert plugin.name == "kit"
+
+
+def stated(root: Path, origin: str, path: str, extensions: JsonObject) -> Marketplace:
+    """An IR by hand for a plugin with one hook file at this path."""
+    (root / ROOT / path).parent.mkdir(parents=True, exist_ok=True)
+    _ = (root / ROOT / path).write_text(HOOKS)
+    plugin = Plugin(
+        name="kit",
+        source=LocalSource(ROOT),
+        version="1.0.0",
+        components=(Hooks("guard", path),),
+        extensions=extensions,
+    )
+    return Marketplace(origin=origin, name="tools", plugins=(plugin,))
+
+
+@pytest.mark.parametrize("origin", ["claude", "codex"])
+def test_no_projection_to_claude_names_a_hook_file_that_claude_refuses(
+    origin: str, tmp_path: Path
+) -> None:
+    market = stated(tmp_path, origin, "hooks/guard", {})
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["claude"].project(market, tmp_path)
+    assert outcome.value.code == "UNSUPPORTED_HOOKS"
+
+
+def test_no_projection_to_claude_names_a_directory_of_hooks(tmp_path: Path) -> None:
+    """Claude refuses `./hooks` as it refuses each path without `.json`."""
+    market = stated(tmp_path, "claude", "parts/x/a.json", {})
+    (plugin,) = market.plugins
+    directory = replace(market, plugins=(replace(plugin, components=(Hooks("x", "parts/x"),)),))
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["claude"].project(directory, tmp_path)
+    assert outcome.value.code == "UNSUPPORTED_HOOKS"
+
+
+def test_pi_gets_no_hook_from_a_path_that_claude_refuses(tmp_path: Path) -> None:
+    market = stated(tmp_path, "claude", "notes.txt", {})
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["pi"].project(market, tmp_path)
+    assert outcome.value.code == "INVALID_EXTENSION"
+
+
+@pytest.mark.parametrize("value", REFUSED, ids=json.dumps)
+def test_a_projection_to_claude_keeps_no_value_that_claude_refuses(
+    value: Json, tmp_path: Path
+) -> None:
+    extensions: JsonObject = {"claude": {"manifest": {"hooks": value}}}
+    market = stated(tmp_path, "claude", "spare.json", extensions)
+    (plugin,) = market.plugins
+    bare = replace(market, plugins=(replace(plugin, components=()),))
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["claude"].project(bare, tmp_path)
+    assert outcome.value.code == "UNSUPPORTED_HOOKS"
+
+
+def test_what_a_projection_to_claude_writes_is_what_an_ingest_reads(tmp_path: Path) -> None:
+    market = stated(tmp_path, "codex", "hooks/guard.json", {})
+    written = HOSTS["claude"].project(market, tmp_path).files
+    (plugin,) = HOSTS["claude"].ingest(Memory(written)).plugins
+    assert [each.path for each in hook_components(plugin)] == ["hooks/guard.json"]

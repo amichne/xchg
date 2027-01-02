@@ -2280,6 +2280,8 @@ def admit_bindings(  # noqa: PLR0913
         _claude_loads(plugin, paths if len(paths) == 1 else {CLAUDE_HOOKS})
     _admit_places(plugin, origin, _places(plugin, origin))
     _admit_places(plugin, target, named)
+    if origin is CLAUDE:
+        _claude_takes(plugin)
 
 
 def _admit_files(plugin: Plugin, origin: Convention, files: Mapping[str, File]) -> None:
@@ -2293,6 +2295,7 @@ def _admit_files(plugin: Plugin, origin: Convention, files: Mapping[str, File]) 
             _claude_installs(plugin)
             _claude_loads(plugin, sorted(hook_paths(plugin)))
             _claude_names(plugin)
+            _claude_takes(plugin)
             _admit_stored(plugin, origin, files)
         case HostName.CODEX | HostName.COPILOT:
             _admit_exact(plugin, origin, files)
@@ -2302,11 +2305,27 @@ def _admit_files(plugin: Plugin, origin: Convention, files: Mapping[str, File]) 
 
 def _claude_installs(plugin: Plugin) -> None:
     """Refuse a kept value with which Claude does not install the plugin, so runs no hook of it."""
-    if not claudehooks.installs(claude_manifest(plugin)):
+    entry = section(plugin.extensions, CLAUDE.name, "entry") or {}
+    refused = claudehooks.refused(claude_manifest(plugin), entry)
+    if refused is not None:
         raise Rejected(
             "INVALID_EXTENSION",
             f"{plugin.name}: claude installs no plugin with the value of "
-            "extensions.claude.manifest.hooks",
+            f"extensions.claude.{refused.value}.hooks",
+        )
+
+
+def _claude_takes(plugin: Plugin) -> None:
+    """Refuse the path of a hook file that no `hooks` value can name.
+
+    An ingest turns a path in `hooks` into a component, so the component stands for the value.
+    """
+    unnamed = sorted(path for path in hook_paths(plugin) if not claudehooks.names_file(path))
+    if unnamed:
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{plugin.name}: claude installs no plugin that names the hook file {unnamed[0]}, "
+            "because its path does not end in .json",
         )
 
 

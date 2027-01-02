@@ -118,7 +118,7 @@ The entry stays when you convert to the same host. For another host it is `OMITT
 | `STORED_HOOKS` | The new host would load a hook file that the source host ignores. | Move or delete the file. |
 | `HOST_REGRESSED` | A run on the host version that you named failed. | Use another version of the host. |
 | `HOST_UNVERIFIED` | You used `--require-validated`, and no runs cover the result. | Remove the option, and test the result in the host. |
-| `UNSUPPORTED_HOOKS` | The plugin registers hooks in a form that xchg does not know. | Name one hook file in the manifest. |
+| `UNSUPPORTED_HOOKS` | The plugin registers hooks in a form that xchg does not know, or that Claude refuses. | Name one hook file in the manifest. For Claude, start the path with `./` and end it with `.json`. |
 | `UNSAFE_PATH` | A plugin is outside the marketplace, inside another plugin, or in `.git`. | Give each plugin its own directory in the marketplace. |
 | `MISSING_FILE` | The catalog or a manifest names a file that does not exist. | Add the file or correct the path. |
 | `OUTPUT_CONFLICT` | Two parts need the same output file with different content. | Give each part its own file. |

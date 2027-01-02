@@ -67,8 +67,13 @@ def project(
     return HOSTS[target].project(Marketplace(origin, "tools", (plugin,)), root)
 
 
-@pytest.mark.parametrize("host", ["claude", "codex", "copilot", "pi"])
-@pytest.mark.parametrize("component", [Hooks("x", "parts/x"), Mcp("x", "parts/x")])
+@pytest.mark.parametrize(
+    ("component", "host"),
+    [
+        *((Hooks("x", "parts/x"), host) for host in ("codex", "copilot", "pi")),
+        *((Mcp("x", "parts/x"), host) for host in ("claude", "codex", "copilot", "pi")),
+    ],
+)
 def test_a_directory_that_a_projection_only_copies_is_kept(
     component: Component, host: str, tmp_path: Path
 ) -> None:
