@@ -73,6 +73,7 @@ bin/xchg verify --from codex --source ./market-codex
 ```
 
 `verify` fails when a file of a plugin was added, removed, or changed after the conversion.
+For Pi it can also fail after an update of xchg, with `PI_RUNTIME_CHANGED`. Then convert again from the source.
 
 ## When xchg refuses
 

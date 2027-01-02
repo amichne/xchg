@@ -55,14 +55,14 @@ No run has shown that Amp and Pi obey these two keys. Test a skill that only the
 | Claude, Copilot | The agent is registered with its tools and its preloaded skills. |
 | Codex | Codex loads no agent from a plugin. xchg writes `agents/<name>.toml`. Copy it to `~/.codex/agents/`, or to `.codex/agents/` in a trusted project. The tool limit and the preloaded skills are lost. |
 | Amp | The file is copied and not loaded. |
-| Pi | The agent becomes a prompt that has every tool of the session. An agent with a tool limit also becomes a child profile for the `pi-subagents` package, which keeps the limit. |
+| Pi | The agent becomes a prompt that has every tool of the session. An agent with a tool limit also becomes a child profile for the `pi-subagents` package, which keeps the limit and names the preloaded skills. The agent must read their texts itself. The prompt loses that list. |
 
 A model name is valid on one host only. On another host, the host chooses the model.
 
 ## Hooks
 
 xchg translates hooks between Claude, Codex, and Copilot, and for Pi, one entry at a time.
-An entry that the new host cannot run is `DROPPED`. These differences are the important ones:
+An entry that the new host cannot run is `DROPPED`, such as a Copilot hook that reads the camelCase payload. These differences are the important ones:
 
 - Copilot runs a `SessionStart` hook for every kind of session start, also if you selected only some.
 - Copilot and Pi refuse a tool call when a hook before it exits with 1 or its command is missing.
@@ -73,13 +73,14 @@ Amp does not run the hooks of a converted plugin.
 Pi has no hook file. The converted package has an extension from xchg that runs the hooks and adds the
 instructions of the plugin to the system prompt. On Pi, know these limits:
 
-- A hook gets the payload of Claude Code. A hook that reads the camelCase payload of Copilot is `DROPPED`.
-- The `pi-subagents` package can run a child in the process of the session. Such a child has the hooks
-  only when its agent belongs to the same plugin. The built-in `worker` runs there without them.
+- A hook gets the payload of Claude Code.
+- In a child of the `pi-subagents` package, only hooks before a tool run, and the instructions are absent.
+  A child can run in the process of the session. It then has those hooks only when its agent belongs to
+  the same plugin. The built-in `worker` runs there without them.
 - A command needs the same programs as on its first host, such as `uv`.
 
 `hooks/hooks.json` is a special place. Claude, Codex, and some Copilot plugins load it without a manifest entry.
-If your source has a hook file there that its own host does not load, xchg refuses with `STORED_HOOKS`, because the
+If your source has a hook file there that its own host does not load, xchg refuses with `STORED_HOOKS` when the
 new host would start to run it. Move or delete the file.
 
 ## MCP servers, commands, and other files
@@ -103,6 +104,7 @@ The entry stays when you convert to the same host. For another host it is `OMITT
 | --- | --- | --- |
 | `OUTPUT_EXISTS` | The `--out` directory exists. | Name a new directory. |
 | `LOCK_MISMATCH` | A file changed after xchg wrote the tree. | Convert again from the source. To keep the edit, delete `xchg-lock.json`. |
+| `PI_RUNTIME_CHANGED`, `UNSUPPORTED_ENTRYPOINT` | Another version of xchg wrote the Amp or Pi package, or somebody changed it. | Convert again from the source with this version. |
 | `NOT_NORMAL` | The host accepts the catalog, but xchg would write it in another way. | Change the value that the message names. |
 | `UNKNOWN_PRELOAD` | An agent lists a skill that its own plugin does not have. | Add the skill to the plugin, or remove the name. |
 | `DUPLICATE_PRELOAD` | An agent lists a skill twice. | Remove one. |

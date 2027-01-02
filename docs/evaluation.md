@@ -2305,8 +2305,9 @@ A binding has no matcher that was read. Its coverage is the one of the matcher t
 for the tool, so it has the outcome of the file that the origin would have for it. For a binding from
 Pi the coverage is `EXACT`.
 
-For the target `PI` these rules apply. They are the contract for an extension that does not exist, so
-no run on Pi covers them:
+For the target `PI` these rules apply. They are the contract for the extension of xchg. The runs in
+[Hooks and instructions in a Pi package](#hooks-and-instructions-in-a-pi-package) cover only what that
+section names:
 
 | Part of a hook | On Pi |
 | --- | --- |
@@ -2630,8 +2631,8 @@ When the extension of the origin keeps a `hooks` value for the manifest, `kept_h
 `src/xchg/discovery.py` says which files the origin loads because of it. They must be exactly the paths
 of the hook components, of both kinds. An inline value, a path that no component has, and a component
 that the value does not name all reject. So does a spelling that xchg cannot say the origin loads: for
-Claude and Codex a path without `./`. Copilot takes both spellings. Claude also loads `hooks/hooks.json`
-whatever the value is, so the value need not name that one. An Agent Plugins manifest of Copilot has no
+Claude and Codex a path without `./`. Copilot takes both spellings. xchg takes `hooks/hooks.json` as loaded
+by Claude whatever the value is, so the value need not name that one. An Agent Plugins manifest of Copilot has no
 `hooks` field, so a value there says nothing.
 
 Claude's ingest accepts a manifest hook path without `./`, and the admission of bindings rejects it, until
@@ -2650,10 +2651,10 @@ Pi has no hook file and no manifest value about hooks, so its only rule is the o
 For the target Claude the rule about the catalog entry holds too. An ingest gives a
 `HOOKS` component only for a file that the origin loads, but an IR by hand can state another one. For that
 component a projection to Pi rejects too, as the case `ir-entry-hooks-to-pi` shows. A Claude plugin can
-also have hooks in a kept `hooks` value beside its default file. Claude loads that file beside a
-path, a list of paths, or inline hooks, so Pi gets the file, and a `DROPPED` finding names the key. No
-run covers another value there, such as `null` or a number: xchg takes the default file for those too,
-which is unverified. The targets Codex and Copilot do not reject such a component yet, and only a projection
+also have hooks in a kept `hooks` value beside its default file. Claude lists the
+events of that file beside the path of another file, `{}`, `[]`, or an object, so Pi gets the file, and a
+`DROPPED` finding names the key. No run covers another value there, such as a list of paths, `null`, or a
+number: xchg takes the default file for those too, which is unverified. The targets Codex and Copilot do not reject such a component yet, and only a projection
 to the origin then reports or rejects it.
 
 The Claude rule follows [Hooks of a Claude entry](#hooks-of-a-claude-entry). Beside a `plugin.json`
@@ -2937,8 +2938,8 @@ sends, and its files hold no session source and no status message.
 
 ## Data file of the Pi extension
 
-xchg will serve the hooks, instructions, and MCP servers of a plugin on Pi with an extension that it
-owns. The extension is one JavaScript file with the same bytes in every package, and a data file,
+xchg serves the hooks and instructions of a plugin on Pi with an extension that it owns, and will serve
+its MCP servers with it too. The extension is one JavaScript file with the same bytes in every package, and a data file,
 `xchg/plugin.json`, that says what one plugin gives to it. This section is the contract of the data
 file. The JavaScript file is `src/xchg/piruntime/extension.mjs`. It reads and checks the data file,
 [adds its instructions to the system prompt](#what-the-pi-extension-does-with-an-instruction), and
