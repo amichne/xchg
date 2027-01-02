@@ -126,6 +126,14 @@ def test_a_list_of_mounts_that_fails_stops_the_script(tmp_path: Path) -> None:
     assert (code, out) == (1, "")
 
 
+def test_what_a_host_writes_cannot_take_all_memory() -> None:
+    mounts = re.findall(
+        r"mount -t tmpfs[^&]*?/(?:home\"|tmp|dev/shm)$", SCRIPT.read_text(), re.MULTILINE
+    )
+    assert len(mounts) == 3
+    assert [each for each in mounts if "size=25%" not in each] == []
+
+
 def test_the_hosts_and_each_new_tmpfs_have_both_flags() -> None:
     mounts = re.findall(
         r"^.*mount (?:-t tmpfs|-o remount\S* \"\$PLACE/hosts|-o remount\S* /run).*$",
@@ -134,6 +142,15 @@ def test_the_hosts_and_each_new_tmpfs_have_both_flags() -> None:
     )
     assert len(mounts) == 7
     assert [line for line in mounts if "nosuid,nodev" not in line] == []
+
+
+def test_only_the_command_writes_to_standard_output() -> None:
+    """A caller reads the report of the command there."""
+    lines = [line.strip() for line in SCRIPT.read_text().splitlines()]
+    probes = [line for line in lines if "sandboxprobe.py" in line and not line.startswith("#")]
+    links = [line for line in lines if line.startswith("ip -o link")]
+    assert (len(probes), len(links)) == (1, 1)
+    assert [line for line in (*probes, *links) if not line.endswith(">&2")] == []
 
 
 def test_the_shell_reads_the_script() -> None:

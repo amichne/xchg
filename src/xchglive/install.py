@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import tempfile
 from contextlib import contextmanager
@@ -148,23 +149,31 @@ def script_environment(caller: Mapping[str, str], home: Path) -> dict[str, str]:
 
 
 def download(npm: str, install: Install, caller: Mapping[str, str]) -> Downloaded:
+    check_npm(npm, caller)
     install.folder.mkdir(parents=True, exist_ok=True)
     with _home() as home:
         environment = registry_environment(caller, home)
-        _check_npm(npm, environment, install.folder)
         _npm(command(npm, install.pins, install.folder), environment, install.folder)
     return Downloaded(install)
 
 
-def _check_npm(npm: str, environment: Mapping[str, str], folder: Path) -> None:
+def tool(name: str) -> str:
+    found = shutil.which(name)
+    if found is None:
+        raise Rejected("TOOL_MISSING", f"{name} is not on PATH; install Node.js, which has it")
+    return found
+
+
+def check_npm(npm: str, caller: Mapping[str, str]) -> None:
     """An older npm takes an option that it does not know, and goes on without it."""
-    ended = subprocess.run(
-        [npm, "--version"],
-        env=environment,
-        cwd=folder,
-        stdout=subprocess.PIPE,
-        check=False,
-    )
+    with _home() as home:
+        ended = subprocess.run(
+            [npm, "--version"],
+            env=registry_environment(caller, home),
+            cwd=home,
+            stdout=subprocess.PIPE,
+            check=False,
+        )
     shown = ended.stdout.decode(errors="replace").strip()
     try:
         old = ended.returncode != 0 or Version(shown) < _LEAST_NPM
