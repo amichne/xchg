@@ -1,0 +1,1 @@
+{"version":4,"files":{"src/xchg/mcpservers.py":{"blob":"db8bf1a82756a8d6b203ab65e63df70493780ab6","ranges":[{"start":1,"end":616,"author":"human","identity":"austin"}]},"tests/test_mcp_servers.py":{"blob":"6977b70d9111a2cd6ab11ab5893fad16a3e41c7d","ranges":[{"start":1,"end":480,"author":"human","identity":"austin"}]}},"sessions":{}}
