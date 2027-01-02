@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "program": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/servers/serve",
+      "args": [
+        "program"
+      ],
+      "env": {
+        "DATA": "${CLAUDE_PLUGIN_ROOT}/servers/data.txt",
+        "XCHG_LIVE_LOG": "${XCHG_LIVE_LOG}"
+      }
+    }
+  }
+}

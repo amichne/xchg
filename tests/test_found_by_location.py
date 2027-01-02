@@ -48,13 +48,6 @@ def codex(root: Path, stored: str) -> ir.Marketplace:
     return HOSTS["codex"].ingest(root)
 
 
-def copilot(root: Path, stored: str) -> ir.Marketplace:
-    """A Copilot plugin that registers nothing by a path."""
-    plugin = ir.Plugin("kit", ir.LocalSource("kit"))
-    write(root, f"kit/{stored}", SKILL)
-    return ir.Marketplace("copilot", "tools", (plugin,))
-
-
 def pi(root: Path, stored: str) -> ir.Marketplace:
     """A Pi plugin that registers one skill by its path, so a target scans that directory."""
     write(
@@ -129,9 +122,7 @@ PAIRS: list[tuple[str, Origin, str, str, str]] = [
     ("claude", codex, "skills/stored/SKILL.md", "SKILL", "skills/stored"),
     ("claude", codex, "agents/stored.md", "AGENT", "agents/stored.md"),
     ("claude", codex, "commands/deep/stored.md", "COMMAND", "commands/deep/stored.md"),
-    ("claude", copilot, ".mcp.json", "MCP", ".mcp.json"),
     ("codex", pi, "skills/stored/SKILL.md", "SKILL", "skills/stored"),
-    ("codex", copilot, ".mcp.json", "MCP", ".mcp.json"),
     ("copilot", pi, "skills/stored/SKILL.md", "SKILL", "skills/stored"),
 ]
 
@@ -185,7 +176,7 @@ def test_claude_gets_no_mcp_file_that_codex_does_not_start(tmp_path: Path) -> No
     assert outcome.value.code == "STORED_SERVERS"
 
 
-@pytest.mark.parametrize("target", ["claude", "codex"])
+@pytest.mark.parametrize("target", ["claude", "codex", "copilot"])
 @pytest.mark.parametrize("origin", ["amp", "pi"])
 def test_no_target_gets_an_mcp_file_of_a_host_that_starts_none(
     origin: str, target: str, tmp_path: Path
@@ -198,7 +189,7 @@ def test_no_target_gets_an_mcp_file_of_a_host_that_starts_none(
 
 
 @pytest.mark.parametrize("target", HOSTS)
-@pytest.mark.parametrize("origin", ["claude", "codex"])
+@pytest.mark.parametrize("origin", ["claude", "codex", "copilot"])
 def test_a_default_mcp_file_of_the_origin_needs_a_component(
     origin: str, target: str, tmp_path: Path
 ) -> None:
@@ -238,7 +229,7 @@ def test_a_list_keeps_copilot_from_a_file_beside_an_agent(origin: Origin, tmp_pa
         (target, stored)
         for target in ("codex", "copilot", "amp", "pi")
         for stored in ("agents/stored.md", "commands/stored.md", "hooks/stored.json", ".mcp.json")
-        if (target, stored) != ("codex", ".mcp.json")
+        if target in {"amp", "pi"} or stored != ".mcp.json"
     ],
 )
 def test_other_targets_leave_a_stored_file_unregistered(
@@ -275,24 +266,6 @@ def test_claude_starts_the_default_mcp_file_and_the_one_that_the_manifest_names(
 def test_a_manifest_that_names_the_default_mcp_file_has_one_component(tmp_path: Path) -> None:
     (plugin,) = two_files(tmp_path, "./.mcp.json").plugins
     assert [mcp.path for mcp in plugin.of(ir.Mcp)] == [".mcp.json"]
-
-
-def test_codex_gets_the_named_mcp_file_and_a_finding_for_the_other(tmp_path: Path) -> None:
-    """Codex starts one MCP file, and the servers of the named one win on Claude."""
-    projection = HOSTS["codex"].project(two_files(tmp_path, "./servers.json"), tmp_path)
-    (plugin,) = HOSTS["codex"].ingest(Memory(projection.files)).plugins
-    assert [mcp.path for mcp in plugin.of(ir.Mcp)] == ["servers.json"]
-    codes = [f.code.value for f in projection.findings if f.subject == ".mcp.json"]
-    assert "REFERENCE_ONLY" in codes
-
-
-def test_copilot_gets_the_default_mcp_file_and_a_finding_for_the_named_one(tmp_path: Path) -> None:
-    """Copilot starts the servers of `.mcp.json` in place of the named file."""
-    projection = HOSTS["copilot"].project(two_files(tmp_path, "./servers.json"), tmp_path)
-    (plugin,) = HOSTS["copilot"].ingest(Memory(projection.files)).plugins
-    assert [mcp.path for mcp in plugin.of(ir.Mcp)] == [".mcp.json"]
-    codes = [f.code.value for f in projection.findings if f.subject == "servers.json"]
-    assert "REFERENCE_ONLY" in codes
 
 
 @pytest.mark.parametrize("value", [{"x": {"command": "x"}}, "./servers.json"])
@@ -383,7 +356,7 @@ def test_no_projection_writes_a_path_without_a_dot_for_claude(tmp_path: Path) ->
     assert outcome.value.code == "UNSUPPORTED_SERVERS"
 
 
-@pytest.mark.parametrize("target", ["claude", "codex"])
+@pytest.mark.parametrize("target", ["claude", "codex", "copilot"])
 @pytest.mark.parametrize("origin", HOSTS)
 def test_a_composed_plugin_needs_a_component_for_its_mcp_file(
     origin: str, target: str, tmp_path: Path

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from xchg.discovery import CopilotDefault
 from xchg.jsonvalue import (
     Json,
     JsonObject,
@@ -138,8 +139,19 @@ class Unstarted:
 
 
 @dataclass(frozen=True, slots=True)
+class Undecided:
+    """An entry that the origin takes, and no run shows with which value."""
+
+    name: str
+    reason: str
+
+
+type Entry = Server | Unstarted | Undecided
+
+
+@dataclass(frozen=True, slots=True)
 class ServerFile:
-    servers: tuple[Server | Unstarted, ...]
+    servers: tuple[Entry, ...]
     unwrapped: frozenset[str]
     """The fields of the file that state a server. Empty when the field `mcpServers` has them all."""
 
@@ -236,6 +248,16 @@ def read(host: HookHost, data: bytes, where: str) -> ServerFile | NoServerFile:
     return ServerFile(_together(host, servers), unwrapped)
 
 
+def copilot_default(data: bytes, where: str) -> CopilotDefault:
+    """What Copilot does with this file at the default place."""
+    match read(HookHost.COPILOT, data, where):
+        case NoServerFile():
+            return CopilotDefault.SKIPPED
+        case ServerFile(servers=servers):
+            wrong = any(isinstance(each, Unstarted) for each in servers)
+            return CopilotDefault.SKIPPED if wrong else CopilotDefault.READ
+
+
 def _unwrapped(raw: JsonObject) -> frozenset[str]:
     """The names of the servers in a file without the field `mcpServers`."""
     return frozenset(
@@ -256,9 +278,7 @@ def _entries(host: HookHost, raw: JsonObject, unwrapped: frozenset[str]) -> Json
             return {}
 
 
-def _together(
-    host: HookHost, servers: tuple[Server | Unstarted, ...]
-) -> tuple[Server | Unstarted, ...]:
+def _together(host: HookHost, servers: tuple[Entry, ...]) -> tuple[Entry, ...]:
     """The servers of one file. Copilot reads none of them when one is wrong."""
     match host:
         case HookHost.CLAUDE | HookHost.CODEX:
@@ -271,7 +291,7 @@ def _together(
             return tuple(Unstarted(each.name, reason) for each in servers)
 
 
-def _entry(host: HookHost, name: str, value: Json) -> Server | Unstarted:
+def _entry(host: HookHost, name: str, value: Json) -> Entry:
     try:
         _named(host, name)
         raw = obj(value, name)
@@ -281,6 +301,8 @@ def _entry(host: HookHost, name: str, value: Json) -> Server | Unstarted:
             _process(host, raw, name) if transport is None else _remote(host, raw, name, transport)
         )
     except Rejected as error:
+        if error.code == _UNDECIDED:
+            return Undecided(name, error.message)
         return Unstarted(name, error.message)
     return Server(name, run, switch, tuple(sorted(raw.keys() - _fields(host, run))))
 
@@ -484,9 +506,12 @@ def _once(name: str, headers: dict[str, Text]) -> tuple[tuple[str, Text], ...]:
     return tuple(headers.items())
 
 
+_UNDECIDED = "UNDECIDED_SERVER"
+
+
 def _twice(name: str, header: str) -> Rejected:
     detail = f"{name} states the header {header} twice, and no run shows which value the host sends"
-    return Rejected("INVALID_SHAPE", detail)
+    return Rejected(_UNDECIDED, detail)
 
 
 # Claude starts each server in the directory of the session, so a shell enters the other one.
@@ -659,9 +684,9 @@ class _Route:
         return literal
 
 
-def write(origin: HookHost, target: HookHost, server: Server | Unstarted) -> Written | LeftOut:
+def write(origin: HookHost, target: HookHost, server: Entry) -> Written | LeftOut:
     """A server of `origin` in the form of another host."""
-    if isinstance(server, Unstarted):
+    if isinstance(server, Unstarted | Undecided):
         return LeftOut(server.reason)
     try:
         _named(target, server.name)

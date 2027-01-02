@@ -69,7 +69,8 @@ CLAUDE_FINDS = {
     Kind.MCP: {".mcp.json"},
 }
 CODEX_HOOKS = {Kind.HOOKS: {"hooks/hooks.json"}}
-CODEX_LOADS = {**CODEX_HOOKS, Kind.MCP: {".mcp.json"}}
+DEFAULT_MCP = {Kind.MCP: {".mcp.json"}}
+CODEX_LOADS = {**CODEX_HOOKS, **DEFAULT_MCP}
 COPILOT_SCANS = {Kind.AGENT: {"agents/x.md", "agents/SKILL.md"}}
 COPILOT_LOADS = {Kind.HOOKS: {"hooks.json", "hooks/hooks.json"}}
 AGENT_PLUGIN: JsonObject = {"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"}
@@ -86,7 +87,7 @@ FINDS: list[tuple[HostName, JsonObject, Named, dict[Kind, set[str]]]] = [
         CLAUDE_FINDS,
     ),
     (HostName.CODEX, {}, Named(), CODEX_LOADS),
-    (HostName.CODEX, {**NAMED}, REPLACED, {Kind.MCP: {".mcp.json"}}),
+    (HostName.CODEX, {**NAMED}, REPLACED, DEFAULT_MCP),
     (HostName.CODEX, {"mcpServers": "./mcp.json"}, Named(mcp=McpPlace.REPLACED), CODEX_HOOKS),
     (HostName.CODEX, {"mcpServers": None}, Named(), CODEX_LOADS),
     (HostName.CODEX, {"mcpServers": 5}, Named(), CODEX_LOADS),
@@ -97,18 +98,18 @@ FINDS: list[tuple[HostName, JsonObject, Named, dict[Kind, set[str]]]] = [
         ELSEWHERE,
         {Kind.SKILL: {"abilities/x"}, **CODEX_LOADS},
     ),
-    (HostName.COPILOT, {}, Named(), {**COPILOT_SCANS, **COPILOT_LOADS}),
-    (HostName.COPILOT, {**NAMED}, REPLACED, COPILOT_SCANS),
+    (HostName.COPILOT, {}, Named(), {**COPILOT_SCANS, **COPILOT_LOADS, **DEFAULT_MCP}),
+    (HostName.COPILOT, {**NAMED}, REPLACED, {**COPILOT_SCANS, **DEFAULT_MCP}),
     (
         HostName.COPILOT,
         {"agents": ["./helpers/x/y.md", "./agents/x.md"]},
         Named(),
-        {Kind.AGENT: {"helpers/x/y.md", "agents/x.md"}, **COPILOT_LOADS},
+        {Kind.AGENT: {"helpers/x/y.md", "agents/x.md"}, **COPILOT_LOADS, **DEFAULT_MCP},
     ),
     (
         HostName.COPILOT,
         AGENT_PLUGIN,
-        Named(hooks=FixedHooks((COPILOT_AGENT_PLUGINS_HOOKS,))),
+        Named(hooks=FixedHooks((COPILOT_AGENT_PLUGINS_HOOKS,)), mcp=McpPlace.REPLACED),
         {
             Kind.HOOKS: {"com.github.copilot/hooks/hooks.json"},
             Kind.AGENT: {"com.github.copilot/agents/x.md"},
@@ -122,6 +123,7 @@ FINDS: list[tuple[HostName, JsonObject, Named, dict[Kind, set[str]]]] = [
             Kind.SKILL: {"abilities/x"},
             Kind.AGENT: {"helpers/x.md", "helpers/SKILL.md"},
             **COPILOT_LOADS,
+            **DEFAULT_MCP,
         },
     ),
     (HostName.AMP, {}, ELSEWHERE, {}),

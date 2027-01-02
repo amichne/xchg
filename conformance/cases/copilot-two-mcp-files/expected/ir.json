@@ -1,0 +1,48 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 9,
+  "origin": "copilot",
+  "name": "servers",
+  "owner": {
+    "name": "Example"
+  },
+  "extensions": {
+    "copilot": {
+      "marketplace": {
+        "metadata": {
+          "pluginRoot": ".github/plugin"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".github/plugin/kit"
+      },
+      "version": "1.0.0",
+      "description": "Servers in each form.",
+      "components": [
+        {
+          "kind": "MCP",
+          "name": "mcp",
+          "path": ".mcp.json"
+        }
+      ],
+      "extensions": {
+        "copilot": {
+          "entry": {
+            "description": "Servers in each form.",
+            "version": "1.0.0"
+          },
+          "mcpServers": "DEFAULT",
+          "manifest": {
+            "mcpServers": "./servers.json"
+          }
+        }
+      }
+    }
+  ]
+}

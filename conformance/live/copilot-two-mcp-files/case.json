@@ -1,0 +1,55 @@
+{
+  "origin": "copilot",
+  "targets": [
+    "claude",
+    "codex"
+  ],
+  "session": {
+    "type": "TEXT"
+  },
+  "expected": {
+    "copilot": [
+      {
+        "event": "SESSION_START",
+        "marker": "session-start"
+      },
+      {
+        "event": "STOP",
+        "marker": "root-in-plugin-with-data"
+      }
+    ],
+    "claude": [
+      {
+        "event": "SESSION_START",
+        "marker": "session-start"
+      },
+      {
+        "event": "STOP",
+        "marker": "root-in-plugin-with-data"
+      }
+    ],
+    "codex": [
+      {
+        "event": "SESSION_START",
+        "marker": "session-start"
+      },
+      {
+        "event": "STOP",
+        "marker": "root-in-plugin-with-data"
+      }
+    ]
+  },
+  "differences": [],
+  "proves": {
+    "copilot": [
+      "HOOKS_DEFAULT_PLACE_NAMED",
+      "HOOKS_SNAKE_CASE_EVENTS"
+    ],
+    "claude": [
+      "HOOKS_MANIFEST_FILE"
+    ],
+    "codex": [
+      "HOOKS_MANIFEST_FILE"
+    ]
+  }
+}

@@ -131,6 +131,7 @@ that holds a file at, beside, and below every place.
 | Claude | `HOOKS` | `hooks/hooks.json`, also when the manifest names another hook file. Without a `plugin.json`, inline hooks in the entry replace it |
 | Claude | `MCP` | `.mcp.json`, also when the manifest names another MCP file |
 | Codex | `MCP` | `.mcp.json`, unless `mcpServers` in the manifest is an object or a path with `./` |
+| Copilot, legacy manifest | `MCP` | `.mcp.json`, also when the manifest names another MCP file |
 | Codex, Copilot | `SKILL` | `<name>/SKILL.md` in the directory that the manifest names in `skills` |
 | Copilot, legacy manifest | `AGENT` | `agents/*.md`, or what `agents` in the manifest names in place of them: files, or `*.md` in a directory. Only files with frontmatter, and one for each agent name |
 | Copilot, Agent Plugins manifest | `AGENT` | `com.github.copilot/agents/*.md` |
@@ -1631,17 +1632,23 @@ Slopsentral.
 
 ### Default places of MCP files
 
-Claude Code 2.1.358 and Codex 0.180.0 started these servers on 2027-01-02, for a plugin that has a `.mcp.json`:
+Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129 started these servers on 2027-01-02, for a plugin that has a
+`.mcp.json`:
 
-| `mcpServers` in `plugin.json` | Claude | Codex |
-| --- | --- | --- |
-| absent | those of `.mcp.json` | those of `.mcp.json` |
-| a path such as `./servers.json` | those of both files | those of the named file |
-| an object | those of both | those of the object |
-| a list | those of `.mcp.json` and of each item | those of `.mcp.json` |
-| a path to an absent or broken file | those of `.mcp.json` | none |
-| `servers.json`, without `./` | does not install the plugin | those of `.mcp.json` |
-| null, a number, or a path outside the plugin | not run | those of `.mcp.json` |
+| `mcpServers` in `plugin.json` | Claude | Codex | Copilot |
+| --- | --- | --- | --- |
+| absent | those of `.mcp.json` | those of `.mcp.json` | those of `.mcp.json` |
+| a path such as `./servers.json` | those of both files | those of the named file | those of `.mcp.json` |
+| an object | those of both | those of the object | those of `.mcp.json` |
+| a list | those of `.mcp.json` and of each item | those of `.mcp.json` | those of `.mcp.json` |
+| a path to an absent or broken file | those of `.mcp.json` | none | those of `.mcp.json` |
+| `servers.json`, without `./` | does not install the plugin | those of `.mcp.json` | those of `.mcp.json` |
+| a path with `..`, such as `./a/../servers.json` | those of `.mcp.json` | those of `.mcp.json` | those of `.mcp.json` |
+| null, a number, or a path outside the plugin | not run | those of `.mcp.json` | not run |
+
+Copilot starts the servers of the named file, or those of the object, only without a usable `.mcp.json`: when the file is absent,
+is no JSON object, or has a wrong entry. A file without servers, such as `{}`, is usable, and so is one with an HTTP server that has
+one header in two cases.
 
 When two sources on Claude have a server with one name, the manifest wins over `.mcp.json`, and a later item of a list
 wins over an earlier one. Codex starts one server for each name in the whole session, also across plugins.
@@ -1649,21 +1656,21 @@ wins over an earlier one. Codex starts one server for each name in the whole ses
 So the IR has an `MCP` component for `.mcp.json` and for the file that the manifest names, when the host starts it.
 Claude's `.mcp.json` comes first. Claude passes over a named file that is absent or broken, and the value then stays in
 `extensions`. A path without `./` rejects with `UNSUPPORTED_SERVERS` for Claude.
-`extensions.codex.mcpServers` is `DEFAULT` when Codex starts `.mcp.json` although its manifest does not name it, and a
-projection to Codex then adds no field.
+`mcpServers` in `extensions.codex` or `extensions.copilot` is `DEFAULT` when that host starts `.mcp.json` although its manifest does
+not name it, and a projection to the same host then adds no field.
 
-- **To Claude.** Claude would start a `.mcp.json` that Codex does not start, and no manifest keeps it from that. So the
+- **To Claude or Copilot.** They would start a `.mcp.json` that Codex does not start, and no manifest keeps them from that. So the
   projection rejects with `STORED_SERVERS`. Remove the file, or name it in the manifest.
-- **To Codex.** Codex starts one MCP file. It gets the one that the manifest of Claude names, and `.mcp.json` is
-  `REFERENCE_ONLY`. Put the servers in one file to keep all of them.
-- **From Amp or Pi.** They start no MCP file of a package, so a stored one rejects with `STORED_SERVERS` for Claude and for
-  Codex. A package that xchg wrote from a Claude plugin with servers has such a file.
-- **From Copilot.** Copilot CLI 1.0.129 started `.mcp.json` on 2027-01-02 with each value of `mcpServers` that was run: none,
-  a path, and an object. xchg gives no component for it, and the file is `DERIVED` on Claude and on Codex.
+- **From Claude to Codex or Copilot.** They start one MCP file. When Claude starts two, `.mcp.json` of the output gets the
+  servers of both. A name in both is the server of the named file, also when that server cannot run on the target and is
+  `DROPPED`. A `REWRITTEN` finding says where the servers are.
+- **From Amp or Pi.** They start no MCP file of a package, so a stored one rejects with `STORED_SERVERS` for Claude, Codex,
+  and Copilot. A package that xchg wrote from a Claude plugin with servers has such a file.
+- **With an Agent Plugins manifest of Copilot**, no run shows an MCP file that Copilot finds by its place, so xchg takes none.
 
-An IR document of Claude or Codex without a component for a `.mcp.json` that its host starts rejects with
+An IR document of Claude, Codex, or Copilot without a component for a `.mcp.json` that its host starts rejects with
 `STORED_SERVERS` too. A composed plugin has no origin that starts its files, so it rejects only for a target that would start
-the file, which is Claude or Codex. Add an `MCP` component for the file.
+the file, which is Claude, Codex, or Copilot. Add an `MCP` component for the file.
 
 Inline servers and a list stay in `extensions`, and no other host gets them. A `DROPPED` finding says so. The same holds
 for `mcpServers` in a catalog entry. Without a `plugin.json`, Claude starts the servers of the entry beside those of
@@ -3382,11 +3389,7 @@ These limits apply:
   what a host does with it.
 - The cases show that a server starts, and where. They do not show that the host uses its tools.
 - A server that writes to a relative path writes into the installed plugin when it starts there.
-- Copilot reads `.mcp.json` also in place of a file that the manifest names. Its ingest leaves out a named file that Copilot
-  does not read, and does not take `.mcp.json` by itself. A projection to Copilot rejects with `STORED_SERVERS` when
-  the plugin names another file and stores a `.mcp.json` without a component. When both have one, as from Claude, the named file is
-  `REFERENCE_ONLY`. No finding says that Copilot loads a stored file when the plugin names none. For Claude and Codex, see
-  [Default places of MCP files](#default-places-of-mcp-files).
+- [Default places of MCP files](#default-places-of-mcp-files) says which files each host reads.
 - Servers inside a manifest stay in `extensions`, as [Gaps in v0](#gaps-in-v0) says.
 - Amp and Pi read no MCP file. They get it with their name of the root variable.
 
@@ -3842,6 +3845,9 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 | `claude-mcp-servers` | Claude | Codex, Copilot | a server that is a file of the plugin and one that is not both start, the first on Codex in the plugin and not in the session |
 | `codex-mcp-servers` | Codex | Claude, Copilot | servers in the plugin, in a directory of it, and in the session start in the same place on each host |
 | `copilot-mcp-servers` | Copilot | Claude, Codex | the same for the forms of Copilot |
+| `claude-two-mcp-files` | Claude | Codex, Copilot | the servers of `.mcp.json` and of the file that the manifest names all start |
+| `codex-default-mcp-file` | Codex | Claude, Copilot | the servers of `.mcp.json` start when the manifest names no file |
+| `copilot-two-mcp-files` | Copilot | Claude, Codex | the server of `.mcp.json` starts when the manifest names another file, and the one of that file starts neither on Claude nor on Copilot |
 | `codex-own-file` | Codex | Claude, Copilot, Pi | the one file that the manifest names runs, and another stored file does not |
 | `codex-own-file-beside-default` | Codex | none, so no peer comparison | a file that the manifest names replaces `hooks/hooks.json` on Codex |
 | `codex-two-files` | Codex | Claude, Copilot, Pi | both files of a manifest list run on Codex, and their one document on each target runs each hook once. Pi has the hooks of both in one data file. Two hooks share `SessionStart`, and two share `PreToolUse` |
@@ -3863,8 +3869,8 @@ a host:
 - The extension gives each hook a process group of its own. So a hook can go on when `bin/live` kills a Pi that
   took longer than its limit of 120 seconds. The hooks of the cases end at once, except a guard that
   must run out of time, which waits for 10 minutes when nothing ends it.
-- Six cases have no run on Pi. `codex-own-file-beside-default` has no target, in two others a hook is
-  dropped, which a case cannot state for Pi, and Pi starts no server of the three `*-mcp-servers` cases.
+- Nine cases have no run on Pi. `codex-own-file-beside-default` has no target, in two others a hook is
+  dropped, which a case cannot state for Pi, and Pi starts no server of the six cases with an MCP file.
 
 Each `case.json` also lists, in `proves`, the features that the case proves on each of its hosts. The set
 is closed: `PlaceFeature` in `src/xchg/hostrecord.py` has each name, and a test fails for one that no
@@ -3873,8 +3879,8 @@ stands for its run on the host of the column:
 
 | Feature | The host | Claude | Codex | Copilot |
 | --- | --- | --- | --- | --- |
-| `HOOKS_DEFAULT_PLACE` | runs the file at its default place when the manifest names none | `claude-default-file`, `claude-file-edit`, `claude-mcp-servers`, `codex-default-file`, `codex-file-edit`, `codex-mcp-servers`, `codex-two-files` | `codex-default-file`, `codex-file-edit`, `codex-mcp-servers` | no case |
-| `HOOKS_DEFAULT_PLACE_NAMED` | runs the file at a default place once when the manifest names it | no case | `claude-default-file`, `claude-file-edit`, `claude-mcp-servers` | every case with Copilot |
+| `HOOKS_DEFAULT_PLACE` | runs the file at its default place when the manifest names none | `claude-default-file`, `claude-file-edit`, `claude-mcp-servers`, `claude-two-mcp-files`, `codex-default-file`, `codex-default-mcp-file`, `codex-file-edit`, `codex-mcp-servers`, `codex-two-files` | `codex-default-file`, `codex-default-mcp-file`, `codex-file-edit`, `codex-mcp-servers` | no case |
+| `HOOKS_DEFAULT_PLACE_NAMED` | runs the file at a default place once when the manifest names it | no case | `claude-default-file`, `claude-file-edit`, `claude-mcp-servers`, `claude-two-mcp-files` | every case with Copilot |
 | `HOOKS_DEFAULT_PLACE_REPLACED` | does not run the file at the default place when the manifest names another one | not a rule of Claude | `codex-own-file-beside-default` | no case |
 | `HOOKS_MANIFEST_FILE` | runs a file that only the manifest leads to | `codex-own-file`, each `copilot-*` case | `codex-own-file`, `codex-own-file-beside-default`, `codex-two-files`, each `copilot-*` case | no case |
 | `HOOKS_SNAKE_CASE_EVENTS` | runs an entry with the event name of its snake_case payloads, as `PreToolUse` | no second name | no second name | every case with Copilot |
@@ -3892,7 +3898,7 @@ hook ran, or an unexpected one did, every feature that `proves` lists for the ho
 Every host of a case must run at least one hook. Without that rule, a plugin that did not load would
 pass where the case expects nothing.
 
-The cases passed on 2027-01-01 on Linux, and `codex-two-files`, the `*-file-edit` and `*-mcp-servers` cases, and each other case
+The cases passed on 2027-01-01 on Linux, and `codex-two-files`, the `*-file-edit` cases, the cases with an MCP file, and each other case
 with Pi on 2027-01-02, with these versions from `conformance/live/versions.json`: Claude Code 2.1.358,
 Codex 0.180.0, Copilot CLI 1.0.129, and Pi 1.12.0. The cases with a `SHELL` session also passed in a
 network namespace with only the loopback interface, so they need no account and no vendor.

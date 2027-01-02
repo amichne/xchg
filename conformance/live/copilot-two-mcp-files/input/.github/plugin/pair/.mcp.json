@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "root": {
+      "command": "servers/serve",
+      "args": [
+        "root"
+      ],
+      "env": {
+        "DATA": "${COPILOT_PLUGIN_ROOT}/servers/data.txt",
+        "XCHG_LIVE_LOG": "${XCHG_LIVE_LOG}"
+      }
+    }
+  }
+}

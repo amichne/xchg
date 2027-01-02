@@ -2,7 +2,7 @@
   "name": "index-kit",
   "version": "1.0.0",
   "description": "Code index",
-  "mcpServers": "./servers.json",
+  "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Index Kit",
     "shortDescription": "Code index",

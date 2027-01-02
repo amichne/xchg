@@ -7,9 +7,9 @@ import pytest
 
 from xchg.jsonvalue import Json, JsonObject, dumps
 from xchg.mcpservers import (
+    Entry,
     LeftOut,
     NoServerFile,
-    Server,
     ServerFile,
     Unstarted,
     Written,
@@ -22,7 +22,7 @@ CLAUDE, CODEX, COPILOT = HookHost
 ENTER = 'cd "$CLAUDE_PLUGIN_ROOT" && exec "$0" "$@"'
 
 
-def servers(origin: HookHost, entries: JsonObject) -> tuple[Server | Unstarted, ...]:
+def servers(origin: HookHost, entries: JsonObject) -> tuple[Entry, ...]:
     found = read(origin, dumps({"mcpServers": entries}), ".mcp.json")
     assert isinstance(found, ServerFile)
     return found.servers

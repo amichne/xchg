@@ -1,0 +1,79 @@
+{
+  "origin": "codex",
+  "targets": [
+    "claude",
+    "copilot"
+  ],
+  "session": {
+    "type": "TEXT"
+  },
+  "expected": {
+    "codex": [
+      {
+        "event": "SESSION_START",
+        "marker": "session-start"
+      },
+      {
+        "event": "STOP",
+        "marker": "below-in-plugin/servers-with-data"
+      },
+      {
+        "event": "STOP",
+        "marker": "root-in-plugin-with-data"
+      },
+      {
+        "event": "STOP",
+        "marker": "plain-in-session"
+      }
+    ],
+    "claude": [
+      {
+        "event": "SESSION_START",
+        "marker": "session-start"
+      },
+      {
+        "event": "STOP",
+        "marker": "below-in-plugin/servers-with-data"
+      },
+      {
+        "event": "STOP",
+        "marker": "root-in-plugin-with-data"
+      },
+      {
+        "event": "STOP",
+        "marker": "plain-in-session"
+      }
+    ],
+    "copilot": [
+      {
+        "event": "SESSION_START",
+        "marker": "session-start"
+      },
+      {
+        "event": "STOP",
+        "marker": "below-in-plugin/servers-with-data"
+      },
+      {
+        "event": "STOP",
+        "marker": "root-in-plugin-with-data"
+      },
+      {
+        "event": "STOP",
+        "marker": "plain-in-session"
+      }
+    ]
+  },
+  "differences": [],
+  "proves": {
+    "codex": [
+      "HOOKS_DEFAULT_PLACE"
+    ],
+    "claude": [
+      "HOOKS_DEFAULT_PLACE"
+    ],
+    "copilot": [
+      "HOOKS_DEFAULT_PLACE_NAMED",
+      "HOOKS_SNAKE_CASE_EVENTS"
+    ]
+  }
+}

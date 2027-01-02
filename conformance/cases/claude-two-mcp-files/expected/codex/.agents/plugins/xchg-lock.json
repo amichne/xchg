@@ -8,8 +8,8 @@
       "name": "index-kit",
       "path": ".agents/plugins/index-kit",
       "files": {
-        ".codex-plugin/plugin.json": "sha256:6441d4ef8d7257325ba09bf787c869494aabf3795e65b69864e35093337548d9",
-        ".mcp.json": "sha256:2fac5c976aa2d8d21a019beac6b48432ebe3490ffe23eac938c6f84061880a1a",
+        ".codex-plugin/plugin.json": "sha256:411ebeaeb396c47f9a2ccca7b3397b071983c2eaf9de7fcd83b579de65b94a0d",
+        ".mcp.json": "sha256:d139a1bb8e926b643023321518422daa46714b1d4382cf8edd52417b60a6798b",
         "servers.json": "sha256:ee74b6ec80c98ea9ae0c45906cf83b85d95ea393b26b218b73974cf1c844278d"
       },
       "executables": []

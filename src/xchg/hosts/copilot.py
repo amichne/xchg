@@ -24,6 +24,7 @@ from xchg.discovery import (
     AgentsUndecided,
     CopilotAgents,
     CopilotAgentsRefused,
+    CopilotDefault,
     CopilotManifest,
     Named,
     SameId,
@@ -65,6 +66,7 @@ from xchg.hosts.base import (
     locked,
     manifest_fields,
     mark_default,
+    mark_default_servers,
     modeled,
     plugin_from,
     redundant_fields,
@@ -101,6 +103,7 @@ from xchg.jsonvalue import (
     text,
     without,
 )
+from xchg.mcpservers import SERVERS, copilot_default
 from xchg.paths import File, read_required, read_tree, relative
 from xchg.presentation import labelled
 
@@ -174,6 +177,8 @@ class Copilot:
         consumed = {"name", *shared.consumed}
         agents = _agents(name, files, manifest)
         components = _components(name, files, manifest, agents, consumed)
+        if SERVERS not in consumed and any(isinstance(each, Mcp) for each in components):
+            mark_default_servers(extension)
         _keep_value(extension, manifest, files, agents, consumed)
         copilot_supported(name, manifest)
         copilot_read_first(name, files, manifest)
@@ -295,7 +300,7 @@ class Copilot:
                 detail = "Copilot registers one skills directory per plugin"
                 build.note(plugin.name, Code.REFERENCE_ONLY, skill.path, detail)
         result.update(_agents_field(build, plugin, payload))
-        result.update(_server_field(build, plugin, payload))
+        result.update(_server_field(build, plugin))
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:
@@ -592,39 +597,41 @@ def _components(
         consumed.add("hooks")
         path = relative(hooks)
         components.append(Hooks(_stem(path), path))
-    servers = manifest.get("mcpServers")
-    if isinstance(servers, str) and copilot_manifest(manifest) is CopilotManifest.LEGACY:
-        path = relative(servers)
-        if copilot_server_file(path, files) == path:
-            consumed.add("mcpServers")
-            components.append(Mcp("mcp", path))
+    if copilot_manifest(manifest) is CopilotManifest.LEGACY:
+        components += _servers(plugin, files, manifest, consumed)
     return components
 
 
-def _server_field(build: Builder, plugin: Plugin, payload: Payload) -> JsonObject:
-    """The field for the one MCP file that Copilot reads, with a finding for each other one."""
-    paths = [component.path for component in plugin.of(Mcp)]
-    if len(paths) > 1 and COPILOT_MCP not in paths:
-        raise Rejected("INVALID_SHAPE", f"{plugin.name}: Copilot accepts one MCP file")
+def _servers(
+    plugin: str, files: Mapping[str, File], manifest: JsonObject, consumed: set[str]
+) -> list[Mcp]:
+    """The MCP file that Copilot starts for a legacy manifest."""
+    value = manifest.get(SERVERS)
+    named = relative(value) if isinstance(value, str) else None
+    default = files.get(COPILOT_MCP)
+    does = (
+        CopilotDefault.ABSENT
+        if default is None
+        else copilot_default(default.data, f"{plugin}: {COPILOT_MCP}")
+    )
+    read = copilot_server_file(named, does)
+    if read is None:
+        return []
+    if read == named:
+        consumed.add(SERVERS)
+    return [Mcp("mcp", read)]
+
+
+def _server_field(build: Builder, plugin: Plugin) -> JsonObject:
+    """The field for the one MCP file that Copilot reads."""
+    fields = build.server_field(plugin)
     kept = section(plugin.extensions, COPILOT.name, "manifest") or {}
-    result: JsonObject = {}
-    for path in paths:
-        read = copilot_server_file(path, payload.files)
-        if copilot_manifest(kept) is not CopilotManifest.LEGACY:
-            detail = "An Agent Plugins manifest has no field that names an MCP file"
-            build.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
-        elif read == path:
-            result["mcpServers"] = "./" + path
-        elif read in paths:
-            detail = f"Copilot reads {read} in place of this file"
-            build.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
-        else:
-            raise Rejected(
-                "STORED_SERVERS",
-                f"{plugin.name}: Copilot reads {read} in place of {path}, so the servers that the "
-                "manifest names do not start",
-            )
-    return result
+    if copilot_manifest(kept) is CopilotManifest.LEGACY:
+        return fields
+    detail = "An Agent Plugins manifest has no field that names an MCP file"
+    for component in plugin.of(Mcp):
+        build.note(plugin.name, Code.REFERENCE_ONLY, component.path, detail)
+    return {}
 
 
 def _stem(path: str) -> str:

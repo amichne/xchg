@@ -8,7 +8,7 @@
       "name": "index-kit",
       "path": ".github/plugin/index-kit",
       "files": {
-        ".mcp.json": "sha256:f327db86a425769595763fbbe263db63e2ba07026d6b7b4c2a857e3e01d4002d",
+        ".mcp.json": "sha256:4f77c8d9298847060495ccbf367e66d988469b7bf34d8161669948804ee8503c",
         "plugin.json": "sha256:f0febce21981ce729729d533e9eebbbe8f64c6a7087fbfcdeb8ba3df9559b984",
         "servers.json": "sha256:0e838adbc3850770e82fef6df6aa23cfb407c8da1cdf0bf42bcbd62d6513b33a"
       },

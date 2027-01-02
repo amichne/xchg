@@ -176,9 +176,24 @@ AGENT_PLUGINS_SCHEMAS = {
 }
 
 
-def copilot_server_file(named: str, files: Container[str]) -> str:
-    """The MCP file that Copilot reads from a plugin whose legacy manifest names `named`."""
-    return COPILOT_MCP if COPILOT_MCP in files else named
+class CopilotDefault(StrEnum):
+    """What Copilot does with its default MCP file. `mcpservers.copilot_default` says it."""
+
+    ABSENT = "ABSENT"
+    READ = "READ"
+    SKIPPED = "SKIPPED"
+    """The file is no JSON object, or has a wrong entry, so Copilot starts no server of it."""
+
+
+def copilot_server_file(named: str | None, default: CopilotDefault) -> str | None:
+    """The MCP file of a plugin whose legacy manifest names `named`, or names none."""
+    match default:
+        case CopilotDefault.READ:
+            return COPILOT_MCP
+        case CopilotDefault.SKIPPED:
+            return COPILOT_MCP if named is None else named
+        case CopilotDefault.ABSENT:
+            return named
 
 
 def copilot_manifest(manifest: JsonObject) -> CopilotManifest:
@@ -222,7 +237,7 @@ def server_files(host: HostName) -> tuple[str, ...]:
         case HostName.CLAUDE:
             return (CLAUDE_MCP, CLAUDE_LSP)
         case HostName.COPILOT:
-            return (COPILOT_AGENT_PLUGINS_MCP,)
+            return (COPILOT_MCP, COPILOT_AGENT_PLUGINS_MCP)
         case HostName.CODEX:
             return (CODEX_MCP,)
         case HostName.AMP | HostName.PI:
@@ -650,11 +665,14 @@ def _copilot_documents(value: Json) -> bool:
 
 
 class McpPlace(Enum):
-    """Whether Codex starts the servers of its default MCP file."""
+    """Whether Codex or Copilot starts the servers of its default MCP file."""
 
     DEFAULT = "DEFAULT"
     REPLACED = "REPLACED"
-    """The manifest names another file, or has the servers itself. This holds also when that fails."""
+    """The manifest names another file, or has the servers itself. This holds also when that fails.
+
+    Copilot finds no MCP file by its place with an Agent Plugins manifest, as far as a run shows.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -670,24 +688,51 @@ class Named:
     hooks: HooksRule = HooksKey.ABSENT
     """For Codex and Copilot. Claude has its own rule, so it does not use this value."""
     mcp: McpPlace = McpPlace.DEFAULT
-    """For Codex. Claude always starts its default file, so it does not use this value."""
+    """For Codex and Copilot. Claude always starts its default file, so it does not use this value."""
 
 
 def with_manifest(named: Named, host: HostName, manifest: JsonObject) -> Named:
     """`named`, with what the manifest of Codex or Copilot says about the default files."""
-    mcp = codex_mcp(manifest) if host is HostName.CODEX else McpPlace.DEFAULT
-    return replace(named, hooks=hooks_rule(host, manifest), mcp=mcp)
+    return replace(named, hooks=hooks_rule(host, manifest), mcp=mcp_place(host, manifest))
 
 
-def codex_mcp(manifest: JsonObject) -> McpPlace:
-    """What `mcpServers` does on Codex 0.180.0. It passes over each value of another form."""
-    match manifest.get("mcpServers"):
-        case dict():
-            return McpPlace.REPLACED
-        case str() as path if path.startswith("./"):
-            return McpPlace.REPLACED
-        case str() | list() | None | bool() | int() | float():
+def mcp_place(host: HostName, manifest: JsonObject) -> McpPlace:
+    """What a manifest of this host does to the default MCP file."""
+    match host:
+        case HostName.CODEX:
+            return _codex_mcp(manifest)
+        case HostName.COPILOT:
+            return _copilot_mcp(manifest)
+        case HostName.CLAUDE | HostName.AMP | HostName.PI:
             return McpPlace.DEFAULT
+
+
+def _codex_mcp(manifest: JsonObject) -> McpPlace:
+    """Codex 0.180.0 passes over each value of another form, and the default file can be the named one."""
+    value = manifest.get("mcpServers")
+    if isinstance(value, dict) or codex_server_file(value) not in {None, CODEX_MCP}:
+        return McpPlace.REPLACED
+    return McpPlace.DEFAULT
+
+
+def codex_server_file(value: Json) -> str | None:
+    """The file that an `mcpServers` value names for Codex: a path from the plugin that goes only down."""
+    if not isinstance(value, str) or not value.startswith("./") or ".." in value.split("/"):
+        return None
+    return relative(value)
+
+
+def _copilot_mcp(manifest: JsonObject) -> McpPlace:
+    """Copilot prefers the default file to the one that a legacy manifest names."""
+    match copilot_manifest(manifest):
+        case CopilotManifest.LEGACY:
+            return McpPlace.DEFAULT
+        case (
+            CopilotManifest.AGENT_PLUGINS_1_0
+            | CopilotManifest.AGENT_PLUGINS_1_1
+            | CopilotManifest.UNSUPPORTED
+        ):
+            return McpPlace.REPLACED
 
 
 @dataclass(frozen=True, slots=True)
@@ -769,7 +814,9 @@ def _copilot(kind: Kind, named: Named) -> Location:
             return Files(named.copilot_agents)
         case Kind.HOOKS:
             return _default_hooks(named.hooks, COPILOT_LEGACY_HOOKS)
-        case Kind.COMMAND | Kind.HOOK_BINDINGS | Kind.MCP | Kind.INSTRUCTION:
+        case Kind.MCP:
+            return Files((COPILOT_MCP,)) if named.mcp is McpPlace.DEFAULT else Nowhere()
+        case Kind.COMMAND | Kind.HOOK_BINDINGS | Kind.INSTRUCTION:
             return Nowhere()
 
 

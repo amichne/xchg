@@ -29,6 +29,7 @@ from xchg.agenttools import EmptyList, NoAgentFile, ToolTable
 from xchg.claudehooks import InlineHooks, Manifest, NoInlineHooks, NoManifest
 from xchg.discovery import (
     CLAUDE_HOOKS,
+    CODEX_MCP,
     COPILOT_AGENT_PLUGINS_HOOKS,
     COPILOT_AGENTS,
     COPILOT_HOOKS,
@@ -40,6 +41,7 @@ from xchg.discovery import (
     CodexUnmodeled,
     CopilotAgents,
     CopilotAgentsRefused,
+    CopilotDefault,
     CopilotManifest,
     FixedHooks,
     HookFile,
@@ -61,6 +63,7 @@ from xchg.discovery import (
     hooks_rule,
     kept_hooks,
     manifests,
+    mcp_place,
     readers,
     registers_agent,
     with_manifest,
@@ -133,6 +136,7 @@ from xchg.mcpservers import (
     NoServerFile,
     ServerFile,
     Written,
+    copilot_default,
     passes,
 )
 from xchg.mcpservers import read as read_servers
@@ -1116,21 +1120,18 @@ class Builder:
     ) -> None:
         """Refuse a default MCP file without a component, if the origin or only the target starts it.
 
-        Amp and Pi start none. Copilot starts the file, although its ingest gives no component, and a
-        finding says so. No host starts the files of a composed plugin before a projection.
+        Amp and Pi start none. No host starts the files of a composed plugin before a projection.
         """
         origin = HostName(self.market.origin)
         own = {mcp.path for mcp in plugin.of(Mcp)}
         local = isinstance(plugin.source, LocalSource)
-        if local and origin is HostName.COPILOT:
-            return
         if local:
             self._refuse_lost_servers(plugin, origin, own, written)
         reason = (
             f"{origin} does not start them for this plugin" if local else "no component names it"
         )
         for path in found(written, self.target.name, Kind.MCP, named):
-            if path not in own:
+            if path not in own and _starts(self.target.name, path, written[path]):
                 raise Rejected(
                     "STORED_SERVERS",
                     f"{plugin.name}: {self.target.name} starts the MCP servers of {path} by "
@@ -1143,10 +1144,10 @@ class Builder:
         """Refuse a default MCP file that the origin starts and that no component names."""
         manifest = section(plugin.extensions, origin.value, "manifest") or {}
         kept = with_manifest(Named(), origin, manifest)
-        if own:  # a manifest of Codex names the component
+        if own and origin is HostName.CODEX:  # its manifest names the component
             kept = replace(kept, mcp=McpPlace.REPLACED)
         for path in found(written, origin, Kind.MCP, kept):
-            if path not in own:
+            if path not in own and _starts(origin, path, written[path]):
                 raise Rejected(
                     "STORED_SERVERS",
                     f"{plugin.name}: {origin} starts the MCP servers of {path} by default, but the "
@@ -1986,6 +1987,59 @@ class Builder:
                     for path, component in {mcp.path: mcp for mcp in plugin.of(Mcp)}.items()
                 )
 
+    def server_field(self, plugin: Plugin) -> JsonObject:
+        """The `mcpServers` field for the one MCP file that Codex or Copilot reads."""
+        path = self._server_file(plugin)
+        if names_no_servers(plugin, self.target, path) or path is None:
+            return {}
+        return {SERVERS: "./" + path}
+
+    def _server_file(self, plugin: Plugin) -> str | None:
+        """The MCP file of the target. `write_servers` puts the servers of two files in one."""
+        paths = list(dict.fromkeys(mcp.path for mcp in plugin.of(Mcp)))
+        match paths:
+            case []:
+                return None
+            case [path]:
+                return path
+            case _ if self.market.origin == CLAUDE.name and CODEX_MCP in paths:
+                return CODEX_MCP
+            case _:
+                detail = f"{self.target.name} accepts one MCP file"
+                raise Rejected("INVALID_SHAPE", f"{plugin.name}: {detail}")
+
+    def _join_servers(self, plugin: Plugin, target: HookHost, payload: Payload) -> None:
+        """Put the servers of each other MCP file into the one that the target reads.
+
+        Claude reads both, and takes a name that both have from the file that the manifest names.
+        """
+        match target:
+            case HookHost.CLAUDE:
+                return
+            case HookHost.CODEX | HookHost.COPILOT:
+                one = self._server_file(plugin)
+        others = sorted(
+            (source for source in payload.servers if source.path != one), key=lambda each: each.path
+        )
+        if one is None or not others:
+            return
+        files = payload.files
+        document = obj(load(files[one].data, one), one)
+        servers = obj(document.get(SERVERS, {}), one)
+        for source in others:
+            path = source.path
+            match source.found:
+                case NoServerFile():
+                    continue
+                case ServerFile(servers=stated):
+                    # Also one without a form here: Claude does not start the one it replaces.
+                    servers = without(servers, {server.name for server in stated})
+            written = obj(load(files[path].data, path), path).get(SERVERS, {})
+            servers.update(obj(written, path))
+            detail = f"{target.value} reads one file of servers, so {one} has its servers"
+            self.note(plugin.name, Code.REWRITTEN, path, detail)
+        files[one] = File(dumps({**document, SERVERS: servers}), files[one].mode)
+
     def write_servers(self, plugin: Plugin, payload: Payload) -> None:
         """State the servers of each MCP file for the target, and report what differs there.
 
@@ -2003,6 +2057,8 @@ class Builder:
                     payload.files[source.path] = File(dumps({**held, SERVERS: {}}), file.mode)
                 case ServerFile() as found:
                     self._write_servers(plugin, source, found, payload.files)
+        if payload.servers:
+            self._join_servers(plugin, payload.servers[0].route.target, payload)
 
     def _write_servers(
         self, plugin: Plugin, source: SourceServers, found: ServerFile, files: dict[str, File]
@@ -2464,6 +2520,42 @@ class HooksNamed(Enum):
     """The manifest names them."""
     DEFAULT = "DEFAULT"
     """It names none, and the host loads the one file at its default place."""
+
+
+def _starts(host: HostName, path: str, file: File) -> bool:
+    """Whether the host starts servers of an MCP file that it finds by its place."""
+    match host:
+        case HostName.COPILOT:
+            return copilot_default(file.data, path) is CopilotDefault.READ
+        case HostName.CLAUDE | HostName.CODEX | HostName.AMP | HostName.PI:
+            return True
+
+
+def mark_default_servers(extension: JsonObject) -> None:
+    """Keep in the IR that the manifest names no MCP file. `names_no_servers` reads it."""
+    extension[SERVERS] = McpPlace.DEFAULT.value
+
+
+def names_no_servers(plugin: Plugin, host: Convention, path: str | None) -> bool:
+    """Whether the IR says that the manifest of the host leaves the default MCP file in force.
+
+    `path` is the MCP file of the output. A mark that the rest of the IR contradicts rejects, so no
+    component stays unregistered.
+    """
+    kept = plugin.extensions.get(host.name)
+    if not isinstance(kept, dict) or SERVERS not in kept:
+        return False
+    where = f"{plugin.name}: extensions.{host.name}.{SERVERS}"
+    if kept[SERVERS] != McpPlace.DEFAULT.value:
+        raise Rejected("INVALID_EXTENSION", f"{where} must be {McpPlace.DEFAULT.value!r}")
+    manifest = section(plugin.extensions, host.name, "manifest") or {}
+    if path != CODEX_MCP or mcp_place(host.name, manifest) is not McpPlace.DEFAULT:
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{where} says that {host.name} starts {CODEX_MCP} by default, but the manifest or the "
+            "components of the plugin say something else",
+        )
+    return True
 
 
 def mark_default(extension: JsonObject, host: Convention, manifest: JsonObject) -> None:
