@@ -47,6 +47,7 @@ from xchg.nativehooks import (
     Row,
     SpellingOnly,
     SplitEvent,
+    Starts,
     ToolWithPayload,
     Unmodeled,
     Variable,
@@ -676,13 +677,17 @@ def test_a_file_can_hold_both_spellings_of_an_event_but_neither_one_twice() -> N
 def test_a_refused_binding_leaves_the_file_of_a_writer_as_it_was() -> None:
     kept = [stop(SNAKE), before(Tool.SHELL, CAMEL), prompt(SNAKE)]
     writer = Writer(COPILOT)
-    assert [writer.add(position, binding) for position, binding in enumerate(kept)] == [
+    assert [
+        writer.add(position, binding, Starts.AS_READ) for position, binding in enumerate(kept)
+    ] == [
         Placed(()),
         Placed((CoverageNote(1, Tool.SHELL, Coverage.NARROWER),)),
         Placed(()),
     ]
-    assert writer.add(3, stop(SNAKE)) == SplitEvent(COPILOT, Event.STOP, SNAKE)
-    assert writer.add(4, start(SNAKE, SOURCES[1])) == MissingRows(COPILOT, (SOURCES[1],))
+    assert writer.add(3, stop(SNAKE), Starts.AS_READ) == SplitEvent(COPILOT, Event.STOP, SNAKE)
+    assert writer.add(4, start(SNAKE, SOURCES[1]), Starts.AS_READ) == MissingRows(
+        COPILOT, (SOURCES[1],)
+    )
     written = render(COPILOT, kept)
     assert isinstance(written, Rendered)
     assert writer.data() == written.data
@@ -691,9 +696,9 @@ def test_a_refused_binding_leaves_the_file_of_a_writer_as_it_was() -> None:
 def test_claude_gets_an_equal_command_once_for_each_start() -> None:
     first, again = replace(stop(SNAKE), timeout=Seconds(1, "sample")), stop(SNAKE)
     writer = Writer(CLAUDE)
-    assert isinstance(writer.add(0, first), Placed)
+    assert isinstance(writer.add(0, first, Starts.AS_READ), Placed)
     held = writer.data()
-    assert writer.add(1, again) == RepeatedCommand(CLAUDE, Event.STOP)
+    assert writer.add(1, again, Starts.AS_READ) == RepeatedCommand(CLAUDE, Event.STOP)
     assert writer.data() == held
     assert render(CLAUDE, [first, again]) == RepeatedCommand(CLAUDE, Event.STOP)
     # Nothing starts two of these, so Claude runs each one.

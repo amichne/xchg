@@ -1613,6 +1613,14 @@ class Placed:
     """One when the matcher that was written for a tool is not `EXACT`, and else none."""
 
 
+class Starts(Enum):
+    """How often a file starts a binding, compared with the host that it was read from."""
+
+    AS_READ = "AS_READ"
+    MORE = "MORE"
+    """It names no session source, because the host has no name for the ones that were read."""
+
+
 class Writer:
     """A host's file that takes one binding at a time, in the order of the file.
 
@@ -1624,9 +1632,9 @@ class Writer:
         self.host: Final = host
         self._table = names(host)
         self._entries: dict[str, list[Json]] = {}
-        self._placed: list[Binding] = []
+        self._placed: list[tuple[Binding, Starts]] = []
 
-    def add(self, position: int, binding: Binding) -> Placed | Refused:
+    def add(self, position: int, binding: Binding, starts: Starts) -> Placed | Refused:
         """Put a binding after the others. A note names it by the position that the caller gives."""
         stated = _stated(binding, self._table)
         if not isinstance(stated, _Stated):
@@ -1634,15 +1642,24 @@ class Writer:
         event = stated.trigger.event
         if event in self._entries and event != next(reversed(self._entries)):
             return SplitEvent(self.host, binding.event, binding.payload)
-        if self._table.repeats is Repeats.LAST_RUNS and self.starts_equal(binding):
+        if self._repeats(binding, starts):
             return RepeatedCommand(self.host, binding.event)
-        self._placed.append(binding)
+        self._placed.append((binding, starts))
         self._entries.setdefault(event, []).append(_native(stated, self._table.form))
         return Placed(_notes(position, stated.trigger.matcher))
 
-    def starts_equal(self, binding: Binding) -> bool:
-        """Whether one event starts this binding and one in the file with an equal command."""
-        return any(one.command == binding.command and meets(one, binding) for one in self._placed)
+    def _repeats(self, binding: Binding, starts: Starts) -> bool:
+        """Whether an equal command in the file would run with this one not as the source does."""
+        equal = [
+            started
+            for one, started in self._placed
+            if one.command == binding.command and meets(one, binding)
+        ]
+        match self._table.repeats:
+            case Repeats.LAST_RUNS:
+                return bool(equal)
+            case Repeats.EACH_RUNS:
+                return Starts.MORE in equal or (bool(equal) and starts is Starts.MORE)
 
     def data(self) -> bytes:
         hooks: JsonObject = dict(self._entries.items())
@@ -1667,7 +1684,7 @@ def render(host: HookHost, bindings: Sequence[Binding]) -> Rendered | Refused:
     others: list[SplitEvent | RepeatedCommand] = []
     notes: list[CoverageNote] = []
     for position, binding in enumerate(bindings):
-        match writer.add(position, binding):
+        match writer.add(position, binding, Starts.AS_READ):
             case Placed(notes=found):
                 notes += found
             case MissingRows(rows=missing):

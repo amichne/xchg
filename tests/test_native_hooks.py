@@ -914,6 +914,12 @@ def test_one_of_equal_commands_that_one_event_can_start_is_a_binding_of_claude(
     assert kinds(CLAUDE, data) == expected
 
 
+def test_other_arguments_make_another_command() -> None:
+    """Claude 2.1.358 ran both. xchg reads no `args`, so only the first converts."""
+    data = entries("Stop", (None, run("same")), (None, {**run("same"), "args": ["x"]}))
+    assert kinds(CLAUDE, data) == ["binding", "EXTRA_FIELD"]
+
+
 def test_a_command_gives_way_only_to_one_that_converts() -> None:
     """The second one meets both others, which do not meet each other."""
     matchers = ("startup", "startup|resume", "resume|clear")

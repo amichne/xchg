@@ -52,6 +52,7 @@ from xchg.nativehooks import (
     Respelled,
     SpellingOnly,
     SplitEvent,
+    Starts,
     ToolWithPayload,
     Unmodeled,
     Writer,
@@ -512,7 +513,7 @@ def place(writer: Writer, position: int, binding: Binding) -> Held | Refused:
     binding exactly as it is to be written, and never leaves out a part itself.
     """
     reduced = Reduced(binding, AsRead.AS_READ, AsRead.AS_READ)
-    match writer.add(position, binding):
+    match writer.add(position, binding, Starts.AS_READ):
         case Placed(notes=notes):
             return Held(reduced, notes)
         case (SplitEvent() | RepeatedCommand()) as refused:
@@ -531,12 +532,11 @@ def place(writer: Writer, position: int, binding: Binding) -> Held | Refused:
 
 def _put_reduced(writer: Writer, position: int, reduced: Reduced) -> Held | Refused:
     match reduced.sources:
-        case SourcesWidened() if writer.starts_equal(reduced.binding):
-            # The source starts one of the two for a session source, and this file would start both.
-            return RepeatedCommand(writer.host, reduced.binding.event)
-        case SourcesWidened() | AsRead():
-            pass
-    match writer.add(position, reduced.binding):
+        case SourcesWidened():
+            starts = Starts.MORE
+        case AsRead():
+            starts = Starts.AS_READ
+    match writer.add(position, reduced.binding, starts):
         case Placed(notes=notes):
             return Held(reduced, notes)
         case (MissingRows() | SplitEvent() | RepeatedCommand()) as refused:

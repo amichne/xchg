@@ -76,6 +76,7 @@ from xchg.nativehooks import (
     RepeatedCommand,
     Respelled,
     SplitEvent,
+    Starts,
     ToolWithPayload,
     Unmodeled,
     Writer,
@@ -236,18 +237,39 @@ def test_every_entry_has_one_outcome_at_its_position(source: HookHost, target: H
     assert set(range(7)) <= lengths
 
 
-def test_copilot_gets_one_of_equal_commands_that_it_would_start_together() -> None:
-    """Claude starts one of them for each start, and Copilot has no filter to do the same."""
-    hook: Json = {"type": "command", "command": "true"}
-    starts: list[Json] = [{"matcher": name, "hooks": [hook]} for name in ("startup", "resume")]
-    found = translate(CLAUDE, COPILOT, dumps({"hooks": {"SessionStart": starts}}))
+@pytest.mark.parametrize(
+    ("source", "starts"),
+    [(CLAUDE, ("startup", "resume")), (CODEX, ("startup", None)), (CODEX, (None, "startup"))],
+    ids=["apart", "named first", "named last"],
+)
+def test_copilot_gets_one_of_equal_commands_that_it_would_start_together(
+    source: HookHost, starts: tuple[str | None, str | None]
+) -> None:
+    """The source starts only one of them on `resume`. Copilot has no filter to do the same."""
+    found = translate(source, COPILOT, same_command(*starts))
     assert isinstance(found, Translated)
     first, second = found.outcomes
-    assert isinstance(first, Changed)
+    assert not isinstance(first, Dropped)
     assert isinstance(second, Dropped)
     assert isinstance(second.reason, NotWritten)
     assert second.reason.refused == RepeatedCommand(COPILOT, Event.SESSION_START)
     assert len(parse(COPILOT, found.data)) == 1
+
+
+def test_copilot_gets_each_of_equal_commands_that_the_source_starts_on_every_source() -> None:
+    found = translate(CODEX, COPILOT, same_command(None, None))
+    assert isinstance(found, Translated)
+    assert len(parse(COPILOT, found.data)) == 2
+
+
+def same_command(*matchers: str | None) -> bytes:
+    """A hook file with the same command at a session start for each matcher."""
+    hook: Json = {"type": "command", "command": "true"}
+    starts: list[Json] = [
+        {"hooks": [hook]} if matcher is None else {"matcher": matcher, "hooks": [hook]}
+        for matcher in matchers
+    ]
+    return dumps({"hooks": {"SessionStart": starts}})
 
 
 @pytest.mark.parametrize(("source", "target"), PAIRS)
@@ -280,7 +302,7 @@ def test_an_entry_is_dropped_exactly_when_the_target_lacks_a_needed_row(
                 and (
                     meets(one, entry.binding)
                     if target is CLAUDE
-                    else any(isinstance(row, OnlySources) for row in rows)
+                    else OnlySources in {type(row) for row in (*rows, *missing(target, one))}
                 )
                 for one in placed
                 if one.event is entry.binding.event and target is not CODEX
@@ -538,7 +560,7 @@ def test_render_refuses_a_binding_that_translate_keeps_with_a_difference() -> No
     assert isinstance(kept, Changed)
     refused = MissingRows(COPILOT, (STARTUP, Field.STATUS))
     assert render(COPILOT, [kept.read.binding]) == refused
-    assert Writer(COPILOT).add(0, kept.read.binding) == refused
+    assert Writer(COPILOT).add(0, kept.read.binding, Starts.AS_READ) == refused
 
 
 @pytest.mark.parametrize(
@@ -591,7 +613,7 @@ def test_a_binding_without_its_status_can_still_split_an_event() -> None:
         assert isinstance(place(writer, position, BINDINGS[event, SNAKE][0]), Held)
     before = writer.data()
     last = replace(BINDINGS[Event.STOP, SNAKE][0], status=Status("Loading", "test"))
-    assert writer.add(2, last) == MissingRows(COPILOT, (Field.STATUS,))
+    assert writer.add(2, last, Starts.AS_READ) == MissingRows(COPILOT, (Field.STATUS,))
     assert place(writer, 2, last) == SplitEvent(COPILOT, Event.STOP, SNAKE)
     assert writer.data() == before
 

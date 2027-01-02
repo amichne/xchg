@@ -2716,12 +2716,17 @@ These limits apply:
   the earlier one.
 
   A target file gets the first of equal commands, and each later one is dropped with `REPEATED_COMMAND`, in two
-  cases. Claude would leave one of them out without a word. Copilot has no filter for session sources, so it would
-  start both for each start, where the source starts one for `startup` and one for `resume`. The later hook is lost
-  with the sources that only it has. In each other case Codex, Copilot and Pi get a command as often as it is stated.
+  cases. Claude would leave one of them out without a word, so a later hook is lost with the session sources that
+  only it has. Copilot has no filter for session sources. When one of two equal session starts names its sources,
+  Copilot would start both for each start, and the source starts only one of them for some. So Copilot gets one. It
+  also gets one when Codex starts both for the same named source. In each other case Codex, Copilot and Pi get a
+  command as often as it is stated.
 
   xchg compares the commands of one hook file of Claude. No run covers equal commands of two hook files or of two
-  plugins, and both convert.
+  plugins. They are two hooks for xchg, and the two cases above apply to them.
+
+  Claude 2.1.358 starts no hook of a file in which one hook has `"if": null` (2027-01-02). xchg does not reject such
+  a file yet. It drops that hook as `EXTRA_FIELD`, and the other hooks convert.
 - `Same` has no finding, although the translator writes its own layout and the target's spelling of
   each matcher.
 - A stored hook file that the source does not register is copied, unless the target would load it.
