@@ -1,0 +1,1 @@
+{"version":4,"files":{"src/xchg/publishedrecord.py":{"blob":"86dc66a941a93f3acacadc6a9584b637eae4103a","ranges":[{"start":1,"end":334,"author":"human","identity":"austin"}]},"tests/test_published_record.py":{"blob":"809a98a1d7660e392308323e5dd25f0e08796a7b","ranges":[{"start":1,"end":489,"author":"human","identity":"austin"}]}},"sessions":{}}
