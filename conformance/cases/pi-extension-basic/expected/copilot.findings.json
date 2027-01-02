@@ -14,6 +14,12 @@
   {
     "plugin": "guard-kit",
     "code": "DROPPED",
+    "subject": "hooks/context.json:bindings[1]",
+    "detail": "REPEATED_COMMAND SESSION_START: the file has an equal command for some of its starts, and copilot would not run the two as often as the source does, so the target file has no such entry"
+  },
+  {
+    "plugin": "guard-kit",
+    "code": "DROPPED",
     "subject": "pi.package.pi-subagents",
     "detail": "No copilot field holds this pi value"
   },
@@ -28,12 +34,6 @@
     "code": "REFERENCE_ONLY",
     "subject": "prompts/example-tools-editor.md",
     "detail": "Copilot plugins here do not register COMMAND components"
-  },
-  {
-    "plugin": "guard-kit",
-    "code": "REWRITTEN",
-    "subject": "hooks/context.json:bindings[1]",
-    "detail": "SOURCES_WIDENED STARTUP COMPACT to EVERY: the hook runs on every session source"
   },
   {
     "plugin": "guard-kit",

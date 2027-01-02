@@ -21,7 +21,7 @@
     "plugin": "guard-kit",
     "code": "DROPPED",
     "subject": "hooks/context.json:bindings[1]",
-    "detail": "REPEATED_COMMAND SESSION_START: claude would run only one of this hook and an equal one, so the target file has no such entry"
+    "detail": "REPEATED_COMMAND SESSION_START: the file has an equal command for some of its starts, and claude would not run the two as often as the source does, so the target file has no such entry"
   },
   {
     "plugin": "guard-kit",

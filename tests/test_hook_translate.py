@@ -236,13 +236,28 @@ def test_every_entry_has_one_outcome_at_its_position(source: HookHost, target: H
     assert set(range(7)) <= lengths
 
 
+def test_copilot_gets_one_of_equal_commands_that_it_would_start_together() -> None:
+    """Claude starts one of them for each start, and Copilot has no filter to do the same."""
+    hook: Json = {"type": "command", "command": "true"}
+    starts: list[Json] = [{"matcher": name, "hooks": [hook]} for name in ("startup", "resume")]
+    found = translate(CLAUDE, COPILOT, dumps({"hooks": {"SessionStart": starts}}))
+    assert isinstance(found, Translated)
+    first, second = found.outcomes
+    assert isinstance(first, Changed)
+    assert isinstance(second, Dropped)
+    assert isinstance(second.reason, NotWritten)
+    assert second.reason.refused == RepeatedCommand(COPILOT, Event.SESSION_START)
+    assert len(parse(COPILOT, found.data)) == 1
+
+
 @pytest.mark.parametrize(("source", "target"), PAIRS)
 def test_an_entry_is_dropped_exactly_when_the_target_lacks_a_needed_row(
     source: HookHost, target: HookHost
 ) -> None:
     """The reason names every missing part, and an event of a file never splits another one.
 
-    Claude runs equal commands for one event once, so its file has only the first of them.
+    Claude runs equal commands for one event once, so its file has only the first of them. Copilot
+    has no filter for a session source, so it would start two that the source starts apart.
     """
     refused = repeated = 0
     for data in FILES[source]:
@@ -260,17 +275,24 @@ def test_an_entry_is_dropped_exactly_when_the_target_lacks_a_needed_row(
                 # Only the payload of Copilot is needed and missing, and no file of Copilot names a
                 # source or a status. So no case can state a reason with an optional part in it.
                 assert not any(map(is_optional, rows))
-            elif target is CLAUDE and any(
-                one.command == entry.binding.command and meets(one, entry.binding) for one in placed
+            elif any(
+                one.command == entry.binding.command
+                and (
+                    meets(one, entry.binding)
+                    if target is CLAUDE
+                    else any(isinstance(row, OnlySources) for row in rows)
+                )
+                for one in placed
+                if one.event is entry.binding.event and target is not CODEX
             ):
-                refusal = RepeatedCommand(CLAUDE, entry.binding.event)
+                refusal = RepeatedCommand(target, entry.binding.event)
                 expected[position] = NotWritten(entry, refusal)
                 repeated += 1
             else:
                 placed.append(entry.binding)
         assert reasons == expected
     assert bool(refused) is ((source, target) in {(COPILOT, CLAUDE), (COPILOT, CODEX)})
-    assert bool(repeated) is (target is CLAUDE and source is not CLAUDE)
+    assert bool(repeated) is (source is not target and target is not CODEX)
 
 
 @pytest.mark.parametrize(("source", "target"), PAIRS)

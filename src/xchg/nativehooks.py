@@ -1225,45 +1225,61 @@ def _unrepeated(repeats: Repeats, parts: list[_Part]) -> list[_Part]:
     """The commands of an event, with a binding for only one of those that the host runs once."""
     match repeats:
         case Repeats.LAST_RUNS:
-            return [
-                replace(part, found=replace(part.found, entry=_of_once(parts, i)))
-                for i, part in enumerate(parts)
-            ]
+            kept = _kept(parts)
+            return [part if i in kept else _replaced(part) for i, part in enumerate(parts)]
         case Repeats.EACH_RUNS:
             return parts
 
 
-def _of_once(parts: list[_Part], i: int) -> Entry:
-    """The entry, or that an equal command runs in its place.
-
-    That is the last one. But one that more starts lead to stays, because the others would lose
-    some of them.
-    """
-    one = parts[i].found
-    match one.entry:
-        case Exact(binding=binding) | SpellingOnly(binding=binding) | Respelled(binding=binding):
-            pass
+def _replaced(part: _Part) -> _Part:
+    """The command without its binding, if it has one."""
+    match part.found.entry:
+        case Exact() | SpellingOnly() | Respelled():
+            lost = Unmodeled(Feature.REPEATED_COMMAND, part.command)
+            return replace(part, found=replace(part.found, entry=lost))
         case Unmodeled():
-            return one.entry
-    for j, other in enumerate(part.found for part in parts):
-        if j == i or _command_of(one.item) != _command_of(other.item):
-            continue
-        match other.entry:
-            case Exact(binding=second) | SpellingOnly(binding=second) | Respelled(binding=second):
-                mine, its = _selected(binding), _selected(second)
-                again = mine < its or (j > i and not mine > its and not mine.isdisjoint(its))
+            return part
+
+
+def _kept(parts: list[_Part]) -> frozenset[int]:
+    """The commands of an event that keep their binding, of which no start leads to two equal ones.
+
+    One that more starts lead to comes first, because the others would lose some of them. Of two
+    with equally many, the last one comes first, because the host runs it.
+    """
+    bound: list[tuple[int, int, Binding]] = []
+    for i, part in enumerate(parts):
+        match part.found.entry:
+            case Exact(binding=one) | SpellingOnly(binding=one) | Respelled(binding=one):
+                if not any(_replaces(later.found, part.found) for later in parts[i + 1 :]):
+                    bound.append((len(_selected(one)), i, one))
             case Unmodeled():
-                again = j > i and one.item.get("matcher") == other.item.get("matcher")
-        if again:
-            return Unmodeled(Feature.REPEATED_COMMAND, parts[i].command)
-    return one.entry
+                pass
+    kept: dict[int, Binding] = {}
+    for _, i, one in sorted(bound, key=lambda each: each[:2], reverse=True):
+        command = _command_of(parts[i].found.item)
+        if not any(
+            command == _command_of(parts[j].found.item) and meets(one, other)
+            for j, other in kept.items()
+        ):
+            kept[i] = one
+    return frozenset(kept)
 
 
-def _command_of(raw: JsonObject) -> tuple[Json, Json] | NoCommand:
-    """The text and the condition of the command in a native entry that has only one."""
+def _replaces(later: Located, one: Located) -> bool:
+    """Whether the host runs a later command for each start of this one, with a binding or not."""
+    return (
+        isinstance(later.entry, Unmodeled)
+        and _command_of(later.item) == _command_of(one.item)
+        and later.item.get("matcher") == one.item.get("matcher")
+    )
+
+
+def _command_of(raw: JsonObject) -> tuple[Json, ...] | NoCommand:
+    """What Claude compares of the command in a native entry that has only one."""
     match raw:
         case {"hooks": [{"type": "command", "command": str(command), **fields}]}:
-            return command, fields.get("if")
+            return command, fields.get("args"), fields.get("if")
         case _:
             return NoCommand.NO_COMMAND
 
@@ -1526,8 +1542,11 @@ class SplitEvent:
 
 @dataclass(frozen=True, slots=True)
 class RepeatedCommand:
-    """The file already has an equal command that one event starts too, and the host would run only
-    one of the two."""
+    """The file already has an equal command that one event starts too.
+
+    With both, the host would not run the command as often as the source does: Claude runs one of
+    them, and a host without a filter for session sources runs both for each start.
+    """
 
     host: HookHost
     event: Event
@@ -1615,20 +1634,15 @@ class Writer:
         event = stated.trigger.event
         if event in self._entries and event != next(reversed(self._entries)):
             return SplitEvent(self.host, binding.event, binding.payload)
-        if self._holds_again(binding):
+        if self._table.repeats is Repeats.LAST_RUNS and self.starts_equal(binding):
             return RepeatedCommand(self.host, binding.event)
         self._placed.append(binding)
         self._entries.setdefault(event, []).append(_native(stated, self._table.form))
         return Placed(_notes(position, stated.trigger.matcher))
 
-    def _holds_again(self, binding: Binding) -> bool:
-        match self._table.repeats:
-            case Repeats.LAST_RUNS:
-                return any(
-                    one.command == binding.command and meets(one, binding) for one in self._placed
-                )
-            case Repeats.EACH_RUNS:
-                return False
+    def starts_equal(self, binding: Binding) -> bool:
+        """Whether one event starts this binding and one in the file with an equal command."""
+        return any(one.command == binding.command and meets(one, binding) for one in self._placed)
 
     def data(self) -> bytes:
         hooks: JsonObject = dict(self._entries.items())

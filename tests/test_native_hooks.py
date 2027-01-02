@@ -914,6 +914,13 @@ def test_one_of_equal_commands_that_one_event_can_start_is_a_binding_of_claude(
     assert kinds(CLAUDE, data) == expected
 
 
+def test_a_command_gives_way_only_to_one_that_converts() -> None:
+    """The second one meets both others, which do not meet each other."""
+    matchers = ("startup", "startup|resume", "resume|clear")
+    data = entries("SessionStart", *((matcher, run("same")) for matcher in matchers))
+    assert kinds(CLAUDE, data) == ["binding", "REPEATED_COMMAND", "binding"]
+
+
 def test_the_last_of_equal_commands_counts_when_no_binding_states_it() -> None:
     data = entries("PreToolUse", ("Bash", run("same")), ("Bash", run("same", other=1)))
     assert parse(CLAUDE, data) == (

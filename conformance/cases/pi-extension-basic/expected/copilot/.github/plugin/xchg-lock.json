@@ -9,7 +9,7 @@
       "path": ".github/plugin/guard-kit",
       "files": {
         "agents/editor.md": "sha256:490341d71d802dc18bfab65d3f4976f0d390dbca5d4fbe71895cd58de85f6bd9",
-        "hooks.json": "sha256:a440c9f8d66e740a1fa1328357e9027f338a4b72a741538b28da9156ca58a9b7",
+        "hooks.json": "sha256:f22e1b7af182fca626dd7e0f74df576f1ca38f559fce63a71c9b000e4cd07857",
         "hooks/context.sh": "sha256:2e29a0484cb480e2e725a4cccd0fe009d22bc96d879aea699f2f1ba551987787",
         "hooks/guard.sh": "sha256:92ace3ae0c590008421f15526d64ab611099c7b642980e7aeeb1d4e23e9cf015",
         "instructions/style.md": "sha256:8eef32ad79f55daa9033c00d3bdce589f3d9d8628d6fc1808b2428c196447c40",

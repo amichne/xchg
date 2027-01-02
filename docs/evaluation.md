@@ -2145,8 +2145,8 @@ Claude and Codex with the payload only, because both can list the two sources. A
 belongs to a spelling of its event, so a tool before whose call the host never sends the payload is
 named beside that payload. A file states each spelling of an event once, so entries of one spelling
 around another one do not fit into a file in their order. `render` refuses them with `SplitEvent`,
-which names the event and its payload. It refuses a command that an equal one before it already has for the same
-event on Claude with `RepeatedCommand`. The two spellings of one event on Copilot are two keys, so a
+which names the event and its payload. For Claude it refuses a command that
+an equal one before it has for the same event with `RepeatedCommand`. The two spellings of one event on Copilot are two keys, so a
 file can hold both.
 
 `translate` in `src/xchg/hooktranslate.py` takes a source host, a target host, and the source file.
@@ -2158,7 +2158,7 @@ position. One entry that the target cannot hold does not stop the others:
 | `Same` | The target file holds the entry, and the table states no difference in its meaning |
 | `Changed` | The target file holds the entry, but its hook can do something else there; `differences` has at least one of those below |
 | `Dropped` with `Unmodeled` | `parse` found no binding for the entry, and the reason names the feature |
-| `Dropped` with `NotWritten` | The target cannot hold a needed part of the binding, and the reason has the whole refusal, such as each missing row or a command that Claude would run once |
+| `Dropped` with `NotWritten` | The target cannot hold a needed part of the binding, and the reason has the whole refusal, such as each missing row or an equal command that the file has |
 
 | Difference | Meaning |
 | --- | --- |
@@ -2571,7 +2571,8 @@ the source registers and that the IR has as a `HOOKS` component.
 projection takes these bytes before it changes any file, and it takes each path once, also when
 several components name it. When several files become one, it groups their hooks by event. The
 events stand in the order in which the files first name them, and the hooks of one event in the
-order of the files. So no hook is lost because of another file.
+order of the files. So a hook is lost because of another file only when that one has an equal command for
+the same event, and the target would not run both as the source does.
 
 | Target | One hook file | Several hook files |
 | --- | --- | --- |
@@ -2683,15 +2684,19 @@ These limits apply:
 
   That it is the last one is from `PreToolUse` with the timeouts 1 and 60 in both orders and a command that
   takes 4 seconds. With the matchers `Bash` and `Bash|Edit`, or `startup` and `startup|resume`, one event starts
-  both and the last one ran. With `Bash` and `Edit` both stay. Another timeout or status makes no second hook, and another
-  `if` does.
+  both and the last one ran. With `Bash` and `Edit` both stay. Another timeout, status, `async` or `shell` makes
+  no second hook, and another `if` or `args` does.
 
-  From Claude, a command that an equal one replaces is `UNMODELED REPEATED_COMMAND`, also when the last one has no
-  binding. One difference stays: of two sets of session sources the larger one converts, whichever is last, because
-  the other one would lose starts. When each set has a source that the other one lacks, the last one converts.
-  To Claude, the file has the first of equal commands, and each later one is dropped with `REPEATED_COMMAND`,
-  because Claude would leave one out without a word. Codex, Copilot and Pi get each command of another host than
-  Claude as often as it is stated.
+  From Claude, a command that an equal one replaces is `UNMODELED REPEATED_COMMAND`. Of two that one event starts,
+  the one with more session sources converts, whichever is last, because the other one would lose starts. Of two
+  with equally many it is the last one. When a later one with the same matcher has no binding, none converts. When
+  its matcher has another text, the earlier one converts: the command still runs once, but with the fields of
+  the earlier one.
+
+  A target file gets the first of equal commands, and each later one is dropped with `REPEATED_COMMAND`, in two
+  cases. Claude would leave one of them out without a word. Copilot has no filter for session sources, so it would
+  start both for each start, where the source starts one for `startup` and one for `resume`. The later hook is lost
+  with the sources that only it has. In each other case Codex, Copilot and Pi get a command as often as it is stated.
 
   xchg compares the commands of one hook file of Claude. No run covers equal commands of two hook files or of two
   plugins, and both convert.
@@ -2971,7 +2976,7 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 | --- | --- | --- | --- |
 | Claude | 88 | 78 | `EXTRA_FIELD` 3, `REPEATED_COMMAND` 2, `ROOT_VARIABLE` 2, `UNKNOWN_EVENT` 3 |
 | Codex | 65 | 57 | `EXTRA_FIELD` 7, `UNKNOWN_EVENT` 1 |
-| Copilot | 43 | 41 | `POWERSHELL` 2 |
+| Copilot | 42 | 40 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -3100,7 +3105,7 @@ The files that reject are not in these totals.
 | `pi-extension-basic/expected/claude/plugins/guard-kit/hooks/hooks.json` | 5 | 5 | none |
 | `pi-extension-basic/expected/codex/.agents/plugins/guard-kit/hooks/context.json` | 4 | 4 | none |
 | `pi-extension-basic/expected/codex/.agents/plugins/guard-kit/hooks/guard.json` | 2 | 2 | none |
-| `pi-extension-basic/expected/copilot/.github/plugin/guard-kit/hooks.json` | 6 | 6 | none |
+| `pi-extension-basic/expected/copilot/.github/plugin/guard-kit/hooks.json` | 5 | 5 | none |
 | `pi-hooks-beside-a-stored-skill/expected/claude/plugins/kit/hooks/skill-2.json` | 1 | 1 | none |
 | `pi-hooks-beside-a-stored-skill/expected/codex/.agents/plugins/kit/hooks/skill-2.json` | 1 | 1 | none |
 | `pi-hooks-beside-a-stored-skill/expected/copilot/.github/plugin/kit/hooks.json` | 1 | 1 | none |
@@ -3111,7 +3116,7 @@ When the target has no row for one part of a hook, `translate` keeps the hook wi
 names the difference, if that part is on a closed list. The list has two parts: named session
 sources and a status message. A hook is kept when every row that it lacks is for a part on the list.
 Any other missing row drops the hook. An entry that `parse` could not model and an entry that would
-split an event are dropped too. `optional_part` in `src/xchg/hooktranslate.py` decides for every
+split an event are dropped too, and so is a second equal command that would start once more than on the source. `optional_part` in `src/xchg/hooktranslate.py` decides for every
 kind of row whether its part is on the list:
 
 | Missing row | The hook | Difference |

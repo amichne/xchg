@@ -526,6 +526,16 @@ def place(writer: Writer, position: int, binding: Binding) -> Held | Refused:
                         reduced = _for_every_source(reduced)
                     case OptionalPart.STATUS:
                         reduced = _without_status(reduced)
+    return _put_reduced(writer, position, reduced)
+
+
+def _put_reduced(writer: Writer, position: int, reduced: Reduced) -> Held | Refused:
+    match reduced.sources:
+        case SourcesWidened() if writer.starts_equal(reduced.binding):
+            # The source starts one of the two for a session source, and this file would start both.
+            return RepeatedCommand(writer.host, reduced.binding.event)
+        case SourcesWidened() | AsRead():
+            pass
     match writer.add(position, reduced.binding):
         case Placed(notes=notes):
             return Held(reduced, notes)
@@ -1263,8 +1273,8 @@ def translate_files(target: HookHost, files: Sequence[SourceHooks]) -> FilesTran
 
     One `Writer` gets the entries grouped by event. The events come in the order in which the
     sources first name them. The entries of one event come in the order of the sources, and then in
-    the order of their source. The order of two sources means nothing across events, so no hook is
-    lost because of another source. Sources that state no hook give a file that states none.
+    the order of their source. The order of two sources means nothing across events, so a hook
+    is lost because of another source only when that one has an equal command. Sources that state no hook give a file that states none.
     """
     writer = Writer(target)
     read = [_entries(source) for source in files]
@@ -1511,8 +1521,8 @@ def _shown_refusal(refused: Refused) -> str:
             )
         case RepeatedCommand(host=host, event=event):
             return (
-                f"{ReasonCode.REPEATED_COMMAND} {event}: {host.value} would run only one of this "
-                "hook and an equal one"
+                f"{ReasonCode.REPEATED_COMMAND} {event}: the file has an equal command for some of "
+                f"its starts, and {host.value} would not run the two as often as the source does"
             )
 
 
