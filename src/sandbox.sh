@@ -26,12 +26,13 @@ stop() {
 # A mount that stays writable could pass the probe, which does not look everywhere. So only the old
 # /proc and what systemd mounts below it may stay as they are: `inside` removes both. Images leave /opt
 # and /usr/share writable for everybody, and later steps run node and uv from /opt.
+# `-n` keeps `mount` from a note in /run/mount, which fails for a snap after /run became read-only.
 every_mount_read_only() {
     targets=$(findmnt -rno TARGET)
     echo "$targets" | while read -r target; do
         case "$target" in
             /proc | /proc/sys/fs/binfmt_misc) ;;
-            *) mount -o remount,bind,ro "$target" || stop "NOT_READ_ONLY $target" ;;
+            *) mount -n -o remount,bind,ro "$target" || stop "NOT_READ_ONLY $target" ;;
         esac
     done
 }

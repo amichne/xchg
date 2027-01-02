@@ -111,13 +111,15 @@ TARGETS = "printf '%s\\n' / /proc /proc/sys/fs/binfmt_misc /opt /usr"
 
 
 def test_a_mount_that_stays_writable_stops_the_script(tmp_path: Path) -> None:
-    ended = _read_only(tmp_path, '[ "$3" != /opt ]', TARGETS)
+    ended = _read_only(tmp_path, '[ "$4" != /opt ]', TARGETS)
     assert ended == (2, "", "sandbox: outcome=NOT_READ_ONLY /opt\n")
 
 
 def test_every_mount_but_the_old_proc_becomes_read_only(tmp_path: Path) -> None:
     code, out, _ = _read_only(tmp_path, 'echo "$*"', TARGETS)
-    options = "-o remount,bind,ro"
+    # Without `-n`, `mount` notes an option such as the `x-gdu.hide` of a snap in /run/mount, and that
+    # fails when /run is read-only already.
+    options = "-n -o remount,bind,ro"
     assert (code, out) == (0, f"{options} /\n{options} /opt\n{options} /usr\nwent-on\n")
 
 
