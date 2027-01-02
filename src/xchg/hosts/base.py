@@ -1134,13 +1134,16 @@ class Builder:
                 "the target cannot turn off user invocation",
             )
         facts = skillfacts.read(stating.files, skill.path, plugin.name)
+        # `_state_looks` writes this file after this step, and the frontmatter counts beside it.
+        openai_file = f"{skill.path}/{invocation.OPENAI_FILE}"
+        new_file = skill.presentation is not None and openai_file not in stating.files
         changed = invocation.write(
             stating.files,
             skill.path,
             encoding,
             skill.invocation,
             plugin.name,
-            ignored_frontmatter=own and facts is None and not skill.governs,
+            ignored_frontmatter=own and facts is None and not skill.governs and not new_file,
         )
         for path, file in changed.items():
             stating.state(skill, path, file)

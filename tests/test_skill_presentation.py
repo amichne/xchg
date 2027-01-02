@@ -50,6 +50,7 @@ def shown(value: str) -> Interface:
         ("Deploy it", "Deploy it"),
         ("Deploy # note", "Deploy"),
         ('"A \\"q\\" \\u00e9 \\\\ b"', 'A "q" é \\ b'),
+        ('"\\\\ud800 \\\\\\\\U0000d800"', "\\ud800 \\\\U0000d800"),
         ('"  a  b\\tc\\nd "', "a b c d"),
         ('"a\u00a0b"', "a b"),
         (">\n    Fold\n    ed", "Fold ed"),
@@ -242,6 +243,26 @@ def about(projection: Projection) -> list[tuple[str, str, str]]:
 
 def is_about_looks(finding: Finding) -> bool:
     return "display_name" in finding.detail or " looks" in finding.detail
+
+
+def test_codex_reads_back_an_escape_that_a_prompt_names() -> None:
+    wanted = SkillPresentation(default_prompt=r"Explain the literal escape \ud800")
+    assert read(write(None, wanted, WHERE), WHERE) == Interface(wanted, ())
+
+
+def test_a_new_file_makes_the_ignored_frontmatter_count(tmp_path: Path) -> None:
+    """Codex reads no frontmatter, but an ingest compares it with each `openai.yaml`."""
+    plugin = kit(tmp_path, EVERY, None)
+    header = "---\nname: deploy\ndescription: Ship.\ndisable-model-invocation: true\n---\nShip.\n"
+    _ = (tmp_path / "kit/skills/deploy/SKILL.md").write_text(header)
+    result = projected("codex", "codex", tmp_path, plugin)
+    for name, file in result.files.items():
+        place = tmp_path / "tree" / name
+        place.parent.mkdir(parents=True, exist_ok=True)
+        _ = place.write_bytes(file.data)
+    [found] = check(HOSTS["codex"], tmp_path / "tree").market.plugins
+    [skill] = found.of(Skill)
+    assert (skill.invocation, skill.presentation) == (Invocation.IMPLICIT, EVERY)
 
 
 @pytest.mark.parametrize("origin", ["pi", "codex"])

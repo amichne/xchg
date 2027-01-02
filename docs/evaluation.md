@@ -1839,12 +1839,13 @@ YAML, Codex ignores the file and xchg reads the values.
 
 A projection to Codex changes only the lines whose value differs, and creates the file when a skill has none.
 A comment behind a replaced value goes. A new `interface` stands first in the file. A `DERIVED` finding names
-each of the three values that the file states and the IR does not. When the origin is a host that does not read the
+each of the three values that xchg reads in the file and the IR does not state. When the origin is a host that does not read the
 file, it names the other keys too.
 
 A projection to another host has one `DROPPED` finding for each skill, with the keys that have no place. When
 the skill has the file, it goes along, and its values agree with the IR. When xchg must write a value and the
-form of the `interface` is not clear, the projection rejects with `UNDECIDABLE_POLICY`.
+form of the `interface` is not clear, the projection rejects with `UNDECIDABLE_POLICY`. So does a file without
+an `interface` in which a key repeats or a value is no text, because Codex can ignore it.
 
 These results come from two runs of Codex CLI 0.180.0 on 2027-01-02, with `skills/list` of its app server and
 without an account. They had 62 forms of the file:

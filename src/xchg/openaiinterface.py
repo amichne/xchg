@@ -30,8 +30,8 @@ _MARKED = ("'", '"', "|", ">")
 """The marks that make a text of a value that is a number without them."""
 _MAYBE_NUMBER = re.compile(r"[-+.\d]")
 """The start of each plain number and date. Codex prints a number in its own way."""
-_HALF_OF_A_PAIR = re.compile(r"\\(?:u|U0000)[dD][89a-fA-F]")
-"""Codex ignores a file with this escape in a string."""
+_HALF_OF_A_PAIR = re.compile(r"(?<!\\)(?:\\\\)*\\(?:u|U0000)[dD][89a-fA-F]")
+"""Codex ignores a file with this escape in a string. Two backslashes are the text of one."""
 
 
 @dataclass(frozen=True, slots=True)
