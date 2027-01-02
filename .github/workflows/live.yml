@@ -28,6 +28,9 @@ jobs:
         with:
           path: ${{ env.XCHG_LIVE_HOSTS }}
           key: live-hosts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('conformance/live/versions.json', 'src/xchglive/install.py', 'src/sandbox.sh', 'src/sandboxkeys.py') }}
+      # The npm of this Node cannot refuse a Git dependency, which can run code outside of the sandbox.
+      - name: Install an npm that refuses a Git dependency
+        run: npm install --global --ignore-scripts npm@11.21.3
       # npm gets the packages and runs no script of them, so no code of a host runs here.
       - name: Download the pinned host packages
         if: steps.hosts.outputs.cache-hit != 'true'

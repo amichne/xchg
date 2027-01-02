@@ -2,29 +2,36 @@
 
 from __future__ import annotations
 
+import io
+import json
 import os
 import shutil
+import subprocess
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
 from support import ROOT
 
+from xchg.hookbinding import Event
 from xchg.hostrecord import (
     Gap,
     Identified,
     Inconclusive,
     LiveHost,
     Observation,
+    Run,
     StopCode,
     Unidentified,
     Version,
 )
-from xchg.jsonvalue import Rejected, dumps, load
+from xchg.hostrecordjson import decode_artifact
+from xchg.jsonvalue import Rejected, dumps, load, obj
 from xchglive import cli
 from xchglive.cli import main
 from xchglive.directory import Directory
 from xchglive.driver import Ran, TimedOut
-from xchglive.install import read_versions
+from xchglive.install import read_versions, select
 from xchglive.livecase import load_cases
 from xchglive.provider import Answered
 from xchglive.report import Differed, Matched, Report, decode
@@ -41,8 +48,10 @@ from xchglive.toolhook import (
     ToolRan,
     load_tool_hook_cases,
 )
+from xchglive.version import Named
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from xchg.jsonvalue import JsonObject
@@ -107,7 +116,7 @@ def test_an_install_checks_each_binary_and_hides_the_proxy_from_scripts(
         for host, version in versions.items()
     )
     _ = (tools / "npm").write_text(
-        f'#!/bin/sh\necho "$1 proxy=$HTTPS_PROXY" >> "{tmp_path}/calls"\n'
+        f'#!/bin/sh\nif [ "$1" = --version ]; then echo 11.21.3; exit; fi\necho "$1 proxy=$HTTPS_PROXY" >> "{tmp_path}/calls"\n'
         f"mkdir -p {target}/node_modules/.bin && cd {target}/node_modules/.bin\n{binaries}"
     )
     _ = (tools / "node").write_text("#!/bin/sh\n")
@@ -551,11 +560,17 @@ def test_an_install_writes_no_report(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert file.read_bytes() == b""
 
 
-def fake_npm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str) -> Path:
-    """A script for npm that installs a Codex of this version below `--prefix`."""
+def fake_npm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str, npm: str = "11.21.3"
+) -> Path:
+    """A script for npm that installs a Codex of this version below `--prefix`.
+
+    `npm` is what it says about its own version.
+    """
     tools = tmp_path / "tools"
     tools.mkdir()
     _ = (tools / "npm").write_text(f"""#!/bin/sh
+if [ "$1" = --version ]; then echo "{npm}"; exit; fi
 echo "$1 $3" >> "{tmp_path}/calls"
 mkdir -p "$3/node_modules/.bin" "$3/node_modules/@openai/codex"
 echo '{{"version": "{version}"}}' > "$3/node_modules/@openai/codex/package.json"
@@ -584,6 +599,25 @@ def test_each_step_of_an_install_runs_alone(
     assert calls.read_text().splitlines() == [f"install {hosts}/codex/0.181.0"]
 
 
+@pytest.mark.parametrize(
+    ("npm", "code"),
+    [("10.9.9", 2), ("11.21.2", 2), ("no version", 2), ("11.21.3", 0), ("12.0.0", 0)],
+)
+def test_an_npm_that_cannot_refuse_a_git_dependency_downloads_nothing(
+    npm: str,
+    code: int,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """It would ignore the option, and then run code from the repository of that dependency."""
+    calls = fake_npm(tmp_path, monkeypatch, "0.181.0", npm=npm)
+    arguments = ["--hosts", str(tmp_path / "hosts"), "--host", "codex=0.181.0"]
+    assert main([*arguments, "--install", "download"]) == code
+    assert ("outcome=NPM_TOO_OLD" in capsys.readouterr().err) == bool(code)
+    assert calls.exists() == (not code)
+
+
 def test_another_downloaded_version_is_not_prepared(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -592,3 +626,123 @@ def test_another_downloaded_version_is_not_prepared(
     assert main([*arguments, "download"]) == 0
     assert main([*arguments, "prepare"]) == 2
     assert "outcome=NOT_DOWNLOADED" in capsys.readouterr().err
+
+
+def test_the_report_on_standard_output_is_alone_there(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A sandbox has no directory that the caller can read later, so its output is the one way out."""
+    _ = stand_ins(monkeypatch, LiveHost.CODEX, changed=Ran(Observation(())))
+    options = ["--hosts", str(tmp_path), "--host", "codex=0.181.0", "--report", "-"]
+    assert main(options) == 1
+    printed = capsys.readouterr()
+    (entry,) = decode(load(printed.out.encode(), "output")).hosts
+    assert isinstance(entry.runs[0].conclusion, Differed)
+    assert "FAIL" in printed.err
+    assert printed.err.splitlines()[-1].startswith("live: outcome=failed ")
+
+
+def ascii_output(monkeypatch: pytest.MonkeyPatch) -> Callable[[], bytes]:
+    """Put a text stream that takes only ASCII on standard output, as some locales do."""
+    output = io.TextIOWrapper(io.BytesIO(), encoding="ascii", write_through=True)
+    monkeypatch.setattr(sys, "stdout", output)
+
+    def written() -> bytes:
+        _ = output.buffer.seek(0)
+        return output.buffer.read()
+
+    return written
+
+
+def test_the_report_is_utf_8_in_every_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran = Observation((Run(Event.STOP, "h\u00fc"),))
+    _ = stand_ins(monkeypatch, LiveHost.CODEX, changed=Ran(ran))
+    written = ascii_output(monkeypatch)
+    options = ["--hosts", str(tmp_path), "--host", "codex=0.181.0", "--report", "-"]
+    assert main(options) == 1
+    (entry,) = decode(load(written(), "output")).hosts
+    conclusion = entry.runs[0].conclusion
+    assert isinstance(conclusion, Differed)
+    assert conclusion.observed == ran
+
+
+def test_the_files_of_a_host_are_shown_in_utf_8(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = Named({LiveHost.CODEX: Version("0.181.0")})
+    modules = select(VERSIONS, asked, tmp_path)[LiveHost.CODEX].modules
+    name = "h\u00fc"
+    lock = {"node_modules/@openai/codex": {"dependencies": {name: "1"}}, f"node_modules/{name}": {}}
+    for file, text in {
+        ".package-lock.json": json.dumps({"packages": lock}),
+        ".bin/codex": "a script",
+        "@openai/codex-linux-x64/vendor/x/bin/codex": "a binary",
+    }.items():
+        (modules / file).parent.mkdir(parents=True, exist_ok=True)
+        _ = (modules / file).write_text(text)
+    written = ascii_output(monkeypatch)
+    assert main(["--hosts", str(tmp_path), "--identify", "--host", "codex=0.181.0"]) == 0
+    artifact = decode_artifact(obj(load(written(), "output"), "output"), "output")
+    assert isinstance(artifact, Identified)
+    assert [each.name for each in artifact.packages] == ["@openai/codex", name]
+
+
+def test_a_run_that_stops_leaves_standard_output_empty(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["--hosts", str(tmp_path), "--host", "codex=latest", "--report", "-"]) == 2
+    printed = capsys.readouterr()
+    assert printed.out == ""
+    assert "outcome=VERSION_NOT_EXACT" in printed.err
+
+
+def test_the_tool_hook_cases_can_stay_out(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No report holds them, and a job that wants only its report would wait for six sessions."""
+    _ = stand_ins(monkeypatch, LiveHost.CODEX)
+    started = tool_stand_ins(monkeypatch, LiveHost.CODEX)
+    assert main(["--hosts", str(tmp_path), "--host", "codex=0.181.0", "--skip-tool-hooks"]) == 0
+    assert started == []
+    assert "tool hooks: cases=0 runs=0" in capsys.readouterr().out
+
+
+def test_a_run_without_its_only_kind_of_case_rejects(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    options = only_cases(tmp_path, CLAUDE_TOOL_CASE)
+    for hosts in ([], ["--host", "claude=2.1.1"]):
+        assert main([*options, *hosts, "--skip-tool-hooks"]) == 2
+        assert "outcome=NO_CASES" in capsys.readouterr().err
+
+
+def test_a_host_can_be_identified_without_a_start(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A caller outside of the sandbox reads no file that a host could have written."""
+    started = stand_ins(monkeypatch, LiveHost.CODEX)
+    options = ["--hosts", str(tmp_path), "--identify"]
+    assert main([*options, "--host", "codex=0.181.0"]) == 0
+    shown = load(capsys.readouterr().out.encode(), "output")
+    assert shown == {"type": "UNIDENTIFIED", "gap": "LOCK_UNREADABLE"}
+    assert started == []
+    for hosts in ([], ["--host", "codex=0.181.0", "--host", "claude=2.1.1"]):
+        assert main([*options, *hosts]) == 2
+        assert "outcome=ONE_HOST_NEEDED" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="only Linux limits the memory")
+def test_a_lock_file_without_an_end_ends_the_reader(tmp_path: Path) -> None:
+    """The install script of a host can replace that file by such a link."""
+    asked = Named({LiveHost.CODEX: Version("0.181.0")})
+    modules = select(VERSIONS, asked, tmp_path)[LiveHost.CODEX].modules
+    modules.mkdir(parents=True)
+    (modules / ".package-lock.json").symlink_to("/dev/zero")
+    command = [sys.executable, str(ROOT / "live.py"), "--hosts", str(tmp_path), "--identify"]
+    ended = subprocess.run(
+        [*command, "--host", "codex=0.181.0"], capture_output=True, check=False, timeout=60
+    )
+    assert (ended.returncode, ended.stdout) == (1, b"")
+    assert b"MemoryError" in ended.stderr

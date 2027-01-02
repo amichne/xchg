@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
     from xchg.hostrecord import Artifact, Record
     from xchg.jsonvalue import Json, JsonObject
-    from xchglive.continuity import Judged
+    from xchglive.continuity import Bench, Judged
     from xchglive.recording import Side
 
     type StoredFile = Callable[[Subject], bytes | None]
@@ -133,10 +133,7 @@ class Transcript:
     tried: tuple[Tried, ...]
 
     def __post_init__(self) -> None:
-        if len(self.tried) > MOST_CANDIDATES:
-            raise Rejected(
-                Refusal.TOO_MANY_CANDIDATES, f"A transcript has at most {MOST_CANDIDATES} versions"
-            )
+        check_count(len(self.tried))
         hosts = {
             host
             for each in self.tried
@@ -209,6 +206,13 @@ def _check_size(size: int) -> None:
         raise Rejected(Refusal.TRANSCRIPT_TOO_LARGE, f"A transcript has at most {MOST_BYTES} bytes")
 
 
+def check_count(candidates: int) -> None:
+    if candidates > MOST_CANDIDATES:
+        raise Rejected(
+            Refusal.TOO_MANY_CANDIDATES, f"A transcript has at most {MOST_CANDIDATES} versions"
+        )
+
+
 def read_file(path: Path) -> bytes:
     """Read a file that hostile code could have put there. Only the last part may be no link."""
     if path.is_symlink():
@@ -258,7 +262,7 @@ def _job(value: Json, where: str) -> Job:
 def _tried(value: Json, host: LiveHost, where: str) -> Tried:
     raw = exact(obj(value, where), {"version", "publishedAt", "artifact", "answers"}, where)
     version = Version(text(raw.get("version"), f"{where}.version"))
-    at = _instant(text(raw.get("publishedAt"), f"{where}.publishedAt"))
+    at = read_time(text(raw.get("publishedAt"), f"{where}.publishedAt"))
     artifact = f"{where}.artifact"
     return Tried(
         Candidate(
@@ -272,8 +276,8 @@ def _tried(value: Json, host: LiveHost, where: str) -> Tried:
     )
 
 
-def _instant(value: str) -> datetime:
-    """Take the one spelling that `encode` writes."""
+def read_time(value: str) -> datetime:
+    """Take the one spelling of a publication that `encode` writes, and `bin/drift choose` too."""
     try:
         at = datetime.fromisoformat(value)
         if value.endswith("Z") and _shown(at) == value:
@@ -304,6 +308,34 @@ def _answer(raw: JsonObject, host: LiveHost, where: str) -> Answer:
                     Basis(text(raw.get("basis"), f"{where}.basis")),
                 )
             )
+
+
+class Recorder:
+    """Writes down what another bench answers, in the order of the questions."""
+
+    def __init__(self, bench: Bench) -> None:
+        self._bench = bench
+        self._tried: list[tuple[Candidate, list[Answer]]] = []
+
+    def install(self, release: Published) -> Artifact:
+        artifact = self._bench.install(release)
+        self._tried.append((Candidate(release, artifact), []))
+        return artifact
+
+    def run(self, host: LiveHost, version: Version) -> report.HostReport:
+        found = self._bench.run(host, version)
+        self._tried[-1][1].append(HostRan(found))
+        return found
+
+    def read(self, subject: Subject) -> tuple[StoredOutput, ...]:
+        found = self._bench.read(subject)
+        answers = [OutputRead(each) for each in found] or [OutputAbsent(subject)]
+        self._tried[-1][1].extend(answers)
+        return found
+
+    def transcript(self, job: Job, host: LiveHost) -> Transcript:
+        """Ask for it only between two candidates, because one without all its answers is no proof."""
+        return Transcript(host, job, tuple(Tried(c, tuple(answers)) for c, answers in self._tried))
 
 
 class _Replay:

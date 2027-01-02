@@ -19,7 +19,6 @@ import pytest
 from support import ROOT
 from test_host_record import EMPTY, ONE, REGRESSED, TIMED_OUT, TWO, files, row
 from test_live_releases import document
-from test_transcript import Recorder
 
 from xchg.hostrecord import (
     CONTRADICTION,
@@ -50,7 +49,7 @@ from xchglive.recording import read_sides
 from xchglive.registry import Fetched, HttpStatus, Unreachable
 from xchglive.releases import Exclusion, Published
 from xchglive.report import CaseRun, HostReport, conclude
-from xchglive.transcript import MOST_BYTES, HostRan, Transcript, encode
+from xchglive.transcript import MOST_BYTES, HostRan, Recorder, Transcript, encode
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -487,7 +486,7 @@ class Stage:
         self.attempts, self.control = list(attempts), control
         recorder = Recorder(self)
         direct = judge_all(self.record, [RELEASE], SIDES, WORK, recorder)
-        return direct, recorder.transcript(WORK)
+        return direct, recorder.transcript(WORK, LiveHost.CODEX)
 
     def save(self, transcript: Transcript, name: str = "codex.json") -> Path:
         path = self.folder / name
