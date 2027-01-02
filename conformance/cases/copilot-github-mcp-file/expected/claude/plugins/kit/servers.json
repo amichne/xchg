@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "named": {
+      "command": "npx",
+      "args": [
+        "named"
+      ],
+      "cwd": "."
+    }
+  }
+}

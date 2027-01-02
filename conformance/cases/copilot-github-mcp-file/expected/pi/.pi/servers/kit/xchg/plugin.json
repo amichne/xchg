@@ -1,0 +1,25 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "kit",
+  "instructions": [],
+  "hooks": [],
+  "mcp": [
+    {
+      "name": "mcp",
+      "source": ".github/mcp.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "default",
+          "command": "npx",
+          "args": [
+            "default"
+          ],
+          "env": {}
+        }
+      ]
+    }
+  ]
+}

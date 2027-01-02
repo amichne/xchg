@@ -131,7 +131,7 @@ that holds a file at, beside, and below every place.
 | Claude | `HOOKS` | `hooks/hooks.json`, also when the manifest names another hook file. Without a `plugin.json`, inline hooks in the entry replace it |
 | Claude | `MCP` | `.mcp.json`, also when the manifest names another MCP file |
 | Codex | `MCP` | `.mcp.json`, unless `mcpServers` in the manifest is an object or a path with `./` |
-| Copilot, legacy manifest | `MCP` | `.mcp.json`, also when the manifest names another MCP file |
+| Copilot, legacy manifest | `MCP` | the first usable one of `.mcp.json` and `.github/mcp.json`, also when the manifest names another MCP file |
 | Codex, Copilot | `SKILL` | `<name>/SKILL.md` in the directory that the manifest names in `skills` |
 | Copilot, legacy manifest | `AGENT` | `agents/*.md`, or what `agents` in the manifest names in place of them: files, or `*.md` in a directory. Only files with frontmatter, and one for each agent name |
 | Copilot, Agent Plugins manifest | `AGENT` | `com.github.copilot/agents/*.md` |
@@ -1646,10 +1646,35 @@ Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129 started these server
 | a path with `..`, such as `./a/../servers.json` | those of `.mcp.json` | those of `.mcp.json` | those of `.mcp.json` |
 | null, a number, or a path outside the plugin | not run | those of `.mcp.json` | not run |
 
-Copilot starts the servers of the named file, or those of the object, only without a usable `.mcp.json`: when the file is absent,
-is no JSON object, or has a wrong entry. Each of these made an entry wrong in a run: no command and no URL, an `env` or a
-header that is no text, `args` that are no list of texts, a `cwd` that is no text, an unknown `type`, a `timeout` that is no
-whole number above 0, `tools` that are no list of texts, and null for one of these or for `disabled`.
+Copilot has a second default place, `.github/mcp.json`. It starts the servers of one source: the first usable one of `.mcp.json`,
+`.github/mcp.json`, and then the value of the manifest. On 2027-01-02 these plugins ran on Copilot 1.0.129:
+
+| `.mcp.json` | `.github/mcp.json` | `mcpServers` in `plugin.json` | Copilot starts the servers of |
+| --- | --- | --- | --- |
+| absent | usable | absent | `.github/mcp.json` |
+| absent | usable | a path to another file, or an object | `.github/mcp.json` |
+| absent | usable | `./.github/mcp.json` | `.github/mcp.json` |
+| absent | with a wrong entry | a path to another file | the named file |
+| usable | usable | absent | `.mcp.json` |
+| with a wrong entry | usable | absent | `.github/mcp.json` |
+| without a server | usable | absent | none |
+
+Other arrangements with `.github/mcp.json` had no run, such as a list in the manifest, a file that is no JSON, or an object
+beside a file with a wrong entry. xchg takes the same order for them, and that is unverified.
+
+Claude and Codex do not read `.github/mcp.json` by its place, so their manifest names the file when Copilot starts it. Claude
+also reads `.mcp.json`. So a plugin with a broken `.mcp.json` beside the other file rejects with `STORED_SERVERS` for Claude,
+because xchg does not model which broken files start nothing there. Remove the broken file.
+
+A plugin of another host can have `.github/mcp.json`, such as a copy of a whole repository. Copilot would start
+servers that the origin does not. So the projection to Copilot rejects with `STORED_SERVERS` when the output has no
+usable `.mcp.json`, and the file is usable and states a server, has another field and no `mcpServers`, or takes the place of
+another MCP file.
+
+A file is not usable when it is absent, is no JSON object, or has a wrong entry. Each of these made an entry wrong in a run: no
+command and no URL, an `env` or a header that is no text, `args` that are no list of texts, a `cwd` that is no text, an
+unknown `type`, a `timeout` that is no whole number above 0, `tools` that are no list of texts, and null for one of these or
+for `disabled`.
 
 A `url` is wrong when it is no URL by the rules of the web, as `new URL` of JavaScript has them. 33 forms had a run. Copilot checks
 the text before it replaces a variable. So `http://${HOST}:8080/x` is fine, and `${BASE}/x`, `http://a:${PORT}/x`, and
@@ -1671,10 +1696,10 @@ so a server with one is `DROPPED`, and so is the server of `.mcp.json` with its 
 the type `http` or `sse`, also in one run each. Codex starts one server for each name in
 the whole session, also across plugins.
 
-So the IR has an `MCP` component for `.mcp.json` and for the file that the manifest names, when the host starts it.
+So the IR has an `MCP` component for each default file and for the file that the manifest names, when the host starts it.
 Claude's `.mcp.json` comes first. Claude passes over a named file that is absent or broken, and the value then stays in
 `extensions`. A path without `./` rejects with `UNSUPPORTED_SERVERS` for Claude.
-`mcpServers` in `extensions.codex` or `extensions.copilot` is `DEFAULT` when that host starts `.mcp.json` although its manifest does
+`mcpServers` in `extensions.codex` or `extensions.copilot` is `DEFAULT` when that host starts a default file although its manifest does
 not name it, and a projection to the same host then adds no field.
 
 - **To Claude or Copilot.** They would start a `.mcp.json` that Codex does not start, and no manifest keeps them from that. So the
@@ -1689,7 +1714,7 @@ not name it, and a projection to the same host then adds no field.
   reject, and in a package for Pi that xchg writes, the file has only the servers that Pi starts.
 - **With an Agent Plugins manifest of Copilot**, no run shows an MCP file that Copilot finds by its place, so xchg takes none.
 
-An IR document of Claude, Codex, or Copilot without a component for a `.mcp.json` that its host starts rejects with
+An IR document of Claude, Codex, or Copilot without a component for a default file that its host starts rejects with
 `STORED_SERVERS` too. A composed plugin has no origin that starts its files, so it rejects only for a target that would start
 the file, which is Claude, Codex, or Copilot. Add an `MCP` component for the file.
 
@@ -1700,7 +1725,7 @@ server that the origin starts, and then each rule for a file holds. `src/xchg/in
 - **Claude.** Those of `.mcp.json`, then those of each item of the value, and a later one wins for one name. An item is an
   object or a path to a file. Without a `plugin.json`, the value of the catalog entry counts in the same way.
 - **Codex.** Only those of the object. Codex reads no list.
-- **Copilot, legacy manifest.** Those of the object, only without a usable `.mcp.json`.
+- **Copilot, legacy manifest.** Those of the object, only without a usable default file.
 
 A finding `REWRITTEN` names the field and each server that another one replaces. That server did not run before, so it is
 no loss. `DROPPED` names a file that the origin passes over. Amp
@@ -3015,7 +3040,7 @@ bindings gets no file either, and its manifest names none.
 | The path is inside `.git` | rejects with `UNSAFE_PATH` when the `Marketplace` is built, as for a component or file of every kind |
 | The origin would not load the hooks from there | rejects for every target, see below |
 | The origin or the target finds a component of another kind at the path, such as a skill | rejects with `MISPLACED_HOOKS` |
-| Any host reads a manifest, a generated entrypoint, a marketplace file, `.mcp.json`, `.lsp.json` or `mcp.json` at the path | rejects with `MISPLACED_HOOKS`, for every target |
+| Any host reads a manifest, a generated entrypoint, a marketplace file, `.mcp.json`, `.github/mcp.json`, `.lsp.json` or `mcp.json` at the path | rejects with `MISPLACED_HOOKS`, for every target |
 | The path is `skill.json` or `agents/openai.yaml` beside a `SKILL.md`, where xchg reads the facts of that skill | rejects with `MISPLACED_HOOKS`, for every target |
 
 A target must not run a hook that the origin does not load. So `admit_bindings` in
@@ -4098,6 +4123,7 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 | `claude-two-mcp-files` | Claude | Codex, Copilot | the servers of `.mcp.json` and of the file that the manifest names all start |
 | `codex-default-mcp-file` | Codex | Claude, Copilot | the servers of `.mcp.json` start when the manifest names no file |
 | `copilot-two-mcp-files` | Copilot | Claude, Codex | the server of `.mcp.json` starts when the manifest names another file, and the one of that file starts neither on Claude nor on Copilot |
+| `copilot-github-mcp-file` | Copilot | Claude, Codex, Pi | the same for the server of `.github/mcp.json` |
 | `codex-own-file` | Codex | Claude, Copilot, Pi | the one file that the manifest names runs, and another stored file does not |
 | `codex-own-file-beside-default` | Codex | none, so no peer comparison | a file that the manifest names replaces `hooks/hooks.json` on Codex |
 | `codex-two-files` | Codex | Claude, Copilot, Pi | both files of a manifest list run on Codex, and their one document on each target runs each hook once. Pi has the hooks of both in one data file. Two hooks share `SessionStart`, and two share `PreToolUse` |

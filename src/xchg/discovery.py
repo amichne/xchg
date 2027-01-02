@@ -66,6 +66,9 @@ COPILOT_LEGACY_HOOKS = (COPILOT_HOOKS, HookPlace.HOOKS.value)
 """The page joins both with "or", and does not say what Copilot does with two files."""
 COPILOT_MCP = ".mcp.json"
 """The file that Copilot reads first, also when the manifest names another one."""
+COPILOT_GITHUB_MCP = ".github/mcp.json"
+COPILOT_DEFAULT_MCP = (COPILOT_MCP, COPILOT_GITHUB_MCP)
+"""Copilot starts the servers of the first usable one. `hostservers.copilot_default_file` says it."""
 COPILOT_AGENT_PLUGINS_MCP = "mcp.json"
 """The fixed file of an Agent Plugins manifest. xchg only copies it."""
 COPILOT_AGENT_PLUGINS_HOOKS = HookPlace.AGENT_PLUGINS.value
@@ -177,26 +180,6 @@ AGENT_PLUGINS_SCHEMAS = {
 }
 
 
-class CopilotDefault(StrEnum):
-    """What Copilot does with its default MCP file. `hostservers.copilot_default` says it."""
-
-    ABSENT = "ABSENT"
-    READ = "READ"
-    SKIPPED = "SKIPPED"
-    """The file is no JSON object, or has a wrong entry, so Copilot starts no server of it."""
-
-
-def copilot_server_file(named: str | None, default: CopilotDefault) -> str | None:
-    """The MCP file of a plugin whose legacy manifest names `named`, or names none."""
-    match default:
-        case CopilotDefault.READ:
-            return COPILOT_MCP
-        case CopilotDefault.SKIPPED:
-            return COPILOT_MCP if named is None else named
-        case CopilotDefault.ABSENT:
-            return named
-
-
 def copilot_manifest(manifest: JsonObject) -> CopilotManifest:
     schema = manifest.get("$schema")
     if not isinstance(schema, str) or not schema.startswith(AGENT_PLUGINS):
@@ -238,7 +221,7 @@ def server_files(host: HostName) -> tuple[str, ...]:
         case HostName.CLAUDE:
             return (CLAUDE_MCP, CLAUDE_LSP)
         case HostName.COPILOT:
-            return (COPILOT_MCP, COPILOT_AGENT_PLUGINS_MCP)
+            return (*COPILOT_DEFAULT_MCP, COPILOT_AGENT_PLUGINS_MCP)
         case HostName.CODEX:
             return (CODEX_MCP,)
         case HostName.AMP | HostName.PI:
@@ -824,7 +807,7 @@ def _copilot(kind: Kind, named: Named) -> Location:
         case Kind.HOOKS:
             return _default_hooks(named.hooks, COPILOT_LEGACY_HOOKS)
         case Kind.MCP:
-            return Files((COPILOT_MCP,)) if named.mcp is McpPlace.DEFAULT else Nowhere()
+            return Files(COPILOT_DEFAULT_MCP) if named.mcp is McpPlace.DEFAULT else Nowhere()
         case Kind.COMMAND | Kind.HOOK_BINDINGS | Kind.INSTRUCTION:
             return Nowhere()
 

@@ -1,0 +1,20 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "pi",
+  "marketplace": "servers",
+  "plugins": [
+    {
+      "name": "kit",
+      "path": ".pi/servers/kit",
+      "files": {
+        ".github/mcp.json": "sha256:4d2aeb2aee76b79a368cf6d5c6296761bf20368fc3ae5572b9edb58fb2d6440e",
+        "package.json": "sha256:4da4bbb1e5e340cad752bfc053d765df6e146a1661ead75d8f9969db34d91b5d",
+        "servers.json": "sha256:8cbb0a1a0fef03881793cd2715c5a8d2176da0565488abd1934f9d879a1b0ea2",
+        "xchg/extension.mjs": "sha256:7232ed6739009e3788b7d640c37f1bbe090b60d05efc912eb7424b073b6bb12a",
+        "xchg/plugin.json": "sha256:a4fa642ff4cb3fe8c544119f287f0bb73dd88ff6cf4f524d6c2421b6ce8ea84e"
+      },
+      "executables": []
+    }
+  ]
+}

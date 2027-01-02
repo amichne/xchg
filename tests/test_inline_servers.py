@@ -121,6 +121,22 @@ def test_codex_starts_only_the_inline_servers(tmp_path: Path) -> None:
     assert ".mcp.json:stored" in lost(found, Code.REWRITTEN)
 
 
+def test_copilot_starts_no_inline_servers_beside_a_usable_second_default(tmp_path: Path) -> None:
+    stored: dict[str, Json] = {".github/mcp.json": servers(stored="default")}
+    source = market(tmp_path, COPILOT, {"own": run("inline")}, stored)
+    found = HOSTS["codex"].project(source, tmp_path)
+    assert not [path for path in found.files if path.endswith("/.mcp.json")]
+    assert [mcp.path for plugin in source.plugins for mcp in plugin.of(Mcp)] == [".github/mcp.json"]
+
+
+def test_an_unusable_second_default_beside_inline_servers_is_named(tmp_path: Path) -> None:
+    stored: dict[str, Json] = {".github/mcp.json": {"mcpServers": {"stored": {}}}}
+    source = market(tmp_path, COPILOT, {"own": run("inline")}, stored)
+    found = HOSTS["codex"].project(source, tmp_path)
+    assert commands(found) == {"own": "inline"}
+    assert ".github/mcp.json:stored" in lost(found, Code.REWRITTEN)
+
+
 @pytest.mark.parametrize(
     ("files", "started"),
     [({}, {"own": "inline"}), ({".mcp.json": servers(stored="default")}, {"stored": "default"})],

@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 CLAUDE, CODEX, COPILOT = HookHost
 DEFAULT = ".mcp.json"
 OTHER = "servers.json"
+GITHUB = ".github/mcp.json"
 
 
 def servers(*names: str) -> str:
@@ -43,6 +44,7 @@ def plugin(
     place = root / PLUGIN[host].format("kit")
     _ = (place / MANIFEST[host]).write_text(json.dumps({"name": "kit", **fields}))
     for path, data in stored.items():
+        (place / path).parent.mkdir(exist_ok=True)
         _ = (place / path).write_text(data)
     return HOSTS[host].ingest(root)
 
@@ -52,6 +54,8 @@ def paths(market: ir.Marketplace) -> set[str]:
 
 
 BOTH = {DEFAULT: servers("a"), OTHER: servers("b")}
+UNUSABLE = '{"mcpServers": {"a": {"type": "local"}}}'
+THREE = {**BOTH, GITHUB: servers("c")}
 NAMED: JsonObject = {"mcpServers": f"./{OTHER}"}
 LOADED: dict[str, tuple[HookHost, JsonObject, dict[str, str], set[str]]] = {
     "no name, Claude": (CLAUDE, {}, BOTH, {DEFAULT}),
@@ -77,6 +81,12 @@ LOADED: dict[str, tuple[HookHost, JsonObject, dict[str, str], set[str]]] = {
         {DEFAULT: '{"mcpServers": {"a": {"command": "x", "command": "y"}}}'},
         {DEFAULT},
     ),
+    "a default with a field twice beside an object, Copilot": (
+        COPILOT,
+        {"mcpServers": {"i": {"command": "x"}}},
+        {DEFAULT: '{"mcpServers": {"a": {"command": "x", "command": "y"}}}'},
+        {DEFAULT},
+    ),
     "a list, Codex": (CODEX, {"mcpServers": [f"./{OTHER}"]}, BOTH, {DEFAULT}),
     "an object, Codex": (CODEX, {"mcpServers": {}}, BOTH, set()),
     "an object, Copilot": (COPILOT, {"mcpServers": {}}, BOTH, {DEFAULT}),
@@ -97,9 +107,55 @@ LOADED: dict[str, tuple[HookHost, JsonObject, dict[str, str], set[str]]] = {
     "a default with a wrong entry, Copilot": (
         COPILOT,
         NAMED,
-        {**BOTH, DEFAULT: '{"mcpServers": {"a": {"type": "local"}}}'},
+        {**BOTH, DEFAULT: UNUSABLE},
         {OTHER},
     ),
+    "the second default alone, Copilot": (COPILOT, {}, {GITHUB: servers("c")}, {GITHUB}),
+    "both defaults, Copilot": (COPILOT, {}, THREE, {DEFAULT}),
+    "a name beside the second default, Copilot": (
+        COPILOT,
+        NAMED,
+        {OTHER: servers("b"), GITHUB: servers("c")},
+        {GITHUB},
+    ),
+    "a name of the second default, Copilot": (
+        COPILOT,
+        {"mcpServers": f"./{GITHUB}"},
+        {GITHUB: servers("c")},
+        {GITHUB},
+    ),
+    "a wrong entry in the first default, Copilot": (
+        COPILOT,
+        NAMED,
+        {**THREE, DEFAULT: UNUSABLE},
+        {GITHUB},
+    ),
+    "a first default without a server beside the second, Copilot": (
+        COPILOT,
+        {},
+        {**THREE, DEFAULT: "{}"},
+        {DEFAULT},
+    ),
+    "a wrong entry in the second default, Copilot": (
+        COPILOT,
+        NAMED,
+        {OTHER: servers("b"), GITHUB: UNUSABLE},
+        {OTHER},
+    ),
+    "a wrong entry in both defaults, Copilot": (
+        COPILOT,
+        NAMED,
+        {**THREE, DEFAULT: UNUSABLE, GITHUB: UNUSABLE},
+        {OTHER},
+    ),
+    "an object beside the second default, Copilot": (
+        COPILOT,
+        {"mcpServers": {}},
+        {GITHUB: servers("c")},
+        {GITHUB},
+    ),
+    "the second default, Codex": (CODEX, {}, {GITHUB: servers("c")}, set()),
+    "the second default, Claude": (CLAUDE, {}, {GITHUB: servers("c")}, set()),
 }
 
 
@@ -132,6 +188,64 @@ def test_two_files_of_claude_become_one(target: HookHost, tmp_path: Path) -> Non
     assert paths(HOSTS[target].ingest(Memory(projection.files))) == {DEFAULT}
     details = [f.detail for f in projection.findings if f.subject == OTHER]
     assert any("one file" in detail for detail in details)
+
+
+@pytest.mark.parametrize("target", [CLAUDE, CODEX])
+@pytest.mark.parametrize("fields", [{}, NAMED, {"mcpServers": json.loads(servers("i"))}])
+def test_each_host_starts_the_servers_of_the_second_default_of_copilot(
+    target: HookHost, fields: JsonObject, tmp_path: Path
+) -> None:
+    stored = {OTHER: servers("b"), GITHUB: servers("c")}
+    projection = HOSTS[target].project(plugin(tmp_path, COPILOT, fields, stored), tmp_path)
+    market = HOSTS[target].ingest(Memory(projection.files))
+    assert paths(market) == {GITHUB}
+    kept = files(projection, target, "kit")
+    assert json.loads(kept[GITHUB])["mcpServers"].keys() == {"c"}
+
+
+@pytest.mark.parametrize(
+    ("fields", "stored"),
+    [({}, {}), (NAMED, {OTHER: servers("b")})],
+    ids=["alone", "beside a name"],
+)
+@pytest.mark.parametrize("origin", [CLAUDE, CODEX])
+def test_copilot_starts_no_second_default_that_the_origin_ignores(
+    origin: HookHost, fields: JsonObject, stored: dict[str, str], tmp_path: Path
+) -> None:
+    source = plugin(tmp_path, origin, fields, {**stored, GITHUB: servers("c")})
+    with pytest.raises(Rejected) as refused:
+        _ = HOSTS[COPILOT].project(source, tmp_path)
+    assert refused.value.code == "STORED_SERVERS"
+    assert GITHUB in refused.value.message
+
+
+@pytest.mark.parametrize("origin", [CLAUDE, CODEX])
+def test_the_first_default_keeps_copilot_from_the_second(origin: HookHost, tmp_path: Path) -> None:
+    source = plugin(tmp_path, origin, {}, {DEFAULT: servers("a"), GITHUB: servers("c")})
+    projection = HOSTS[COPILOT].project(source, tmp_path)
+    assert paths(HOSTS[COPILOT].ingest(Memory(projection.files))) == {DEFAULT}
+
+
+@pytest.mark.parametrize("target", [CLAUDE, CODEX, COPILOT])
+@pytest.mark.parametrize("first", ["no", UNUSABLE])
+def test_an_ir_that_names_the_unusable_first_default_loses_no_server(
+    first: str, target: HookHost, tmp_path: Path
+) -> None:
+    """Copilot starts the servers of the second one, and no component names it."""
+    source = plugin(tmp_path, COPILOT, {}, {DEFAULT: first, GITHUB: servers("c")})
+    (each,) = source.plugins
+    named = replace(each, components=(ir.Mcp("mcp", DEFAULT),), extensions={})
+    wrong = replace(source, plugins=(named,))
+    with pytest.raises(Rejected) as refused:
+        _ = HOSTS[target].project(wrong, tmp_path)
+    assert refused.value.code == "STORED_SERVERS"
+    assert GITHUB in refused.value.message
+
+
+def test_copilot_gives_no_answer_for_an_empty_name(tmp_path: Path) -> None:
+    with pytest.raises(Rejected) as refused:
+        _ = plugin(tmp_path, COPILOT, {"mcpServers": ""}, {})
+    assert refused.value.code == "UNSAFE_PATH"
 
 
 STORED: dict[str, tuple[HookHost, JsonObject, HookHost]] = {

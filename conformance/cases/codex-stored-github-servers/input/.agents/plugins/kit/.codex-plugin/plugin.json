@@ -1,0 +1,15 @@
+{
+  "name": "kit",
+  "version": "1.0.0",
+  "description": "Servers.",
+  "mcpServers": "./servers.json",
+  "interface": {
+    "displayName": "Kit",
+    "shortDescription": "Servers.",
+    "longDescription": "Servers.",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive"
+    ]
+  }
+}

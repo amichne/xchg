@@ -1,0 +1,26 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No pi field holds this copilot value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Pi catalogs have no such field"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "copilot.manifest.mcpServers",
+    "detail": "No pi field holds this copilot value"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": ".github/mcp.json",
+    "detail": "The extension starts the servers that xchg/plugin.json and this file now state"
+  }
+]

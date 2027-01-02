@@ -36,9 +36,9 @@ from xchg.discovery import (
     CODEX_MCP,
     COPILOT_AGENT_PLUGINS_HOOKS,
     COPILOT_AGENTS,
+    COPILOT_DEFAULT_MCP,
     COPILOT_HOOKS,
     COPILOT_MANIFEST,
-    COPILOT_MCP,
     ClaudeAgents,
     CodexDefault,
     CodexEmpty,
@@ -46,7 +46,6 @@ from xchg.discovery import (
     CodexUnmodeled,
     CopilotAgents,
     CopilotAgentsRefused,
-    CopilotDefault,
     CopilotManifest,
     FixedHooks,
     HookFile,
@@ -96,7 +95,7 @@ from xchg.hostservers import (
     Origin,
     ServerFile,
     Written,
-    copilot_default,
+    copilot_default_file,
     passes,
     replaces,
 )
@@ -652,6 +651,8 @@ class Builder:
     findings: list[Finding] = field(default_factory=list[Finding])
     lifted: dict[str, File] = field(default_factory=dict[str, File])
     """The `.mcp.json` of each plugin that `plugins` changed, by its name."""
+    unnamed: dict[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
+    """The MCP files that the origin starts for each plugin and that no component names."""
     places: dict[str, Place] = field(init=False)
     """The place of each plugin that has files, by its name."""
 
@@ -871,6 +872,7 @@ class Builder:
                     f"{plugin.name}: {path} is in a path that {origin.name} owns, "
                     "which projection does not copy",
                 )
+        self.unnamed[plugin.name] = self._unnamed_servers(plugin, HostName(origin.name), result)
         marked = self._read_agents(plugin, origin, result)
         hooks = stated_hooks(plugin, origin, bound, tree)
         servers = self._source_servers(plugin, origin, tree)
@@ -1142,7 +1144,7 @@ class Builder:
             for path in found(written, self.target.name, kind, named):
                 if kind in {Kind.SKILL, Kind.HOOKS} or (kind, path) in registered:
                     continue
-                if kind is not Kind.MCP or _starts(self.target.name, path, written[path]):
+                if kind is not Kind.MCP or _starts(self.target.name, path, written):
                     detail = (
                         "The target registers this file because of its location, but the source "
                         f"has no {kind.value} component at this path"
@@ -1177,15 +1179,19 @@ class Builder:
         """
         origin = HostName(self.market.origin)
         own = {mcp.path for mcp in plugin.of(Mcp)}
+        for path in self.unnamed[plugin.name]:
+            raise Rejected(
+                "STORED_SERVERS",
+                f"{plugin.name}: {origin} starts the MCP servers of {path} by default, but the "
+                "plugin has no MCP component there",
+            )
         local = isinstance(plugin.source, LocalSource)
-        if local:
-            self._refuse_lost_servers(plugin, origin, own, written)
         reason = (
             f"{origin} does not start them for this plugin" if local else "no component names it"
         )
         for path in found(written, self.target.name, Kind.MCP, named):
             if path not in own and _changes_servers(
-                self.target.name, path, written[path], beside=bool(own)
+                self.target.name, path, written, beside=bool(own)
             ):
                 raise Rejected(
                     "STORED_SERVERS",
@@ -1193,21 +1199,26 @@ class Builder:
                     f"default, but {reason}",
                 )
 
-    def _refuse_lost_servers(
-        self, plugin: Plugin, origin: HostName, own: set[str], written: Mapping[str, File]
-    ) -> None:
-        """Refuse a default MCP file that the origin starts and that no component names."""
+    def _unnamed_servers(
+        self, plugin: Plugin, origin: HostName, files: Mapping[str, File]
+    ) -> tuple[str, ...]:
+        """Each default MCP file that the origin starts and that no component names.
+
+        `files` is what the origin has, before any file gets the form of the target. No host starts
+        the files of a composed plugin before a projection.
+        """
+        if not isinstance(plugin.source, LocalSource):
+            return ()
+        own = {mcp.path for mcp in plugin.of(Mcp)}
         manifest = section(plugin.extensions, origin.value, "manifest") or {}
         kept = with_manifest(Named(), origin, manifest)
         if own and origin is HostName.CODEX:  # its manifest names the component
             kept = replace(kept, mcp=McpPlace.REPLACED)
-        for path in found(written, origin, Kind.MCP, kept):
-            if path not in own and _starts(origin, path, written[path]):
-                raise Rejected(
-                    "STORED_SERVERS",
-                    f"{plugin.name}: {origin} starts the MCP servers of {path} by default, but the "
-                    "plugin has no MCP component there",
-                )
+        return tuple(
+            path
+            for path in found(files, origin, Kind.MCP, kept)
+            if path not in own and _starts(origin, path, files)
+        )
 
     def _written(self, plugin: Plugin, stored: Iterable[str]) -> dict[str, File]:
         """The stored files of a plugin that the output holds, by their paths in the plugin."""
@@ -2658,30 +2669,35 @@ class HooksNamed(Enum):
     """It names none, and the host loads the one file at its default place."""
 
 
-def _starts(host: HostName, path: str, file: File) -> bool:
+def _starts(host: HostName, path: str, files: Mapping[str, File]) -> bool:
     """Whether the host reads an MCP file that it finds by its place."""
     match host:
         case HostName.COPILOT:
-            return copilot_default(file.data, path) is CopilotDefault.READ
+            return copilot_default_file(files, host) == path
         case HostName.CLAUDE | HostName.CODEX | HostName.AMP | HostName.PI:
             return True
 
 
-def _changes_servers(host: HostName, path: str, file: File, *, beside: bool) -> bool:
+def _changes_servers(host: HostName, path: str, files: Mapping[str, File], *, beside: bool) -> bool:
     """Whether a default MCP file without a component changes which servers start on the host.
 
     One without servers does so only on Copilot, where it takes the place of the file `beside` it.
     """
-    if not _starts(host, path, file):
+    if not _starts(host, path, files):
         return False
-    return not mcpservers.states_none(file.data) or (beside and host is HostName.COPILOT)
+    return not mcpservers.states_none(files[path].data) or (beside and host is HostName.COPILOT)
 
 
-def _reads_another(host: HostName, value: Json, default: File) -> bool:
-    """Whether the host passes over its default MCP file and reads the one that the manifest names."""
+def _reads_another(host: HostName, value: Json, path: str, files: Mapping[str, File]) -> bool:
+    """Whether the host passes over this default MCP file and reads another one."""
     match host:
         case HostName.COPILOT:
-            return isinstance(value, str) and not _starts(host, COPILOT_MCP, default)
+            if not isinstance(value, str) and not any(
+                other in files for other in COPILOT_DEFAULT_MCP if other != path
+            ):
+                return False  # no other source, so the content does not matter
+            usable = copilot_default_file(files, host)
+            return usable != path and (usable is not None or isinstance(value, str))
         case HostName.CLAUDE | HostName.CODEX | HostName.AMP | HostName.PI:
             return False
 
@@ -2706,16 +2722,16 @@ def names_no_servers(
     if kept[SERVERS] != McpPlace.DEFAULT.value:
         raise Rejected("INVALID_EXTENSION", f"{where} must be {McpPlace.DEFAULT.value!r}")
     manifest = section(plugin.extensions, host.name, "manifest") or {}
-    place = mcp_place(host.name, manifest)
+    named = with_manifest(Named(), host.name, manifest)
     if (
-        path != CODEX_MCP
+        path is None
         or path not in files
-        or place is not McpPlace.DEFAULT
-        or _reads_another(host.name, manifest.get(SERVERS), files[path])
+        or not found((path,), host.name, Kind.MCP, named)
+        or _reads_another(host.name, manifest.get(SERVERS), path, files)
     ):
         raise Rejected(
             "INVALID_EXTENSION",
-            f"{where} says that {host.name} starts {CODEX_MCP} by default, but the manifest or the "
+            f"{where} says that {host.name} starts an MCP file by default, but the manifest or the "
             "components of the plugin say something else",
         )
     return True
