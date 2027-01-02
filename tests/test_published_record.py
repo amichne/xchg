@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -28,9 +29,8 @@ from xchg.publishedrecord import (
 )
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from xchg.https import Failure, Limits, Server
+    from xchg.jsonvalue import JsonObject
 
 START = datetime(2027, 1, 2, 3, 4, 5, tzinfo=UTC)
 EMPTY = Record(0, ())
@@ -334,3 +334,78 @@ def test_tls_that_cannot_start_is_a_failed_request(
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     found = library().current(FIRST, HostName.CODEX, KNOWN)
     assert (found.origin, codes(found)) == (Origin.BUNDLED, [Problem.NOT_FETCHED])
+
+
+def test_a_copy_that_goes_away_during_each_look_gives_the_next_one(
+    monkeypatch: pytest.MonkeyPatch, site: Site
+) -> None:
+    """Two other commands each store a newer record between the list of the copies and the read."""
+    _ = site.look()
+    newer = [SECOND, Record(3, (*SECOND.rows, row("0.182.0")))]
+    read = Path.read_bytes
+
+    def read_late(path: Path) -> bytes:
+        if newer and path.name.startswith("host-record-"):
+            record = newer.pop(0)
+            later = site.now + timedelta(days=9 * record.sequence)
+            other = Site(site.folder, sent(record), later)
+            monkeypatch.setattr(Path, "read_bytes", read)
+            _ = other.look()
+            monkeypatch.setattr(Path, "read_bytes", read_late)
+        return read(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read_late)
+    site.later(DOWN, days=9)
+    assert site.look().record.sequence == 3
+
+
+def test_a_copy_that_the_system_cannot_read_leaves_the_older_one(
+    monkeypatch: pytest.MonkeyPatch, site: Site
+) -> None:
+    _ = site.look()
+    assert not isinstance(site.folder, NoCache)
+    bad = site.folder / "host-record-2.json"
+    _ = bad.write_bytes(b"")
+    read = Path.read_bytes
+
+    def refuse(path: Path) -> bytes:
+        if path == bad:
+            raise PermissionError(13, "Permission denied")
+        return read(path)
+
+    monkeypatch.setattr(Path, "read_bytes", refuse)
+    found = site.look()
+    assert (found.record, found.origin) == (FIRST, Origin.CACHE)
+    assert codes(found) == [Problem.CACHE_UNREADABLE]
+
+
+def test_an_older_copy_does_not_answer_for_one_that_goes_away(
+    monkeypatch: pytest.MonkeyPatch, site: Site
+) -> None:
+    """A slow command left the older copy, and it is still fresh, so this look would be the only one."""
+    _ = site.look()
+    assert not isinstance(site.folder, NoCache)
+    (older,) = site.folder.iterdir()
+    left = older.read_bytes()
+    site.later(sent(SECOND), days=1)
+    _ = site.look()
+    _ = older.write_bytes(left)
+    site.now = START
+    third = site.folder / "host-record-3.json"
+    read = Path.read_bytes
+
+    def read_late(path: Path) -> bytes:
+        if path.name == "host-record-2.json":
+            monkeypatch.setattr(Path, "read_bytes", read)
+            newest = Record(3, (*SECOND.rows, row("0.182.0")))
+            document: JsonObject = {
+                "schemaVersion": 1,
+                "checkedAt": "2027-01-02T03:04:05Z",
+                "record": encode_record(newest),
+            }
+            _ = third.write_bytes(dumps(document))
+            path.unlink()
+        return read(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read_late)
+    assert site.look().record.sequence == 3

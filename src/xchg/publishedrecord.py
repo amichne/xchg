@@ -40,6 +40,8 @@ FRESH_FOR_UNKNOWN = timedelta(hours=1)
 SCHEMA_VERSION = 1
 _COPY = re.compile(r"host-record-(0|[1-9][0-9]{0,15})\.json")
 _LONGEST_MESSAGE = 300
+_MOST_LOOKS = 5
+"""Each further look needs another command that stored a newer record during the last one."""
 _SAME = HttpStatus(304)
 
 
@@ -206,20 +208,31 @@ def _load(cache: Path | NoCache) -> tuple[_Kept | _NothingKept, tuple[Trouble, .
     """The newest copy that this xchg can read, and why it cannot read each newer one."""
     if isinstance(cache, NoCache):
         return _NothingKept(), ()
+    for _ in range(_MOST_LOOKS):
+        try:
+            return _look(cache)
+        except FileNotFoundError:
+            # No copy yet, or another command put a newer one in its place since the list.
+            if not cache.exists():
+                break
+    return _NothingKept(), ()
+
+
+def _look(cache: Path) -> tuple[_Kept | _NothingKept, tuple[Trouble, ...]]:
     troubles: list[Trouble] = []
     try:
-        for sequence, path in _copies(cache):
-            try:
-                return _decode(path.read_bytes(), sequence), tuple(troubles)
-            except FileNotFoundError:
-                # Another command put a newer one in its place, which the last look finds.
-                continue
-            except Rejected as error:
-                troubles.append(_trouble(Problem.CACHE_UNREADABLE, _shown(path), error))
+        copies = _copies(cache)
     except FileNotFoundError:
-        pass
+        raise
     except OSError as error:
-        troubles.append(_trouble(Problem.CACHE_UNREADABLE, _shown(cache), error))
+        return _NothingKept(), (_trouble(Problem.CACHE_UNREADABLE, _shown(cache), error),)
+    for sequence, path in copies:
+        try:
+            return _decode(path.read_bytes(), sequence), tuple(troubles)
+        except FileNotFoundError:
+            raise
+        except (OSError, Rejected) as error:
+            troubles.append(_trouble(Problem.CACHE_UNREADABLE, _shown(path), error))
     return _NothingKept(), tuple(troubles)
 
 
