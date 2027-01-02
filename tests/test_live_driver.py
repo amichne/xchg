@@ -296,3 +296,10 @@ def test_a_foreign_key_outranks_the_outcome_of_the_command_that_sent_it(tmp_path
         "headers={'x-api-key': 'another'}))\""
     )
     assert outcome(LiveHost.CLAUDE, script, tmp_path) == ForeignKey()
+
+
+def test_pi_runs_in_the_mode_that_reports_a_failed_answer() -> None:
+    """Pi exits with 0 after a failed last answer when a session names the JSON mode."""
+    session = driver_of(UnrecordedHost.PI).session("Say ok")
+    assert session[-2:] == ("-p", "Say ok")
+    assert "--mode" not in session

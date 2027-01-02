@@ -198,7 +198,7 @@ def stand_ins(
 
     monkeypatch.setattr(cli, "run_host", run_host)
     monkeypatch.setattr(shutil, "which", "/usr/bin/{}".format)
-    _ = tool_stand_ins(monkeypatch, *(host for host in hosts if isinstance(host, LiveHost)))
+    _ = tool_stand_ins(monkeypatch, *hosts)
     return started
 
 
@@ -210,26 +210,26 @@ ENDS: dict[ToolEnd, ToolOutcome] = {
 
 
 def tool_stand_ins(
-    monkeypatch: pytest.MonkeyPatch, *hosts: LiveHost, changed: dict[int, ToolOutcome] | None = None
-) -> list[tuple[LiveHost, Control | FailureKind]]:
+    monkeypatch: pytest.MonkeyPatch, *hosts: RunHost, changed: dict[int, ToolOutcome] | None = None
+) -> list[tuple[RunHost, Control | FailureKind]]:
     """Put a function in place of `hosts` in the tool-hook cases. Each does what its case says.
 
     The list fills with each run. `changed` has the outcome of a run by its number, from 0.
     """
     runs = [
-        (case.host, role, command, ENDS[end])
+        (case.input.host, role, command, ENDS[end])
         for case in load_tool_hook_cases(CASES)
-        if case.host in hosts
+        if case.input.host in hosts
         for role, command, end in (
             (Control.TOOL_RUNS, case.tool_runs, ToolEnd.TOOL_RAN),
             (Control.TOOL_IS_HELD, case.tool_is_held, ToolEnd.TOOL_HELD),
             *((f.kind, f.command, f.expected) for f in case.failures for _ in range(2)),
         )
     ]
-    started: list[tuple[LiveHost, Control | FailureKind]] = []
+    started: list[tuple[RunHost, Control | FailureKind]] = []
 
     def run_tool_hook(
-        driver: Driver[LiveHost],
+        driver: Driver[RunHost],
         release: Release,
         setup: Setup,
         tree: Directory,
@@ -238,9 +238,12 @@ def tool_stand_ins(
         del release, setup
         outcome = (changed or {}).get(len(started))
         host, planned, command, end = runs[len(started)]
-        hooks = "".join(path.read_text() for path in tree.path.rglob("hooks.json"))
-        assert dumps(command).decode().strip() in hooks
-        assert PLACEHOLDER not in hooks
+        names = ("hooks.json", "xchg/plugin.json")
+        held = "".join(path.read_text() for name in names for path in tree.path.rglob(name))
+        # A conversion changes the variable before the path in the plugin, and nothing after it.
+        _, separator, script = command.rpartition("/hooks/")
+        assert separator + dumps(script).decode().strip()[1:] in held
+        assert PLACEHOLDER not in held
         if outcome is None:
             assert (driver.host, role) == (host, planned)
         started.append((driver.host, role))
@@ -288,7 +291,7 @@ def test_a_failed_control_is_no_result_and_no_failure_kind_runs(
 def test_two_runs_of_a_failure_that_end_in_two_ways_are_no_result(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    case = next(c for c in load_tool_hook_cases(CASES) if c.host is LiveHost.CLAUDE)
+    case = next(c for c in load_tool_hook_cases(CASES) if c.input.host is LiveHost.CLAUDE)
     other = next(end for end in ToolEnd if end is not case.failures[0].expected)
     _ = tool_stand_ins(monkeypatch, LiveHost.CLAUDE, changed={3: ENDS[other]})
     assert main([*one_tool_case(tmp_path), "--host", "claude=2.1.1"]) == 1

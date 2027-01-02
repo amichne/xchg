@@ -315,9 +315,9 @@ def test_each_side_has_its_kinds_of_evidence() -> None:
         CLAUDE: [Documentation, Measured],
         CODEX: [Measured],
         COPILOT: [Measured],
-        PI: [Specified],
+        PI: [Specified, Measured],
     }
-    (pi,) = failed_hook(PI).evidence
+    pi, _ = failed_hook(PI).evidence
     assert isinstance(pi, Specified)
     page = (ROOT / "docs/evaluation.md").read_text(encoding="utf-8")
     assert f"#### {pi.section}\n" in page

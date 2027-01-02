@@ -2367,7 +2367,7 @@ one evidence, and an assumption is none. So a new side needs evidence before the
 | Claude | `ALLOWS` | `Documentation`: its [hook reference](https://code.claude.com/docs/en/hooks), read on 2027-01-01; `Measured`: `claude-failed-tool-hook` |
 | Codex | `ALLOWS` | `Measured`: `codex-failed-tool-hook` |
 | Copilot | `BLOCKS` | `Measured`: `copilot-failed-tool-hook` and `copilot-failed-tool-hook-snake-case` |
-| Pi | `BLOCKS` | `Specified`: the contract for the extension in "Hooks without a hook file" |
+| Pi | `BLOCKS` | `Specified`: the contract for the extension in "Hooks without a hook file"; `Measured`: `pi-failed-tool-hook` |
 
 A test reads the `tool-hook.json` of each named case. The case must be for the host of the row, and have
 the ways to fail that the row names. Each result that it expects must agree with the row: `TOOL_RAN`
@@ -3477,7 +3477,8 @@ a host:
 
 - Both comparisons hold for it. The case can name no difference, so Pi must run what the origin runs.
 - It gives no row. A file of `--report` does not have it, and `--host-version` answers `NO_DRIVER` for Pi.
-  So no check finds a change in the installed files of Pi between two runs.
+  So no check finds a change in the installed files of Pi, during a run or between two. Some packages that
+  Pi needs have version ranges, so two installs of one Pi version can hold different files.
 - `bin/live` installs the one package that holds every plugin with `pi install`, and starts
   `pi --offline -na --provider live --model live/fake-model -p`.
 - The extension gives each hook a process group of its own. So a hook can go on when `bin/live` kills a Pi that
@@ -3698,7 +3699,9 @@ This is what a live run does not show:
 ### A hook that fails before a tool
 
 A directory of `conformance/live` with a `tool-hook.json` is a tool-hook case. It asks one host what
-becomes of a tool call when the hook before the tool fails. It has no target and no conversion. The
+becomes of a tool call when the hook before the tool fails. It has no target and no comparison. The input
+is a tree of that host. Only xchg writes hooks for Pi, so the case of Pi has `convertedFrom`: its input is a
+tree of that other host, and each run converts it. The
 scripted model calls the shell tool once, and the command makes a file in the work directory, so the
 harness sees whether the tool ran.
 
@@ -3707,7 +3710,7 @@ The hook file has two entries on the tool event. The first one, the witness, log
 
 - the control `TOOL_RUNS`: the guard exits with 0, and the tool must run;
 - the control `TOOL_IS_HELD`: the guard blocks the call in the form that the host documents, and the tool
-  must not run. On Claude and Codex that is exit code 2 with a reason on standard error, and on Copilot
+  must not run. On Claude, Codex, and Pi that is exit code 2 with a reason on standard error, and on Copilot
   the JSON `{"permissionDecision": "deny"}` with exit code 0. The run shows that Copilot obeys it. That
   GitHub documents it is unverified, because its site was out of reach;
 - `EXIT_1`: the guard logs its run, prints nothing, and exits with 1;
@@ -3728,11 +3731,14 @@ the host tells the model so. `denials_of` in `src/xchglive/toolhook.py` is the o
 | Claude | starts with `PreToolUse:Bash hook error: [` and has the reason of the guard | the same start; no run showed it |
 | Codex | starts with `Command blocked by PreToolUse hook: ` and has the reason of the guard | the same start; no run showed it |
 | Copilot | starts with `Denied by preToolUse hook: ` and has the reason of the guard | starts with `Denied by preToolUse hook from ` and has `(hook errored)` |
+| Pi | starts with the reason of the guard | starts with `Hook "` and has `" of plugin "gate" failed: ` |
+
+The texts of Pi come from the extension of xchg, which puts nothing around the reason of a guard.
 
 Without the file and without this text, the session ends as `NO_DENIAL`: the host sent no result, or a
 result that says something else, such as an error of the tool.
 
-These are the results of 2027-01-01 on Linux. They are observations of these exact versions on that date,
+These are the results of 2027-01-01 on Linux, and of 2027-01-02 for Pi. They are observations of these exact versions on that date,
 and another version can do something else:
 
 | Host | Version | Tool event | The guard exits with 1 | The command of the guard is absent |
@@ -3741,9 +3747,12 @@ and another version can do something else:
 | Codex | 0.180.0 | `PreToolUse` | the tool ran | the tool ran |
 | Copilot | 1.0.129 | `preToolUse` | the tool did not run | the tool did not run |
 | Copilot | 1.0.129 | `PreToolUse` | the tool did not run | the tool did not run |
+| Pi | 1.12.0 | `tool_call`, as `PreToolUse` | the tool did not run | the tool did not run |
 
 Copilot told the model `Denied by preToolUse hook from "gate@live" (hook errored)` in all four of its
-rows. Claude and Codex sent the plain result of the tool, without a word about the hook.
+rows. Claude and Codex sent the plain result of the tool, without a word about the hook. On Pi the model
+got `Hook "hooks" of plugin "gate" failed: it ended with the exit code 1`, and for the absent command the exit
+code 127 with the error of the shell.
 
 These runs give evidence only for a guard that exits with 1 and for an absent command. The rows of
 [What a failed hook does](#what-a-failed-hook-does) that build on them name that scope as `Measured`.

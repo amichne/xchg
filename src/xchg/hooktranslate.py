@@ -728,7 +728,8 @@ def failed_hook(side: HookSide) -> FailureFact:
             cases = ("copilot-failed-tool-hook", "copilot-failed-tool-hook-snake-case")
             return FailureFact(FailedHook.BLOCKS, (Measured(cases, measured),))
         case Extension.PI:
-            return FailureFact(FailedHook.BLOCKS, (Specified("Hooks without a hook file"),))
+            runs = Measured(("pi-failed-tool-hook",), measured)
+            return FailureFact(FailedHook.BLOCKS, (Specified("Hooks without a hook file"), runs))
 
 
 def _ways(read: FailureFact, written: FailureFact) -> FailureWays:
