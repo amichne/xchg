@@ -31,7 +31,6 @@ from xchg.claudehooks import InlineHooks, Manifest, NoInlineHooks, NoManifest
 from xchg.discovery import (
     CLAUDE_HOOKS,
     CLAUDE_MCP,
-    CODEX_MCP,
     COPILOT_AGENT_PLUGINS_HOOKS,
     COPILOT_AGENTS,
     COPILOT_HOOKS,
@@ -66,6 +65,7 @@ from xchg.discovery import (
     manifests,
     readers,
     registers_agent,
+    started_servers,
     with_manifest,
 )
 from xchg.findings import Code, Finding
@@ -1968,7 +1968,7 @@ class Builder:
                 authored = {
                     mcp.path: result[mcp.path].data for mcp in servers if mcp.path in result
                 }
-                started = _started_servers(host, plugin)
+                started = started_servers(host, [mcp.path for mcp in plugin.of(Mcp)])
                 route = mcpservers.Route(first, host)
                 written = [
                     mcp
@@ -2210,16 +2210,6 @@ def beside_manifest(
             case str() | list() | None | bool() | int() | float():
                 pass
     return mcpservers.replaced(found, others, inline)
-
-
-def _started_servers(host: mcpservers.Writable, plugin: Plugin) -> set[str]:
-    """The MCP files of the IR that the target starts. Codex starts one, and a named one wins."""
-    paths = {mcp.path for mcp in plugin.of(Mcp)}
-    match host:
-        case HostName.CLAUDE:
-            return paths
-        case HostName.CODEX:
-            return paths - {CODEX_MCP} or paths
 
 
 def claude_manifest(plugin: Plugin) -> Manifest:
