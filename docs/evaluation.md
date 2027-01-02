@@ -1555,7 +1555,7 @@ rejects like the others.
 Of Copilot CLI 1.0.129, xchg does not model these results:
 
 - With both legacy files, it ran only `hooks.json`, without a message.
-- With a path to an absent file, it ran the default `hooks.json`. So a projection to Copilot rejects
+- With a path to an absent file, it ran the default `hooks.json`. So each projection from Copilot rejects
   with `INVALID_EXTENSION` when the IR keeps such a path beside a default file, and
   a path in a source rejects with `MISSING_COMPONENT`.
 - Inline hooks ran as an event map. In an object with an outer `hooks` key no hook ran, and no default
@@ -3019,33 +3019,34 @@ they are `MISPLACED_HOOKS`.
 Pi has no hook file and no manifest value about hooks, so its only rule is the one of `SourceBindings`.
 For the target Claude the rule about the catalog entry holds too.
 
-A plugin without bindings has these rules, also for every target: the one of the kept `hooks` value, the
-one of the mark of the default place, and the one of a stored file that the origin loads by itself. From
-Claude, the one about a value that Claude refuses and the one about the end of each path hold too.
-Without the first one, a file that the value names and no component has would lose its hooks when xchg
-writes another value, and a component that the value does not name would run on the target and not on
-the origin. Without the last one, a target that does not load the stored file would lose its hooks with
-no finding. The first rule has one exception. Claude's ingest models no list and no inline hooks, and
-keeps them beside the component at `hooks/hooks.json`. Claude loads that file with each such value that it accepts. So
-the value comes back as it was, and another target reports it as `DROPPED`.
+A plugin without bindings has the rules of the table above too when the target is another host than the origin. Those with
+`MISPLACED_HOOKS` are for bindings only. The case
+`ir-entry-hooks-to-another-host` shows one of them for each target. Without them, a target would run a file that the
+origin does not load, or a file that the origin loads would lose its hooks with no finding. These rules hold too:
 
-These rules do not find every `HOOKS` component or stored file that an IR by hand can state wrongly. Each
-of these still projects to hosts other than the origin:
+| The plugin has | Code |
+| --- | --- |
+| A kept `hooks` path to a stored file that no component has | `INVALID_EXTENSION` |
+| `.plugin/plugin.json`, which Copilot reads before the legacy manifest at the root | `UNSUPPORTED_MANIFEST` |
+| A default hook file of Copilot beside a `hooks` path without a file. Copilot then runs the default file | `INVALID_EXTENSION`, or `UNSAFE_PATH` for a path that is not in the plugin |
+| A root `hooks.json` beside an Agent Plugins manifest of version 1.1.0. Copilot loads it in the portable form | `UNSUPPORTED_HOOKS` |
 
-- A component at a place that the origin does not load, without a kept value. From Claude its path ends in
-  `.json`.
-- A component at `hooks/hooks.json` of a plugin without a `plugin.json`, whose catalog entry has inline
-  hooks. Claude runs only the inline ones. The projection to Claude reports the file as
-  `REFERENCE_ONLY`, and Codex and Copilot get its hooks.
-- A stored `hooks.json` of Copilot beside a kept value that names an absent file. Copilot runs the
-  stored file, and the other hosts report only the value as `DROPPED`.
-- A stored root `hooks.json` beside an Agent Plugins manifest of version 1.1.0. Copilot loads it, and
-  the other hosts report only `$schema` as `DROPPED`.
+A list of paths in the manifest of Claude stays a loss with the finding `DROPPED`, because the ingest makes no component
+of them. For a composed plugin the rules see the files of the target, so a file that only one host gets can reject
+although the origin does not get it. No ingest gives such a plugin.
 
-Bindings in the place of the component reject in the first two. So does a projection to Pi, which also asks
-whether the origin loads each component, as the case `ir-entry-hooks-to-pi` shows. With a list or inline
-hooks of a Claude manifest, Pi gets the file at the default place, because Claude runs that file beside each
-[value with which it installs the plugin](#hooks-of-a-claude-manifest).
+A projection to the origin has fewer of them, because the same host decides again: the one of the kept `hooks` value, the
+one of the mark of the default place, and the one of a stored file that the origin loads by itself. From Claude, the one
+about a value that Claude refuses and the one about the end of each path hold too. There, a component that Claude does
+not load because of its catalog entry stays a file, and the finding is `REFERENCE_ONLY`.
+
+The rule of the kept value has one exception. Claude's ingest models no list and no inline hooks, and keeps them beside
+the component at `hooks/hooks.json`. Claude loads that file with each such value that it accepts. So the value comes
+back as it was, and another target reports it as `DROPPED`. Each other target gets the file, because Claude runs it beside
+each [value with which it installs the plugin](#hooks-of-a-claude-manifest).
+
+A component of a Claude plugin with a `plugin.json` and no kept value is no contradiction at any path that ends in
+`.json`. An ingest turns a path in `hooks` into the component, so the component says that the manifest names it.
 
 The Claude rule follows [Hooks of a Claude entry](#hooks-of-a-claude-entry). Beside a `plugin.json`
 inline hooks replace single events, which gives the same finding as for a file.
@@ -3365,8 +3366,8 @@ The files that reject are not in these totals.
 | `ir-entry-hooks/expected/claude/plugins/review-kit/kept/hooks.json` | 1 | 1 | none |
 | `ir-entry-hooks/input/source/kept.json` | 1 | 1 | none |
 | `ir-entry-hooks/input/source/stored.json` | 1 | 1 | none |
-| `ir-entry-hooks-to-pi/input/source/kept.json` | 1 | 1 | none |
-| `ir-entry-hooks-to-pi/input/source/stored.json` | 1 | 1 | none |
+| `ir-entry-hooks-to-another-host/input/source/kept.json` | 1 | 1 | none |
+| `ir-entry-hooks-to-another-host/input/source/stored.json` | 1 | 1 | none |
 | `ir-hidden-hooks/input/source/hooks.json` | 1 | 1 | none |
 | `ir-hook-bindings/expected/claude/plugins/kit/hooks/hooks.json` | 7 | 7 | none |
 | `ir-hook-bindings/expected/codex/kit/hooks/conduct.hooks.json` | 3 | 3 | none |

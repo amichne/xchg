@@ -16,6 +16,7 @@ from support import (
     REFUSED,
     REJECTED_CASES,
     STORED_HOOKS,
+    UNLOADED_HOOKS,
     case_spec,
     check_rejection,
     declared,
@@ -420,6 +421,16 @@ def test_each_pair_with_a_stored_hook_file_rejects(name: str, target: str) -> No
     with pytest.raises(Rejected) as outcome:
         _ = HOSTS[target].project(market(case), case / "input")
     assert outcome.value.code == "STORED_HOOKS"
+
+
+@pytest.mark.parametrize(("name", "target"), sorted(UNLOADED_HOOKS))
+def test_each_pair_with_a_hook_file_that_its_origin_does_not_load_rejects(
+    name: str, target: str
+) -> None:
+    case = next(case for case in ALL_CASES if case.name == name)
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS[target].project(market(case), case / "input")
+    assert outcome.value.code == "INVALID_EXTENSION"
 
 
 def test_every_refused_projection_belongs_to_a_case_and_a_host() -> None:

@@ -529,7 +529,9 @@ def registered(projection: Projection, target: HookHost) -> list[JsonObject]:
 
 
 @pytest.mark.parametrize("path", ["hooks/hooks.json", "hooks/h.json"])
-@pytest.mark.parametrize(("origin", "target"), OTHERS)
+@pytest.mark.parametrize(
+    ("origin", "target"), [pair for pair in OTHERS if pair[0] is not HookHost.COPILOT]
+)
 def test_a_file_that_two_components_name_is_translated_once(
     origin: HookHost, target: HookHost, path: str, tmp_path: Path
 ) -> None:
@@ -722,7 +724,7 @@ def test_a_shared_file_without_a_kept_hook_stays_for_the_other_component(
 
 def test_a_merged_document_keeps_the_servers_of_the_file_that_it_replaces(tmp_path: Path) -> None:
     """Claude finds `hooks/hooks.json` by itself, and here that is also the MCP file."""
-    path, origin = "hooks/hooks.json", HookHost.COPILOT
+    path, origin = "hooks/hooks.json", HookHost.CODEX
     both = {"a.json": document(origin, "a"), path: document(origin, "b", s={})}
     source = kit(tmp_path, origin, {**both}, "a.json")
     (plugin,) = source.plugins
@@ -730,7 +732,7 @@ def test_a_merged_document_keeps_the_servers_of_the_file_that_it_replaces(tmp_pa
     source = replace(source, plugins=(replace(plugin, components=components),))
     projection = HOSTS["claude"].project(source, tmp_path)
     assert absent(projection, HookHost.CLAUDE) == []
-    merged: Json = {"Stop": [grouped("a"), grouped("b")]}
+    merged: Json = {"Stop": [grouped("a")]}  # Codex starts no hook of a file with other fields.
     assert registered(projection, HookHost.CLAUDE) == [{"hooks": merged, "s": {}}]
 
 
