@@ -68,7 +68,11 @@ An entry that the new host cannot run is `DROPPED`, such as a Copilot hook that 
 - Copilot and Pi refuse a tool call when a hook before it exits with 1 or its command is missing.
 - A hook for file edits can start for other tools on the new host, because the tool names differ.
 
-Amp does not run the hooks of a converted plugin.
+Amp does not run the hooks of a converted plugin. A `DROPPED` finding names each hook file that it does not
+get. If xchg cannot write the file back exactly, Amp gets a copy that it does not load, and a `REFERENCE_ONLY` finding.
+
+A finding about one hook names the file and the position of the hook, such as `hooks/hooks.json:bindings[0]`. For a
+file that xchg cannot write back exactly, it names the event, such as `hooks/hooks.json:PreToolUse[0]`.
 
 Pi has no hook file. The converted package has an extension from xchg that runs the hooks and adds the
 instructions of the plugin to the system prompt. On Pi, know these limits:

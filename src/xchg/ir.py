@@ -256,10 +256,11 @@ type SomeBindings = tuple[Binding, *tuple[Binding, ...]]
 
 @dataclass(frozen=True, slots=True)
 class HookBindings(_Unit):
-    """Hooks that no file of the source states, so the component has no `source`.
+    """Hooks that the IR states itself, so the component has no `source` and no file is read for it.
 
-    `path` is the file that a host with one hook file for each component gets. No other component
-    and no support file of the plugin has it.
+    An ingest gives them for a hook file that xchg writes back with the same bytes, and for the hooks
+    of a Pi package. `path` is the file that a host with one hook file for each component gets. No other component and no support file of
+    the plugin has it.
     """
 
     kind: ClassVar[Kind] = Kind.HOOK_BINDINGS

@@ -42,6 +42,7 @@ from xchg.hostrecord import (
 )
 from xchg.hostrecord import WithheldReason as Reason
 from xchg.jsonvalue import Rejected
+from xchglive.hosts import driver_of
 from xchglive.recording import Context, NotRepeated, Recorded, check, outcome_of, record_case
 from xchglive.report import Differed, HostReport, Matched
 
@@ -172,6 +173,8 @@ class _Plan(_Author):
             raise Rejected(
                 "WRONG_REPORT", f"The report is not about {self.host} {version} and its cases"
             )
+        if report.provider is not driver_of(self.host).dialect:
+            raise Rejected("WRONG_REPORT", f"{self.host} does not speak {report.provider}")
         for case, conclusion in runs.items():
             check(sides[case], conclusion)
         return _Attempt(report, runs)

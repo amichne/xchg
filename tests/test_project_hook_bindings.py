@@ -26,7 +26,7 @@ from xchg.hookbinding import (
     Tool,
 )
 from xchg.hosts import HOSTS
-from xchg.hosts.base import CONVENTIONS, section
+from xchg.hosts.base import CONVENTIONS, hook_components
 from xchg.ir import (
     ComposedSource,
     FileRef,
@@ -40,7 +40,6 @@ from xchg.ir import (
 )
 from xchg.jsonvalue import Rejected
 from xchg.nativehooks import Exact, HookHost, Rendered, Respelled, SpellingOnly, parse, render
-from xchg.normal import check
 from xchg.paths import Memory
 
 if TYPE_CHECKING:
@@ -220,9 +219,11 @@ def dropped(projection: Projection, hooks: HookBindings) -> list[Binding]:
 
 def registered(projection: Projection, target: str) -> dict[str, bytes]:
     """Each hook file that an ingest of the output says the target loads."""
+    if CONVENTIONS[target].hook_host not in HookHost:
+        return {}
     (plugin,) = HOSTS[target].ingest(Memory(projection.files)).plugins
     written = files(projection, target)
-    return {hooks.path: written[hooks.path] for hooks in plugin.of(Hooks)}
+    return {hooks.path: written[hooks.path] for hooks in hook_components(plugin)}
 
 
 def served(projection: Projection, target: str) -> list[Binding]:
@@ -684,13 +685,3 @@ def test_an_mcp_file_stays_beside_the_bindings(tmp_path: Path) -> None:
     )
     written = files(project(source, "claude", tmp_path), "claude")
     assert b"${CLAUDE_PLUGIN_ROOT}" in written[".mcp.json"]
-
-
-@pytest.mark.parametrize("case", INGEST_CASES, ids=lambda case: case.name)
-def test_only_an_ingest_of_pi_and_so_its_check_gives_the_kind(case: Path) -> None:
-    """`check.json` of each case states the rest of what `check` says about its tree."""
-    source = market(case)
-    checked = check(HOSTS[source.origin], case / "input").market
-    for plugin in (*source.plugins, *checked.plugins):
-        served = source.origin == "pi" and section(plugin.extensions, "pi", "entrypoint") is None
-        assert plugin.of(Hooks if served else HookBindings) == ()

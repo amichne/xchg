@@ -1037,7 +1037,7 @@ class SourceFile:
 
 @dataclass(frozen=True, slots=True)
 class SourceBindings:
-    """Hooks of a plugin that no file states, each of which its side can state.
+    """Hooks of a plugin that the IR states itself, each of which its side can state.
 
     A binding that the side cannot state rejects with `UNSUPPORTED_HOOK_ORIGIN`, because a target
     would run a hook that the origin never loads. So no other code sees such a binding.

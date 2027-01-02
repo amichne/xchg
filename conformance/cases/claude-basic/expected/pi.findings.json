@@ -56,12 +56,6 @@
   {
     "plugin": "review-kit",
     "code": "REWRITTEN",
-    "subject": "hooks/hooks.json",
-    "detail": "Pi gets the hooks of this file as bindings in xchg/plugin.json"
-  },
-  {
-    "plugin": "review-kit",
-    "code": "REWRITTEN",
     "subject": "prompts/example-tools-reviewer.md",
     "detail": "Converted agents/reviewer.md to a Pi prompt that keeps only its description"
   }

@@ -53,8 +53,8 @@ skills, agents, and MCP servers remain separate evidence.
 ## Design
 
 **Referential IR.** The IR names components by path inside each plugin directory. It
-does not embed file bytes. `origin` records whose conventions those bytes follow, so
-a projection knows what to translate. For example, it rewrites
+does not embed file bytes, and only a `HOOK_BINDINGS` component states its content. `origin` records
+whose conventions those bytes follow, so a projection knows what to translate. For example, it rewrites
 `${CLAUDE_PLUGIN_ROOT}` to `${PLUGIN_ROOT}` in hook and MCP files.
 
 **Composed plugins.** A producer such as Slopsentral may have no plugin directory at
@@ -205,7 +205,9 @@ version 3 the skills of an agent, version 4 its description, tools, and model, v
 left out.
 
 **Hooks as a file or as bindings.** Two kinds hold hooks. `HOOKS` is a file in the form of the
-origin host. `HOOK_BINDINGS` states the hooks in the IR itself, and no file of the source has them:
+origin host. `HOOK_BINDINGS` states the hooks in the IR itself. An ingest gives it for a hook file that
+xchg can write back with the same bytes, as [Bindings from an ingest](#bindings-from-an-ingest) says, and for the
+hooks that the extension of xchg runs on Pi:
 
 | Field | Meaning |
 | --- | --- |
@@ -224,8 +226,8 @@ A document that breaks one of these rules is rejected, and the Python types refu
 | The component has no `source`, in a `COMPOSED` plugin too, and no other unknown field | `UNKNOWN_FIELD` |
 
 A projection writes the hooks for its target, as
-[Bindings in a projection](#bindings-in-a-projection) says. No ingest gives the kind, so nothing
-changes for `check` of a tree. An IR document with the kind projects to every host, also to its origin.
+[Bindings in a projection](#bindings-in-a-projection) says. An IR document with the kind projects to
+every host, also to its origin.
 
 The IR does not check that the origin host can state each binding. An IR from Claude can hold the
 payload `CAMEL_CASE`, which no Claude hook gets. `SourceBindings` has that rule
@@ -2343,7 +2345,8 @@ print mode and JSON mode, and `setStatus` needs it.
 
 `normal_form` in `src/xchg/nativehooks.py` tells whether a hook file can become bindings without a
 loss. It gives the bindings only when every entry is `Exact` and `render` writes the same bytes, and
-else a `NotNormal`: `UNREADABLE`, `NO_ENTRY`, `NOT_EXACT`, or `OTHER_BYTES`. No ingest calls it yet.
+else a `NotNormal`: `UNREADABLE`, `NO_ENTRY`, `NOT_EXACT`, or `OTHER_BYTES`. An ingest asks it for each
+registered hook file.
 
 #### What a failed hook does
 
@@ -2477,7 +2480,9 @@ run a hook with any of these lists.
 ### Projected hook files
 
 A projection from one of Claude, Codex, and Copilot to another one translates every hook file that
-the source registers. `hook_route` in `src/xchg/hosts/base.py` decides which pairs of hosts do this.
+the source registers and that the IR has as a `HOOKS` component.
+[Bindings in a projection](#bindings-in-a-projection) is about the other hooks. `hook_route` in
+`src/xchg/hosts/base.py` decides which pairs of hosts do this.
 `translate_files` reads the bytes of the author, and keeps the outcomes of each file apart. A
 projection takes these bytes before it changes any file, and it takes each path once, also when
 several components name it. When several files become one, it groups their hooks by event. The
@@ -2589,11 +2594,46 @@ no hook. Every path that a manifest or a catalog entry names in a path field of 
 When the two hosts have different root variables, no projected hook file or MCP file names the one
 of the source.
 
+### Bindings from an ingest
+
+The ingests of Claude, Codex, and Copilot give a registered hook file to the IR as `HOOK_BINDINGS` when
+no byte is lost by it. `bind_hooks` in `src/xchg/hosts/base.py` decides it. Every other hook file stays a
+`HOOKS` component, and its projections do what they did before. A file becomes bindings when all of these
+hold:
+
+| Rule | Else, for example |
+| --- | --- |
+| `normal_form` gives its bindings | an entry that no binding can hold, other white space, or a file that `parse` rejects. An ingest does not reject that file, and `check` does |
+| It is not executable, as no written hook file is. Like a lock, this looks at the executable bit alone, so the umask of a checkout changes nothing | a file with the mode 0755 |
+| No other component names the file or a directory that holds it | an MCP component at the same path, a file below a skill, or a path that a Codex manifest lists twice |
+
+These rules are about the whole plugin, and when one does not hold, every hook file of it stays:
+
+- `admit_bindings` accepts the bindings for the origin, and no host finds a component of another kind at
+  the path. So no tree that projects with its files starts to reject.
+- `kept_hooks` knows what the `hooks` value of the manifest loads. Inline hooks are not known in this
+  way.
+- A kept `hooks` value of the origin names no absent file, because a projection of bindings removes such
+  a path, also for the origin.
+
+Claude's default file and a second one that the manifest names both become bindings, and
+[each comes back at its path](#hook-files-of-the-origin). Claude's ingest does not model a `hooks` list:
+the files of a list are no components. So beside a list that names another file, the default file stays a
+`HOOKS` component, and the value and all files of the list come back as they were.
+
+No target has a copy of a file that became bindings. So a command that reads its own hook file, such as
+`jq . ${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json`, does not find it on a host that gets another path, and no
+finding says so.
+
+Inline hooks of a catalog entry or of a manifest, and PowerShell commands, have no bindings. Amp
+gives none, and Pi has [its own way](#hooks-and-instructions-in-a-pi-package). `test_ingest_hook_bindings.py` compares the projection of the bindings to the origin with the
+one of the files, for each place and each form of a manifest and an entry in its tables.
+
 ### Bindings in a projection
 
-A `HOOK_BINDINGS` component has no file in the source. Each projection, whatever its target, gives its
-bindings to `translate_files` as `SourceBindings`, in the order of the components and beside the files of
-`HOOKS` components. Nothing renders them to the form of the origin first. `Builder` in
+No projection copies a file of the source for a `HOOK_BINDINGS` component. Each projection, whatever
+its target, gives the bindings to `translate_files` as `SourceBindings`, in the order of the components
+and beside the files of `HOOKS` components. Nothing renders them to the form of the origin first. `Builder` in
 `src/xchg/hosts/base.py` makes this list for every target. The matcher that the origin would write for
 a tool is what a finding compares with the matcher of the target.
 
@@ -2627,6 +2667,7 @@ bindings gets no file either, and its manifest names none.
 | The origin would not load the hooks from there | rejects for every target, see below |
 | The origin or the target finds a component of another kind at the path, such as a skill | rejects with `MISPLACED_HOOKS` |
 | Any host reads a manifest, a generated entrypoint, a marketplace file, `.mcp.json`, `.lsp.json` or `mcp.json` at the path | rejects with `MISPLACED_HOOKS`, for every target |
+| The path is `skill.json` or `agents/openai.yaml` beside a `SKILL.md`, where xchg reads the facts of that skill | rejects with `MISPLACED_HOOKS`, for every target |
 
 A target must not run a hook that the origin does not load. So `admit_bindings` in
 `src/xchg/hosts/base.py` asks the rule of the origin, with the manifest that the IR keeps for it, before a
@@ -2651,6 +2692,9 @@ that the value does not name all reject. So does a spelling that xchg cannot say
 Claude and Codex a path without `./`. Copilot takes both spellings. Claude also loads `hooks/hooks.json`
 beside each value [with which it installs the plugin](#hooks-of-a-claude-manifest), so the value need not name
 that one. An Agent Plugins manifest of Copilot has no `hooks` field, so a value there says nothing.
+
+Claude refuses a plugin whose manifest names a hook path without `./`, so the ingest and the admission of
+bindings both reject it.
 
 The rule asks about the path of each component. So a Claude plugin without a `plugin.json` cannot have
 two of them, although a projection to Claude merges several into the one file that it loads.
@@ -2711,8 +2755,8 @@ is no component, or that comes from Amp or Pi, stays as a file.
 
 | Case | Finding or rejection |
 | --- | --- |
-| A hook file with a hook that Pi can serve | `REWRITTEN`, `<path>` |
-| A hook file without one | `DROPPED`, `<path>` |
+| A hook file with a hook that Pi can serve. A `HOOK_BINDINGS` component has no such finding, because no file changes | `REWRITTEN`, `<path>` |
+| A hook component of either kind without one | `DROPPED`, `<path>` |
 | A hook that can do something else on Pi, or that Pi cannot serve | `REWRITTEN` or `DROPPED`, `<path>` with the place of the hook, as for every target |
 | A hook runs before a tool | `UNSUPPORTED`, `xchg/plugin.json`: the children in which it does not run |
 | Two hook components or two instructions have one name, or a name cannot be the name of a file | `DERIVED`, `<path>`, with the name in the data file |
@@ -2775,12 +2819,12 @@ MCP servers stay `REFERENCE_ONLY` on Pi.
 
 ### Hook files in the cases
 
-Amp is outside this model because it registers no hook file, so its hooks stay
-`REFERENCE_ONLY`. Pi is outside it because an extension runs its hooks.
-Amp's 14 hook files and Pi's 6 hook files in the cases are therefore not in the table.
+Amp is outside this model because it registers no hook file, so a hook file in its tree is
+`REFERENCE_ONLY` or belongs to no component. Pi is outside it because an extension runs its hooks.
+Amp's 11 hook files and Pi's 6 hook files in the cases are therefore not in the table.
 
 This is what every other hook file under `conformance/cases` reads as, with the host whose
-tree holds it. A Copilot tree also carries its origin's hook files in the origin's shape.
+tree holds it. A Copilot tree also carries the `HOOKS` files of its origin in the origin's shape.
 Copilot does not register those, and they reject. `ROOT_VARIABLE` marks a Claude tree that
 carries a hook file which its Amp or Codex source does not register, with `PLUGIN_ROOT` as the
 variable.
@@ -2806,7 +2850,6 @@ The files that reject are not in these totals.
 | `amp-loader/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `claude-basic/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-basic/expected/codex/.agents/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
-| `claude-basic/expected/copilot/.github/plugin/review-kit/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `claude-basic/expected/copilot/.github/plugin/review-kit/hooks.json` | 1 | 1 | none |
 | `claude-basic/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-edit-guard/expected/claude/plugins/guard-kit/hooks/hooks.json` | 3 | 3 | none |
@@ -2821,12 +2864,10 @@ The files that reject are not in these totals.
 | `claude-stored-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/claude/plugins/compass/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/codex/agent-tools/hooks/hooks.json` | 1 | 1 | none |
-| `codex-authored-directory/expected/copilot/.github/plugin/compass/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `codex-authored-directory/expected/copilot/.github/plugin/compass/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/input/agent-tools/hooks/hooks.json` | 1 | 1 | none |
 | `codex-basic/expected/claude/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-basic/expected/codex/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
-| `codex-basic/expected/copilot/.github/plugin/notes/hooks/session.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `codex-basic/expected/copilot/.github/plugin/notes/hooks.json` | 1 | 1 | none |
 | `codex-basic/input/.agents/plugins/notes/hooks/session.hooks.json` | 1 | 1 | none |
 | `codex-edit-guard/expected/claude/plugins/guard-kit/hooks/edits.hooks.json` | 1 | 1 | none |
@@ -2840,7 +2881,6 @@ The files that reject are not in these totals.
 | `codex-malformed-hooks/input/.agents/plugins/notes/hooks/session.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `codex-stored-components/expected/claude/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/expected/codex/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
-| `codex-stored-components/expected/copilot/.github/plugin/release-kit/hooks/hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `codex-stored-components/expected/copilot/.github/plugin/release-kit/hooks.json` | 1 | 1 | none |
 | `codex-stored-components/input/.agents/plugins/release-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-unread-hooks/expected/claude/plugins/notes/hooks/hooks.json` | 2 | 2 | none |
@@ -3674,8 +3714,8 @@ the contract of its two documents, `src/xchg/hostrecord.py` has the types, and
 and hook runs. They are in `xchg` because the CLI reads the record, and `xchg` imports nothing of
 `xchglive`, which starts hosts. `src/xchglive/recording.py` makes the rows from a report. No job writes
 the record yet. `bin/drift choose` reads it, see "The versions to try", and so does
-[`--host-version`](#ask-for-a-host-version). `conformance/live/record.json` is the empty record that
-every later one starts from.
+[`--host-version`](#ask-for-a-host-version). `bin/drift publish` writes its next files, see "From a run
+to the record". `conformance/live/record.json` is the empty record that every later one starts from.
 
 The record has a `schemaVersion`, a `sequence`, and `rows`. A row has:
 
@@ -3752,7 +3792,7 @@ other in both ways above, the order tells which code comes first.
 ### New versions of a host
 
 Two modules decide how a new release gets its rows. Both are pure: they take values and give values.
-`bin/drift choose` calls the first one, and no job calls either yet.
+`bin/drift choose` calls the first one, `bin/drift publish` the second one, and no job calls either yet.
 
 **Which versions are tried.** `read_listing` in `src/xchglive/releases.py` parses the document of
 `https://registry.npmjs.org/<package>`. `candidates` selects from it at most five for a
@@ -3860,6 +3900,82 @@ does not refuse that. The job gives it a `Bench`, which installs a version, runs
 published output. It has a limit: when it refuses one version, as with `WRONG_REPORT` for files that changed
 after the install, the job loses the rows of the versions before it, and the refused one gets no try.
 
+**From a run to the record.** The job that runs the hosts runs hostile code, so it must not write a row. It
+hands over a transcript, and `bin/drift publish` judges that again through the same `judge_all`, in a job
+that starts no host:
+
+```sh
+bin/drift publish --record host-record --transcript codex.json --out host-record \
+  --commit "$GITHUB_SHA" --now "$NOW" --run "$RUN_URL"
+```
+
+- `--record DIR` is the checkout of the record branch. Without its `v1/record.json` the command rejects with
+  `RECORD_MISSING`.
+- `--transcript FILE` is what one job did with one host. Repeat it for another host. The transcripts are
+  judged in this order, each on the rows of those before it.
+- `--out DIR` gets the new files: the directory of `--record`, or another one. The other one is absent or
+  empty, or it has only files that the same command left when it stopped. Any other file rejects with
+  `OUT_NOT_EMPTY`.
+- `--commit`, `--now`, and `--run` are what each new row says about the job. They come from the caller, and a
+  transcript that states others rejects with `WRONG_JOB`. The command runs no Git, so it does not check that
+  it is that commit.
+
+A transcript is one JSON document. `src/xchglive/transcript.py` has its types and its one codec. It has a
+`schemaVersion`, the `host`, the `job` (`commit`, `ranAt`, and `run`), and `candidates` in the order in which
+they were tried. Each candidate has its `version`, its `publishedAt`, the `artifact` that the install gave, and
+`answers`: everything that `judge_all` asked its `Bench` for, in order.
+
+| Answer | What it has |
+| --- | --- |
+| `RAN` | the whole `report` of one run, as `--report` of `bin/live` writes it, for one host |
+| `OUTPUT_READ` | the stored `output` of a prior version, as it was read from the record |
+| `OUTPUT_ABSENT` | the `version`, `case`, and `basis` of a stored output that was not there |
+
+It has no field for a row or for an outcome of the record, and an unknown field rejects with
+`UNKNOWN_FIELD`. The codes of the JSON reader, of the report, and of `judge_all`, such as `WRONG_REPORT`, hold
+here too. These are new:
+
+| Code | What is wrong |
+| --- | --- |
+| `TRANSCRIPT_NOT_A_FILE` | the path is a symbolic link, a directory, or a device. A link in a directory above it is followed, so that directory must be the caller's |
+| `TRANSCRIPT_TOO_LARGE` | it has more than 4 MiB |
+| `REPORT_TOO_LARGE` | one report has more than 1 MiB |
+| `TOO_MANY_CANDIDATES` | it has more than 20 versions. Each row makes the next judgment slower, so a small file could take hours |
+| `INVALID_TRANSCRIPT` | it has a version twice, or an answer with the reports of two hosts |
+| `WRONG_HOST` | an entry is about another host than the transcript |
+| `WRONG_JOB` | it is from another commit, time, or Actions run |
+| `ANSWER_MISSING` | the judgment asks for more than a candidate has |
+| `ANSWER_NOT_ASKED` | a candidate has more than the judgment asks for |
+| `ANSWER_OUT_OF_ORDER` | the next answer is to another question |
+| `STORED_OUTPUT_MISMATCH` | the record does not have the stored output that the transcript says was read |
+| `HOST_REPEATED` | an earlier transcript is about the same host |
+| `OUTPUT_CHANGED` | a file that the command would write is in the record with other bytes |
+
+One bad transcript ends the command with exit code 1, and nothing of any transcript is written. A wrong option,
+a missing file, or a damaged record gives exit code 2. Otherwise the exit code is 0, also when a case is
+withheld, and the command writes what the record does not have yet:
+
+- `v1/record.json`, if there is a new row;
+- the stored output of each row that ran and has a result, see "The host record";
+- the report of every run, at `v1/reports/<run>/<time>/<host>/<number>-<version>.json`: the number of the
+  Actions run, the `--now` as `20270131T040506Z`, and the place of the run in the transcript, from `01`. This
+  keeps the runs that no stored output can have: a control, and a run that ends withheld or inconclusive. At the
+  path of a stored output, such a file would stand in the way of the result of a later try.
+
+No file but the record is ever replaced. Each file is complete before it moves into its place, and the record
+moves last, so after a stop in between the same command can run again.
+
+Standard output has one JSON document: the `outcome`, the `sequence` of the record, the paths in `written`, and
+for each candidate its new rows, as `case` and `outcome`. The `outcome` is `PUBLISHED`, or `UNCHANGED` when the
+record has everything already. Standard error has one line with the same outcome, or with the code of a
+rejection. A transcript whose cases the record has settled in the meantime rejects with `ANSWER_NOT_ASKED`,
+because the judgment no longer asks for its runs.
+
+The replay proves that the judgment is the one of this commit. It does not prove that a host ran. The command
+trusts the artifact and the reports to be what the run produced, so hostile code in that job could forge both,
+and with them a `CONFIRMED` row. It can also swap two runs of one version. The command does not compare the
+versions with the output of `bin/drift choose` either.
+
 **What happens with one of them.** `start` in `src/xchglive/continuity.py` gives the first step, and each
 step takes the result that it asks for and gives the next one. A run of a host covers all its cases, so the
 steps are about the host and the outcomes about one case.
@@ -3937,7 +4053,7 @@ closed set `Unproven`, because no live case can prove it today:
 | --- | --- |
 | `SKILL`, `AGENT`, `COMMAND`, `MCP`, `INSTRUCTION` | a component of this kind, a manifest or entry field that names one, or a file with the name or in a directory of one, whether this host looks there or not |
 | `HOOKS` | the hooks of a host without a driver, which is Pi; an Amp bundle registers none |
-| `HOOK_BINDINGS` | hooks that the IR states as bindings. No ingest gives the kind yet, and the change that makes one give it must replace this name by the hook features |
+| `HOOK_BINDINGS` | the same as `HOOKS`, where the ingest of such a host gives bindings. None does that yet. On a host with a driver the hook features stand for both kinds |
 | `HOOK_PART` | a part of a hook file that xchg does not model, such as another event, another matcher, or a prompt hook. Also an event that stands only in a file that the host does not load |
 | `HOOKS_VALUE` | hooks that stand in a manifest or a catalog entry, and a value of `hooks` in a manifest that no case has |
 | `HOOKS_FIXED_PLACE` | the hook file that Copilot loads with an Agent Plugins manifest |
@@ -4055,10 +4171,9 @@ skill. A test holds this table to the cases:
 | codex | `["./hooks/hooks.json"]` | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 | codex | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
+| copilot | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, preToolUse | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | preToolUse, Stop | `$PLUGIN_ROOT` |
-| copilot | `"./hooks.json"` | `hooks.json`, `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
-| copilot | `"./hooks.json"` | `hooks.json`, `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 
 The cases behind these rows also have parts that no run observes, such as a skill. A tree that lacks such a
 part can be `VALIDATED`, see the limits below.
@@ -4095,9 +4210,10 @@ that is no default place, because only the value of the manifest leads there.
 
 These limits remain:
 
-- `HOOKS_DEFAULT_PLACE_REPLACED` has no case on Copilot. The cases from Claude and Codex leave a
-  `hooks/hooks.json` in the format of Claude beside the root file, and that does not show what Copilot does
-  with a second file in its own format. Such a tree is `UNVERIFIED`.
+- `HOOKS_DEFAULT_PLACE_REPLACED` has no case on Copilot. No case has a second file beside the root file, in
+  the format of Copilot or of Claude. Such a tree is `UNVERIFIED`. A projection to Copilot writes one for a
+  source hook file at `hooks/hooks.json` that stays a `HOOKS` component, as in the conformance case
+  `claude-edit-guard`.
 - The text of a command and the content of a payload are not compared. The claim is that the host starts the
   hook, and it says nothing about what the hook does.
 - The length of a masked line has no limit here, and a host can have one.

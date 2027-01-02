@@ -22,11 +22,5 @@
     "code": "DROPPED",
     "subject": "codex.manifest.interface",
     "detail": "No pi field holds this codex value"
-  },
-  {
-    "plugin": "notes",
-    "code": "REWRITTEN",
-    "subject": "hooks/session.hooks.json",
-    "detail": "Pi gets the hooks of this file as bindings in xchg/plugin.json"
   }
 ]

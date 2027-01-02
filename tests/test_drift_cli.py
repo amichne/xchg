@@ -1,42 +1,64 @@
-"""`bin/drift choose`: which host versions the scheduled job tries. No test here opens a socket."""
+"""`bin/drift`: the versions that the scheduled job tries, and the files that it publishes.
+
+No test here opens a socket or starts a host.
+"""
 
 from __future__ import annotations
 
+import errno
+import shutil
 import socket
 import subprocess
 import sys
 from dataclasses import replace
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Never
 
 import pytest
 from support import ROOT
 from test_host_record import EMPTY, ONE, REGRESSED, TIMED_OUT, TWO, files, row
 from test_live_releases import document
+from test_transcript import Recorder
 
 from xchg.hostrecord import (
     CONTRADICTION,
+    Commit,
+    Inconclusive,
     Instant,
     LiveHost,
+    Observation,
+    Provider,
     Record,
     Result,
+    StopCode,
+    StoredOutput,
     Subject,
     Version,
+    output_path,
 )
-from xchg.hostrecordjson import encode_record
+from xchg.hostrecordjson import encode_output, encode_record
 from xchg.jsonvalue import Json, JsonObject, array, dumps, load, obj
+from xchglive.compare import against_expected
+from xchglive.continuity import Job as Work
+from xchglive.continuity import judge_all
 from xchglive.directory import Directory
 from xchglive.driftcli import main
 from xchglive.install import read_versions
 from xchglive.livecase import load_cases
 from xchglive.recording import read_sides
 from xchglive.registry import Fetched, HttpStatus, Unreachable
-from xchglive.releases import Exclusion
+from xchglive.releases import Exclusion, Published
+from xchglive.report import CaseRun, HostReport, conclude
+from xchglive.transcript import MOST_BYTES, HostRan, Transcript, encode
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from pathlib import Path
+    from collections.abc import Callable, Sequence
 
-    from xchg.hostrecord import Row
+    from xchg.hostrecord import Artifact, Row
+    from xchglive.continuity import Judged
+    from xchglive.recording import Side
+    from xchglive.report import Conclusion
 
 LIVE = ROOT / "conformance/live"
 PINS = read_versions(LIVE / "versions.json")
@@ -48,6 +70,7 @@ SIDES = [
     if side.proof.host is LiveHost.CODEX
 ]
 NOW = "2027-01-01T00:00:00Z"
+WHEN = datetime(2026, 12, 2, tzinfo=UTC)
 AT_PIN = "2026-12-01T00:00:00.000Z"
 BACKPORT = {"0.177.0": "2026-12-02T00:00:00.000Z", "0.176.1": "2026-12-03T00:00:00.120Z"}
 
@@ -393,3 +416,393 @@ def test_a_listing_file_rejects_by_name(job: Job, capsys: pytest.CaptureFixture[
     _ = job.listing(LiveHost.CLAUDE, {})
     assert job.choose(*asked, f"codex={job.folder}/claude.json") == 2
     assert "outcome=WRONG_PACKAGE codex: " in capsys.readouterr().err
+
+
+type Act = Callable[[Side], Conclusion]
+
+
+def saw(side: Side, observed: Observation) -> Conclusion:
+    proof = side.proof
+    return conclude(observed, against_expected(proof.host, proof.expected, observed))
+
+
+def matched(side: Side) -> Conclusion:
+    return saw(side, side.proof.expected)
+
+
+def differed(side: Side) -> Conclusion:
+    return saw(side, Observation(side.proof.expected.runs[1:]))
+
+
+def hung(side: Side) -> Conclusion:
+    assert side in SIDES
+    return Inconclusive(StopCode.TIMED_OUT)
+
+
+OLD, NEW = Version("0.170.0"), Version("0.181.0")
+WORK = Work(Commit("2" * 40), Instant(NOW), row("0.1.0").run)
+RELEASE = Published(LiveHost.CODEX, NEW, WHEN)
+CONFIRMED = Record(7, tuple(rows(OLD.text, row(OLD.text).result)))
+
+
+class Stage:
+    """A checkout of the record branch, a directory for the output, and hosts with a script."""
+
+    def __init__(self, folder: Path, record: Record) -> None:
+        self.folder = folder
+        self.checkout = folder / "checkout"
+        self.out = folder / "out"
+        self.record = record
+        self.put("v1/record.json", dumps(encode_record(record)))
+        self.stored = {
+            each.subject: StoredOutput(each.subject, (side.proof.expected,))
+            for side, each in zip(SIDES, record.rows, strict=False)
+        }
+        for subject, output in self.stored.items():
+            self.put(str(output_path(subject)), dumps(encode_output(output)))
+        self.attempts: list[Act] = []
+        self.control: Act = matched
+
+    def put(self, name: str, data: bytes) -> None:
+        path = self.checkout / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _ = path.write_bytes(data)
+
+    def install(self, release: Published) -> Artifact:
+        assert release == RELEASE
+        return files(TWO)
+
+    def run(self, host: LiveHost, version: Version) -> HostReport:
+        act = self.attempts.pop(0) if version == NEW else self.control
+        runs = tuple(CaseRun(side.case, act(side)) for side in SIDES)
+        return HostReport(
+            host, version, Provider.RESPONSES, files(TWO if version == NEW else ONE), runs
+        )
+
+    def read(self, subject: Subject) -> tuple[StoredOutput, ...]:
+        return (self.stored[subject],)
+
+    def ran(self, *attempts: Act, control: Act = matched) -> tuple[Judged, Transcript]:
+        """Judge the scripted hosts directly, and write down what they did."""
+        self.attempts, self.control = list(attempts), control
+        recorder = Recorder(self)
+        direct = judge_all(self.record, [RELEASE], SIDES, WORK, recorder)
+        return direct, recorder.transcript(WORK)
+
+    def save(self, transcript: Transcript, name: str = "codex.json") -> Path:
+        path = self.folder / name
+        _ = path.write_bytes(encode(transcript))
+        return path
+
+    def publish(self, *transcripts: Path, out: Path | None = None, work: Work = WORK) -> int:
+        words = [word for each in transcripts for word in ("--transcript", str(each))]
+        job = ["--commit", work.commit.text, "--now", work.ran_at.text, "--run", work.run.url]
+        place = ["--record", str(self.checkout), "--out", str(out or self.out)]
+        return main(["publish", *place, *job, *words], fetch=no_fetch, clock=no_clock)
+
+
+def tree(folder: Path) -> dict[str, bytes]:
+    """Every file, also a hidden one that a stopped write would leave."""
+    return {
+        path.relative_to(folder).as_posix(): path.read_bytes()
+        for path in folder.rglob("*")
+        if path.is_file()
+    }
+
+
+@pytest.fixture
+def stage(tmp_path: Path) -> Stage:
+    return Stage(tmp_path, CONFIRMED)
+
+
+REPORTS = f"v1/reports/{WORK.run.url.rpartition('/')[2]}/20270101T000000Z/codex"
+
+
+def encoded(direct: Judged, transcript: Transcript) -> dict[str, bytes]:
+    """The files that the direct result stands for, apart from the command."""
+    ran = [
+        each for tried in transcript.tried for each in tried.answers if isinstance(each, HostRan)
+    ]
+    return {
+        "v1/record.json": dumps(encode_record(direct.record)),
+        **{str(each.path): dumps(encode_output(each)) for each in direct.recorded.outputs},
+        **{
+            f"{REPORTS}/{at:02}-{each.report.version}.json": each.document
+            for at, each in enumerate(ran, 1)
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("attempts", "control", "outcome", "reports"),
+    [
+        ([matched], matched, "CONFIRMED", 1),
+        ([differed, differed], matched, "REGRESSED", 3),
+        ([differed, matched], matched, "UNSTABLE", 3),
+        ([hung], matched, "INCONCLUSIVE", 1),
+        ([differed], differed, "WITHHELD", 2),
+    ],
+    ids=["matched", "regressed", "unstable", "hung", "withheld"],
+)
+def test_publish_writes_what_the_direct_result_encodes(  # noqa: PLR0913 - one table.
+    attempts: Sequence[Act],
+    control: Act,
+    outcome: str,
+    reports: int,
+    stage: Stage,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Each run keeps its report, also one that ends withheld, inconclusive, or as a control."""
+    direct, transcript = stage.ran(*attempts, control=control)
+    before = tree(stage.checkout)
+    assert stage.publish(stage.save(transcript)) == 0
+    wanted = encoded(direct, transcript)
+    assert tree(stage.out) == wanted
+    assert sum(name.startswith(REPORTS) for name in wanted) == reports
+    assert tree(stage.checkout) == before
+    printed = capsys.readouterr()
+    assert printed.err == f"drift: outcome=PUBLISHED sequence 8, {len(wanted)} files written\n"
+    output = obj(load(printed.out.encode(), "output"), "output")
+    assert output["outcome"] == "PUBLISHED"
+    assert output["sequence"] == 8
+    assert set(map(str, array(output["written"], "written"))) == set(wanted)
+    (host,) = array(output["hosts"], "hosts")
+    (candidate,) = array(obj(host, "host")["candidates"], "candidates")
+    assert obj(candidate, "candidate")["version"] == NEW.text
+    cases = [obj(each, "case") for each in array(obj(candidate, "c")["cases"], "cases")]
+    assert [each["case"] for each in cases] == [side.case for side in SIDES]
+    assert {str(obj(each["outcome"], "outcome")["type"]) for each in cases} == {outcome}
+
+
+def test_publish_into_the_checkout_adds_to_it(stage: Stage) -> None:
+    direct, transcript = stage.ran(differed, differed)
+    before = tree(stage.checkout)
+    assert stage.publish(stage.save(transcript), out=stage.checkout) == 0
+    assert tree(stage.checkout) == before | encoded(direct, transcript)
+
+
+def test_the_same_transcript_again_changes_nothing(
+    stage: Stage, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An inconclusive case is still open, so the walk asks for the same report again."""
+    path = stage.save(stage.ran(hung)[1])
+    assert stage.publish(path, out=stage.checkout) == 0
+    before = tree(stage.checkout)
+    _ = capsys.readouterr()
+    assert stage.publish(path, out=stage.checkout) == 0
+    printed = capsys.readouterr()
+    assert printed.err == "drift: outcome=UNCHANGED sequence 8, 0 files written\n"
+    output = obj(load(printed.out.encode(), "output"), "output")
+    assert (output["outcome"], output["written"]) == ("UNCHANGED", [])
+    (host,) = array(output["hosts"], "hosts")
+    (candidate,) = array(obj(host, "host")["candidates"], "candidates")
+    assert candidate == {"version": NEW.text, "cases": []}
+    assert tree(stage.checkout) == before
+    assert stage.publish(path) == 0
+    assert not stage.out.exists()
+
+
+def test_a_transcript_that_the_record_settled_rejects(
+    stage: Stage, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = stage.save(stage.ran(matched)[1])
+    assert stage.publish(path, out=stage.checkout) == 0
+    before = tree(stage.checkout)
+    assert stage.publish(path, out=stage.checkout) == 1
+    assert "outcome=ANSWER_NOT_ASKED" in capsys.readouterr().err
+    assert tree(stage.checkout) == before
+
+
+def test_an_output_is_never_rewritten(stage: Stage, capsys: pytest.CaptureFixture[str]) -> None:
+    direct, transcript = stage.ran(matched)
+    path = stage.save(transcript)
+    wanted = encoded(direct, transcript)
+    for name in sorted(wanted.keys() - {"v1/record.json"}):
+        stage.put(name, b"{}\n")
+        before = tree(stage.checkout)
+        for out in (stage.checkout, stage.out):
+            assert stage.publish(path, out=out) == 1
+            printed = capsys.readouterr()
+            assert printed.out == ""
+            assert printed.err.startswith("drift: outcome=OUTPUT_CHANGED ")
+        assert tree(stage.checkout) == before
+        assert not stage.out.exists()
+        stage.put(name, wanted[name])
+    assert stage.publish(path) == 0
+    assert list(tree(stage.out)) == ["v1/record.json"]
+
+
+def stop_after(moves: int) -> Callable[[Path, Path], Path]:
+    """Let some files move into their place, and then the disk is full."""
+    left, real = [None] * moves, Path.replace
+
+    def replace(source: Path, target: Path) -> Path:
+        if not left:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        left.pop()
+        return real(source, target)
+
+    return replace
+
+
+@pytest.mark.parametrize("apart", [False, True], ids=["into the checkout", "into another"])
+def test_the_same_command_finishes_what_a_stop_left(
+    stage: Stage, monkeypatch: pytest.MonkeyPatch, *, apart: bool
+) -> None:
+    """At each stop, no row is there without its output, and nothing has to be removed by hand."""
+    direct, transcript = stage.ran(differed, differed)
+    path, wanted = stage.save(transcript), encoded(direct, transcript)
+    before = tree(stage.checkout)
+    for moves in range(len(wanted)):
+        out = stage.folder / f"out-{moves}" if apart else stage.checkout
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "replace", stop_after(moves))
+            assert stage.publish(path, out=out) == 2
+        found = tree(out)
+        assert found.get("v1/record.json") == (None if apart else before["v1/record.json"])
+        assert len(found.keys() & (wanted.keys() - before.keys())) == moves
+        assert stage.publish(path, out=out) == 0
+        assert tree(out) == (wanted if apart else before | wanted)
+        if not apart:
+            shutil.rmtree(stage.checkout)
+            for name, data in before.items():
+                stage.put(name, data)
+
+
+def without_last(transcript: Transcript) -> Transcript:
+    (tried,) = transcript.tried
+    return replace(transcript, tried=(replace(tried, answers=tried.answers[:-1]),))
+
+
+def with_another(transcript: Transcript) -> Transcript:
+    (tried,) = transcript.tried
+    return replace(transcript, tried=(replace(tried, answers=(*tried.answers, tried.answers[0])),))
+
+
+def swapped(transcript: Transcript) -> Transcript:
+    (tried,) = transcript.tried
+    *others, control, repeat = tried.answers
+    return replace(transcript, tried=(replace(tried, answers=(*others, repeat, control)),))
+
+
+def other_digest(transcript: Transcript) -> Transcript:
+    (tried,) = transcript.tried
+    candidate = replace(tried.candidate, artifact=files(ONE, TWO))
+    return replace(transcript, tried=(replace(tried, candidate=candidate),))
+
+
+def other_commit(transcript: Transcript) -> Transcript:
+    return replace(transcript, job=replace(WORK, commit=Commit("3" * 40)))
+
+
+type Damage = Callable[[Path], None]
+
+
+def cut(path: Path) -> None:
+    _ = path.write_bytes(path.read_bytes()[:-20])
+
+
+def grow(path: Path) -> None:
+    _ = path.write_bytes(path.read_bytes() + b" " * MOST_BYTES)
+
+
+def link(path: Path) -> None:
+    real = path.rename(path.with_suffix(".real"))
+    path.symlink_to(real)
+
+
+def changed(field: str, value: Json) -> Damage:
+    def damage(path: Path) -> None:
+        raw = obj(load(path.read_bytes(), "transcript"), "transcript")
+        _ = path.write_bytes(dumps({**raw, field: value}))
+
+    return damage
+
+
+def keep(path: Path) -> None:
+    assert path.is_file()
+
+
+@pytest.mark.parametrize(
+    ("change", "damage", "expected"),
+    [
+        (without_last, keep, "ANSWER_MISSING"),
+        (with_another, keep, "ANSWER_NOT_ASKED"),
+        (swapped, keep, "ANSWER_OUT_OF_ORDER"),
+        (other_digest, keep, "WRONG_REPORT"),
+        (other_commit, keep, "WRONG_JOB"),
+        (None, cut, "INVALID_JSON"),
+        (None, grow, "TRANSCRIPT_TOO_LARGE"),
+        (None, link, "TRANSCRIPT_NOT_A_FILE"),
+        (None, changed("host", "claude"), "WRONG_HOST"),
+        (None, changed("outcome", "CONFIRMED"), "UNKNOWN_FIELD"),
+        (None, changed("rows", []), "UNKNOWN_FIELD"),
+        (None, changed("host", "x\n::error::"), "INVALID_SHAPE"),
+    ],
+)
+def test_one_bad_transcript_writes_nothing(
+    change: Callable[[Transcript], Transcript] | None,
+    damage: Damage,
+    expected: str,
+    stage: Stage,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Also not the files of a good transcript before it."""
+    _, transcript = stage.ran(differed, differed)
+    good = stage.save(Transcript(LiveHost.CLAUDE, WORK, ()), "claude.json")
+    path = stage.save(transcript if change is None else change(transcript))
+    damage(path)
+    before = tree(stage.folder)
+    for out in (stage.out, stage.checkout):
+        assert stage.publish(good, path, out=out) == 1
+        printed = capsys.readouterr()
+        assert printed.out == ""
+        assert printed.err.startswith(f"drift: outcome={expected} {path}: ")
+        assert printed.err.count("\n") == 1
+    assert tree(stage.folder) == before
+    assert not stage.out.exists()
+
+
+def test_a_host_has_one_transcript(stage: Stage, capsys: pytest.CaptureFixture[str]) -> None:
+    path = stage.save(stage.ran(hung)[1])
+    assert stage.publish(path, path) == 1
+    assert "outcome=HOST_REPEATED" in capsys.readouterr().err
+    assert not stage.out.exists()
+
+
+def test_publish_needs_the_record_of_the_branch(
+    stage: Stage, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = stage.save(stage.ran(matched)[1])
+    record = stage.checkout / "v1/record.json"
+    _ = record.write_bytes(b"{}")
+    assert stage.publish(path) == 2
+    assert "outcome=SCHEMA_VERSION" in capsys.readouterr().err
+    record.unlink()
+    assert stage.publish(path) == 2
+    assert capsys.readouterr() == ("", f"drift: outcome=RECORD_MISSING {record} is not there\n")
+    assert not stage.out.exists()
+
+
+def test_a_wrong_place_is_an_error_of_the_caller(
+    stage: Stage, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = stage.save(stage.ran(matched)[1])
+    stage.out.mkdir()
+    old = stage.out / "old"
+    _ = old.write_bytes(b"")
+    assert stage.publish(path) == 2
+    assert "outcome=OUT_NOT_EMPTY" in capsys.readouterr().err
+    old.unlink()
+    old.symlink_to(path)
+    assert stage.publish(path) == 2
+    assert "outcome=OUT_NOT_EMPTY" in capsys.readouterr().err
+    old.unlink()
+    assert stage.publish(stage.folder / "none") == 2
+    assert "outcome=TRANSCRIPT_MISSING" in capsys.readouterr().err
+    assert stage.publish(path, out=path) == 2
+    assert "outcome=OUT_NOT_EMPTY" in capsys.readouterr().err
+    assert stage.publish(path, out=stage.folder / "no/such/out") == 2
+    assert "outcome=OUT_UNWRITABLE" in capsys.readouterr().err
+    assert tree(stage.out) == {}
+    assert stage.publish(path) == 0
