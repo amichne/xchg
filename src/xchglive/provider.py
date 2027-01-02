@@ -8,17 +8,18 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, StrEnum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Lock, Thread
 from typing import TYPE_CHECKING, Self, override
 
 from xchg.hostrecord import Provider
 from xchg.jsonvalue import Rejected, array, load, obj, text
-from xchglive.livecase import ShellCall, TextAnswer
+from xchglive.livecase import WRITTEN_FILE, FileWrite, ShellCall, TextAnswer
 
 if TYPE_CHECKING:
     from email.message import Message
+    from pathlib import Path
     from types import TracebackType
 
     from xchg.jsonvalue import Json, JsonObject
@@ -51,6 +52,39 @@ def shell_of(provider: Provider) -> str:
             return "Bash"
 
 
+class Writer(StrEnum):
+    """The tool of each host that makes a file."""
+
+    CLAUDE = "Write"
+    CODEX = "apply_patch"
+    COPILOT = "create"
+    PI = "write"
+
+
+def writers_of(provider: Provider) -> tuple[Writer, ...]:
+    """The tools of the hosts that speak to this provider. A host offers only its own."""
+    match provider:
+        case Provider.RESPONSES:
+            return (Writer.CODEX,)
+        case Provider.CHAT_COMPLETIONS:
+            return (Writer.COPILOT, Writer.PI)
+        case Provider.MESSAGES:
+            return (Writer.CLAUDE,)
+
+
+def _write(call: CallWriter) -> str:
+    """What the model sends to the tool: a patch as plain text, or an object as JSON."""
+    match call.tool:
+        case Writer.CLAUDE:
+            return json.dumps({"file_path": call.path, "content": MODEL_TEXT})
+        case Writer.CODEX:
+            return f"*** Begin Patch\n*** Add File: {call.path}\n+{MODEL_TEXT}\n*** End Patch\n"
+        case Writer.COPILOT:
+            return json.dumps({"path": call.path, "file_text": MODEL_TEXT})
+        case Writer.PI:
+            return json.dumps({"path": call.path, "content": MODEL_TEXT})
+
+
 def _shell_arguments(provider: Provider, command: str) -> JsonObject:
     match provider:
         case Provider.RESPONSES:
@@ -76,7 +110,8 @@ class ToolResult:
 @dataclass(frozen=True, slots=True)
 class Request:
     model: str
-    offers_shell: bool
+    offers: frozenset[str]
+    """The names of the tools that the model may call."""
     result: NoResult | ToolResult
 
 
@@ -90,7 +125,17 @@ class CallShell:
     command: str
 
 
-type Turn = Say | CallShell
+@dataclass(frozen=True, slots=True)
+class CallWriter:
+    tool: Writer
+    path: str
+
+
+type Turn = Say | CallShell | CallWriter
+
+
+_OUTPUTS = ("function_call_output", "custom_tool_call_output")
+"""Codex sends the second one for a tool that takes plain text, as `apply_patch`."""
 
 
 def parse_request(dialect: Provider, data: bytes) -> Request:
@@ -100,7 +145,7 @@ def parse_request(dialect: Provider, data: bytes) -> Request:
         case Provider.RESPONSES:
             offered = [tool.get("name") for tool in tools]
             items = [obj(item, "input[]") for item in array(raw.get("input"), "input")]
-            results = [i.get("output") for i in items if i.get("type") == "function_call_output"]
+            results = [i.get("output") for i in items if i.get("type") in _OUTPUTS]
         case Provider.CHAT_COMPLETIONS:
             offered = [obj(tool.get("function", {}), "function").get("name") for tool in tools]
             results = [m.get("content") for m in _messages(raw) if m.get("role") == "tool"]
@@ -113,7 +158,8 @@ def parse_request(dialect: Provider, data: bytes) -> Request:
                 if isinstance(block, dict) and block.get("type") == "tool_result"
             ]
     result = ToolResult(_said(results[0])) if results else NoResult()
-    return Request(text(raw.get("model"), "model"), shell_of(dialect) in offered, result)
+    offers = frozenset(name for name in offered if isinstance(name, str))
+    return Request(text(raw.get("model"), "model"), offers, result)
 
 
 def _said(content: Json) -> str:
@@ -135,12 +181,16 @@ def _blocks(content: Json) -> list[Json]:
     return content if isinstance(content, list) else []
 
 
-def turn(session: Session, request: Request) -> Turn:
+def turn(dialect: Provider, session: Session, work: Path, request: Request) -> Turn:
     """Ask for the tool until its result is there. A side request without tools gets the text."""
+    waits = request.result == NoResult()
+    writer = next((tool for tool in writers_of(dialect) if tool in request.offers), None)
     match session:
-        case ShellCall(command) if request.offers_shell and request.result == NoResult():
+        case ShellCall(command) if waits and shell_of(dialect) in request.offers:
             return CallShell(command)
-        case ShellCall() | TextAnswer():
+        case FileWrite() if waits and writer is not None:
+            return CallWriter(writer, str(work / WRITTEN_FILE))
+        case ShellCall() | FileWrite() | TextAnswer():
             return Say(MODEL_TEXT)
 
 
@@ -187,6 +237,15 @@ def _responses(answer: Turn) -> list[JsonObject]:
                 "arguments": _arguments(Provider.RESPONSES, command),
                 "status": "completed",
             }
+        case CallWriter(tool):
+            item = {
+                "type": "custom_tool_call",
+                "id": "ctc_0",
+                "call_id": _CALL,
+                "name": tool,
+                "input": _write(answer),
+                "status": "completed",
+            }
     opened: JsonObject = {
         "id": "resp_0",
         "object": "response",
@@ -209,6 +268,12 @@ def _responses(answer: Turn) -> list[JsonObject]:
     ]
 
 
+def _chat_call(name: str, arguments: str) -> JsonObject:
+    function: JsonObject = {"name": name, "arguments": arguments}
+    call: JsonObject = {"index": 0, "id": _CALL, "type": "function", "function": function}
+    return {"role": "assistant", "content": None, "tool_calls": [call]}
+
+
 def _chat(model: str, answer: Turn) -> list[JsonObject]:
     delta: JsonObject
     match answer:
@@ -217,12 +282,10 @@ def _chat(model: str, answer: Turn) -> list[JsonObject]:
             reason = "stop"
         case CallShell(command):
             dialect = Provider.CHAT_COMPLETIONS
-            function: JsonObject = {
-                "name": shell_of(dialect),
-                "arguments": _arguments(dialect, command),
-            }
-            call: JsonObject = {"index": 0, "id": _CALL, "type": "function", "function": function}
-            delta = {"role": "assistant", "content": None, "tool_calls": [call]}
+            delta = _chat_call(shell_of(dialect), _arguments(dialect, command))
+            reason = "tool_calls"
+        case CallWriter(tool):
+            delta = _chat_call(tool, _write(answer))
             reason = "tool_calls"
     head: JsonObject = {
         "id": "chatcmpl-0",
@@ -252,6 +315,10 @@ def _anthropic(model: str, answer: Turn) -> list[JsonObject]:
                 "type": "input_json_delta",
                 "partial_json": _arguments(dialect, command),
             }
+            reason = "tool_use"
+        case CallWriter(tool):
+            block = {"type": "tool_use", "id": "toolu_0", "name": tool, "input": {}}
+            delta = {"type": "input_json_delta", "partial_json": _write(answer)}
             reason = "tool_use"
     message: JsonObject = {
         "id": "msg_0",
@@ -349,9 +416,10 @@ def _only_the_key(headers: Message) -> bool:
 class FakeProvider:
     """The server of one session, as a context manager."""
 
-    def __init__(self, dialect: Provider, session: Session) -> None:
+    def __init__(self, dialect: Provider, session: Session, work: Path) -> None:
         self.dialect = dialect
         self.session = session
+        self.work = work
         self._lock = Lock()
         self._progress = Progress.NOT_ASKED
         self._call: Call = NotCalled()
@@ -373,7 +441,7 @@ class FakeProvider:
     def _follow(self, request: Request, answer: Turn) -> None:
         with self._lock:
             match self._call, answer, request.result:
-                case NotCalled(), CallShell(), _:
+                case NotCalled(), CallShell() | CallWriter(), _:
                     self._call = Called()
                 case Called(), _, ToolResult(said):
                     self._call = Answered(said)
@@ -397,11 +465,11 @@ class FakeProvider:
         except Rejected as error:
             return _error(400, error.message)
         match self.session:
-            case ShellCall() if request.result == NoResult():
+            case ShellCall() | FileWrite() if request.result == NoResult():
                 self.reach(Progress.STARTED)
-            case ShellCall() | TextAnswer():
+            case ShellCall() | FileWrite() | TextAnswer():
                 self.reach(Progress.FINISHED)
-        answer = turn(self.session, request)
+        answer = turn(self.dialect, self.session, self.work, request)
         self._follow(request, answer)
         body = frame(self.dialect, request.model, answer)
         return Reply(200, "text/event-stream", body)

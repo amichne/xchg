@@ -6,6 +6,7 @@ plugin comes from the real binaries alone, in `bin/live`.
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -24,6 +25,7 @@ from xchglive.driver import (
     Failed,
     ForeignKey,
     Outcome,
+    Ran,
     Refused,
     Setup,
     TimedOut,
@@ -42,12 +44,15 @@ from xchglive.install import (
     script_environment,
     select,
 )
-from xchglive.livecase import TextAnswer
+from xchglive.livecase import FileWrite, TextAnswer
+from xchglive.provider import KEY
 from xchglive.runhost import RUN_HOSTS, RunHost, UnrecordedHost
 from xchglive.version import EveryPin, Named
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from xchglive.livecase import Session
 
 VERSIONS = read_versions(ROOT / "conformance/live/versions.json")
 TREES = {
@@ -58,7 +63,13 @@ TREES = {
 }
 
 
-def outcome(host: RunHost, script: str | None, tmp_path: Path, seconds: float = 20) -> Outcome:
+def outcome(
+    host: RunHost,
+    script: str | None,
+    tmp_path: Path,
+    seconds: float = 20,
+    session: Session | None = None,
+) -> Outcome:
     hosts, scratch = tmp_path / "hosts", tmp_path / "scratch"
     scratch.mkdir()
     binary = hosts / "node_modules/.bin" / host.value
@@ -72,7 +83,11 @@ def outcome(host: RunHost, script: str | None, tmp_path: Path, seconds: float = 
         binary.chmod(0o755)
     setup = Setup(scratch, "/usr/bin:/bin", seconds)
     found = run_host(
-        driver_of(host), Release(VERSIONS[host], hosts), setup, TREES[host], TextAnswer()
+        driver_of(host),
+        Release(VERSIONS[host], hosts),
+        setup,
+        TREES[host],
+        session or TextAnswer(),
     )
     assert list(scratch.iterdir()) == []
     return found
@@ -296,6 +311,22 @@ def test_a_foreign_key_outranks_the_outcome_of_the_command_that_sent_it(tmp_path
         "headers={'x-api-key': 'another'}))\""
     )
     assert outcome(LiveHost.CLAUDE, script, tmp_path) == ForeignKey()
+
+
+@pytest.mark.parametrize(("make", "expected"), [("", Failed), ("touch written.txt; ", Ran)])
+def test_a_file_tool_that_made_no_file_is_no_observation(
+    make: str, expected: type[Failed | Ran], tmp_path: Path
+) -> None:
+    """The host sends the result of the tool, and it names an error that only the model reads."""
+    result = {"type": "tool_result", "tool_use_id": "toolu_0", "content": "refused"}
+    body = {"model": "m", "messages": [{"role": "user", "content": [result]}]}
+    _ = (tmp_path / "ask.py").write_text(
+        "import os, urllib.request as r\n"
+        "url = os.environ['ANTHROPIC_BASE_URL'] + '/v1/messages'\n"
+        f"r.urlopen(r.Request(url, {json.dumps(body).encode()!r}, {{'x-api-key': {KEY!r}}}))\n"
+    )
+    script = f'[ "$1" = plugin ] && exit 0\n{make}exec "{sys.executable}" "{tmp_path}/ask.py"'
+    assert isinstance(outcome(LiveHost.CLAUDE, script, tmp_path, session=FileWrite()), expected)
 
 
 def test_pi_runs_in_the_mode_that_reports_a_failed_answer() -> None:

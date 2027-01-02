@@ -126,14 +126,14 @@ def test_a_case_stays_a_file_for_its_stated_reason(name: str) -> None:
 LIVE = load_cases(Directory(ROOT / "conformance/live"))
 
 
-def test_the_live_cases_run_bindings_and_one_case_runs_a_file() -> None:
-    """What the hosts run in the live cases comes from the same kinds as before, by bytes."""
+def test_the_live_cases_run_bindings_and_a_file_that_xchg_would_write_in_another_way() -> None:
+    """Each `Edit|Write` and `^apply_patch$` is a spelling that xchg reads and does not write."""
     found = {
         case.name: set(kinds(only(HOSTS[case.origin].ingest(case.input.path))).values())
         for case in LIVE
     }
     files = {name for name, held in found.items() if held == {FILE}}
-    assert files == {"copilot-basic"}
+    assert files == {"copilot-basic", "claude-file-edit", "codex-file-edit"}
     assert all(held == {BINDINGS} for name, held in found.items() if name not in files)
 
 

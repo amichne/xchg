@@ -2118,6 +2118,11 @@ statements, and no test here can prove them:
 - Copilot, `preToolUse`: the matcher must match the whole runtime name, so `bash` leaves out
   `powershell`.
 
+The live cases `claude-file-edit` and `codex-file-edit` ran on 2027-01-02. When the model made a file,
+the written matcher started the hook on each of the three hosts, and the one for `Bash` did not. The same
+hooks ran on Pi, which has no matcher. On Codex, `Edit|Write` and `^apply_patch$` both started it. These
+runs do not show which other tools a matcher starts for, so they change no coverage.
+
 Each row of an event has a `payload`, which states what the host sends to a hook under that
 spelling. A row without it, or with another value, rejects. It rests on the vendor's page even
 where the name rests on a file:
@@ -2499,8 +2504,8 @@ and the finding says so.
 
 When one side has only `Measured`, the finding names the measured ways that it speaks of, and
 says that no run covers another exit code or too much output. Copilot differs from Claude and Codex in
-each measured way but a timeout, and from Pi only at a timeout. The live cases call only the shell tool,
-and the table takes their result for every tool. Each guard of these cases has a stated timeout. For a
+each measured way but a timeout, and from Pi only at a timeout. The tool-hook cases behind it call only
+the shell tool, and the table takes their result for every tool. Each guard of these cases has a stated timeout. For a
 binding without one, the default of each host decides, and no run compared the defaults.
 
 Nothing is reported in two cases: the source and the target are the same side, which is one program, or
@@ -3574,7 +3579,9 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 | Case | Origin | Targets | What it proves |
 | --- | --- | --- | --- |
 | `claude-default-file` | Claude | Codex, Copilot, Pi | `hooks/hooks.json` beside a `plugin.json` runs on all four |
+| `claude-file-edit` | Claude | Codex, Copilot, Pi | a hook before `Edit\|Write` runs when the model makes a file, and one before `Bash` does not |
 | `codex-default-file` | Codex | Claude, Copilot, Pi | `hooks/hooks.json` runs on Codex when the manifest names no hook file, and on each target |
+| `codex-file-edit` | Codex | Claude, Copilot, Pi | the hooks before `^apply_patch$` and before `Edit\|Write` both run when the model makes a file, and one before `Bash` does not |
 | `codex-own-file` | Codex | Claude, Copilot, Pi | the one file that the manifest names runs, and another stored file does not |
 | `codex-own-file-beside-default` | Codex | none, so no peer comparison | a file that the manifest names replaces `hooks/hooks.json` on Codex |
 | `codex-two-files` | Codex | Claude, Copilot, Pi | both files of a manifest list run on Codex, and their one document on each target runs each hook once. Pi has the hooks of both in one data file. Two hooks share `SessionStart`, and two share `PreToolUse` |
@@ -3606,8 +3613,8 @@ stands for its run on the host of the column:
 
 | Feature | The host | Claude | Codex | Copilot |
 | --- | --- | --- | --- | --- |
-| `HOOKS_DEFAULT_PLACE` | runs the file at its default place when the manifest names none | `claude-default-file`, `codex-default-file`, `codex-two-files` | `codex-default-file` | no case |
-| `HOOKS_DEFAULT_PLACE_NAMED` | runs the file at a default place once when the manifest names it | no case | `claude-default-file` | every case with Copilot |
+| `HOOKS_DEFAULT_PLACE` | runs the file at its default place when the manifest names none | `claude-default-file`, `claude-file-edit`, `codex-default-file`, `codex-file-edit`, `codex-two-files` | `codex-default-file`, `codex-file-edit` | no case |
+| `HOOKS_DEFAULT_PLACE_NAMED` | runs the file at a default place once when the manifest names it | no case | `claude-default-file`, `claude-file-edit` | every case with Copilot |
 | `HOOKS_DEFAULT_PLACE_REPLACED` | does not run the file at the default place when the manifest names another one | not a rule of Claude | `codex-own-file-beside-default` | no case |
 | `HOOKS_MANIFEST_FILE` | runs a file that only the manifest leads to | `codex-own-file`, each `copilot-*` case | `codex-own-file`, `codex-own-file-beside-default`, `codex-two-files`, each `copilot-*` case | no case |
 | `HOOKS_SNAKE_CASE_EVENTS` | runs an entry with the event name of its snake_case payloads, as `PreToolUse` | no second name | no second name | every case with Copilot |
@@ -3625,10 +3632,10 @@ hook ran, or an unexpected one did, every feature that `proves` lists for the ho
 Every host of a case must run at least one hook. Without that rule, a plugin that did not load would
 pass where the case expects nothing.
 
-The cases passed on 2027-01-01 on Linux, and `codex-two-files` and the five cases with Pi on 2027-01-02, with these
-versions from `conformance/live/versions.json`: Claude Code 2.1.358, Codex 0.180.0, Copilot CLI 1.0.129, and
-Pi 1.12.0. They also passed in a network namespace with only the loopback interface, so they need no account
-and no vendor.
+The cases passed on 2027-01-01 on Linux, and `codex-two-files`, the two `*-file-edit` cases, and each other case
+with Pi on 2027-01-02, with these versions from `conformance/live/versions.json`: Claude Code 2.1.358,
+Codex 0.180.0, Copilot CLI 1.0.129, and Pi 1.12.0. The cases with a `SHELL` session also passed in a
+network namespace with only the loopback interface, so they need no account and no vendor.
 
 The `live` workflow starts every command that runs code of a host through `src/sandbox.sh`, each in a
 sandbox of its own. The sandbox has only the loopback interface, so no host can reach a vendor. That
@@ -3782,8 +3789,12 @@ set, and the only finding was `DERIVED`. xchg now takes the file at the default 
 component and translates it, and the case has Claude as a target.
 
 **The model is fake.** `src/xchglive/provider.py` answers on `127.0.0.1` in the protocol of each host:
-Anthropic Messages, OpenAI Responses, or chat completions. It gives one text, or one call of the
-host's shell tool and then a text. A run counts only if the host went through the whole script.
+Anthropic Messages, OpenAI Responses, or chat completions. It gives one text, or one call of a
+tool of the host and then a text. A run counts only if the host went through the whole script.
+
+The tool is the shell, or the one that makes a file: `Write` on Claude, `apply_patch` on Codex,
+`create` on Copilot, and `write` on Pi. With a file, a run also counts only if the file is there after
+the session. So a host that refused the call cannot pass.
 
 **No credential reaches a host.** The environment of a run is built from nothing: a `PATH`, a new
 `HOME`, a made-up key, and the switches against updates and telemetry. Claude can find a login
@@ -3803,7 +3814,7 @@ This is what a live run does not show:
 - what a host does with the answer of a hook, apart from the tool-hook cases below;
 - why a hook is absent: one that the host starts and that fails before it writes its line counts as
   not run;
-- a file edit, a resumed session, or an event outside the model;
+- a change of a file that exists, a notebook edit, a resumed session, or an event outside the model;
 - a hook of a subagent: a camelCase payload of Copilot names no event, so its fields tell it, and no
   run has measured the fields of a subagent's stop;
 - Amp, which has no driver yet;
@@ -4471,6 +4482,7 @@ another file is always `UNVERIFIED`, and the live cases themselves have skills. 
 | claude | `"./hooks.json"` | `hooks.json` | Stop | `$CLAUDE_PLUGIN_ROOT` |
 | claude | `"./hooks/own.json"` | `hooks/own.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
 | claude | none | `hooks/hooks.json` | SessionStart, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
+| claude | none | `hooks/hooks.json` | SessionStart, PreToolUse, Stop | `${CLAUDE_PLUGIN_ROOT}` |
 | claude | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$CLAUDE_PLUGIN_ROOT` |
 | claude | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${CLAUDE_PLUGIN_ROOT}` |
 | codex | `"./hooks/own.json"` | `hooks/hooks.json`, `hooks/own.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
@@ -4479,13 +4491,17 @@ another file is always `UNVERIFIED`, and the live cases themselves have skills. 
 | codex | `["./hooks.json"]` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | codex | `["./hooks.json"]` | `hooks.json` | Stop | `$PLUGIN_ROOT` |
 | codex | `["./hooks/first.hooks.json", "./hooks/second.hooks.json"]` | `hooks/first.hooks.json`, `hooks/second.hooks.json` | SessionStart, PreToolUse, SessionStart, PreToolUse, Stop | `$PLUGIN_ROOT` |
+| codex | `["./hooks/hooks.json"]` | `hooks/hooks.json` | SessionStart, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 | codex | `["./hooks/hooks.json"]` | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
+| codex | none | `hooks/hooks.json` | SessionStart, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | codex | none | `hooks/hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, UserPromptSubmit, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 | copilot | `"./hooks.json"` | `hooks.json` | SessionStart, preToolUse | `$PLUGIN_ROOT` |
 | copilot | `"./hooks.json"` | `hooks.json` | preToolUse, Stop | `$PLUGIN_ROOT` |
+| copilot | `"./hooks.json"` | `hooks.json`, `hooks/hooks.json` | SessionStart, PreToolUse, Stop | `$PLUGIN_ROOT` |
+| copilot | `"./hooks.json"` | `hooks.json`, `hooks/hooks.json` | SessionStart, PreToolUse, Stop | `${PLUGIN_ROOT}` |
 
 The cases behind these rows also have parts that no run observes, such as a skill. A tree that lacks such a
 part can be `VALIDATED`, see the limits below.
