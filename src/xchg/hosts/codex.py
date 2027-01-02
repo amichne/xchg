@@ -420,7 +420,8 @@ _ORDER = (
 def _displayed(plugin: Plugin, entry: JsonObject) -> JsonObject:
     """The stated values by their Codex key. Codex shows the category of the entry."""
     stated = in_interface(plugin.presentation)
-    return {**stated, "category": entry["category"]} if "category" in stated else stated
+    category = _words(entry.get("category"))
+    return stated | {"category": category} if "category" in stated and category else stated
 
 
 def _stated_interface(build: Builder, plugin: Plugin, entry: JsonObject, kept: Json) -> Json:
@@ -428,7 +429,7 @@ def _stated_interface(build: Builder, plugin: Plugin, entry: JsonObject, kept: J
     displayed = _displayed(plugin, entry)
     if not displayed:
         return kept
-    lost = "The presentation of the IR states another value"
+    lost = "The presentation of the IR or the catalog entry states another value"
     if not isinstance(kept, dict):
         build.note(plugin.name, Code.DROPPED, "codex.manifest.interface", lost)
         return displayed

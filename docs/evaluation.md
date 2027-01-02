@@ -1758,8 +1758,8 @@ back. Every other value stays in the extension of its host:
 - the `displayName` of a Claude manifest when the entry has one too. Claude shows the one of the entry, so
   that one is in `presentation`, and another host has a `DROPPED` finding when the two differ.
 
-When a kept value of an extension contradicts the `presentation`, a `DROPPED` finding names the one that the
-host does not show. A kept value of a catalog entry wins, as it does on the host. Else `presentation` wins.
+When a kept value of an extension contradicts the `presentation`, a `DROPPED` finding names the value that the
+output loses, or the one of the `presentation` that the host does not show. A kept value of a catalog entry wins, as it does on the host. Else `presentation` wins.
 
 A `REMOTE` plugin has no `presentation`, because xchg writes it as its host states it. Its category or name
 stays in the extension of that host.

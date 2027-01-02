@@ -470,7 +470,11 @@ def _manifest(
             manifest.update(without(hooks.manifest, set(manifest)))
         case NoManifest() if not withheld:
             entry.update(servers)
-            entry.update(_display_name(build, plugin, entry))
+            name = _display_name(build, plugin, entry)
+            if name.keys() & entry.keys():
+                detail = "The presentation of the IR states a name, and this is none"
+                build.note(plugin.name, Code.DROPPED, f"claude.entry.{DISPLAY_NAME}", detail)
+            entry.update(name)
             return before
         case NoManifest():
             default = claudehooks.read(before, entry).default

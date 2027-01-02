@@ -263,6 +263,7 @@ def test_the_name_in_the_entry_of_claude_wins_as_it_does_on_the_host(
         ({"manifestless": True, "entry": {"displayName": "Old"}}, "presentation.displayName"),
         ({"entry": {"displayName": "Old"}}, "presentation.displayName"),
         ({"manifest": {"displayName": "Old"}}, "claude.manifest.displayName"),
+        ({"manifestless": True, "entry": {"displayName": 5}}, "claude.entry.displayName"),
     ],
 )
 def test_a_kept_claude_name_that_the_ir_contradicts_is_reported(
@@ -314,6 +315,13 @@ def test_a_kept_category_that_the_ir_contradicts_is_reported(tmp_path: Path) -> 
     result = projected("claude", tmp_path, kit(Presentation(category="New"), kept))
     assert entry(result, "claude")["category"] == "Kept"
     assert noted(result) == {"presentation.category": "DROPPED"}
+
+
+def test_codex_gets_the_category_of_the_ir_when_the_kept_one_is_no_text(tmp_path: Path) -> None:
+    kept: JsonObject = {"codex": {"entry": {"category": None}}}
+    result = projected("codex", tmp_path, kit(Presentation(category="New"), kept))
+    shown = obj(document(result, MANIFEST["codex"])["interface"], "interface")
+    assert shown["category"] == "New"
 
 
 def test_the_document_states_each_value_once() -> None:
