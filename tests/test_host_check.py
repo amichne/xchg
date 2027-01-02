@@ -7,9 +7,10 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from itertools import product
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Never
 
 import pytest
 from support import ROOT, tree
@@ -17,7 +18,7 @@ from support import ROOT, tree
 from xchg.cli import main
 from xchg.discovery import HostName
 from xchg.hookbinding import Event
-from xchg.hostcheck import Bundled, Invalid, Loaded, Missing, Need, bundled, read
+from xchg.hostcheck import Bundled, Invalid, Loaded, Missing, Need, Newest, bundled, read
 from xchg.hostrecord import (
     ActionsRun,
     Basis,
@@ -53,11 +54,16 @@ from xchg.hostverdictjson import (
     StatedVerdict,
     decode_verdict,
 )
-from xchg.jsonvalue import JsonObject, dumps, load
+from xchg.https import Fetched, Unreachable
+from xchg.jsonvalue import JsonObject, array, dumps, load, obj
+from xchg.publishedrecord import Library, NoCache
 from xchglive.install import read_versions
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+    from xchg.hostcheck import RecordSource
+    from xchg.https import Etag, NoEtag
 
 LIVE = ROOT / "conformance/live"
 PINS = read_versions(LIVE / "versions.json")
@@ -144,11 +150,11 @@ class Cli:
     out: Path
 
     def convert(
-        self, source: Path, target: str, *options: str, record: Bundled, origin: str = "claude"
+        self, source: Path, target: str, *options: str, record: RecordSource, origin: str = "claude"
     ) -> Outcome:
         return self._run(["convert", "--from", origin], source, target, options, record)
 
-    def project(self, source: Path, target: str, *options: str, record: Bundled) -> Outcome:
+    def project(self, source: Path, target: str, *options: str, record: RecordSource) -> Outcome:
         """Ingest a Claude tree into an IR file, and project that file."""
         assert main(["ingest", "--from", "claude", "--source", str(source)]) == 0
         document = self.out.with_suffix(".ir.json")
@@ -156,13 +162,18 @@ class Cli:
         return self._run(["project", "--ir", str(document)], source, target, options, record)
 
     def by(
-        self, command: str, source: Path, target: str, *options: str, record: Bundled
+        self, command: str, source: Path, target: str, *options: str, record: RecordSource
     ) -> Outcome:
         run = {"convert": self.convert, "project": self.project}[command]
         return run(source, target, *options, record=record)
 
     def _run(
-        self, start: list[str], source: Path, target: str, options: Iterable[str], record: Bundled
+        self,
+        start: list[str],
+        source: Path,
+        target: str,
+        options: Iterable[str],
+        record: RecordSource,
     ) -> Outcome:
         places = ("--to", target, "--source", str(source), "--out", str(self.out))
         code = main([*start, *places, *options], lambda: record)
@@ -459,7 +470,8 @@ def watch(event, args):
 sys.addaudithook(watch)
 sys.path.insert(0, sys.argv[1])
 from xchg.cli import main
-code = main(sys.argv[3:])
+from xchg.hostcheck import bundled
+code = main(sys.argv[3:], bundled)
 with open(sys.argv[2], "w") as stream:
     json.dump(seen, stream)
 raise SystemExit(code)
@@ -499,8 +511,12 @@ def test_without_the_option_nothing_reads_the_record(tmp_path: Path) -> None:
     assert opened == {str(LIVE / "record.json"), str(LIVE / "bases.json")}
 
     assert list(plain) == ["type", "from", "to", "plugins", "files", "out", "findings"]
-    assert list(asked) == [*plain, "hosts"]
-    assert {**asked, "out": plain["out"]} == {**plain, "hosts": asked["hosts"]}
+    assert list(asked) == [*plain, "hosts", "hostRecord"]
+    assert {**asked, "out": plain["out"]} == {
+        **plain,
+        "hosts": asked["hosts"],
+        "hostRecord": asked["hostRecord"],
+    }
     assert tree(tmp_path / "plain") == tree(tmp_path / "asked")
 
 
@@ -525,3 +541,36 @@ def test_without_the_option_no_command_asks_for_a_record(
         "project": ("--ir", str(document), *target),
     }
     assert main([command, "--source", str(cli.out), *options[command]], record) == 0
+
+
+@BOTH_COMMANDS
+def test_the_published_record_decides_and_its_copy_answers_offline(
+    command: str, cli: Cli, tmp_path: Path
+) -> None:
+    """The bundled record is empty, so each verdict here comes from the published one."""
+    source = hooks_only(tmp_path)
+    published = recorded(tmp_path / "published", LiveHost.CODEX, LOST).folder / "record.json"
+    answers = iter([Fetched(published.read_bytes()), Unreachable("no name")])
+    times = iter([datetime(2027, 1, 3, tzinfo=UTC), datetime(2027, 1, 5, tzinfo=UTC)])
+    known = Newest(
+        bundled(), Library(tmp_path / "cache", lambda _: next(answers), lambda: next(times))
+    )
+    for origin, problems in (("PUBLISHED", []), ("CACHE", ["NOT_FETCHED"])):
+        result = cli.by(command, source, "codex", *pinned(LiveHost.CODEX), record=known)
+        assert (result.exit, result.json["code"]) == (1, "HOST_REGRESSED")
+        told = obj(result.json["hostRecord"], "hostRecord")
+        assert (told["from"], told["checkedAt"]) == (origin, "2027-01-03T00:00:00Z")
+        listed = [obj(each, "problem")["code"] for each in array(told["problems"], "problems")]
+        assert listed == problems
+        assert not cli.out.exists()
+
+
+@pytest.mark.parametrize("target", ["amp", "pi"])
+def test_a_host_without_a_driver_needs_no_request(target: str, cli: Cli) -> None:
+    def fetch(_: Etag | NoEtag) -> Never:
+        pytest.fail("no record has a row of this host")
+
+    known = Newest(bundled(), Library(NoCache(), fetch, lambda: datetime(2027, 1, 3, tzinfo=UTC)))
+    options = ("--host-version", f"{target}=1.0.0")
+    result = cli.convert(LIVE / CASE / "input", target, *options, record=known)
+    assert obj(result.json["hostRecord"], "hostRecord")["from"] == "BUNDLED"

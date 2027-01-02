@@ -33,6 +33,9 @@ bin/xchg convert --from claude --to codex --source ./market --out ./market-codex
 | `REGRESSED` | A run on this version failed. | Nothing is written. |
 
 Runs cover hooks only, so a tree with a skill or an agent is never `VALIDATED`.
+xchg gets the record of these runs from GitHub at most once a day, or once an hour for a version that it does not
+know. Without a network it takes the last copy, and the next command tries again. `hostRecord` in the output says which record answered and how old it is.
+
 The record has no runs yet. Each version is `UNVERIFIED` today, and `--require-validated` always refuses.
 
 ## Skills
