@@ -20,16 +20,14 @@ function host() {
 
 const document = (name) => readFileSync(new URL(name, DOCUMENTS));
 
-for (const name of ["valid/mcp-only.json"]) {
-  test(`the factory registers nothing for ${name}, which has no hook and no instruction`, async (t) => {
-    const data = document(name);
-    const { root, module } = await installed(t, { "plugin.json": data });
-    const { uses, pi } = host();
-    assert.equal(module.default(pi), undefined);
-    assert.deepEqual(uses, []);
-    assert.equal(module.read(data).value.root.href, pathToFileURL(`${root}/`).href);
-  });
-}
+test("the factory starts no server, and asks only for the start of a session", async (t) => {
+  const data = document("valid/mcp-only.json");
+  const { root, module } = await installed(t, { "plugin.json": data });
+  const { uses, pi } = host();
+  assert.equal(module.default(pi), undefined);
+  assert.deepEqual(uses, ["get on"]);
+  assert.equal(module.read(data).value.root.href, pathToFileURL(`${root}/`).href);
+});
 
 const only = (...names) => ({ sources: { type: "ONLY", names } });
 for (const [kind, fields, types] of [

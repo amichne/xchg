@@ -1,0 +1,201 @@
+{
+  "cases": [
+    {
+      "name": "a command on the path",
+      "server": {
+        "type": "STDIO",
+        "name": "index",
+        "command": "index-server",
+        "args": [],
+        "env": {}
+      },
+      "config": {
+        "command": "index-server",
+        "args": [],
+        "env": {
+          "XCHG_PLUGIN_ROOT": "<ROOT>",
+          "PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PROJECT_DIR": "<WORK>"
+        }
+      }
+    },
+    {
+      "name": "the directory of the plugin in each text of a process",
+      "server": {
+        "type": "STDIO",
+        "name": "index",
+        "command": "${XCHG_PLUGIN_ROOT}/bin/x",
+        "args": [
+          "--at=${XCHG_PLUGIN_ROOT}",
+          "${XCHG_PLUGIN_ROOT}:${XCHG_PLUGIN_ROOT}"
+        ],
+        "env": {
+          "DATA": "${XCHG_PLUGIN_ROOT}/data"
+        }
+      },
+      "config": {
+        "command": "<ROOT>/bin/x",
+        "args": [
+          "--at=<ROOT>",
+          "<ROOT>:<ROOT>"
+        ],
+        "env": {
+          "XCHG_PLUGIN_ROOT": "<ROOT>",
+          "PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PROJECT_DIR": "<WORK>",
+          "DATA": "<ROOT>/data"
+        }
+      }
+    },
+    {
+      "name": "no other spelling and no other variable of a process",
+      "server": {
+        "type": "STDIO",
+        "name": "index",
+        "command": "$XCHG_PLUGIN_ROOT/x",
+        "args": [
+          "${CLAUDE_PLUGIN_ROOT}",
+          "$HOME",
+          "!echo",
+          "a b",
+          ""
+        ],
+        "env": {}
+      },
+      "config": {
+        "command": "$XCHG_PLUGIN_ROOT/x",
+        "args": [
+          "${CLAUDE_PLUGIN_ROOT}",
+          "$HOME",
+          "!echo",
+          "a b",
+          ""
+        ],
+        "env": {
+          "XCHG_PLUGIN_ROOT": "<ROOT>",
+          "PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PROJECT_DIR": "<WORK>"
+        }
+      }
+    },
+    {
+      "name": "a value of a variable that Pi would run or expand",
+      "server": {
+        "type": "STDIO",
+        "name": "index",
+        "command": "index-server",
+        "args": [],
+        "env": {
+          "A": "!echo hi",
+          "B": "$HOME",
+          "C": "${HOME}",
+          "D": "a!$$b",
+          "E": "",
+          "F": "$!"
+        }
+      },
+      "config": {
+        "command": "index-server",
+        "args": [],
+        "env": {
+          "XCHG_PLUGIN_ROOT": "<ROOT>",
+          "PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PROJECT_DIR": "<WORK>",
+          "A": "$!echo hi",
+          "B": "$$HOME",
+          "C": "$${HOME}",
+          "D": "a!$$$$b",
+          "E": "",
+          "F": "$$!"
+        }
+      }
+    },
+    {
+      "name": "the directory of the plugin as the working directory",
+      "server": {
+        "type": "STDIO",
+        "name": "index",
+        "command": "index-server",
+        "args": [],
+        "env": {},
+        "cwd": {
+          "type": "PLUGIN_ROOT"
+        }
+      },
+      "config": {
+        "command": "index-server",
+        "args": [],
+        "env": {
+          "XCHG_PLUGIN_ROOT": "<ROOT>",
+          "PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PROJECT_DIR": "<WORK>"
+        },
+        "cwd": "<ROOT>"
+      }
+    },
+    {
+      "name": "a directory of the plugin as the working directory",
+      "server": {
+        "type": "STDIO",
+        "name": "index",
+        "command": "index-server",
+        "args": [],
+        "env": {},
+        "cwd": {
+          "type": "INSIDE",
+          "path": "servers/~a b"
+        }
+      },
+      "config": {
+        "command": "index-server",
+        "args": [],
+        "env": {
+          "XCHG_PLUGIN_ROOT": "<ROOT>",
+          "PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PLUGIN_ROOT": "<ROOT>",
+          "CLAUDE_PROJECT_DIR": "<WORK>"
+        },
+        "cwd": "<ROOT>/servers/~a b"
+      }
+    },
+    {
+      "name": "a URL as it stands",
+      "server": {
+        "type": "HTTP",
+        "name": "index",
+        "url": "https://example.com/$HOME?a=!b",
+        "headers": {}
+      },
+      "config": {
+        "url": "https://example.com/$HOME?a=!b",
+        "headers": {}
+      }
+    },
+    {
+      "name": "a value of a header that Pi would run or expand",
+      "server": {
+        "type": "HTTP",
+        "name": "index",
+        "url": "https://example.com/mcp",
+        "headers": {
+          "Authorization": "Bearer ${TOKEN}",
+          "X-Run": "!echo hi",
+          "X-Root": "${XCHG_PLUGIN_ROOT}"
+        }
+      },
+      "config": {
+        "url": "https://example.com/mcp",
+        "headers": {
+          "Authorization": "Bearer $${TOKEN}",
+          "X-Run": "$!echo hi",
+          "X-Root": "$${XCHG_PLUGIN_ROOT}"
+        }
+      }
+    }
+  ]
+}

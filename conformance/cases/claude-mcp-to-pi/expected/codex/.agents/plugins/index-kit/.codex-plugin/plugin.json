@@ -1,0 +1,16 @@
+{
+  "name": "index-kit",
+  "version": "1.0.0",
+  "description": "Search an index.",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Index Kit",
+    "shortDescription": "Search an index.",
+    "longDescription": "Search an index.",
+    "developerName": "Example",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive"
+    ]
+  }
+}

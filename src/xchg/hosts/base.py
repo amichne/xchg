@@ -391,6 +391,9 @@ class ServedHooks:
     """
 
     sources: tuple[SourceHooks, ...]
+    servers: Mapping[str, bytes]
+    """Each MCP file by its path, with the bytes of its author, because the extension starts the
+    servers too. An MCP component that is a directory is not here."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -976,13 +979,15 @@ class Builder:
         A file that the origin does not load rejects, so Pi never runs a hook that the origin does
         not run.
         """
+        servers = {mcp.path: files[mcp.path].data for mcp in plugin.of(Mcp) if mcp.path in files}
         match origin.hook_host:
             case NoHookFile():
-                return ServedHooks(tuple(bound))
+                return ServedHooks(tuple(bound), servers)
             case HookHost() as host:
                 if hook_components(plugin):
                     _admit_files(plugin, origin, files)
-                return ServedHooks(_sources(plugin, host, hook_components(plugin), bound, files))
+                sources = _sources(plugin, host, hook_components(plugin), bound, files)
+                return ServedHooks(sources, servers)
 
     def _documents(
         self, plugin: Plugin, bound: Sequence[SourceBindings]

@@ -1,4 +1,4 @@
-"""The two files by which Pi serves the hooks and the instructions of a plugin.
+"""The two files by which Pi serves the hooks, the instructions and the MCP servers of a plugin.
 
 `xchg/extension.mjs` has the same bytes in every package, and `xchg/plugin.json` beside it says what
 the plugin gives to a session. `piextension.py` owns the form of the second one. This module makes
@@ -13,12 +13,12 @@ from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from xchg import piextension
-from xchg.discovery import PI_DATA, PI_EXTENSION
+from xchg import mcpservers, piextension
+from xchg.discovery import PI_DATA, PI_EXTENSION, HostName
 from xchg.hookbinding import PreTool
 from xchg.hosts.base import PI, component_file
 from xchg.invocation import StatesNoSkill, stated_skill
-from xchg.ir import HookBindings, Instruction, some_bindings
+from xchg.ir import HookBindings, Instruction, Mcp, some_bindings
 from xchg.jsonvalue import IDENTITY, Rejected, load
 from xchg.paths import File, utf8
 from xchg.paths import PluginPath as Place
@@ -26,6 +26,8 @@ from xchg.piextension import (
     DOCUMENT,
     EntryName,
     InstructionRef,
+    McpFile,
+    McpServer,
     NamedBindings,
     PiExtension,
     PluginName,
@@ -59,6 +61,16 @@ class HooksOf:
 
 
 @dataclass(frozen=True, slots=True)
+class ServersOf:
+    """The servers of one MCP component that Pi starts, and there is at least one."""
+
+    name: str
+    path: str
+    """The file of the package that has the same servers, as `mcpservers.encode` writes it."""
+    servers: tuple[McpServer, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Renamed:
     """A component whose name the data file cannot have, because it is taken or has another form."""
 
@@ -85,23 +97,25 @@ def taken(plugin: str, path: str) -> Rejected:
 
 
 class NothingToServe:
-    """The plugin has no hook and no instruction for Pi, so its package has no extension."""
+    """The plugin has no hook, instruction or MCP server for Pi, so its package has no extension."""
 
 
 def write(
     plugin: str,
     instructions: Iterable[Instruction],
     hooks: Iterable[HooksOf],
+    servers: Iterable[ServersOf],
     files: Mapping[str, File],
 ) -> Written | NothingToServe:
     """Both files. A value that the data file cannot state rejects with the code of its rule.
 
     The IR has components in the order of their paths, and a hook of the data file has none. So the
-    instructions come by path, and the hooks by `hooks/<name>.json`, without a number of `read`. A package that Pi
+    instructions and the MCP files come by path, and the hooks by `hooks/<name>.json`, without a number of `read`. A package that Pi
     gets back then has equal bytes.
     """
     texts, stated = sorted(instructions, key=lambda text: text.path), tuple(hooks)
-    if not texts and not stated:
+    started = sorted(servers, key=lambda one: one.path)
+    if not texts and not stated and not started:
         return NothingToServe()
     for path in files:
         place = Place.of_key(path)
@@ -113,6 +127,7 @@ def write(
     text_names = _names([(text.name, text.path) for text in texts])
     unsorted = zip(_names([(hook.name, hook.path) for hook in stated]), stated, strict=True)
     served = sorted(unsorted, key=lambda named: _hook_file(named[0]))
+    server_names = _names([(one.name, one.path) for one in started])
     root = DOCUMENT
     try:
         document = PiExtension(
@@ -128,13 +143,26 @@ def write(
                 for i, (name, hook) in enumerate(served)
                 for at in (root / "hooks" / i,)
             ),
-            mcp=(),
+            mcp=tuple(
+                McpFile(
+                    EntryName(name, at / "name"),
+                    PluginPath(one.path, at / "source"),
+                    one.servers,
+                    at,
+                )
+                for i, (one, name) in enumerate(zip(started, server_names, strict=True))
+                for at in (root / "mcp" / i,)
+            ),
         )
     except piextension.Refused as refused:
         raise Rejected(refused.code, f"{plugin}: {PI_DATA} {refused.message}") from refused
     renamed = [
         Renamed(component.path, component.name, name)
-        for name, component in (*zip(text_names, texts, strict=True), *served)
+        for name, component in (
+            *zip(text_names, texts, strict=True),
+            *served,
+            *zip(server_names, started, strict=True),
+        )
         if component.name != name
     ]
     return Written(
@@ -182,7 +210,7 @@ def _plain(name: str) -> str:
 
 def read(
     plugin: str, files: Mapping[str, File], where: str
-) -> tuple[Instruction | HookBindings, ...]:
+) -> tuple[Instruction | HookBindings | Mcp, ...]:
     """The components of a package that lists the extension. Only what `write` makes is legal.
 
     `where` is the directory of the package. It names the data file when that is no JSON document.
@@ -202,8 +230,7 @@ def read(
         raise _unsupported(plugin, f"{found.reason.value} at {found.at}: {found.detail}")
     if found.plugin.text != plugin:
         raise _unsupported(plugin, f"it is for the plugin {found.plugin.text!r}")
-    if found.mcp:
-        raise _unsupported(plugin, "it has MCP servers, which the extension does not serve yet")
+    servers = tuple(_servers(plugin, one, files) for one in found.mcp)
     instructions = tuple(_instruction(plugin, text) for text in found.instructions)
     hooks: list[HookBindings] = []
     for hook in found.hooks:
@@ -212,10 +239,10 @@ def read(
         hooks.append(HookBindings(hook.name.text, path, bindings))
     stored = {key: file for key, file in files.items() if key not in (PI_EXTENSION, PI_DATA)}
     served = [HooksOf(hook.name, hook.path, hook.bindings) for hook in hooks]
-    again = write(plugin, instructions, served, stored)
+    again = write(plugin, instructions, served, servers, stored)
     if isinstance(again, NothingToServe) or not _same(again.files[PI_DATA], files[PI_DATA]):
         raise _unsupported(plugin, "xchg writes another file for the same content")
-    return (*instructions, *hooks)
+    return (*instructions, *hooks, *(Mcp(one.name, one.path) for one in servers))
 
 
 def _instruction(plugin: str, stated: InstructionRef) -> Instruction:
@@ -223,6 +250,24 @@ def _instruction(plugin: str, stated: InstructionRef) -> Instruction:
         reason = f"{stated.path.text} is no instruction, because Pi reads it for something else"
         raise _unsupported(plugin, reason)
     return Instruction(stated.name.text, stated.path.text)
+
+
+def _servers(plugin: str, stated: McpFile, files: Mapping[str, File]) -> ServersOf:
+    """The servers of the data file, which the MCP file of the package must state too.
+
+    Another host gets the file, so another content would give it other servers than Pi has.
+    """
+    path = stated.source.text
+    if PI.owns(Place.of_key(path)):
+        raise _unsupported(plugin, f"{path} is no MCP file, because Pi reads it for something else")
+    file = files.get(path)
+    if file is None:
+        raise _unsupported(plugin, f"{path} is absent")
+    read = mcpservers.read(HostName.PI, file.data)
+    written = mcpservers.encode(stated.servers)
+    if read != mcpservers.Read(stated.servers, ()) or file.data != written:
+        raise _unsupported(plugin, f"{path} has other servers, or another layout")
+    return ServersOf(stated.name.text, path, stated.servers)
 
 
 def _same(one: File, other: File) -> bool:

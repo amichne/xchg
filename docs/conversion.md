@@ -90,7 +90,18 @@ new host would start to run it. Move or delete the file.
 
 ## MCP servers, commands, and other files
 
-Claude and Codex load MCP servers from a plugin. On the other hosts, add the server to the host configuration yourself.
+Claude and Codex load MCP servers from a plugin. On Pi, the extension from xchg starts them. On Copilot and Amp, add
+the server to the host configuration yourself.
+
+Pi does not get a server when it cannot start it as the first host does. A `DROPPED` finding then names the server and the
+reason. The usual reasons are:
+
+- The server uses a variable such as `${API_TOKEN}`. Add that server to the `mcp.json` of Pi.
+- The server uses the SSE transport.
+- The name of the server has a character other than a letter, a digit, `_`, or `-`.
+
+A child of `pi-subagents` gets the tools that its agent lists. The built-in `worker` lists none of an MCP server.
+
 Claude loads commands, and Pi gets each one as a prompt. To reach every host, write a skill in place of a command.
 
 xchg changes the plugin root variable for the new host, such as `${CLAUDE_PLUGIN_ROOT}` to `${PLUGIN_ROOT}`.

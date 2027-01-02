@@ -26,7 +26,7 @@ from xchg.hookbinding import Payload, PreTool, PromptSubmit, SessionStart, Stop
 from xchg.jsonvalue import IDENTITY, Json, Rejected, dumps, encodable, load
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Mapping
+    from collections.abc import Collection, Iterable, Iterator, Mapping
 
     from xchg.hookbinding import Binding
     from xchg.jsonvalue import JsonObject
@@ -186,7 +186,7 @@ class _Text:
 
 @dataclass(frozen=True, slots=True)
 class EntryName(_Text):
-    """The name of an instruction, a hook component, an MCP file, or a server: one line."""
+    """The name of an instruction, a hook component, or an MCP file: one line."""
 
     longest: ClassVar[int] = 128
     pattern: ClassVar[re.Pattern[str]] = hookbinding.STATUS
@@ -198,6 +198,20 @@ class PluginName(_Text):
     longest: ClassVar[int] = 128
     pattern: ClassVar[re.Pattern[str]] = IDENTITY
     reason: ClassVar[Reason] = Reason.INVALID_NAME
+
+
+@dataclass(frozen=True, slots=True)
+class ServerName(_Text):
+    """The name of a server, which Pi puts into the names of its tools."""
+
+    longest: ClassVar[int] = 128
+    pattern: ClassVar[re.Pattern[str]] = re.compile(r"[A-Za-z0-9_-]+")
+    reason: ClassVar[Reason] = Reason.INVALID_NAME
+
+    @property
+    def namespace(self) -> str:
+        """Pi gives two servers whose names differ only in `-` and `_` the same tool names."""
+        return self.text.replace("-", "_")
 
 
 _WHOLE_DOTS = r"\.{0,2}(?![^/])"
@@ -223,6 +237,8 @@ class PluginPath(_Text):
 
 
 _WITHOUT_NUL = re.compile(r"[^\x00]*")
+_NO_HOME = r"(?!~(?:/|(?![^\x00])))"
+"""Pi puts the home directory in place of a `~` at the start, and has no escape for it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -230,7 +246,7 @@ class Program(_Text):
     """The program that a process runs, which is not blank. No shell reads it."""
 
     longest: ClassVar[int] = 4096
-    pattern: ClassVar[re.Pattern[str]] = re.compile(r"(?![\t\n\r ]*(?![^\x00]))[^\x00]+")
+    pattern: ClassVar[re.Pattern[str]] = re.compile(rf"{_NO_HOME}(?![\t\n\r ]*(?![^\x00]))[^\x00]+")
     reason: ClassVar[Reason] = Reason.INVALID_TEXT
 
 
@@ -239,7 +255,7 @@ class Argument(_Text):
     """One argument of a process. An empty one is legal."""
 
     longest: ClassVar[int] = 32768
-    pattern: ClassVar[re.Pattern[str]] = _WITHOUT_NUL
+    pattern: ClassVar[re.Pattern[str]] = re.compile(rf"{_NO_HOME}[^\x00]*")
     reason: ClassVar[Reason] = Reason.INVALID_TEXT
 
 
@@ -325,10 +341,12 @@ def _once(names: Iterable[tuple[str, JsonPath]]) -> None:
         seen.add(name)
 
 
-def _distinct(
-    items: tuple[InstructionRef | NamedBindings | McpFile | McpServer, ...], at: JsonPath
-) -> None:
+def _distinct(items: tuple[InstructionRef | NamedBindings | McpFile, ...], at: JsonPath) -> None:
     _once((item.name.text, at / i / "name") for i, item in enumerate(items))
+
+
+def _namespaces(servers: tuple[McpServer, ...], at: JsonPath) -> Iterator[tuple[str, JsonPath]]:
+    return ((server.name.namespace, at / i / "name") for i, server in enumerate(servers))
 
 
 def _names(
@@ -469,7 +487,7 @@ class Stdio:
     the directory of the plugin.
     """
 
-    name: EntryName
+    name: ServerName
     command: Program
     args: tuple[Argument, ...]
     env: Environment
@@ -477,7 +495,7 @@ class Stdio:
     where: InitVar[JsonPath]
 
     def __post_init__(self, where: JsonPath) -> None:
-        _exactly(self.name, EntryName, where / "name")
+        _exactly(self.name, ServerName, where / "name")
         _exactly(self.command, Program, where / "command")
         _members(self.args, (Argument,), where / "args")
         _exactly(self.env, Environment, where / "env")
@@ -489,13 +507,13 @@ class Stdio:
 class Http:
     """A server that answers at a URL."""
 
-    name: EntryName
+    name: ServerName
     url: Url
     headers: Headers
     where: InitVar[JsonPath]
 
     def __post_init__(self, where: JsonPath) -> None:
-        _exactly(self.name, EntryName, where / "name")
+        _exactly(self.name, ServerName, where / "name")
         _exactly(self.url, Url, where / "url")
         _exactly(self.headers, Headers, where / "headers")
 
@@ -517,7 +535,7 @@ class McpFile:
         _exactly(self.name, EntryName, where / "name")
         _exactly(self.source, PluginPath, where / "source")
         _members(self.servers, (Stdio, Http), where / "servers")
-        _distinct(self.servers, where / "servers")
+        _once(_namespaces(self.servers, where / "servers"))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -542,9 +560,9 @@ class PiExtension:
         # Pi names a tool after its server, and the document is one extension.
         _once(
             [
-                (server.name.text, DOCUMENT / "mcp" / i / "servers" / j / "name")
+                named
                 for i, file in enumerate(self.mcp)
-                for j, server in enumerate(file.servers)
+                for named in _namespaces(file.servers, DOCUMENT / "mcp" / i / "servers")
             ]
         )
         if not (
@@ -561,6 +579,14 @@ def decode(data: bytes) -> PiExtension | Refusal:
     """Read a data file. Bad input gives the first reason to refuse it, and its place."""
     try:
         return _document(_loaded(data))
+    except Refused as refused:
+        return refused.refusal
+
+
+def server(value: Json) -> McpServer | Refusal:
+    """Read one server in the form of the data file. The place in a refusal is inside the server."""
+    try:
+        return _server(value, DOCUMENT)
     except Refused as refused:
         return refused.refusal
 
@@ -736,7 +762,7 @@ def _server(value: Json, at: JsonPath) -> McpServer:
         case Transport.STDIO:
             _only(raw, {"type", "name", "command", "args", "env", "cwd"}, at)
             return Stdio(
-                EntryName(*_string(raw, "name", at)),
+                ServerName(*_string(raw, "name", at)),
                 Program(*_string(raw, "command", at)),
                 tuple(Argument(_text(*item), item[1]) for item in _items(raw, "args", at)),
                 Environment.of(*_texts(raw, "env", at)),
@@ -747,7 +773,7 @@ def _server(value: Json, at: JsonPath) -> McpServer:
         case Transport.HTTP:
             _only(raw, {"type", "name", "url", "headers"}, at)
             return Http(
-                EntryName(*_string(raw, "name", at)),
+                ServerName(*_string(raw, "name", at)),
                 Url(*_string(raw, "url", at)),
                 Headers.of(*_texts(raw, "headers", at)),
                 at,

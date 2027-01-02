@@ -1,0 +1,156 @@
+"""The MCP servers of a plugin in a Pi package, and what a package says about them."""
+
+from __future__ import annotations
+
+import shutil
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+import pytest
+from support import ROOT, market
+
+from xchg import piextension
+from xchg.discovery import PI_DATA, HostName
+from xchg.findings import Code
+from xchg.hosts import HOSTS, pientry
+from xchg.hosts.pientry import ServersOf, Written
+from xchg.ir import Mcp
+from xchg.jsonvalue import Rejected, dumps
+from xchg.mcpservers import Read, encode, read
+from xchg.paths import File
+from xchg.piextension import PiExtension
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from xchg.jsonvalue import Json, JsonObject
+
+CASES = ROOT / "conformance/cases"
+RUN: JsonObject = {"command": "index-server"}
+
+
+def servers(name: str, path: str, *names: str) -> ServersOf:
+    found = read(HostName.CLAUDE, dumps(dict.fromkeys(names, RUN)))
+    assert isinstance(found, Read)
+    return ServersOf(name, path, found.servers)
+
+
+def package(*served: ServersOf) -> dict[str, File]:
+    files = {one.path: File(encode(one.servers), 0o644) for one in served}
+    found = pientry.write("kit", (), (), served, files)
+    assert isinstance(found, Written)
+    return {**files, **found.files}
+
+
+def test_the_data_file_has_each_mcp_file_by_its_path_and_gives_it_back() -> None:
+    files = package(servers("mcp", "b.json", "y"), servers("mcp", ".mcp.json", "x"))
+    data = piextension.decode(files[PI_DATA].data)
+    assert isinstance(data, PiExtension)
+    assert [(one.name.text, one.source.text) for one in data.mcp] == [
+        ("mcp", ".mcp.json"),
+        ("mcp-2", "b.json"),
+    ]
+    assert pientry.read("kit", files, "here") == (Mcp("mcp", ".mcp.json"), Mcp("mcp-2", "b.json"))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        None,
+        dumps({"mcpServers": {}}),
+        dumps({"mcpServers": {"x": {**RUN, "args": ["a"], "env": {}}}}),
+        dumps({"x": RUN}),
+    ],
+    ids=["absent", "no server", "another server", "another layout"],
+)
+def test_a_package_rejects_when_its_mcp_file_is_not_what_pi_starts(change: bytes | None) -> None:
+    files = package(servers("mcp", ".mcp.json", "x"))
+    if change is None:
+        del files[".mcp.json"]
+    else:
+        files[".mcp.json"] = File(change, 0o644)
+    with pytest.raises(Rejected) as rejected:
+        _ = pientry.read("kit", files, "here")
+    assert rejected.value.code == "UNSUPPORTED_PI_EXTENSION"
+    assert ".mcp.json" in rejected.value.message
+
+
+def claude_market(root: Path, *plugins: tuple[str, Json]) -> Path:
+    """A marketplace of Claude with one MCP file for each plugin."""
+    entries: list[Json] = []
+    for name, file in plugins:
+        directory = root / name
+        (directory / ".claude-plugin").mkdir(parents=True)
+        _ = (directory / ".claude-plugin/plugin.json").write_bytes(dumps({"name": name}))
+        _ = (directory / ".mcp.json").write_bytes(dumps(file))
+        entries.append({"name": name, "source": f"./{name}"})
+    (root / ".claude-plugin").mkdir()
+    catalog: JsonObject = {"name": "tools", "owner": {"name": "A"}, "plugins": entries}
+    _ = (root / ".claude-plugin/marketplace.json").write_bytes(dumps(catalog))
+    return root
+
+
+def test_two_plugins_with_one_server_name_have_a_finding(tmp_path: Path) -> None:
+    root = claude_market(tmp_path, ("a", {"my-index": RUN}), ("b", {"my_index": RUN, "x": RUN}))
+    found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
+    (same,) = (one for one in found.findings if one.code is Code.DUPLICATE_NAME)
+    assert (same.plugin, same.subject) == ("b", ".mcp.json:my_index")
+    assert "'a'" in same.detail
+
+
+def test_a_file_without_a_server_for_pi_stays_a_file(tmp_path: Path) -> None:
+    root = claude_market(tmp_path, ("a", {"web": {"type": "sse", "url": "https://example.com"}}))
+    found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
+    place = ".pi/tools/a/"
+    assert PI_DATA not in {path.removeprefix(place) for path in found.files}
+    assert found.files[place + ".mcp.json"].data == (root / "a/.mcp.json").read_bytes()
+    codes = {(one.code, one.subject) for one in found.findings}
+    assert {(Code.DROPPED, ".mcp.json:web"), (Code.REFERENCE_ONLY, ".mcp.json")} <= codes
+
+
+def test_a_file_that_another_component_reads_too_is_not_rewritten(tmp_path: Path) -> None:
+    root = claude_market(tmp_path, ("a", {"index": RUN}))
+    skill = root / "a/skills/tool"
+    skill.mkdir(parents=True)
+    _ = (skill / "SKILL.md").write_text("---\nname: tool\ndescription: Use it.\n---\n")
+    _ = shutil.copy(root / "a/.mcp.json", skill / "servers.json")
+    ir = HOSTS["claude"].ingest(root)
+    (plugin,) = ir.plugins
+    components = tuple(
+        replace(one, path="skills/tool/servers.json") if isinstance(one, Mcp) else one
+        for one in plugin.components
+    )
+    found = HOSTS["pi"].project(
+        replace(ir, plugins=(replace(plugin, components=components),)), root
+    )
+    (kept,) = (one for one in found.findings if one.code is Code.REFERENCE_ONLY)
+    assert kept.subject == "skills/tool/servers.json"
+    assert "another component" in kept.detail
+
+
+def test_every_server_of_the_cases_is_in_the_package_or_has_a_finding() -> None:
+    seen = 0
+    for name in ("claude-mcp-to-pi", "codex-mcp-to-pi"):
+        case = CASES / name
+        ir = market(case)
+        (plugin,) = ir.plugins
+        found = HOSTS[HostName.PI].project(ir, case / "input")
+        (data,) = (file.data for path, file in found.files.items() if path.endswith(PI_DATA))
+        decoded = piextension.decode(data)
+        assert isinstance(decoded, PiExtension)
+        served = {one.name.text for file in decoded.mcp for one in file.servers}
+        for mcp in plugin.of(Mcp):
+            (source,) = (case / "input").rglob(mcp.path)
+            stated = read(HostName(ir.origin), source.read_bytes())
+            assert isinstance(stated, Read)
+            lost = {
+                one.subject.removeprefix(f"{mcp.path}:")
+                for one in found.findings
+                if one.code is Code.DROPPED
+            }
+            for server in {one.name.text for one in stated.servers} | {
+                one.subject[1:] for one in stated.losses if one.subject.startswith(":")
+            }:
+                assert (server.split(".")[0] in served) or server in lost, server
+                seen += 1
+    assert seen

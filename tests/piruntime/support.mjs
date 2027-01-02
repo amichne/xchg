@@ -105,9 +105,9 @@ export async function plugin(t, kind, scripts, options = {}) {
 // What Pi passes to a handler, and a record of what the extension does with it.
 export function host(module, options) {
   const { cwd, hasUI = true, answer = true, session = "parent" } = options;
-  const { entries = [], abandoned = [] } = options;
+  const { entries = [], abandoned = [], taken = [] } = options;
   const handlers = new Map();
-  const did = { shown: [], sent: [], statuses: [], asked: [], aborts: 0 };
+  const did = { shown: [], sent: [], statuses: [], asked: [], aborts: 0, servers: [] };
   const { file, header } = sessionNamed(session);
   const ctx = {
     cwd,
@@ -133,6 +133,10 @@ export function host(module, options) {
   module.default({
     on: (type, handler) => void handlers.set(type, [...(handlers.get(type) ?? []), handler]),
     sendMessage: (message, options) => void did.sent.push({ message, options }),
+    registerMcpServer: (name, config) => {
+      if (taken.includes(name)) throw new Error(`MCP server "${name}" is already registered`);
+      did.servers.push([name, config]);
+    },
   });
   // Pi treats an event without a handler as one that nobody answers.
   // It takes the fields of every answer, and no two handlers of this file give the same field.

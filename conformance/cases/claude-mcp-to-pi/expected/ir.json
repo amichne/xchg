@@ -1,0 +1,27 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 8,
+  "origin": "claude",
+  "name": "example-tools",
+  "owner": {
+    "name": "Example"
+  },
+  "plugins": [
+    {
+      "name": "index-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "index-kit"
+      },
+      "version": "1.0.0",
+      "description": "Search an index.",
+      "components": [
+        {
+          "kind": "MCP",
+          "name": "mcp",
+          "path": ".mcp.json"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 8,
+  "origin": "codex",
+  "name": "example-tools",
+  "extensions": {
+    "codex": {
+      "marketplace": {
+        "interface": {
+          "displayName": "Example Tools"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "index-kit",
+      "source": {
+        "type": "LOCAL",
+        "path": ".agents/plugins/index-kit"
+      },
+      "version": "1.0.0",
+      "description": "Release helpers.",
+      "presentation": {
+        "displayName": "Index Kit",
+        "category": "Productivity"
+      },
+      "components": [
+        {
+          "kind": "MCP",
+          "name": "mcp",
+          "path": ".mcp.json"
+        }
+      ],
+      "extensions": {
+        "codex": {
+          "entry": {
+            "policy": {
+              "installation": "AVAILABLE",
+              "authentication": "ON_INSTALL"
+            },
+            "category": "Productivity"
+          },
+          "manifest": {
+            "interface": {}
+          }
+        }
+      }
+    }
+  ]
+}

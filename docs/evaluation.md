@@ -2925,7 +2925,8 @@ say what other code does:
 | Package | Rejects with |
 | --- | --- |
 | `xchg/extension.mjs` has other bytes than the file of this version, or is executable | `PI_RUNTIME_CHANGED` |
-| `xchg/plugin.json` is refused, is for another plugin, states MCP servers, names an instruction at a path that Pi owns, has another layout, or is executable | `UNSUPPORTED_PI_EXTENSION` |
+| `xchg/plugin.json` is refused, is for another plugin, names an instruction at a path that Pi owns, has another layout, or is executable | `UNSUPPORTED_PI_EXTENSION` |
+| An MCP file that `xchg/plugin.json` names is absent, is at a path that Pi owns, or has other bytes than xchg writes for the servers there | `UNSUPPORTED_PI_EXTENSION` |
 | `pi.extensions` lists another file, or lists none while a file is at or below one of the three places | `UNSUPPORTED_ENTRYPOINT` |
 | `native.ts` has no runtime of the producer, as xchg wrote it for instructions before | `UNSUPPORTED_ENTRYPOINT` |
 | One of the two files is absent | `MISSING_FILE` |
@@ -2948,7 +2949,55 @@ which calls that runtime. It has no file of xchg, and its hook files stay. The r
 file that the origin does not load does not hold here. Slopsentral has this form until
 it takes the extension of xchg.
 
-MCP servers stay `REFERENCE_ONLY` on Pi.
+#### MCP servers in a Pi package
+
+Pi reads no MCP file of a package. So the extension registers the servers of each `MCP` component, and
+`src/xchg/mcpservers.py` decides which ones. Pi gets a server only when it then starts as the origin starts it.
+Each other server, and each field without an effect, is `DROPPED` with its place in the file, such as
+`.mcp.json:index.cwd`.
+
+The MCP file stays in the package and has the servers that Pi starts, in one layout, with a `REWRITTEN` finding
+when that changes it. Ingest compares it with the data file. So a later conversion from the package gives another host the
+same servers. The root variable in it is `${PLUGIN_ROOT}`.
+
+A file stays `REFERENCE_ONLY` with a reason in these cases, and Pi starts none of its servers:
+
+- Pi can have none of its servers.
+- Another component names the file too, so it cannot be rewritten.
+- The origin is Copilot or Amp. xchg reads no MCP component there, so only an IR written by hand has one.
+- The package has a runtime of the producer.
+
+The hosts read the same file in different ways. Runs of Claude 2.1.358 and Codex 0.180.0 on 2027-01-02 give these
+rules:
+
+| In the file | Claude | Codex | For Pi |
+| --- | --- | --- | --- |
+| The servers below `mcpServers`, or at the top | both forms run | both forms run | both forms are read |
+| Another name beside `mcpServers` | starts no server | not run | dropped |
+| `cwd` | no effect: the server runs in the directory of the session | inside the directory of the plugin; absent, the directory of the session | dropped from Claude, kept from Codex. Outside the plugin, the server is dropped |
+| `${CLAUDE_PLUGIN_ROOT}` | expands | stays literal | written as the root of the plugin from Claude |
+| `${NAME}` and `${NAME:-text}` | expand in `args`, `env`, `headers`, and `url` | stay literal | the server is dropped, from either host |
+| `$NAME`, a leading `!` | literal | literal | literal |
+| A leading `~` or `~/` in `command` or `args` | literal | not run | the server is dropped, because Pi puts the home directory there |
+| `disabled: true` | the server runs | the server runs | dropped, and the server starts |
+| `enabled: false` | the server runs | the server does not run | from Claude dropped, and the server starts. From Codex the server is dropped |
+| `url` without `type` | does not run | runs | as the origin does |
+| `type: "sse"` | uses the transport SSE | runs as HTTP | dropped from Claude, which has no equal transport on Pi |
+| `headers` | sent | no effect | sent from Claude, dropped from Codex |
+| `http_headers` | not run | sent | sent from Codex |
+| A server name with a space or a `.` | runs | does not run with a space | the server is dropped, because Pi refuses the name |
+
+A field that xchg does not know drops the server, because it can change what starts. Pi gets no time limit of a
+server, so `startup_timeout_sec` is dropped and the server starts.
+
+Two plugins can have a server with one name. Pi also takes `-` and `_` for the same character in it. Then only the first
+plugin that loads gets its server, and the second plugin has a `DUPLICATE_NAME` finding.
+
+These limits apply:
+
+- A server with a variable of the user, such as `${API_TOKEN}`, does not start on Pi. Add it to the `mcp.json` of Pi.
+- A server on Claude gets `CLAUDE_PLUGIN_DATA`, and Pi has no such directory. A server that needs it can fail.
+- Pi gives a server the whole environment of its process. What Claude and Codex withhold was not run.
 
 ### Hook files in the cases
 
@@ -3135,12 +3184,12 @@ sends, and its files hold no session source and no status message.
 
 ## Data file of the Pi extension
 
-xchg serves the hooks and instructions of a plugin on Pi with an extension that it owns, and will serve
-its MCP servers with it too. The extension is one JavaScript file with the same bytes in every package, and a data file,
+xchg serves the hooks, the instructions, and the MCP servers of a plugin on Pi with an extension that it owns. The extension is one JavaScript file with the same bytes in every package, and a data file,
 `xchg/plugin.json`, that says what one plugin gives to it. This section is the contract of the data
 file. The JavaScript file is `src/xchg/piruntime/extension.mjs`. It reads and checks the data file,
 [adds its instructions to the system prompt](#what-the-pi-extension-does-with-an-instruction), and
-[runs its hooks](#what-the-pi-extension-does-with-a-hook). It serves no MCP server yet.
+[runs its hooks](#what-the-pi-extension-does-with-a-hook), and
+[registers its MCP servers](#what-the-pi-extension-does-with-an-mcp-server).
 [Hooks and instructions in a Pi package](#hooks-and-instructions-in-a-pi-package) says which package has the
 files.
 
@@ -3196,8 +3245,8 @@ of the extension throws for a data file that `read` refuses.
   limit and refuses the integer at its field.
 - `instructions`, `hooks`, and `mcp` have one entry for each component. A name occurs once in a
   list. The IR does not demand that: two MCP files of a Claude plugin both have the name `mcp`. A
-  projection must give them different names. A name of a server occurs once in the whole document,
-  because Pi names a tool `mcp__<server>__<tool>`.
+  projection must give them different names. A name of a server occurs once in the whole document, and
+  `-` and `_` are one character there, because Pi names a tool `mcp__<server>__<tool>` with `_` for both.
 - `bindings` is a whole document of `schema/Hooks.pkl`, schema version 3, which is its only author.
   This contract refuses three things that it admits: a NUL in a command (`INVALID_TEXT`), a text or a
   list past its bound, and the payload `CAMEL_CASE` (`UNSERVED_PAYLOAD`), because the runtime sends
@@ -3212,17 +3261,18 @@ An MCP server has one of two forms, and only these fields:
 | `STDIO` | `name`, `command`, `args`, `env` | `cwd` |
 | `HTTP` | `name`, `url`, `headers` | none |
 
-The JavaScript file will run the command and open the URL of a server, and check nothing again after
+Pi runs the command and opens the URL of a server, and the JavaScript file checks nothing again after
 `read`. So each text has a closed set of legal values, a type in `piextension.py`, and the same
 pattern in all three readers:
 
 | Text | Type | Legal | Longest | Refused with | Expanded by the runtime |
 | --- | --- | --- | --- | --- | --- |
-| `name` of an entry or a server | `EntryName` | one line: at least one character, no control character, no U+2028 or U+2029 | 128 | `INVALID_NAME` | no |
+| `name` of an entry | `EntryName` | one line: at least one character, no control character, no U+2028 or U+2029 | 128 | `INVALID_NAME` | no |
+| `name` of a server | `ServerName` | ASCII letters, digits, `_`, and `-`, the only ones that Pi takes | 128 | `INVALID_NAME` | no |
 | `plugin` | `PluginName` | an identity of the IR: ASCII letters, digits, `.`, `_`, `-`, the first a letter or a digit | 128 | `INVALID_NAME` | no |
 | `path`, `source`, and the `path` in a `cwd` | `PluginPath` | a normalized path below the directory of the plugin: no `/` at the start or the end, no empty, `.`, or `..` segment, no backslash, `%`, `?`, `#`, or control character, no space at an end of the path, no `:` or `\|` in the first segment, no `XCHG_PLUGIN_ROOT` | 1024 | `UNSAFE_PATH` | no |
-| `command` | `Program` | no NUL, and not only spaces, tabs, and line breaks | 4096 | `INVALID_TEXT` | yes |
-| an item of `args` | `Argument` | no NUL; an empty text is a legal argument | 32768 | `INVALID_TEXT` | yes |
+| `command` | `Program` | no NUL, and not only spaces, tabs, and line breaks; no `~` alone or `~/` at the start | 4096 | `INVALID_TEXT` | yes |
+| an item of `args` | `Argument` | no NUL; no `~` alone or `~/` at the start; an empty text is a legal argument | 32768 | `INVALID_TEXT` | yes |
 | a name in `env` | `EnvName` | `[A-Za-z_][A-Za-z0-9_]*`, except the reserved names below | 256 | `INVALID_ENV` | no |
 | a value in `env` | `EnvValue` | no NUL | 32768 | `INVALID_ENV` | yes |
 | `url` | `Url` | see below | 8000 | `INVALID_URL` | no |
@@ -3251,8 +3301,8 @@ file with one of these characters in its name is a loss of the projection.
 The reserved names refuse with `RESERVED_NAME`, in upper and lower case: HTTP has one header for
 all spellings of a name, and `env` has the same rule, so no name that differs only in case can be
 taken for a reserved one. In `env` they are `XCHG_PLUGIN_ROOT`,
-`PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, and `CLAUDE_PROJECT_DIR`. The contract does not say whether a
-server gets these variables. In `headers` they are `Host`, `Content-Length`, `Transfer-Encoding`,
+`PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, and `CLAUDE_PROJECT_DIR`. A server gets the
+values that [a hook gets](#what-the-pi-extension-does-with-a-hook). In `headers` they are `Host`, `Content-Length`, `Transfer-Encoding`,
 and `Connection`, which the HTTP client sets. `__proto__` is a legal name in both. So the JavaScript
 reader copies these objects into a `Map` or an object without a prototype, because a plain object
 loses that name.
@@ -3343,6 +3393,34 @@ once. With an absent file, Pi ended with 1 before a request. No run covers a rep
 child, a reload, or a second prompt in a session. What this section says about them is from the
 source of that version: `core/system-prompt.js`, `core/extensions/runner.js`, `core/agent-session.js` and
 `main.js`.
+
+## What the Pi extension does with an MCP server
+
+The extension registers each server of the data file when a session starts, and Pi 1.12.0 starts it, lists its tools, and
+ends it with the session. Without a stated `cwd`, the server runs in the directory of the session. Pi treats a value
+of `env` and `headers` as a template: it expands `$NAME` and `${NAME}`, and it runs a value that starts with `!` as a shell
+command. So the extension writes `$$` for each `$` and `$!` for a leading `!`, and the server gets the text of the data file.
+A `STDIO` server also gets the four reserved variables of `env`.
+
+When Pi refuses a server, for example because another package has its name, the user gets the message `MCP server "index" of
+plugin "craft" does not start:` with the reason, and the other servers start. A server with the same name in the `mcp.json` of
+the user takes precedence.
+
+Runs on 2027-01-02 used Pi 1.12.0, `pi-subagents` 0.91.0, a fake model, and a package that xchg converted from a Claude
+plugin with one stdio server and one HTTP server:
+
+| Run | Result |
+| --- | --- |
+| A session starts | each server started once, in the directory of the session |
+| `args` with the plugin root, `$HOME`, `$$`, and `!x` | the root was expanded, and the others were literal |
+| `env` with `!echo ran` and `$HOME and $$5` | literal, and no command ran |
+| The header `X-Team: !echo $HOME` | literal in each request |
+| The model calls `tools.mcp__review_index__look` in `codemode` | the server `review-index` answered |
+| The built-in agent `worker` as a child, in the process of the session and in the background | it had no MCP tool, and no second server started |
+| An agent of the plugin whose profile loads the extension for a hook, both ways | the same, and the hook blocked its call |
+| An agent of the user that selects `mcp:review-index`, called by the first answer of the model | `pi-subagents` refused the call, because the server was still connecting or is not offered. Which one is not known |
+
+These things have no run: a session in interactive mode, a server that ends early, and an agent without a list of tools.
 
 ## What the Pi extension does with a hook
 

@@ -14,7 +14,7 @@
         "package.json": "sha256:4bb405bc2cf62bf5ce3702465b8217c96b2857e05ab49e7e097ba949c375e7f3",
         "prompts/example-tools-editor.md": "sha256:14529b3e4bb4abf1d28e25bcbac9040b2e27e2436cdbe8499ecf4726fbf020d8",
         "subagents/editor.md": "sha256:af276c0fa53cb779b1fc34684a9f2db96981b4102e190bfdc27e567e9b94210c",
-        "xchg/extension.mjs": "sha256:eac673c83d728b7c748121a0abe4e6207ef2288cc82d5454f24124c16c60874f",
+        "xchg/extension.mjs": "sha256:a2f93101d5ce6203ebe6c4681f9e8e339cd3bc9cd13a05f3683bcf927ab7f28f",
         "xchg/plugin.json": "sha256:7d251ff38c5a7eed415485349a4096fce49128e776680e07b241e6d4208156b4"
       },
       "executables": [

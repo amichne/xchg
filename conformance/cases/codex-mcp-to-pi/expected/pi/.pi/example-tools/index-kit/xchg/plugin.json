@@ -1,0 +1,47 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "index-kit",
+  "instructions": [],
+  "hooks": [],
+  "mcp": [
+    {
+      "name": "mcp",
+      "source": ".mcp.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "review-index",
+          "command": "./index-server",
+          "args": [
+            "--stdio"
+          ],
+          "env": {},
+          "cwd": {
+            "type": "INSIDE",
+            "path": "bin"
+          }
+        },
+        {
+          "type": "STDIO",
+          "name": "here",
+          "command": "./bin/index-server",
+          "args": [],
+          "env": {},
+          "cwd": {
+            "type": "PLUGIN_ROOT"
+          }
+        },
+        {
+          "type": "HTTP",
+          "name": "tracker",
+          "url": "https://example.com/mcp",
+          "headers": {
+            "X-Team": "tools"
+          }
+        }
+      ]
+    }
+  ]
+}

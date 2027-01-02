@@ -27,5 +27,21 @@
       }
     }
   ],
-  "mcp": []
+  "mcp": [
+    {
+      "name": "mcp",
+      "source": ".mcp.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "review-index",
+          "command": "${XCHG_PLUGIN_ROOT}/bin/index-server",
+          "args": [
+            "--stdio"
+          ],
+          "env": {}
+        }
+      ]
+    }
+  ]
 }

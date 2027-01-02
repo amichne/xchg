@@ -38,7 +38,7 @@ def hooks(name: str, *bindings: Binding) -> HooksOf:
 
 
 def written(*served: HooksOf, texts: tuple[Instruction, ...] = ()) -> Written:
-    found = pientry.write("kit", texts, served, TEXT)
+    found = pientry.write("kit", texts, served, (), TEXT)
     assert isinstance(found, Written)
     return found
 
@@ -52,7 +52,7 @@ def data(found: Written) -> piextension.PiExtension:
 def rejected(*served: HooksOf, texts: tuple[Instruction, ...] = (), **more: bytes) -> Rejected:
     extra = {path.replace("__", "/").replace("_", "."): File(d, 0o644) for path, d in more.items()}
     with pytest.raises(Rejected) as outcome:
-        _ = pientry.write("kit", texts, served, {**TEXT, **extra})
+        _ = pientry.write("kit", texts, served, (), {**TEXT, **extra})
     return outcome.value
 
 
@@ -69,7 +69,7 @@ def test_every_copy_of_the_extension_in_the_cases_is_the_shipped_file() -> None:
 
 
 def test_a_plugin_without_hooks_and_instructions_gets_no_extension() -> None:
-    assert isinstance(pientry.write("kit", (), (), TEXT), NothingToServe)
+    assert isinstance(pientry.write("kit", (), (), (), TEXT), NothingToServe)
 
 
 def test_both_files_and_what_reads_them_back() -> None:
@@ -143,7 +143,7 @@ def test_what_the_data_file_cannot_state_rejects_with_its_code() -> None:
     assert rejected(texts=(Instruction("c", "c.md"),), c_md=b"\xff").code == "NOT_UTF_8"
     odd = Instruction("odd", "100%.md")
     with pytest.raises(Rejected) as outcome:
-        _ = pientry.write("kit", (odd,), (), {odd.path: File(b"", 0o644)})
+        _ = pientry.write("kit", (odd,), (), (), {odd.path: File(b"", 0o644)})
     assert outcome.value.code == "UNSAFE_PATH"
     assert outcome.value.message.startswith("kit: xchg/plugin.json $.instructions[0].path: ")
 
@@ -169,7 +169,7 @@ def test_a_data_file_that_xchg_did_not_write_rejects() -> None:
     changes: tuple[tuple[dict[str, Json], str], ...] = (
         ({"plugin": "other"}, "it is for the plugin 'other'"),
         ({"runtime": 2}, "UNSUPPORTED_RUNTIME at $.runtime"),
-        ({"mcp": [{"name": "m", "source": "m.json", "servers": [SERVER]}]}, "MCP servers"),
+        ({"mcp": [{"name": "m", "source": "m.json", "servers": [SERVER]}]}, "m.json is absent"),
         ({"hooks": []}, "EMPTY_EXTENSION"),
     )
     for change, reason in changes:
@@ -329,7 +329,7 @@ def test_an_ingest_refuses_a_file_that_a_projection_would_leave_out(
 @pytest.mark.parametrize("path", ["package.json", "native.ts"])
 def test_an_instruction_at_a_path_that_pi_owns_rejects(path: str) -> None:
     files = {path: File(b"{}", 0o644)}
-    found = pientry.write("kit", (Instruction("x", path),), (), files)
+    found = pientry.write("kit", (Instruction("x", path),), (), (), files)
     assert isinstance(found, Written)
     with pytest.raises(Rejected, match="reads it for something else") as outcome:
         _ = pientry.read("kit", {**files, **found.files}, "kit")

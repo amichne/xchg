@@ -1,0 +1,25 @@
+{
+  "mcpServers": {
+    "review-index": {
+      "command": "./index-server",
+      "args": [
+        "--stdio"
+      ],
+      "env": {},
+      "cwd": "${PLUGIN_ROOT}/bin"
+    },
+    "here": {
+      "command": "./bin/index-server",
+      "args": [],
+      "env": {},
+      "cwd": "${PLUGIN_ROOT}"
+    },
+    "tracker": {
+      "type": "http",
+      "url": "https://example.com/mcp",
+      "headers": {
+        "X-Team": "tools"
+      }
+    }
+  }
+}

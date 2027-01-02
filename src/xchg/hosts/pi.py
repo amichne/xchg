@@ -7,8 +7,8 @@ placeholder for what the user types after the command. An agent with a tool limi
 profile for the `pi-subagents` package, which `pisubagents.py` writes. Commands are prompts
 already. The extension is one of two:
 
-- `xchg/extension.mjs`, which xchg owns, serves the hooks and the instructions that
-  `xchg/plugin.json` states. `pientry.py` writes and reads both files.
+- `xchg/extension.mjs`, which xchg owns, serves the hooks, the instructions and the MCP servers
+  that `xchg/plugin.json` states. `pientry.py` writes and reads both files.
 - With `extensions.pi.entrypoint.runtime`, a producer-supplied hook runtime inside
   the plugin, a generated `native.ts` calls that runtime's `register` with the plugin's
   instructions and command hooks. This is Slopsentral's form.
@@ -23,11 +23,11 @@ import json
 import re
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING
 
-from xchg import agentfile, hookformat, pisubagents
+from xchg import agentfile, hookformat, mcpservers, pisubagents
 from xchg.agentfile import Instructions, NoInstructions
-from xchg.discovery import PACKAGE, PI_DATA, PI_EXTENSION, Named
+from xchg.discovery import PACKAGE, PI_DATA, PI_EXTENSION, HostName, Named
 from xchg.discovery import PI_ENTRYPOINT as ENTRYPOINT
 from xchg.findings import Code
 from xchg.headervalue import quoted
@@ -43,6 +43,7 @@ from xchg.hosts.base import (
     NoHookFile,
     Projection,
     Redundant,
+    ServedPayload,
     common,
     component_file,
     hook_components,
@@ -101,6 +102,7 @@ if TYPE_CHECKING:
 
     from xchg.hookformat import Drop
     from xchg.paths import Root
+    from xchg.piextension import ServerName
 
 CATALOG = "marketplace.json"
 RUNTIME = "runtime"
@@ -276,6 +278,25 @@ class Packaged:
     path: str
     package: JsonObject
     profiles: tuple[Profiled, ...]
+    servers: tuple[Registered, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Registered:
+    """An MCP server that the extension of a package registers, and the file that states it."""
+
+    path: str
+    name: ServerName
+
+
+@dataclass(frozen=True, slots=True)
+class Entrypoint:
+    """What a package has for its extension, and what follows from it."""
+
+    files: Mapping[str, File]
+    guard: pisubagents.Guard
+    """What a child of `pi-subagents` must load."""
+    servers: tuple[Registered, ...]
 
 
 class Pi:
@@ -430,6 +451,7 @@ class Pi:
             result.update(without(extras, {"pi"}))
         _register_profiles(result, sorted(profiles), market.name)
         _note_same_names(build, packages, skills)
+        _note_same_servers(build, packages)
         return result
 
     def _project_plugin(
@@ -444,31 +466,27 @@ class Pi:
         runtime = _producer_runtime(plugin)
         foreign = market.origin != PI.name
         if runtime is None:
-            files, script, guard = self._serve(build, market, plugin, root)
+            files, script = self._serve(build, market, plugin, root)
         else:
             files = build.payload(market, plugin, root, Named())
-            script, guard = self._native(build, plugin, files, runtime, report=foreign)
+            script = self._native(build, plugin, files, runtime, report=foreign)
         for path in sorted(_entry_files(files)):
             raise pientry.taken(plugin.name, path)
         stored = tuple(files)
         prompts = self._prompts(build, market, plugin, files)
-        profiles = self._profiles(build, plugin, files, guard)
-        files.update(script)
-        for component in plugin.components:
-            reason = _unregistered_reason(component)
-            if reason is not None:
-                build.note(plugin.name, Code.REFERENCE_ONLY, component.path, reason)
+        profiles = self._profiles(build, plugin, files, script.guard)
+        files.update(script.files)
         skills = [c.path for c in sorted(plugin.of(Skill), key=lambda c: c.name)]
         package = self._package(build, market, plugin)
         _register_profiles(package, [f"./{pisubagents.DIRECTORY}"] if profiles else [], plugin.name)
-        listed = [path for path in (PI_EXTENSION, ENTRYPOINT) if path in script]
+        listed = [path for path in (PI_EXTENSION, ENTRYPOINT) if path in script.files]
         package["pi"] = _resources(skills, prompts, listed)
         for key, file in files.items():
             build.put(place, key, file)
         build.report_found(plugin, stored, Named(), NoHookFile.NO_HOOK_FILE)
         build.put_json(place, PACKAGE, package)
         path = place.path.removeprefix(PI.layout.tree(market.name) + "/")
-        return Packaged(plugin, path, package, profiles)
+        return Packaged(plugin, path, package, profiles, script.servers)
 
     def _package(self, build: Builder, market: Marketplace, plugin: Plugin) -> JsonObject:
         if plugin.version is None:
@@ -576,8 +594,8 @@ class Pi:
 
     def _serve(
         self, build: Builder, market: Marketplace, plugin: Plugin, root: Path
-    ) -> tuple[dict[str, File], Mapping[str, File], pisubagents.Guard]:
-        """The files of the plugin, those of the extension of xchg, and what a child must load."""
+    ) -> tuple[dict[str, File], Entrypoint]:
+        """The files of the plugin, and the extension of xchg."""
         payload = build.unpack_served(market, plugin, root, Named())
         names = {component.path: component.name for component in reversed(hook_components(plugin))}
         bound = {component.path for component in plugin.of(HookBindings)}
@@ -594,9 +612,13 @@ class Pi:
             if hook.path not in known:
                 reason = f"{market.origin} registers no hook file, so Pi gets no hook of this one"
                 build.note(plugin.name, Code.REFERENCE_ONLY, hook.path, reason)
-        match pientry.write(plugin.name, plugin.of(Instruction), served, payload.files):
+        started = _start_servers(build, market, plugin, payload)
+        registered = tuple(
+            Registered(one.path, server.name) for one in started for server in one.servers
+        )
+        match pientry.write(plugin.name, plugin.of(Instruction), served, started, payload.files):
             case pientry.NothingToServe():
-                return payload.files, {}, pisubagents.Guard.NONE
+                return payload.files, Entrypoint({}, pisubagents.Guard.NONE, registered)
             case pientry.Written(files=files, renamed=renamed, guards=guards):
                 for one in renamed:
                     detail = (
@@ -607,7 +629,7 @@ class Pi:
                 if guards and market.origin != PI.name:
                     build.note(plugin.name, Code.UNSUPPORTED, PI_DATA, CHILD_HOOKS)
                 guard = pisubagents.Guard.EXTENSION if guards else pisubagents.Guard.NONE
-                return payload.files, files, guard
+                return payload.files, Entrypoint(files, guard, registered)
 
     def _native(
         self,
@@ -617,7 +639,7 @@ class Pi:
         runtime: str,
         *,
         report: bool,
-    ) -> tuple[Mapping[str, File], pisubagents.Guard]:
+    ) -> Entrypoint:
         """Generate the entrypoint; a Pi origin already reported its adapter's losses."""
         if runtime not in files:
             raise Rejected("MISSING_COMPONENT", f"{plugin.name}: Pi runtime {runtime} is missing")
@@ -632,6 +654,9 @@ class Pi:
             build.lose_bindings(
                 plugin, hooks, "the runtime of extensions.pi.entrypoint runs only hook files"
             )
+        for mcp in plugin.of(Mcp):
+            reason = "The runtime of extensions.pi.entrypoint starts no MCP server"
+            build.note(plugin.name, Code.REFERENCE_ONLY, mcp.path, reason)
 
         def drop(subject: str, detail: str) -> None:
             if report:
@@ -640,7 +665,7 @@ class Pi:
         instructions = [c.path for c in sorted(plugin.of(Instruction), key=lambda c: c.name)]
         script = native(Native(plugin.name, instructions, registered, runtime), files, drop=drop)
         made = {} if script is None else {ENTRYPOINT: File(script, 0o644)}
-        return made, pisubagents.Guard.NONE
+        return Entrypoint(made, pisubagents.Guard.NONE, ())
 
 
 CHILD_HOOKS = (
@@ -666,6 +691,62 @@ def _note_hook_file(build: Builder, plugin: Plugin, path: str, *, kept: bool) ->
     else:
         detail = "Pi gets no hook of this file"
         build.note(plugin.name, Code.DROPPED, path, detail)
+
+
+def _start_servers(
+    build: Builder, market: Marketplace, plugin: Plugin, payload: ServedPayload
+) -> list[pientry.ServersOf]:
+    """The servers that the extension starts, and a finding for each other one.
+
+    The MCP file in the package then has the same servers, so another host gets those back.
+    """
+    named = plugin.of(Mcp)
+    hooks = {source.path for source in payload.hooks.sources}
+    read: dict[str, mcpservers.Read] = {}
+    for mcp in named:
+        others = (c.path for c in plugin.components if not isinstance(c, Mcp))
+        if mcp.path in hooks or build.named_by(plugin, mcp.path, others):
+            reason = "Pi starts no server of this file, because another component has it too"
+            build.note(plugin.name, Code.REFERENCE_ONLY, mcp.path, reason)
+            continue
+        data = payload.hooks.servers.get(mcp.path)
+        if data is None:
+            reason = "Pi starts no server of a directory"
+            build.note(plugin.name, Code.REFERENCE_ONLY, mcp.path, reason)
+            continue
+        match mcpservers.read(HostName(market.origin), data):
+            case mcpservers.NoServers(detail=detail):
+                reason = f"Pi starts no server of this file: {detail}"
+                build.note(plugin.name, Code.REFERENCE_ONLY, mcp.path, reason)
+            case mcpservers.Read() as found:
+                read[mcp.path] = found
+    started: list[pientry.ServersOf] = []
+    for path, found in mcpservers.distinct(read).items():
+        for loss in found.losses:
+            _note_server_loss(build, plugin, path, loss)
+        if not found.servers:
+            reason = "Pi starts no server of this file"
+            build.note(plugin.name, Code.REFERENCE_ONLY, path, reason)
+            continue
+        name = next(mcp.name for mcp in named if mcp.path == path)
+        started.append(pientry.ServersOf(name, path, found.servers))
+        written = File(mcpservers.encode(found.servers), 0o644)
+        if payload.files[path].data != written.data:
+            reason = f"The extension starts the servers that {PI_DATA} and this file now state"
+            build.note(plugin.name, Code.REWRITTEN, path, reason)
+        payload.files[path] = written
+    return started
+
+
+def _note_server_loss(
+    build: Builder, plugin: Plugin, path: str, loss: mcpservers.Left | mcpservers.Lost
+) -> None:
+    match loss:
+        case mcpservers.Left(subject=subject, detail=detail):
+            pass
+        case mcpservers.Lost(subject=subject, detail=why):
+            detail = f"Pi does not get this server: {why}"
+    build.note(plugin.name, Code.DROPPED, path + subject, detail)
 
 
 def _only_profiles(plugin: Plugin, files: dict[str, File], written: dict[str, File]) -> None:
@@ -839,6 +920,25 @@ def _note_same_names(build: Builder, packages: list[Packaged], skills: dict[str,
                     build.note(plugin, Code.DUPLICATE_NAME, profile.target, detail)
 
 
+def _note_same_servers(build: Builder, packages: list[Packaged]) -> None:
+    """Report each server whose name an earlier plugin of the market has too.
+
+    Pi refuses the second one, in the aggregate package and when both plugins are installed.
+    """
+    first: dict[str, str] = {}
+    for packaged in packages:
+        plugin = packaged.plugin.name
+        for server in packaged.servers:
+            owner = first.setdefault(server.name.namespace, plugin)
+            if owner != plugin:
+                detail = (
+                    f"The plugin {owner!r} has a server with this name too, and Pi starts only the "
+                    "first one that it loads"
+                )
+                subject = f"{server.path}:{server.name.text}"
+                build.note(plugin, Code.DUPLICATE_NAME, subject, detail)
+
+
 def _prompt_body(document: str) -> str:
     """The text of a prompt. An agent without instructions gives an empty line."""
     match agentfile.instructions(document):
@@ -864,18 +964,6 @@ def literal(body: str) -> tuple[str, tuple[str, ...]]:
     if not tokens:
         return body, ()
     return _TOKEN.sub(lambda token: _DOLLAR + token[0][1:], body), tokens
-
-
-def _unregistered_reason(component: Component) -> str | None:
-    """Why Pi never registers this kind, or None for a kind that a package can hold."""
-    match component:
-        case Skill() | Agent() | Command() | Hooks() | Instruction():
-            return None
-        case HookBindings():
-            return None  # `_project_plugin` reports each one
-        case Mcp():
-            return "Pi packages do not register MCP"
-    assert_never(component)
 
 
 def _stem(path: str) -> str:
