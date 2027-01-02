@@ -105,7 +105,7 @@ The entry stays when you convert to the same host. For another host it is `OMITT
 | `CONFLICTING_POLICY` | Two files of a skill disagree about who can start it. | Make them agree. |
 | `UNINVOCABLE_SKILL` | Neither the user nor the model can start the skill. | Remove one of the two keys. |
 | `UNDECIDABLE_...` | The text at the top of a file has a form that xchg cannot read without a guess. | Use the [plain form](#write-files-that-every-host-reads-the-same-way). |
-| `STORED_HOOKS` | The new host would load a hook file that the source host ignores. | Move or delete the file. |
+| `STORED_HOOKS` | The new host would load a hook file that the source host ignores. In an IR document: the source host loads a hook file that no component names. | Move or delete the file, or add the component. |
 | `HOST_REGRESSED` | A run on the host version that you named failed. | Use another version of the host. |
 | `HOST_UNVERIFIED` | You used `--require-validated`, and no runs cover the result. | Remove the option, and test the result in the host. |
 | `UNSUPPORTED_HOOKS` | The plugin registers hooks in a form that xchg does not know. | Name one hook file in the manifest. |

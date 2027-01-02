@@ -2696,8 +2696,21 @@ writes another value, and a component that the value does not name would run on 
 the origin. Without the last one, a target that does not load the stored file would lose its hooks with
 no finding. The first rule has one exception. Claude's ingest models no list and no inline hooks, and
 keeps them beside the component at `hooks/hooks.json`. Claude loads that file whatever the value is. So
-the value comes back as it was, and another target reports it as `DROPPED`. The other rules do not cover
-a `HOOKS` component: an IR by hand can still state one that the origin does not load by its place.
+the value comes back as it was, and another target reports it as `DROPPED`.
+
+These rules do not find every `HOOKS` component or stored file that an IR by hand can state wrongly. Each
+of these still projects to other hosts than the origin:
+
+- A component at a place that the origin does not load, without a kept value.
+- A component at `hooks/hooks.json` of a plugin without a `plugin.json`, whose catalog entry has inline
+  hooks. Claude runs only the inline ones. The projection to Claude reports the file as
+  `REFERENCE_ONLY`, and Codex and Copilot get its hooks.
+- A stored `hooks.json` of Copilot beside a kept value that names an absent file. Copilot runs the
+  stored file, and the other hosts report only the value as `DROPPED`.
+- A stored root `hooks.json` beside an Agent Plugins manifest of version 1.1.0. Copilot loads it, and
+  the other hosts report only `$schema` as `DROPPED`.
+
+Bindings in the place of the component reject in the first two.
 
 The Claude rule follows [Hooks of a Claude entry](#hooks-of-a-claude-entry). Beside a `plugin.json`
 inline hooks replace single events, which gives the same finding as for a file.
