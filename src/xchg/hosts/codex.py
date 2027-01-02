@@ -21,10 +21,12 @@ from xchg.discovery import (
     CodexEmpty,
     CodexPaths,
     CodexUnmodeled,
+    HostName,
     McpPlace,
     Named,
     codex_mcp,
     found,
+    started_servers,
     with_manifest,
 )
 from xchg.findings import Code
@@ -306,15 +308,21 @@ def _servers(
 def _server_file(build: Builder, plugin: Plugin) -> JsonObject:
     """The field for the MCP file. Codex starts one, and a named one replaces the default one."""
     paths = [mcp.path for mcp in plugin.of(Mcp)]
-    named = [path for path in paths if path != CODEX_MCP]
-    if len(named) > 1:
-        raise Rejected("INVALID_SHAPE", f"{plugin.name}: Codex accepts one MCP file")
-    if named and len(paths) > 1:
-        reason = f"Codex starts the servers of one MCP file, and the plugin also names {named[0]}"
-        build.note(plugin.name, Code.REFERENCE_ONLY, CODEX_MCP, reason)
-    if _names_no_file(plugin) or not paths:
-        return {}
-    return {"mcpServers": "./" + (named or paths)[0]}
+    match started_servers(HostName.CODEX, paths):
+        case ():
+            field: JsonObject = {}
+        case (started, *others):
+            if others:
+                raise Rejected("INVALID_SHAPE", f"{plugin.name}: Codex accepts one MCP file")
+            for path in paths:
+                if path != started:
+                    reason = (
+                        "Codex starts the servers of one MCP file, and the plugin also names "
+                        f"{started}"
+                    )
+                    build.note(plugin.name, Code.REFERENCE_ONLY, path, reason)
+            field = {"mcpServers": "./" + started}
+    return {} if _names_no_file(plugin) else field
 
 
 def _names_no_file(plugin: Plugin) -> bool:
