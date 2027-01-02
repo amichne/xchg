@@ -21,6 +21,6 @@
     "plugin": "kit",
     "code": "REWRITTEN",
     "subject": "hooks/review.hooks.json:bindings[1]",
-    "detail": "STATUS_NOT_WRITTEN \"Checking the edit\": the target shows no status message for the hook; FAILURE_BLOCKS EXIT_1_ABSENT_OR_SIGNAL: a hook that exits with 1, is ended by a signal, or has no command to start blocks the tool call on the target and not on the source, and no run covers another exit code or too much output"
+    "detail": "STATUS_NOT_WRITTEN \"Checking the edit\": the target shows no status message for the hook; FAILURE_BLOCKS EXIT_1_ABSENT_OR_SIGNAL: a hook that exits with 1, is killed, or has no command to start blocks the tool call on the target and not on the source, and no run covers another exit code or too much output"
   }
 ]

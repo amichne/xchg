@@ -33,6 +33,6 @@
     "plugin": "guard-kit",
     "code": "REWRITTEN",
     "subject": "hooks/edits.hooks.json:bindings[0]",
-    "detail": "TOOLS_NOT_PROVEN NOT_STATED to EXACT: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL: a hook that exits with 1, runs out of time, is ended by a signal, or has no command to start does the same to the tool call on both sides, and no run covers another exit code or too much output"
+    "detail": "TOOLS_NOT_PROVEN NOT_STATED to EXACT: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL: a hook that exits with 1, runs out of time, is killed, or has no command to start does the same to the tool call on both sides, and no run covers another exit code or too much output"
   }
 ]

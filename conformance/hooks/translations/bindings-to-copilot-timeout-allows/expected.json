@@ -4,7 +4,8 @@
     "PreToolUse": [
       {
         "type": "command",
-        "bash": "true",
+        "bash": "sleep 10",
+        "timeoutSec": 5,
         "matcher": "Edit|Write"
       }
     ]

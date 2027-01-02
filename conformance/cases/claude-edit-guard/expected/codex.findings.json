@@ -39,18 +39,18 @@
     "plugin": "guard-kit",
     "code": "REWRITTEN",
     "subject": "hooks/hooks.json:PreToolUse[0]",
-    "detail": "TOOLS_NOT_PROVEN EXACT to NOT_STATED: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL: a hook that exits with 1, runs out of time, is ended by a signal, or has no command to start does the same to the tool call on both sides, and no run covers another exit code or too much output"
+    "detail": "TOOLS_NOT_PROVEN EXACT to NOT_STATED: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL: a hook that exits with 1, runs out of time, is killed, or has no command to start does the same to the tool call on both sides, and no run covers another exit code or too much output"
   },
   {
     "plugin": "guard-kit",
     "code": "REWRITTEN",
     "subject": "hooks/hooks.json:PreToolUse[1]",
-    "detail": "TOOLS_NOT_PROVEN NARROWER to NOT_STATED: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL: a hook that exits with 1, runs out of time, is ended by a signal, or has no command to start does the same to the tool call on both sides, and no run covers another exit code or too much output"
+    "detail": "TOOLS_NOT_PROVEN NARROWER to NOT_STATED: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL: a hook that exits with 1, runs out of time, is killed, or has no command to start does the same to the tool call on both sides, and no run covers another exit code or too much output"
   },
   {
     "plugin": "guard-kit",
     "code": "REWRITTEN",
     "subject": "hooks/hooks.json:PreToolUse[2]",
-    "detail": "TOOLS_NOT_PROVEN NARROWER to NOT_STATED: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL: a hook that exits with 1, runs out of time, is ended by a signal, or has no command to start does the same to the tool call on both sides, and no run covers another exit code or too much output"
+    "detail": "TOOLS_NOT_PROVEN NARROWER to NOT_STATED: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL: a hook that exits with 1, runs out of time, is killed, or has no command to start does the same to the tool call on both sides, and no run covers another exit code or too much output"
   }
 ]

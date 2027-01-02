@@ -304,7 +304,7 @@ def test_a_copilot_file_is_translated_from_the_bytes_of_its_author(tmp_path: Pat
             "REWRITTEN",
             "hooks/h.json:PreToolUse[0]",
             "TOOLS_NOT_PROVEN EXACT to NOT_STATED: the hook can start for other tools; "
-            "FAILURE_ALLOWS EXIT_1_ABSENT_OR_SIGNAL: a hook that exits with 1, is ended by a signal, or has no "
+            "FAILURE_ALLOWS EXIT_1_ABSENT_OR_SIGNAL: a hook that exits with 1, is killed, or has no "
             "command to start blocks the tool call on the source and not on the target, and no run covers "
             "another exit code or too much output",
         ),

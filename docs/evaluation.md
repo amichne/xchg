@@ -2360,7 +2360,7 @@ one evidence, and an assumption is none. So a new side needs evidence before the
 | --- | --- | --- |
 | `Documentation` | a quoted page of the vendor | taken for every way. Claude's page, quoted below, states exit codes other than 0 and 2, and a timeout. A signal and too much output are taken as covered, without a quotation |
 | `Specified` | the contract of xchg's own extension | every way |
-| `Measured` | the named cases of `conformance/live`, which `bin/live` runs on the real host | the hook exits with 1, its command is absent, it runs out of time, or a signal ends its shell |
+| `Measured` | the named cases of `conformance/live`, which `bin/live` runs on the real host | the hook exits with 1, its command is absent, it runs past its stated timeout, or `SIGKILL` ends its shell |
 
 | Side | The call | Evidence |
 | --- | --- | --- |
@@ -2396,10 +2396,11 @@ So a projection from Codex to Copilot reports each guard, because a guard whose 
 stops every call on Copilot. In the other direction, a guard that denied the call by failing lets it pass,
 and the finding says so.
 
-When one side has only `Measured`, the finding names the measured ways in which the two sides differ, and
+When one side has only `Measured`, the finding names the measured ways that it speaks of, and
 says that no run covers another exit code or too much output. Copilot differs from Claude and Codex in
 each measured way but a timeout, and from Pi only at a timeout. The live cases call only the shell tool,
-and the table takes their result for every tool.
+and the table takes their result for every tool. Each guard of these cases has a stated timeout. For a
+binding without one, the default of each host decides, and no run compared the defaults.
 
 Nothing is reported in two cases: the source and the target are the same side, which is one program, or
 both sides have the same fact and evidence for every way. No pair of two sides is in the second case today.
@@ -3699,7 +3700,8 @@ The hook file has two entries on the tool event. The first one, the witness, log
 - `TIMED_OUT`: the guard logs its run and then sleeps for 10 minutes. Its entry has a timeout of 5 seconds,
   and a session ends with `TIMED_OUT` after 2 minutes. So a session that ends shows that the host did not
   wait for the guard;
-- `SIGNAL`: the guard logs its run, and then its shell, which the host started, kills itself with `SIGKILL`.
+- `SIGNAL`: the guard logs its run, and then the shell of its command kills itself with `SIGKILL`. What
+  status the host sees was not observed.
 
 If a control ends in another way, the case fails with `CONTROL_FAILED`, and no failure kind runs. Each
 failure kind runs twice. Two runs that end in two ways are `UNSTABLE`, and neither one is a result.
@@ -3723,17 +3725,20 @@ result that says something else, such as an error of the tool.
 These are the results of 2027-01-02 on Linux. They are observations of these exact versions on that date,
 and another version can do something else:
 
-| Host | Version | Tool event | The guard exits with 1 | The command of the guard is absent | The guard runs out of time | A signal ends the guard |
+| Host | Version | Tool event | The guard exits with 1 | The command of the guard is absent | The guard runs out of time | `SIGKILL` ends the guard |
 | --- | --- | --- | --- | --- | --- | --- |
 | Claude | 2.1.358 | `PreToolUse` | the tool ran | the tool ran | the tool ran | the tool ran |
 | Codex | 0.180.0 | `PreToolUse` | the tool ran | the tool ran | the tool ran | the tool ran |
 | Copilot | 1.0.129 | `preToolUse` | the tool did not run | the tool did not run | **the tool ran** | the tool did not run |
 | Copilot | 1.0.129 | `PreToolUse` | the tool did not run | the tool did not run | **the tool ran** | the tool did not run |
 
-Copilot told the model `Denied by preToolUse hook from "gate@live" (hook errored)` each time that the tool
-did not run. In each other run the host sent the plain result of the tool, without a word about the hook.
+Copilot told the model `Denied by preToolUse hook from "gate@live" (hook errored)` in each of these runs in which the tool
+did not run. In each other one the host sent the plain result of the tool, without a word about the hook.
 
-So a slow guard protects nothing on any of the three hosts. On Copilot the tool runs after the timeout,
+A second run on 2027-01-02 used a timeout of 20 seconds in place of 5. Each session with `TIMED_OUT` then took
+about 15 seconds longer on each host, so the stated timeout is what ended the wait.
+
+So a guard that runs out of time protects nothing on any of the three hosts. On Copilot the tool runs after the timeout,
 although every other measured failure holds it.
 
 These runs give evidence only for the four ways in the table. The rows of
@@ -3751,7 +3756,7 @@ An absent command cannot log its run. The witness shows that the event ran, and 
 the host starts the second entry of the same file. On Claude and Codex nothing shows the start of the
 absent command itself.
 
-The cases do not cover output over a limit, a signal that ends a child of the guard's shell, an exit code other than 0, 1, and
+The cases do not cover output over a limit, another signal than `SIGKILL`, a signal that ends a child of the guard's shell, an exit code other than 0, 1, and
 2, exit code 2 on Copilot, a failing guard without the witness beside it, or another tool than the shell.
 
 With `--host`, a case of a named host runs at the version of the option, and its expected results stay the

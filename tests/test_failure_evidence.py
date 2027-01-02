@@ -79,5 +79,9 @@ def test_new_measured_ways_do_not_type_check_before_their_overlap_is_stated(tmp_
         '("EXIT_1", "COMMAND_ABSENT", "TIMED_OUT", "SIGNAL")\n'
     )
     errors = reported(tmp_path, ways, f'{ways}    EXIT_3 = ("EXIT_3",)\n')
-    for match in ("_covered(read), _covered(written)", "_covered_by(evidence)"):
+    for match in (
+        "_covered(read), _covered(written)",
+        "_covered_by(evidence)",
+        "_ways(read, written)",
+    ):
         assert ("reportMatchNotExhaustive", f"match {match}:") in errors

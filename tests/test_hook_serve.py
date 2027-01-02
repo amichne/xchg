@@ -337,10 +337,8 @@ def test_each_side_has_its_kinds_of_evidence() -> None:
 
 ON_TARGET = "blocks the tool call on the target and not on the source"
 ON_SOURCE = "blocks the tool call on the source and not on the target"
-MEASURED = (
-    "a hook that exits with 1, runs out of time, is ended by a signal, or has no command to start"
-)
-PART = "a hook that exits with 1, is ended by a signal, or has no command to start"
+MEASURED = "a hook that exits with 1, runs out of time, is killed, or has no command to start"
+PART = "a hook that exits with 1, is killed, or has no command to start"
 LATE = "a hook that runs out of time"
 NOT_MEASURED = "and no run covers another exit code or too much output"
 BLOCKS_MEASURED = f"FAILURE_BLOCKS {MEASURED_WAYS}: {MEASURED} {ON_TARGET}, {NOT_MEASURED}"

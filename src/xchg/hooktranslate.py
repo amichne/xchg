@@ -779,6 +779,16 @@ def _covered_by(evidence: FailureEvidence) -> EveryWay | MeasuredWays:
             return ways
 
 
+def _some(read: FailureFact, written: FailureFact, part: SomeWays) -> SomeWays:
+    """The part, as long as the evidence covers the measured ways that it was taken from.
+
+    A new member of `MeasuredWays` does not type-check until somebody says what the part is then.
+    """
+    match _ways(read, written):
+        case EveryWay.EVERY_WAY | MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL:
+            return part
+
+
 def compared_failures(  # noqa: PLR0911 - one return for each kind of pair.
     read: FailureFact, written: FailureFact
 ) -> SameFailure | FailureDifference:
@@ -789,13 +799,13 @@ def compared_failures(  # noqa: PLR0911 - one return for each kind of pair.
         case FailedHook.BLOCKS, FailedHook.ALLOWS:
             return FailureAllows(_ways(read, written))
         case FailedHook.ALLOWS, FailedHook.BLOCKS_UNLESS_TIMED_OUT:
-            return FailureBlocks(SomeWays.EXIT_1_ABSENT_OR_SIGNAL)
+            return FailureBlocks(_some(read, written, SomeWays.EXIT_1_ABSENT_OR_SIGNAL))
         case FailedHook.BLOCKS_UNLESS_TIMED_OUT, FailedHook.ALLOWS:
-            return FailureAllows(SomeWays.EXIT_1_ABSENT_OR_SIGNAL)
+            return FailureAllows(_some(read, written, SomeWays.EXIT_1_ABSENT_OR_SIGNAL))
         case FailedHook.BLOCKS, FailedHook.BLOCKS_UNLESS_TIMED_OUT:
-            return FailureAllows(SomeWays.TIMEOUT)
+            return FailureAllows(_some(read, written, SomeWays.TIMEOUT))
         case FailedHook.BLOCKS_UNLESS_TIMED_OUT, FailedHook.BLOCKS:
-            return FailureBlocks(SomeWays.TIMEOUT)
+            return FailureBlocks(_some(read, written, SomeWays.TIMEOUT))
         case (
             (FailedHook.ALLOWS, FailedHook.ALLOWS)
             | (FailedHook.BLOCKS, FailedHook.BLOCKS)
@@ -1442,9 +1452,9 @@ def _shown_failure(difference: FailureDifference) -> str:
         case EveryWay():
             return f"a hook that fails {where}"
         case MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL:
-            how = "exits with 1, runs out of time, is ended by a signal, or has no command to start"
+            how = "exits with 1, runs out of time, is killed, or has no command to start"
         case SomeWays.EXIT_1_ABSENT_OR_SIGNAL:
-            how = "exits with 1, is ended by a signal, or has no command to start"
+            how = "exits with 1, is killed, or has no command to start"
         case SomeWays.TIMEOUT:
             how = "runs out of time"
     return f"a hook that {how} {where}, and no run covers another exit code or too much output"
