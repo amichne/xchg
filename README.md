@@ -100,7 +100,7 @@ This repository is also an action. It runs `convert`, and the step fails when xc
 - `host-version` is optional. With `require-validated: true`, the step also fails unless live runs validate the
   result for that version. No version has such a run yet, so this always fails today.
 - The last step is optional too. It fails on each finding.
-- The action puts uv 0.12.9 on the `PATH` of the later steps. It runs on Linux runners; no check covers others.
+- The action puts uv 0.14.0 on the `PATH` of the later steps. It runs on Linux runners; no check covers others.
 
 ## When xchg refuses
 
