@@ -13,8 +13,26 @@
   },
   {
     "plugin": "kit",
-    "code": "REFERENCE_ONLY",
+    "code": "DROPPED",
+    "subject": "servers.json:off",
+    "detail": "Pi does not get this server: copilot does not start it, because it is off"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "servers.json:remote",
+    "detail": "Pi does not get this server: a text of it has the variable TEAM, which Pi would not replace"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "servers.json:root.tools",
+    "detail": "Pi gets the server without this field"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
     "subject": "servers.json",
-    "detail": "Pi starts no server of this file: xchg reads no MCP file of copilot"
+    "detail": "The extension starts the servers that xchg/plugin.json and this file now state"
   }
 ]

@@ -9,9 +9,9 @@
       "path": ".pi/servers/kit",
       "files": {
         "package.json": "sha256:4da4bbb1e5e340cad752bfc053d765df6e146a1661ead75d8f9969db34d91b5d",
-        "servers.json": "sha256:b5dfe728af6390d9e19447a817c7a4af3f3b7a8170dc2751fe20b66d7d54017d",
+        "servers.json": "sha256:2329be6e27740b2d27ca9fc00b1811e98288823379ac06dced34f839190ae798",
         "xchg/extension.mjs": "sha256:7232ed6739009e3788b7d640c37f1bbe090b60d05efc912eb7424b073b6bb12a",
-        "xchg/plugin.json": "sha256:e16bfd104a274fce5347c4be1ba082840188f1b54852f7fd520d7e8601c428a0"
+        "xchg/plugin.json": "sha256:04bed115e759c45f09df123c96535248d8cc2c357729ede346f13d9c448a03ab"
       },
       "executables": []
     }

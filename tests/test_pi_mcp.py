@@ -297,6 +297,15 @@ def test_both_mcp_files_of_a_claude_plugin_start(tmp_path: Path) -> None:
     ]
 
 
+def test_each_item_of_the_manifest_can_take_a_name(tmp_path: Path) -> None:
+    root = claude_market(tmp_path, ("a", {"x": RUN}))
+    inline: list[Json] = [{"x": RUN}, {"x": {"url": "https://example.com/mcp"}}]
+    manifest: JsonObject = {"name": "a", "mcpServers": inline}
+    _ = (root / "a/.claude-plugin/plugin.json").write_bytes(dumps(manifest))
+    found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
+    assert json.loads(found.files[".pi/tools/a/.mcp.json"].data) == {"mcpServers": {}}
+
+
 @pytest.mark.parametrize(
     ("value", "data", "kept"),
     [

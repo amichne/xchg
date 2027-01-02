@@ -32,14 +32,14 @@
   {
     "plugin": "kit",
     "code": "DROPPED",
-    "subject": "servers.json:below",
-    "detail": "Pi does not get this server: xchg does not know what the field 'env_vars' does to it"
+    "subject": "servers.json:below.env_vars",
+    "detail": "Pi passes its whole environment, so the package does not name these variables"
   },
   {
     "plugin": "kit",
     "code": "DROPPED",
     "subject": "servers.json:off",
-    "detail": "Pi does not get this server: Codex does not start it, because it is not enabled"
+    "detail": "Pi does not get this server: codex does not start it, because it is off"
   },
   {
     "plugin": "kit",
@@ -57,7 +57,7 @@
     "plugin": "kit",
     "code": "DROPPED",
     "subject": "servers.json:remote",
-    "detail": "Pi does not get this server: xchg does not know what the field 'env_http_headers' does to it"
+    "detail": "Pi does not get this server: a text of it has the variable TEAM, which Pi would not replace"
   },
   {
     "plugin": "kit",

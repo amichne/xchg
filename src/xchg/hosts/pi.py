@@ -59,6 +59,7 @@ from xchg.hosts.base import (
     section,
     skill_at,
 )
+from xchg.hostservers import SERVERS
 from xchg.ir import (
     Agent,
     Command,
@@ -82,6 +83,7 @@ from xchg.jsonvalue import (
     JsonObject,
     Rejected,
     array,
+    dumps,
     identity,
     load,
     obj,
@@ -858,7 +860,6 @@ def _beside_manifest(
     files: dict[str, bytes | None] = {
         other: data for other, data in payload.hooks.servers.items() if other != path
     }
-    inline: set[str] = set()
     manifest = claude_manifest(plugin)
     match manifest:
         case NoManifest():
@@ -873,10 +874,11 @@ def _beside_manifest(
         and stated.startswith("./")
         and steps_back(stated)
     )
+    inline: list[tuple[str, bytes]] = []
     for item in stated if isinstance(stated, list) else [stated]:
         match item:
             case dict():
-                inline |= item.keys()
+                inline.append((SERVERS, dumps({SERVERS: item})))
             case str() if passed_over:
                 pass
             case str() if (named := item.removeprefix("./")) != path:
@@ -890,21 +892,21 @@ def _beside_manifest(
                     files[named] = data
             case str() | list() | None | bool() | int() | float():
                 pass
-    return mcpservers.replaced(found, files, inline)
+    return mcpservers.replaced(found, [*files.items(), *inline])
 
 
 def _note_server_loss(
     build: Builder,
     plugin: Plugin,
     path: str,
-    loss: mcpservers.Left | mcpservers.Lost | mcpservers.Replaced,
+    loss: mcpservers.Left | mcpservers.Lost | mcpservers.Idle,
 ) -> None:
     match loss:
         case mcpservers.Left(subject=subject, detail=detail):
             pass
         case (
             mcpservers.Lost(subject=subject, detail=why)
-            | mcpservers.Replaced(subject=subject, detail=why)
+            | mcpservers.Idle(subject=subject, detail=why)
         ):
             detail = f"Pi does not get this server: {why}"
     build.note(plugin.name, Code.DROPPED, path + subject, detail)

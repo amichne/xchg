@@ -224,7 +224,7 @@ def _roots(host: HookHost) -> tuple[str, ...]:
             return ("PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT", _CLAUDE_ROOT)
 
 
-def _set_by(host: HookHost, name: str) -> bool:
+def sets(host: HookHost, name: str) -> bool:
     """Whether the host itself sets a variable, so another host has no value for it."""
     return name in _roots(host) or name.startswith(f"{host.name}_")
 
@@ -401,6 +401,10 @@ def _transport(host: HookHost, raw: JsonObject, name: str) -> Transport | None:
             return _stated_transport(host, raw.get("type", "stdio"), name)
 
 
+_OTHERS_OF_CLAUDE = ("ws", "sse-ide", "ws-ide", "sdk", "claudeai-proxy")
+"""Each took its name from a server of `.mcp.json` in a run, so Claude accepts it."""
+
+
 def _stated_transport(host: HookHost, stated: Json, name: str) -> Transport | None:
     if stated in _process_types(host):
         return None
@@ -408,6 +412,10 @@ def _stated_transport(host: HookHost, stated: Json, name: str) -> Transport | No
         return Transport.HTTP
     if stated == "sse":
         return Transport.SSE
+    if host is HookHost.CLAUDE and stated in _OTHERS_OF_CLAUDE:
+        raise Rejected(
+            _UNDECIDED, f"{name}.type is {stated!r}, a transport of Claude that xchg does not model"
+        )
     raise Rejected("INVALID_SHAPE", f"{name}.type is {stated!r}, which {_shown(host)} does not run")
 
 
@@ -503,13 +511,20 @@ def _directory(host: HookHost, raw: JsonObject, name: str) -> Directory:
         case HookHost.CLAUDE:
             return InSession()
         case HookHost.CODEX:
-            return _below(text(raw["cwd"], f"{name}.cwd")) if "cwd" in raw else InSession()
+            return (
+                _codex_directory(text(raw["cwd"], f"{name}.cwd")) if "cwd" in raw else InSession()
+            )
         case HookHost.COPILOT:
             return (
                 _copilot_directory(string(raw["cwd"], f"{name}.cwd"))
                 if "cwd" in raw
                 else InPlugin()
             )
+
+
+def _codex_directory(stated: str) -> Directory:
+    """No run shows that Codex takes a `~` at the start for a directory of the plugin."""
+    return Elsewhere(stated) if stated.split("/")[0] == "~" else _below(stated)
 
 
 def _copilot_directory(stated: str) -> Directory:
@@ -741,7 +756,7 @@ class _Route:
 
     def only_origin_sets(self, name: str) -> LeftOut | None:
         """Why the target has no value for a variable, or None when it can have one."""
-        if _set_by(self.origin, name) and not _set_by(self.target, name):
+        if sets(self.origin, name) and not sets(self.target, name):
             return LeftOut(f"only {_shown(self.origin)} sets {name}")
         return None
 

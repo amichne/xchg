@@ -291,6 +291,13 @@ def test_a_part_that_the_target_cannot_state_is_named(name: str) -> None:
 
 
 OUT: dict[str, tuple[HookHost, HookHost, Json, str]] = {
+    "a directory of the user": (CODEX, CLAUDE, {"command": "s", "cwd": "~/x"}, "cwd ~/x"),
+    "a transport of Claude that xchg does not model": (
+        CLAUDE,
+        COPILOT,
+        {"type": "ws", "url": "wss://a.example"},
+        "'ws'",
+    ),
     "a variable in an argument": (CLAUDE, CODEX, {"command": "s", "args": ["${HOME}"]}, "HOME"),
     "a variable in a URL": (CLAUDE, CODEX, {"type": "http", "url": "https://${H}"}, "${H}"),
     "the root in a name": (

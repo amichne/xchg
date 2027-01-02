@@ -1664,8 +1664,10 @@ A file without servers, such as `{}`, is usable too.
 
 When two sources on Claude have a server with one name, the manifest wins over `.mcp.json`, and a later item of a list
 wins over an earlier one. An entry of the named file that Claude cannot start, such as one with a URL and no `type`, or an
-empty one, does not win: the server of `.mcp.json` started in each of seven runs. The other three are an empty command, `args` that are a text,
-and a number in `env`. Codex starts one server for each name in
+empty one, does not win: the server of `.mcp.json` started in each of ten runs. The others are an entry
+that is a number, an empty command, `args` that are a text, a number in `env`, and the types `odd`, `local`, and `websocket`. The types
+`ws`, `sse-ide`, `ws-ide`, `sdk`, and `claudeai-proxy` do win, in one run each on 2027-01-02. xchg models none of these five,
+so a server with one is `DROPPED`, and so is the server of `.mcp.json` with its name. Codex starts one server for each name in
 the whole session, also across plugins.
 
 So the IR has an `MCP` component for `.mcp.json` and for the file that the manifest names, when the host starts it.
@@ -3151,7 +3153,8 @@ it takes the extension of xchg.
 #### MCP servers in a Pi package
 
 Pi reads no MCP file of a package. So the extension registers the servers of each `MCP` component, and
-`src/xchg/mcpservers.py` decides which ones. Pi gets a server only when it then starts as the origin starts it.
+`src/xchg/mcpservers.py` decides which ones. `src/xchg/hostservers.py` reads the file as its host does, for Pi as for
+each other target. Pi gets a server only when it then starts as the origin starts it.
 Each other server, and each field without an effect, is `DROPPED` with its place in the file, such as
 `.mcp.json:index.cwd`.
 
@@ -3183,11 +3186,15 @@ A file stays `REFERENCE_ONLY` with a reason in these cases, and Pi starts none o
 - Pi can have none of its servers.
 - Another component names the file too, so it cannot be rewritten.
 - The component is a directory, or `xchg/plugin.json` cannot state its path, such as one with a `#`.
-- The origin is Copilot or Amp. xchg does not yet give the servers of Copilot to Pi, and Amp has no MCP component.
+- The origin is Amp, which has no MCP component.
+- xchg cannot read the file, or cannot say what the host does with it, such as a file with one field twice.
 - The package has a runtime of the producer.
 
+The live cases `claude-mcp-servers`, `codex-mcp-servers`, and `copilot-mcp-servers` also ran on Pi 1.12.0 on 2027-01-02:
+each server started in the same directory and with the same data as on its first host.
+
 The hosts read the same file in different ways. Runs of Claude 2.1.358 and Codex 0.180.0 on 2027-01-02 give these
-rules:
+rules. Those for Copilot are in [MCP servers](#mcp-servers):
 
 | In the file | Claude | Codex | For Pi |
 | --- | --- | --- | --- |
@@ -3196,7 +3203,8 @@ rules:
 | Another name beside `mcpServers: null` | not run | starts the server | Pi starts no server of the file |
 | `cwd` | no effect: the server runs in the directory of the session | inside the directory of the plugin; absent, the directory of the session | dropped from Claude, kept from Codex. Outside the plugin, or with a `~`, the server is dropped |
 | `${CLAUDE_PLUGIN_ROOT}` | expands | stays literal | written as the root of the plugin from Claude |
-| `${NAME}` and `${NAME:-text}` | expand in `args`, `env`, `headers`, and `url` | stay literal | the server is dropped, from either host |
+| `${NAME}` and `${NAME:-text}` | expand in `args`, `env`, `headers`, and `url` | stay literal | the server is dropped, from each host |
+| `env` with `"NAME": "${NAME}"`, or `NAME` in `env_vars` of Codex, for a variable that no host sets itself | the server gets the variable | `env_vars` gives it | the server starts, because Pi gives it the whole environment. `env_vars` is dropped. So is `env.NAME` from Claude and Copilot: when the variable is not set, the server on Pi has none, and not the text |
 | `$NAME`, a leading `!` | literal | literal | literal |
 | `$NAME` in `command` or `args` | a shell there gets the variable | as Claude | the server is dropped when only one of the two hosts sets the variable |
 | A leading `~` or `~/` in `command` or `args` | literal | not run | the server is dropped, because Pi puts the home directory there |
@@ -3213,14 +3221,18 @@ the manifest, which can be inline or in a file that the manifest names. In a plu
 the catalog entry has this effect. Claude 2.1.358 started these on 2027-01-02, in all
 three forms: an object, a path, and a list of both. So Pi does not get a server of `.mcp.json` whose name
 `mcpServers` states too. When xchg cannot read a file that the field names, Pi gets no server of `.mcp.json`, because each can have
-that name. One path in `plugin.json` to a file that is
+that name. A server that Claude cannot start, such as one with a URL and no `type`, takes no name. One path in `plugin.json` to a file that is
 absent, or one with `..`, changes nothing, because Claude passes over it. A path in a list, in the catalog entry, below `.claude-plugin/`, or not in
 its normal form keeps the doubt, and so does a file that is no JSON, which can be a bundle. These had no run. An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
 claude.manifest.mcpServers` says so, without the names. For a catalog entry without a manifest it is `claude.entry.mcpServers`,
 and for an object in the manifest of Codex it is `codex.manifest.mcpServers`.
 
 Pi gets none of the servers of one plugin whose names it takes for equal. A server that was lost counts too when it is in
-another file with exactly the same name.
+another file with exactly the same name and its host can start it.
+
+From Copilot, each root variable becomes the one of the package, and a server without `cwd` starts in the plugin. One wrong
+entry takes the other servers of its file, as on Copilot. `timeout` is dropped, and so is `tools` when it is `["*"]`. That this
+value permits every tool is from the documentation of Copilot and had no run. Another `tools` drops the server.
 
 A variable of a plugin counts also without the `$`, as in `printenv CLAUDE_PLUGIN_DATA`. That Claude gives a server the
 `CLAUDE_PLUGIN_OPTION_` variables had no run, and xchg takes them for set there and not on Pi. xchg does not know a variable
@@ -3234,7 +3246,8 @@ plugin that loads gets its server, and the second plugin has a `DUPLICATE_NAME` 
 
 These limits apply:
 
-- A server with a variable of the user, such as `${API_TOKEN}`, does not start on Pi. Add it to the `mcp.json` of Pi.
+- A server with a variable of the user in another text than the one of the same name in `env` does not start on Pi. Add it to
+  the `mcp.json` of Pi.
 - A server on Claude gets `CLAUDE_PLUGIN_DATA`, and Pi has no such directory. A program that reads it by itself can fail.
 - Pi gives a server the whole environment of its process. What Claude withholds was not run.
 - One MCP file can have at most 256 servers for Pi. More reject the conversion with a named code.
@@ -4029,9 +4042,9 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 | `claude-file-edit` | Claude | Codex, Copilot, Pi | a hook before `Edit\|Write` runs when the model makes a file, and one before `Bash` does not |
 | `codex-default-file` | Codex | Claude, Copilot, Pi | `hooks/hooks.json` runs on Codex when the manifest names no hook file, and on each target |
 | `codex-file-edit` | Codex | Claude, Copilot, Pi | the hooks before `^apply_patch$` and before `Edit\|Write` both run when the model makes a file, and one before `Bash` does not |
-| `claude-mcp-servers` | Claude | Codex, Copilot | a server that is a file of the plugin and one that is not both start, the first on Codex in the plugin and not in the session |
-| `codex-mcp-servers` | Codex | Claude, Copilot | servers in the plugin, in a directory of it, and in the session start in the same place on each host |
-| `copilot-mcp-servers` | Copilot | Claude, Codex | the same for the forms of Copilot |
+| `claude-mcp-servers` | Claude | Codex, Copilot, Pi | a server that is a file of the plugin and one that is not both start, the first on Codex in the plugin and not in the session |
+| `codex-mcp-servers` | Codex | Claude, Copilot, Pi | servers in the plugin, in a directory of it, and in the session start in the same place on each host |
+| `copilot-mcp-servers` | Copilot | Claude, Codex, Pi | the same for the forms of Copilot |
 | `claude-two-mcp-files` | Claude | Codex, Copilot | the servers of `.mcp.json` and of the file that the manifest names all start |
 | `codex-default-mcp-file` | Codex | Claude, Copilot | the servers of `.mcp.json` start when the manifest names no file |
 | `copilot-two-mcp-files` | Copilot | Claude, Codex | the server of `.mcp.json` starts when the manifest names another file, and the one of that file starts neither on Claude nor on Copilot |

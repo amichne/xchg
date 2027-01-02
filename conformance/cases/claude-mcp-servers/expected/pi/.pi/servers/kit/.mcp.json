@@ -1,5 +1,15 @@
 {
   "mcpServers": {
+    "program": {
+      "command": "${PLUGIN_ROOT}/bin/serve",
+      "args": [
+        "--data=${PLUGIN_ROOT}/data"
+      ],
+      "env": {
+        "CONFIG": "${PLUGIN_ROOT}/config.json",
+        "MODE": "fast"
+      }
+    },
     "packaged": {
       "command": "npx",
       "args": [

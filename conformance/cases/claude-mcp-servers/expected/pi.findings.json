@@ -9,55 +9,55 @@
     "plugin": "kit",
     "code": "DROPPED",
     "subject": ".mcp.json:based",
-    "detail": "Pi does not get this server: 'url' has a ${…} that Pi would not replace as the origin does"
+    "detail": "Pi does not get this server: a text of it has the variable BASE, which Pi would not replace"
   },
   {
     "plugin": "kit",
     "code": "DROPPED",
     "subject": ".mcp.json:events",
-    "detail": "Pi does not get this server: its `type`, `command` and `url` state no server that xchg knows"
+    "detail": "Pi does not get this server: Pi has no transport for an sse server"
   },
   {
     "plugin": "kit",
     "code": "DROPPED",
     "subject": ".mcp.json:home",
-    "detail": "Pi does not get this server: 'args' has a ${…} that Pi would not replace as the origin does"
+    "detail": "Pi does not get this server: a text of it has the variable HOME, which Pi would not replace"
   },
   {
     "plugin": "kit",
     "code": "DROPPED",
     "subject": ".mcp.json:hosted",
-    "detail": "Pi does not get this server: 'url' has a ${…} that Pi would not replace as the origin does"
+    "detail": "Pi does not get this server: a text of it has the variable HOST, which Pi would not replace"
   },
   {
     "plugin": "kit",
     "code": "DROPPED",
     "subject": ".mcp.json:no type",
-    "detail": "Pi does not get this server: its `type`, `command` and `url` state no server that xchg knows"
+    "detail": "Pi does not get this server: claude does not start it, as far as xchg knows: no type has a URL without a type, which Claude does not open"
   },
   {
     "plugin": "kit",
     "code": "DROPPED",
     "subject": ".mcp.json:parts-lost",
-    "detail": "Pi does not get this server: 'env' has a ${…} that Pi would not replace as the origin does"
+    "detail": "Pi does not get this server: a text of it has the variable LEVEL, which Pi would not replace"
   },
   {
     "plugin": "kit",
     "code": "DROPPED",
-    "subject": ".mcp.json:program",
-    "detail": "Pi does not get this server: 'env' has a ${…} that Pi would not replace as the origin does"
+    "subject": ".mcp.json:program.env.TOKEN",
+    "detail": "Pi passes this variable of its own environment by itself. When it is not set, the server has no such variable"
   },
   {
     "plugin": "kit",
     "code": "DROPPED",
     "subject": ".mcp.json:project",
-    "detail": "Pi does not get this server: 'args' has a ${…} that Pi would not replace as the origin does"
+    "detail": "Pi does not get this server: a text of it has the variable CLAUDE_PROJECT_DIR, which Pi would not replace"
   },
   {
     "plugin": "kit",
     "code": "DROPPED",
     "subject": ".mcp.json:remote",
-    "detail": "Pi does not get this server: 'headers' has a ${…} that Pi would not replace as the origin does"
+    "detail": "Pi does not get this server: a text of it has the variable TOKEN, which Pi would not replace"
   },
   {
     "plugin": "kit",

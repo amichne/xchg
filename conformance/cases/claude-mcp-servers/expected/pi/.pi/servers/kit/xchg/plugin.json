@@ -12,6 +12,18 @@
       "servers": [
         {
           "type": "STDIO",
+          "name": "program",
+          "command": "${XCHG_PLUGIN_ROOT}/bin/serve",
+          "args": [
+            "--data=${XCHG_PLUGIN_ROOT}/data"
+          ],
+          "env": {
+            "CONFIG": "${XCHG_PLUGIN_ROOT}/config.json",
+            "MODE": "fast"
+          }
+        },
+        {
+          "type": "STDIO",
           "name": "packaged",
           "command": "npx",
           "args": [
