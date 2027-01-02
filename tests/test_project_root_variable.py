@@ -29,7 +29,10 @@ ROOTS = "'$PLUGIN_ROOT' and '${PLUGIN_ROOT}' both become '${CLAUDE_PLUGIN_ROOT}'
 
 
 def with_mcp(root: Path, data: bytes) -> ir.Marketplace:
-    """A Codex plugin whose `servers.json` holds these bytes, and only an MCP component names it."""
+    """A Codex plugin whose `servers.json` holds these bytes, and only an MCP component names it.
+
+    xchg copies it when it is no object of servers, and writes it for Claude otherwise.
+    """
     source = with_component(kit(root, CODEX, {}), ir.Mcp("mcp", "servers.json"))
     _ = (root / PLUGIN[CODEX].format("kit") / "servers.json").write_bytes(data)
     return source
@@ -62,9 +65,9 @@ def test_a_source_file_beside_a_merged_document_cannot_hold_one_name_twice(tmp_p
 @pytest.mark.parametrize(
     ("value", "names"),
     [
-        ({"$PLUGIN_ROOT": 1, "${PLUGIN_ROOT}": 2}, ROOTS),
+        ([{"$PLUGIN_ROOT": 1, "${PLUGIN_ROOT}": 2}], ROOTS),
         (
-            {"mcpServers": {"s": {"args": [{"$PLUGIN_ROOT/a": 1, "${PLUGIN_ROOT}/a": 2}]}}},
+            [{"mcpServers": {"s": [{"$PLUGIN_ROOT/a": 1, "${PLUGIN_ROOT}/a": 2}]}}],
             "'$PLUGIN_ROOT/a' and '${PLUGIN_ROOT}/a' both become '${CLAUDE_PLUGIN_ROOT}/a'",
         ),
     ],
@@ -81,17 +84,17 @@ def test_a_file_that_only_an_mcp_component_names_cannot_hold_one_name_twice(
 
 
 def test_an_escaped_name_collides_like_a_plain_one(tmp_path: Path) -> None:
-    source = with_mcp(tmp_path, rb'{"\u0024PLUGIN_ROOT": 1, "${PLUGIN_ROOT}": 2}')
+    source = with_mcp(tmp_path, rb'[{"\u0024PLUGIN_ROOT": 1, "${PLUGIN_ROOT}": 2}]')
     assert refusal(source, CLAUDE, tmp_path)[1] == f"kit: servers.json: the names {ROOTS}"
 
 
 def test_a_rewrite_changes_only_the_strings_that_name_the_variable(tmp_path: Path) -> None:
-    before = rb"""{ "$PLUGIN_ROOT/a" : 1.0,
+    before = rb"""[{ "$PLUGIN_ROOT/a" : 1.0,
     "b":["${PLUGIN_ROOT}", "$PLUGIN_ROOT_DIR", "\u00e9\/", 1e2], "s": "\u0024PLUGIN_ROOT",
-      "w": "$PLUGIN_ROOT\u0061", "q": "\"$PLUGIN_ROOT/x\"" }"""
-    after = rb"""{ "${CLAUDE_PLUGIN_ROOT}/a" : 1.0,
+      "w": "$PLUGIN_ROOT\u0061", "q": "\"$PLUGIN_ROOT/x\"" }]"""
+    after = rb"""[{ "${CLAUDE_PLUGIN_ROOT}/a" : 1.0,
     "b":["${CLAUDE_PLUGIN_ROOT}", "$PLUGIN_ROOT_DIR", "\u00e9\/", 1e2], "s": "${CLAUDE_PLUGIN_ROOT}",
-      "w": "$PLUGIN_ROOT\u0061", "q": "\"${CLAUDE_PLUGIN_ROOT}/x\"" }"""
+      "w": "$PLUGIN_ROOT\u0061", "q": "\"${CLAUDE_PLUGIN_ROOT}/x\"" }]"""
     assert mcp_file(tmp_path, before) == after
 
 
@@ -200,7 +203,7 @@ def copies(case: Path, target: str) -> dict[str, tuple[bytes, bytes, Convention]
     """Each hook and MCP file that a projection copies with another root variable.
 
     For a pair of hosts with a route, a hook file is a copy only beside a merged document. An MCP
-    file whose servers the extension of Pi starts is written new, so it is no copy.
+    file that Claude, Codex, or Pi gets is written new when xchg can read it, so it is no copy.
     """
     result = projected(case, target)
     if result is None:
@@ -213,7 +216,10 @@ def copies(case: Path, target: str) -> dict[str, tuple[bytes, bytes, Convention]
     read = HOSTS[target].ingest(Memory(projection.files)).plugins
     registered = {plugin.name: {hooks.path for hooks in hook_components(plugin)} for plugin in read}
     started = {
-        (plugin.name, mcp.path) for plugin in read if target == "pi" for mcp in plugin.of(ir.Mcp)
+        (plugin.name, mcp.path)
+        for plugin in read
+        if target in {"claude", "codex", "pi"}
+        for mcp in plugin.of(ir.Mcp)
     }
     return {
         f"{plugin.name}/{component.path}": (authored[component.path].data, file.data, origin)
@@ -248,4 +254,4 @@ def test_the_cases_have_a_copied_file_with_the_variable_of_its_source() -> None:
         for before, after, origin in copies(case, target).values()
         if before != after
     }
-    assert {("claude", "codex"), ("claude", "copilot"), ("pi", "claude")} <= changed
+    assert {("claude", "copilot"), ("pi", "claude")} <= changed

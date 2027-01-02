@@ -30,6 +30,8 @@ from xchg.agenttools import EmptyList, NoAgentFile, ToolTable
 from xchg.claudehooks import InlineHooks, Manifest, NoInlineHooks, NoManifest
 from xchg.discovery import (
     CLAUDE_HOOKS,
+    CLAUDE_MCP,
+    CODEX_MCP,
     COPILOT_AGENT_PLUGINS_HOOKS,
     COPILOT_AGENTS,
     COPILOT_HOOKS,
@@ -1957,49 +1959,60 @@ class Builder:
         A host does not start a server from the text of another host as that host does, so a copy is
         not enough. xchg knows the form of Claude, Codex, and Pi. Pi has no file to write here.
         """
+        servers = [*servers]
         match HostName(origin.name), HostName(self.target.name):
             case (
                 (HostName.CLAUDE | HostName.CODEX | HostName.PI) as first,
                 (HostName.CLAUDE | HostName.CODEX) as host,
             ) if first is not host:
-                return [
+                authored = {
+                    mcp.path: result[mcp.path].data for mcp in servers if mcp.path in result
+                }
+                started = _started_servers(host, plugin)
+                route = mcpservers.Route(first, host)
+                written = [
                     mcp
                     for mcp in servers
-                    if not self._wrote_servers(plugin, first, host, mcp, result)
+                    if mcp.path in authored
+                    and mcp.path in started
+                    and self._wrote_servers(plugin, route, mcp.path, authored, result)
                 ]
+                return [mcp for mcp in servers if mcp not in written]
             case (
                 HostName.CLAUDE | HostName.CODEX | HostName.COPILOT | HostName.AMP | HostName.PI,
                 HostName.CLAUDE | HostName.CODEX | HostName.COPILOT | HostName.AMP | HostName.PI,
             ):
-                return [*servers]
+                return servers
 
     def _wrote_servers(
         self,
         plugin: Plugin,
-        origin: mcpservers.Started,
-        host: mcpservers.Writable,
-        mcp: Mcp,
+        route: mcpservers.Route,
+        path: str,
+        authored: Mapping[str, bytes],
         result: dict[str, File],
     ) -> bool:
-        file = result.get(mcp.path)
-        if file is None:
-            return False
-        match mcpservers.translate(origin, host, file.data):
-            case mcpservers.Written() as written:
-                pass
+        """Write one MCP file. `authored` has each one with the bytes of its author."""
+        match mcpservers.read(route.origin, authored[path], route.host):
             case mcpservers.NoServers():
                 return False
+            case mcpservers.Read() as found if route.origin is HostName.CLAUDE:
+                found = beside_manifest(plugin, path, found, authored, result)
+            case mcpservers.Read() as found:
+                pass
+        file = result[path]
+        written = mcpservers.rewrite(route, found, file.data)
         for loss in written.losses:
             match loss:
                 case mcpservers.Left():
                     detail = loss.detail
                 case mcpservers.Lost() | mcpservers.Replaced():
-                    detail = f"{host} does not get this server: {loss.detail}"
-            self.note(plugin.name, Code.DROPPED, mcp.path + loss.subject, detail)
-        result[mcp.path] = File(written.data, 0o644)
+                    detail = f"{route.host} does not get this server: {loss.detail}"
+            self.note(plugin.name, Code.DROPPED, path + loss.subject, detail)
+        result[path] = File(written.data, 0o644)
         if written.data != file.data or file.mode & EXECUTABLE:
-            reason = f"Written with the fields and the root variable that {host} reads"
-            self.note(plugin.name, Code.REWRITTEN, mcp.path, reason)
+            reason = f"Written with the fields and the root variable that {route.host} reads"
+            self.note(plugin.name, Code.REWRITTEN, path, reason)
         return True
 
     def _translate_hooks(self, plugin: Plugin, origin: Convention, result: dict[str, File]) -> None:
@@ -2154,6 +2167,52 @@ def section(extensions: JsonObject, host: str, name: str) -> JsonObject | None:
         return None
     value = sections.get(name)
     return value if isinstance(value, dict) else None
+
+
+def beside_manifest(
+    plugin: Plugin,
+    path: str,
+    found: mcpservers.Read,
+    servers: Mapping[str, bytes],
+    files: Mapping[str, File],
+) -> mcpservers.Read:
+    """The servers of `.mcp.json` that `mcpServers` of a Claude plugin does not replace.
+
+    Claude reads that field in the catalog entry only when the plugin has no manifest. `servers` has
+    each MCP file with the bytes of its author.
+    """
+    if path != CLAUDE_MCP:
+        return found
+    others: dict[str, bytes | None] = {
+        other: data for other, data in servers.items() if other != path
+    }
+    inline: set[str] = set()
+    match claude_manifest(plugin):
+        case NoManifest():
+            source = section(plugin.extensions, HostName.CLAUDE.value, "entry") or {}
+        case manifest:
+            source = manifest
+    stated = source.get("mcpServers")
+    for item in stated if isinstance(stated, list) else [stated]:
+        match item:
+            case dict():
+                inline |= item.keys()
+            case str() if (named := item.removeprefix("./")) not in {path, *servers}:
+                file = files.get(named)
+                others[named] = None if file is None else file.data
+            case str() | list() | None | bool() | int() | float():
+                pass
+    return mcpservers.replaced(found, others, inline)
+
+
+def _started_servers(host: mcpservers.Writable, plugin: Plugin) -> set[str]:
+    """The MCP files of the IR that the target starts. Codex starts one, and a named one wins."""
+    paths = {mcp.path for mcp in plugin.of(Mcp)}
+    match host:
+        case HostName.CLAUDE:
+            return paths
+        case HostName.CODEX:
+            return paths - {CODEX_MCP} or paths
 
 
 def claude_manifest(plugin: Plugin) -> Manifest:

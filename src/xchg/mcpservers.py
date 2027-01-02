@@ -296,20 +296,24 @@ class Written:
     losses: tuple[Left | Lost | Replaced, ...]
 
 
-def translate(origin: Started, host: Writable, data: bytes) -> Written | NoServers:
-    """The file of the origin in the form of another host.
+@dataclass(frozen=True, slots=True)
+class Route:
+    """From which host to which one a server goes."""
 
-    A file that already has this form keeps the bytes of its author.
+    origin: Started
+    host: Writable
+
+
+def rewrite(route: Route, found: Read, data: bytes) -> Written:
+    """The file of the origin in the form of another host, with the servers that were read for it.
+
+    A file that equals the written one as JSON keeps its bytes.
     """
-    match read(origin, data, host):
-        case NoServers() as none:
-            return none
-        case Read(servers=servers) as found:
-            written = write(host, servers, origin)
+    written = write(route.host, found.servers, route.origin)
     gone = {loss.subject for loss in written.losses}
-    lefts = _beside(found, [s for s in servers if f":{s.name.text}" in gone])
-    same = not lefts and not gone and load(written.data, "it") == load(data, "the file")
-    return Written(data if same else written.data, (*lefts, *written.losses))
+    losses = _beside(found, [s for s in found.servers if f":{s.name.text}" in gone])
+    same = not losses and not gone and load(written.data, "it") == load(data, "the file")
+    return Written(data if same else written.data, (*losses, *written.losses))
 
 
 def write(host: Writable, servers: tuple[McpServer, ...], origin: Started = HostName.PI) -> Written:

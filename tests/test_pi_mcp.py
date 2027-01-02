@@ -312,6 +312,37 @@ def test_codex_gets_only_the_servers_that_claude_starts_there_alike(tmp_path: Pa
     ]
 
 
+@pytest.mark.parametrize("value", [{"x": {"command": "new"}}, [{"x": {"command": "new"}}]])
+@pytest.mark.parametrize("entry", [False, True], ids=["manifest", "entry"])
+def test_codex_gets_no_server_that_claude_replaces(
+    value: Json, tmp_path: Path, *, entry: bool
+) -> None:
+    """Claude starts the other server of this name, which does not convert."""
+    root = claude_market(tmp_path, ("a", {"x": {**RUN, "cwd": "bin"}, "y": RUN}))
+    manifest = root / "a/.claude-plugin/plugin.json"
+    if entry:
+        manifest.unlink()
+        path = root / ".claude-plugin/marketplace.json"
+        market = json.loads(path.read_bytes())
+        market["plugins"][0]["mcpServers"] = value
+        _ = path.write_bytes(dumps(market))
+    else:
+        _ = manifest.write_bytes(dumps({"name": "a", "mcpServers": value}))
+    written, lost = servers_of(HOSTS["codex"].project(HOSTS["claude"].ingest(root), root))
+    assert written == {"y": RUN}
+    assert lost == [".mcp.json:x"]
+
+
+def test_a_file_that_codex_does_not_start_has_no_finding_for_a_field(tmp_path: Path) -> None:
+    root = claude_market(tmp_path, ("a", {"x": {**RUN, "cwd": "bin"}}))
+    manifest: JsonObject = {"name": "a", "mcpServers": "./more.json"}
+    _ = (root / "a/.claude-plugin/plugin.json").write_bytes(dumps(manifest))
+    _ = (root / "a/more.json").write_bytes(dumps({"mcpServers": {"z": RUN}}))
+    found = HOSTS["codex"].project(HOSTS["claude"].ingest(root), root)
+    (left,) = (f for f in found.findings if f.subject.startswith(".mcp.json"))
+    assert left.code is Code.REFERENCE_ONLY
+
+
 def test_an_mcp_file_that_codex_does_not_start_reaches_no_claude(tmp_path: Path) -> None:
     files: dict[str, JsonObject] = {".mcp": {"stored": RUN}, "servers": {"named": RUN}}
     market = codex_market(tmp_path, {"mcpServers": "./servers.json"}, files)

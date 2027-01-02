@@ -3123,12 +3123,18 @@ it takes the extension of xchg.
 Claude and Codex read different fields of a server, as the last table of this section says. So xchg writes an `MCP` component
 of one of them, or of Pi, in the form of the other. `src/xchg/mcpservers.py` does this for each pair. A server that the target
 cannot start as the origin does is `DROPPED` with the reason, and the other servers stay. A file that already has the form of
-the target keeps its bytes. Claude 2.1.358 and Codex 0.180.0 ran a plugin and its conversion on 2027-01-02, in each
+the target keeps its bytes, when it equals as JSON what xchg would write. Claude 2.1.358 and Codex 0.180.0 ran a plugin and its conversion on 2027-01-02, in each
 direction. A process server and a server at a URL started on both hosts with the same arguments, environment, directory, and
 header. The servers that xchg dropped did not start on the target. In these cases Claude and Codex get a copy with the root variable of the target:
 
-- The component is a file that xchg cannot read, or a directory.
+- The file is no JSON, or no object of servers, such as one with `mcpServers: null`. xchg then knows none of its servers.
 - The component is also a hook file.
+- Codex does not start the file, because the manifest of Claude names another one.
+
+A file that xchg refuses to read for another reason, such as a repeated field, rejects when it names the root variable. A
+component that is a directory rejects. Between the two hosts a server has the form in which Pi gets it. So a server with a
+leading `~`, a name with a `.`, or a URL with a user is lost for each target, also when both hosts can run it. Codex starts one
+server for each name in all plugins, and no finding reports two plugins with one name.
 
 
 Pi reads no MCP file of a package. So for Pi the extension registers the servers of each `MCP` component, and
@@ -3142,9 +3148,10 @@ conversion starts none either. Ingest compares it with the data file. The root v
 `${PLUGIN_ROOT}`.
 
 A conversion for Claude or Codex writes the fields that the target reads, and a server that the target cannot start in the
-same way is `DROPPED`. The first column has the form in a Pi package. Each origin states the same meaning in its own fields:
+same way is `DROPPED`. This table has the fields of a Pi package, and the next one says what each field does on the other
+origins:
 
-| Meaning | For Claude | For Codex |
+| In a Pi package | For Claude | For Codex |
 | --- | --- | --- |
 | `${PLUGIN_ROOT}` in a text | `${CLAUDE_PLUGIN_ROOT}` | the server is dropped, because Codex expands nothing there |
 | `cwd` | the server is dropped, because Claude ignores the field | relative to the plugin, such as `.` or `./bin` |
