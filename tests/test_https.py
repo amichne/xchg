@@ -1,4 +1,4 @@
-"""The one request to the npm registry. Each connection here goes to a server on this machine.
+"""The request for a document, as the npm registry gets it. Each connection goes to a server on this machine.
 
 Where a real connection has to run out of time, a stall of this machine for a second changes no result.
 """
@@ -18,8 +18,7 @@ from typing import TYPE_CHECKING, Never
 
 import pytest
 
-from xchglive.registry import (
-    LIMITS,
+from xchg.https import (
     BrokenOff,
     Fetched,
     HttpStatus,
@@ -32,14 +31,14 @@ from xchglive.registry import (
     TooLarge,
     Unreachable,
     get,
-    npm_registry,
 )
+from xchglive.registry import LIMITS, asked, npm_registry
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
     from pathlib import Path
 
-PACKAGE = "@openai/codex"
+ASKED = asked("@openai/codex")
 LOCAL = "127.0.0.1"
 ROOMY = Limits(size=8, wait=5, total=5)
 OK = b"HTTP/1.1 200 OK\r\n"
@@ -127,7 +126,7 @@ def test_a_request_holds_no_credential_and_no_contact(monkeypatch: pytest.Monkey
     monkeypatch.setenv("HTTPS_PROXY", "http://user:secret@127.0.0.1:9")
     monkeypatch.setenv("HTTP_PROXY", "http://user:secret@127.0.0.1:9")
     with serving(OK + b"Content-Length: 2\r\n\r\n{}") as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+        assert get(at(peer), ASKED, ROOMY) == Fetched(b"{}")
     assert peer.request.decode().split("\r\n") == [
         "GET /@openai/codex HTTP/1.1",
         "Host: 127.0.0.1",
@@ -188,7 +187,7 @@ def test_a_cut_tls_connection_gives_no_document(
     """The server closes TCP and sends no `close_notify`. Python does not tell that from an end."""
     trusting = ssl.create_default_context(cafile=str(certificate))
     with serving(answer, tls=serving_with(certificate)) as peer:
-        found = get(Server(LOCAL, peer.port, trusting), PACKAGE, ROOMY)
+        found = get(Server(LOCAL, peer.port, trusting), ASKED, ROOMY)
     assert found == BrokenOff(cause)
 
 
@@ -201,24 +200,24 @@ def test_only_a_certificate_that_is_trusted_for_the_name_gets_the_request(
     trusting = ssl.create_default_context(cafile=str(certificate))
     answer = OK + b"Content-Length: 2\r\n\r\n{}"
     with serving(answer, tls=context) as peer:
-        found = get(Server(LOCAL, peer.port, production), PACKAGE, ROOMY)
+        found = get(Server(LOCAL, peer.port, production), ASKED, ROOMY)
     assert isinstance(found, Insecure)
     assert "self-signed certificate" in found.cause
     assert peer.request == b""
     with serving(answer, tls=context) as peer:
-        found = get(Server("localhost", peer.port, trusting), PACKAGE, ROOMY)
+        found = get(Server("localhost", peer.port, trusting), ASKED, ROOMY)
     assert isinstance(found, Insecure)
     assert "localhost" in found.cause
     assert peer.request == b""
     with serving(answer, tls=context) as peer:
-        assert get(Server(LOCAL, peer.port, trusting), PACKAGE, ROOMY) == Fetched(b"{}")
+        assert get(Server(LOCAL, peer.port, trusting), ASKED, ROOMY) == Fetched(b"{}")
 
 
 @pytest.mark.parametrize("status", [302, 404, 503])
 def test_another_status_is_a_failure_and_no_redirect_is_followed(status: int) -> None:
     head = f"HTTP/1.1 {status} X\r\nLocation: http://127.0.0.1:9/\r\nContent-Length: 0\r\n\r\n"
     with serving(head.encode()) as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == HttpStatus(status)
+        assert get(at(peer), ASKED, ROOMY) == HttpStatus(status)
 
 
 @pytest.mark.parametrize(
@@ -230,7 +229,7 @@ def test_another_status_is_a_failure_and_no_redirect_is_followed(status: int) ->
 )
 def test_a_document_over_the_cap_is_too_large(answer: bytes) -> None:
     with serving(answer) as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == TooLarge(8)
+        assert get(at(peer), ASKED, ROOMY) == TooLarge(8)
 
 
 @pytest.mark.parametrize(
@@ -242,7 +241,7 @@ def test_a_document_over_the_cap_is_too_large(answer: bytes) -> None:
 )
 def test_a_document_of_the_size_of_the_cap_is_whole(answer: bytes) -> None:
     with serving(answer) as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"12345678")
+        assert get(at(peer), ASKED, ROOMY) == Fetched(b"12345678")
 
 
 @pytest.mark.parametrize(
@@ -265,7 +264,7 @@ def test_a_document_of_the_size_of_the_cap_is_whole(answer: bytes) -> None:
 )
 def test_an_answer_that_stops_early_is_no_document(answer: bytes, cause: str) -> None:
     with serving(answer) as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == BrokenOff(cause)
+        assert get(at(peer), ASKED, ROOMY) == BrokenOff(cause)
 
 
 @pytest.mark.parametrize(
@@ -280,7 +279,7 @@ def test_an_answer_that_stops_early_is_no_document(answer: bytes, cause: str) ->
 def test_a_size_over_the_cap_is_refused_before_its_bytes_come(answer: bytes) -> None:
     """The server sends nothing more, so a client that reads on runs out of time."""
     with serving(answer, silent=True) as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == TooLarge(8)
+        assert get(at(peer), ASKED, ROOMY) == TooLarge(8)
 
 
 @pytest.mark.parametrize(
@@ -290,7 +289,7 @@ def test_a_size_over_the_cap_is_refused_before_its_bytes_come(answer: bytes) -> 
 def test_one_wait_has_its_own_limit(parts: tuple[bytes, ...], phase: Phase) -> None:
     limits = Limits(size=8, wait=1.2, total=60)
     with serving(*parts, silent=True) as peer:
-        assert get(at(peer), PACKAGE, limits) == TimedOut(limits, phase)
+        assert get(at(peer), ASKED, limits) == TimedOut(limits, phase)
 
 
 @pytest.mark.parametrize(
@@ -311,7 +310,7 @@ def test_the_total_ends_an_answer_that_does_not_stop(
     limits = Limits(size=1000, wait=60, total=1.5)
     started = time.monotonic()
     with serving(first, endless=repeat(drip, 100)) as peer:
-        assert get(at(peer), PACKAGE, limits) == TimedOut(limits, phase)
+        assert get(at(peer), ASKED, limits) == TimedOut(limits, phase)
         assert time.monotonic() - started < 8
         assert peer.sent >= 3
 
@@ -322,7 +321,7 @@ def test_the_total_ends_a_handshake(drip: Iterable[bytes]) -> None:
     with serving(b"\x16\x03\x03\x40\x00", endless=drip, silent=True) as peer:
         server = Server(LOCAL, peer.port, npm_registry().tls)
         limits = Limits(size=8, wait=60, total=1.2)
-        assert get(server, PACKAGE, limits) == TimedOut(limits, Phase.TLS)
+        assert get(server, ASKED, limits) == TimedOut(limits, Phase.TLS)
 
 
 def test_the_total_ends_a_lookup_and_a_late_answer_opens_nothing(
@@ -341,7 +340,7 @@ def test_the_total_ends_a_lookup_and_a_late_answer_opens_nothing(
     monkeypatch.setattr(socket, "getaddrinfo", late)
     monkeypatch.setattr(socket.socket, "connect", refuse)
     limits = Limits(size=8, wait=60, total=0.2)
-    found = get(npm_registry(), PACKAGE, limits)
+    found = get(npm_registry(), ASKED, limits)
     answer.set()
     assert answered.wait(5)
     assert found == TimedOut(limits, Phase.LOOKUP)
@@ -371,7 +370,7 @@ def test_each_address_gets_only_the_time_that_is_left(monkeypatch: pytest.Monkey
     resolve_to(monkeypatch, *[(socket.AF_INET, 9)] * 3)
     monkeypatch.setattr(socket.socket, "connect", silent)
     limits = Limits(size=8, wait=50, total=60)
-    found = get(npm_registry(), PACKAGE, limits, clock=lambda: now)
+    found = get(npm_registry(), ASKED, limits, clock=lambda: now)
     assert found == TimedOut(limits, Phase.CONNECTION)
     assert given == [50, 10]
 
@@ -381,7 +380,7 @@ def test_an_address_of_an_unknown_family_leaves_the_next_one(
 ) -> None:
     with serving(OK + b"Content-Length: 2\r\n\r\n{}") as peer:
         resolve_to(monkeypatch, (9999, 9), (socket.AF_INET, peer.port))
-        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+        assert get(at(peer), ASKED, ROOMY) == Fetched(b"{}")
 
 
 LENGTHS = {
@@ -406,27 +405,27 @@ def with_lengths(*values: bytes) -> bytes:
 def test_a_length_that_is_not_one_number_is_a_broken_answer(values: list[bytes]) -> None:
     """Builds of Python disagree about each of these, so xchg reads the header itself."""
     with serving(OK + with_lengths(*values) + b"\r\n{}") as peer:
-        found = get(at(peer), PACKAGE, ROOMY)
+        found = get(at(peer), ASKED, ROOMY)
     assert found == BrokenOff("Content-Length is not one number of at most 19 digits")
 
 
 @pytest.mark.parametrize("values", [[b"2"], [b"2", b"2"], [b"2, 2"], [b"0" * 18 + b"2"]])
 def test_one_length_ends_the_document(values: list[bytes]) -> None:
     with serving(OK + with_lengths(*values) + b"\r\n{}more") as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+        assert get(at(peer), ASKED, ROOMY) == Fetched(b"{}")
 
 
 @pytest.mark.parametrize("document", [b"{}", b'{"na', b""])
 def test_an_answer_that_states_no_end_is_broken(document: bytes) -> None:
     """The end of the connection tells nothing: it is the same after a cut and after a whole one."""
     with serving(OK + b"X: a\r\n\r\n" + document) as peer:
-        found = get(at(peer), PACKAGE, ROOMY)
+        found = get(at(peer), ASKED, ROOMY)
     assert found == BrokenOff("it has neither a Content-Length nor chunks")
 
 
 def test_a_document_of_no_bytes_is_whole() -> None:
     with serving(OK + b"Content-Length: 0\r\n\r\n") as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"")
+        assert get(at(peer), ASKED, ROOMY) == Fetched(b"")
 
 
 @pytest.mark.parametrize("values", [[b"9" * 4301], [b"2", b"3"]])
@@ -435,29 +434,27 @@ def test_a_length_that_does_not_count_is_not_judged(values: list[bytes]) -> None
     lengths = with_lengths(*values)
     chunks = b"Transfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n"
     with serving(OK + lengths + chunks) as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+        assert get(at(peer), ASKED, ROOMY) == Fetched(b"{}")
     with serving(b"HTTP/1.1 404 X\r\n" + lengths + b"\r\n") as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == HttpStatus(404)
+        assert get(at(peer), ASKED, ROOMY) == HttpStatus(404)
 
 
 @pytest.mark.parametrize("size", [b"0x2", b"+2", b"-2", b" 2", b"0_2", b"", b"z", b"0" * 16 + b"2"])
 def test_a_chunk_without_a_plain_size_is_a_broken_answer(size: bytes) -> None:
     with serving(CHUNKED + size + b"\r\n{}\r\n0\r\n\r\n") as peer:
-        found = get(at(peer), PACKAGE, ROOMY)
+        found = get(at(peer), ASKED, ROOMY)
     assert found == BrokenOff("a chunk has no size of at most 16 hex digits")
 
 
 def test_a_chunk_longer_than_its_size_is_a_broken_answer() -> None:
     with serving(CHUNKED + b"2\r\n{}more\r\n0\r\n\r\n") as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == BrokenOff(
-            "a chunk does not end where its size says"
-        )
+        assert get(at(peer), ASKED, ROOMY) == BrokenOff("a chunk does not end where its size says")
 
 
 @pytest.mark.parametrize("line", [b"2;name=value", b"2 ; name", b"2  ", b"02"])
 def test_what_follows_the_size_of_a_chunk_does_not_count(line: bytes) -> None:
     with serving(CHUNKED + line + b"\r\n{}\r\n0;last\r\n\r\n") as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+        assert get(at(peer), ASKED, ROOMY) == Fetched(b"{}")
 
 
 CAPPED = {
@@ -472,18 +469,18 @@ def test_one_hundred_is_the_most_of_what_an_answer_repeats(
     before: bytes, each: bytes, after: bytes, what: str
 ) -> None:
     with serving(before + each * 100 + after) as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+        assert get(at(peer), ASKED, ROOMY) == Fetched(b"{}")
     with serving(before + each * 101 + after) as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == BrokenOff(f"it has over 100 {what}")
+        assert get(at(peer), ASKED, ROOMY) == BrokenOff(f"it has over 100 {what}")
 
 
 @pytest.mark.parametrize("before", [SIZED, CHUNKED + b"2\r\n{}\r\n0\r\n"], ids=["head", "trailers"])
 def test_a_line_has_at_most_64_kib(before: bytes) -> None:
     after = b"\r\n\r\n" if before != SIZED else b"\r\n\r\n{}"
     with serving(before + b"X: " + b"x" * (65536 - 5) + after) as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+        assert get(at(peer), ASKED, ROOMY) == Fetched(b"{}")
     with serving(before + b"X: " + b"x" * (65536 - 4) + after) as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == BrokenOff("a line is over 65536 bytes")
+        assert get(at(peer), ASKED, ROOMY) == BrokenOff("a line is over 65536 bytes")
 
 
 NO_HEADERS = {
@@ -507,7 +504,7 @@ def test_a_line_that_is_no_header_breaks_the_answer(line: bytes) -> None:
     interim = b"HTTP/1.1 100 Continue\r\n" + line + b"\r\n\r\n" + WHOLE
     for answer in (head, trailers, interim):
         with serving(answer) as peer:
-            assert get(at(peer), PACKAGE, ROOMY) == BrokenOff("a line is no header")
+            assert get(at(peer), ASKED, ROOMY) == BrokenOff("a line is no header")
 
 
 @pytest.mark.parametrize(
@@ -522,7 +519,7 @@ def test_a_line_that_is_no_header_breaks_the_answer(line: bytes) -> None:
 )
 def test_a_line_without_a_cr_breaks_the_answer(answer: bytes) -> None:
     with serving(answer) as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == BrokenOff("a line does not end with CR LF")
+        assert get(at(peer), ASKED, ROOMY) == BrokenOff("a line does not end with CR LF")
 
 
 NPM_HEAD = b"""\
@@ -555,7 +552,7 @@ Server: cloudflare
 )
 def test_the_head_of_a_usual_answer_is_read(rest: bytes) -> None:
     with serving(OK + NPM_HEAD + rest) as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+        assert get(at(peer), ASKED, ROOMY) == Fetched(b"{}")
 
 
 @pytest.mark.parametrize(
@@ -576,25 +573,25 @@ def test_the_head_of_a_usual_answer_is_read(rest: bytes) -> None:
 def test_another_first_line_is_a_broken_answer(line: bytes) -> None:
     """HTTP/1.0 is refused too: it knows no chunks, and the registry has no reason to speak it."""
     with serving(line + b"\r\nContent-Length: 2\r\n\r\n{}") as peer:
-        found = get(at(peer), PACKAGE, ROOMY)
+        found = get(at(peer), ASKED, ROOMY)
     assert found == BrokenOff("it does not start with a status line of HTTP/1.1")
 
 
 @pytest.mark.parametrize("line", [b"HTTP/1.1 200", b"HTTP/1.1 200 ", b"HTTP/1.1 200 \xe9 x"])
 def test_the_reason_after_the_status_does_not_count(line: bytes) -> None:
     with serving(line + b"\r\nContent-Length: 2\r\n\r\n{}") as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+        assert get(at(peer), ASKED, ROOMY) == Fetched(b"{}")
 
 
 def test_an_early_hint_is_an_interim_answer() -> None:
     with serving(b"HTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\n" + WHOLE) as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == Fetched(b"{}")
+        assert get(at(peer), ASKED, ROOMY) == Fetched(b"{}")
 
 
 def test_a_change_of_protocol_is_a_final_answer() -> None:
     """The request asks for none, and what follows such an answer is no HTTP/1.1."""
     with serving(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\n\r\n" + WHOLE) as peer:
-        assert get(at(peer), PACKAGE, ROOMY) == HttpStatus(101)
+        assert get(at(peer), ASKED, ROOMY) == HttpStatus(101)
 
 
 REPEATED = [
@@ -612,20 +609,20 @@ REPEATED = [
 def test_another_coding_than_chunked_breaks_the_answer(coding: bytes) -> None:
     lines = b"Transfer-Encoding: " + coding + b"\r\nContent-Length: 2\r\n\r\n{}"
     with serving(OK + lines) as peer:
-        found = get(at(peer), PACKAGE, ROOMY)
+        found = get(at(peer), ASKED, ROOMY)
     assert found == BrokenOff("it has another Transfer-Encoding than chunked")
 
 
 def test_a_server_without_tls_is_insecure() -> None:
     with serving(b"HTTP/1.1 400 Bad Request\r\n\r\n") as peer:
         server = Server(LOCAL, peer.port, npm_registry().tls)
-        assert isinstance(get(server, PACKAGE, ROOMY), Insecure)
+        assert isinstance(get(server, ASKED, ROOMY), Insecure)
 
 
 def test_a_closed_port_is_unreachable() -> None:
     with socket.create_server((LOCAL, 0)) as listener:
         port: int = listener.getsockname()[1]
-    assert isinstance(get(Server(LOCAL, port, NoTls()), PACKAGE, ROOMY), Unreachable)
+    assert isinstance(get(Server(LOCAL, port, NoTls()), ASKED, ROOMY), Unreachable)
 
 
 def test_a_name_that_does_not_resolve_is_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -633,7 +630,7 @@ def test_a_name_that_does_not_resolve_is_unreachable(monkeypatch: pytest.MonkeyP
         raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
 
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
-    assert get(npm_registry(), PACKAGE, ROOMY) == Unreachable("Name or service not known")
+    assert get(npm_registry(), ASKED, ROOMY) == Unreachable("Name or service not known")
 
 
 def test_each_failure_says_its_cause_in_one_line() -> None:

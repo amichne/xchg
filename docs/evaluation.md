@@ -4071,7 +4071,7 @@ line, where the shell would read the text as commands. The document has no
 Pkl contract, like the report of `bin/live`: the next command of the same commit of xchg reads it, and
 nothing publishes it. `src/xchglive/driftcli.py` has its types and its one encoder.
 
-`src/xchglive/registry.py` makes the one request for a host: `GET https://registry.npmjs.org/<package>`. It
+`src/xchglive/registry.py` makes the one request for a host, with the client in `src/xchg/https.py`: `GET https://registry.npmjs.org/<package>`. It
 follows no redirect. It sends no credential and no contact detail: besides what HTTP needs, the request has
 `User-Agent: xchg-drift` and `Accept: application/json`. It reads no token, no `.npmrc`, and no proxy
 variable, because a proxy URL can hold a password. So behind a proxy the command needs `--listing`. A
@@ -4081,7 +4081,7 @@ Each failure rejects with `REGISTRY_UNAVAILABLE`, the host, and the cause: no co
 connection, another HTTP status than 200, a document over the limit, a step that ran out of time, or an
 answer that broke off. One host that fails leaves the output empty.
 
-An answer that does not say plainly where it ends counts as broken off. The module reads the bytes itself, so
+An answer that does not say plainly where it ends counts as broken off. The client reads the bytes itself, so
 the rules do not depend on the build of Python:
 
 - A line ends with CR LF and has at most 65536 bytes. A bare LF breaks the answer.
