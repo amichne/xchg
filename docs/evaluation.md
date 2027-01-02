@@ -4772,7 +4772,9 @@ it prints. Claude and Copilot have the same form. This is the only place where x
 this word. Amp and Pi have no record, so the word gives `INVALID_HOST_VERSION` for them.
 
 - xchg takes the first `codex` in an absolute folder of `PATH`. The command gets only these folders and starts
-  in `/`, because the working directory can be the marketplace. So nothing there can run or select a version.
+  in `/`, because the working directory can be the marketplace. So a relative
+  folder of `PATH` and a version file there have no effect. An absolute folder of `PATH` counts, also one
+  inside the marketplace.
 - The command gets `PATH`, `HOME`, `TMPDIR`, and four `XDG` directories, and no other variable. So no token and
   no proxy is in its environment. It can still read the files in `HOME`, as when you start it.
 - A version manager can give another version than in your project, because it does not see the files there or

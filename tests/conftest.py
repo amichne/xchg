@@ -21,7 +21,7 @@ def update() -> bool:
 
 @pytest.fixture(autouse=True)
 def no_installed_host(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Only the file with the scripts for it can ask for an installed version."""
+    """Only the file with the scripts for it can ask for an installed version in this process."""
 
     def refuse(host: LiveHost) -> Never:
         pytest.fail(f"this test would start the installed {host}")

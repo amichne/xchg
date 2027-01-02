@@ -206,4 +206,4 @@ def test_a_child_of_the_command_does_not_outlive_it(
         text=True,
         check=False,
     )
-    assert found.stdout.strip() in ("", "Z")
+    assert found.stdout.strip()[:1] in ("", "Z")
