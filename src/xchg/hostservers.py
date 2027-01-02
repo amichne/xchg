@@ -27,7 +27,7 @@ from xchg.jsonvalue import (
     texts,
 )
 from xchg.nativehooks import HookHost
-from xchg.weburl import is_url
+from xchg.weburl import Verdict, check
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -311,6 +311,8 @@ def _entry(host: HookHost, name: str, value: Json) -> Entry:
             _process(host, raw, name) if transport is None else _remote(host, raw, name, transport)
         )
     except Rejected as error:
+        if error.code == _UNSUPPORTED:
+            raise
         if error.code == _UNDECIDED:
             return Undecided(name, error.message)
         return Unstarted(name, error.message)
@@ -530,6 +532,10 @@ def _below(stated: str) -> InPlugin | Elsewhere:
     return Elsewhere(stated) if outside else InPlugin(path)
 
 
+_NO_ANSWER = (
+    "has an international domain name, and xchg cannot say whether Copilot takes it. If it does not, "
+    "it reads no server of the file"
+)
 _NO_URL = "is no URL before Copilot replaces its variables, and it then reads no server"
 
 
@@ -539,8 +545,13 @@ def _remote(host: HookHost, raw: JsonObject, name: str, transport: Transport) ->
         case HookHost.CLAUDE:
             return Remote(transport, url, _once(name, _named_texts(host, raw, "headers", name)))
         case HookHost.COPILOT:
-            if not is_url(text(raw.get("url"), f"{name}.url")):
-                raise Rejected("INVALID_SHAPE", f"{name}.url {_NO_URL}")
+            match check(text(raw.get("url"), f"{name}.url")):
+                case Verdict.URL:
+                    pass
+                case Verdict.NO_URL:
+                    raise Rejected("INVALID_SHAPE", f"{name}.url {_NO_URL}")
+                case Verdict.UNCHECKED:
+                    raise Rejected(_UNSUPPORTED, f"{name}.url {_NO_ANSWER}")
             return Remote(transport, url, _once(name, _named_texts(host, raw, "headers", name)))
         case HookHost.CODEX:
             headers = _named_texts(host, raw, "http_headers", name)
@@ -570,6 +581,7 @@ def _once(name: str, headers: dict[str, Text]) -> tuple[tuple[str, Text], ...]:
 
 
 _UNDECIDED = "UNDECIDED_SERVER"
+_UNSUPPORTED = "UNSUPPORTED_SERVERS"
 
 
 def _twice(name: str, header: str) -> Rejected:
@@ -909,9 +921,9 @@ def _write_remote(origin: HookHost, target: HookHost, run: Remote) -> Written | 
     url = route.say(run.url)
     if isinstance(url, LeftOut):
         return url
+    if target is HookHost.COPILOT and (spoils := _spoils(url.text)) is not None:
+        return spoils
     match target:
-        case HookHost.COPILOT if not is_url(url.text):
-            return LeftOut(f"its url {_NO_URL} of the file")
         case HookHost.CLAUDE | HookHost.COPILOT:
             headers, lost, changed = _plain_headers(route, run.headers)
             entry: JsonObject = {"type": run.transport.value, "url": url.text}
@@ -925,6 +937,17 @@ def _write_remote(origin: HookHost, target: HookHost, run: Remote) -> Written | 
             lost = (*unset, *lost)
             entry = {"url": url.text, **({"http_headers": headers} if headers else {}), **fields}
     return Written(entry, lost, (*url.changed, *changed))
+
+
+def _spoils(url: str) -> LeftOut | None:
+    """Why Copilot can refuse the whole file because of this URL."""
+    match check(url):
+        case Verdict.URL:
+            return None
+        case Verdict.NO_URL:
+            return LeftOut(f"its url {_NO_URL} of the file")
+        case Verdict.UNCHECKED:
+            return LeftOut(f"its url {_NO_ANSWER}")
 
 
 def _plain_headers(

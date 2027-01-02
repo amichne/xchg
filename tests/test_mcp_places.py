@@ -321,7 +321,9 @@ def test_a_mark_rejects_when_copilot_passes_over_the_default_file(tmp_path: Path
     assert refused.value.code == "INVALID_EXTENSION"
 
 
-@pytest.mark.parametrize("url", ["${BASE}/mcp", "https://${HOST:-a}/mcp", "https://a:${PORT}/mcp"])
+@pytest.mark.parametrize(
+    "url", ["${BASE}/mcp", "https://${HOST:-a}/mcp", "https://a:${PORT}/mcp", "http://xn--/mcp"]
+)
 def test_copilot_gets_no_url_that_stops_the_other_servers(url: str, tmp_path: Path) -> None:
     entry: JsonObject = {"type": "http", "url": url}
     data = json.dumps({"mcpServers": {"a": {"command": "x"}, "b": entry}})
@@ -374,3 +376,11 @@ def test_pi_gets_no_server_beside_a_path_of_the_catalog_entry_that_had_no_run(
     projection = HOSTS["pi"].project(source, tmp_path)
     (data,) = (f.data for path, f in projection.files.items() if path.endswith(DEFAULT))
     assert json.loads(data)["mcpServers"] == {}
+
+
+def test_a_copilot_url_that_xchg_cannot_check_rejects(tmp_path: Path) -> None:
+    """Which of the two files Copilot starts depends on it."""
+    data = json.dumps({"mcpServers": {"a": {"type": "http", "url": "http://xn--/mcp"}}})
+    with pytest.raises(Rejected) as outcome:
+        _ = plugin(tmp_path, COPILOT, NAMED, {DEFAULT: data, OTHER: servers("b")})
+    assert outcome.value.code == "UNSUPPORTED_SERVERS"

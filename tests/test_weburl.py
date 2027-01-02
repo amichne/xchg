@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from xchg.weburl import is_url
+from xchg.weburl import Verdict, check
 
 URLS = [
     "http://a.example/mcp",
@@ -15,6 +15,9 @@ URLS = [
     "http://a/x y",
     "http://a..b/x",
     "http://é.example/x",
+    "http://xn--mnchen-3ya.example/x",
+    "http://münchen.example/x",
+    "http://例え.example/x",
     "http://u:p@127.0.0.1:9/x",
     "http://a:65535",
     "http://a:/x",
@@ -76,9 +79,27 @@ OTHERS = [
 
 @pytest.mark.parametrize("text", URLS)
 def test_a_url_of_the_web_is_one(text: str) -> None:
-    assert is_url(text)
+    assert check(text) is Verdict.URL
 
 
 @pytest.mark.parametrize("text", OTHERS)
 def test_another_text_is_no_url(text: str) -> None:
-    assert not is_url(text)
+    assert check(text) is Verdict.NO_URL
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "xn--",
+        "xn--a",
+        "xn--a-",
+        "É.example",
+        "\uff45.example",
+        "א.example",
+        "☃",
+        "a\u115fb",
+    ],
+)
+def test_an_international_name_without_a_rule_has_no_answer(host: str) -> None:
+    """`new URL` takes some of these and refuses others."""
+    assert check(f"http://{host}/mcp") is Verdict.UNCHECKED

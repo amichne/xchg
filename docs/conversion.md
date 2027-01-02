@@ -166,7 +166,7 @@ The entry stays when you convert to the same host. For another host it is `OMITT
 | `UNDECIDABLE_...` | The text at the top of a file has a form that xchg cannot read without a guess. | Use the [plain form](#write-files-that-every-host-reads-the-same-way). |
 | `STORED_HOOKS` | The new host would load a hook file that the source host ignores. In an IR document: the source host loads a hook file that no component names. | Move or delete the file, or add the component. |
 | `STORED_SERVERS` | The new host would start an MCP file that the source host ignores. In an IR document: the source host starts an MCP file that no component names. | Move or delete the file, or add the component. |
-| `UNSUPPORTED_SERVERS` | Claude does not install a plugin whose `mcpServers` is a path without `./`. | Write the path as `./servers.json`. |
+| `UNSUPPORTED_SERVERS` | Claude does not install a plugin whose `mcpServers` is a path without `./`. Or a server of a Copilot plugin has an international domain name that xchg cannot check. | Write the path as `./servers.json`. Write the domain name in small letters, or use another one. |
 | `HOST_REGRESSED` | A run on the host version that you named failed. | Use another version of the host. |
 | `HOST_UNVERIFIED` | You used `--require-validated`, and no runs cover the result. | Remove the option, and test the result in the host. |
 | `UNSUPPORTED_HOOKS` | The plugin registers hooks in a form that xchg does not know, or that Claude refuses. | Name one hook file in the manifest. For Claude, start the path with `./` and end it with `.json`, and give each event of inline hooks a list. |
