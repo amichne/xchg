@@ -1,0 +1,34 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 9,
+  "origin": "claude",
+  "name": "servers",
+  "owner": {
+    "name": "Example"
+  },
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "LOCAL",
+        "path": "plugins/kit"
+      },
+      "version": "1.0.0",
+      "description": "Servers in each form.",
+      "components": [
+        {
+          "kind": "MCP",
+          "name": "mcp",
+          "path": ".mcp.json"
+        }
+      ],
+      "extensions": {
+        "claude": {
+          "entry": {
+            "description": "Servers in each form."
+          }
+        }
+      }
+    }
+  ]
+}

@@ -15,5 +15,6 @@
   "agents": [
     "./agents/reviewer.md"
   ],
+  "mcpServers": "./.mcp.json",
   "hooks": "./hooks.json"
 }

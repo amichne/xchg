@@ -34,5 +34,17 @@
     "code": "REFERENCE_ONLY",
     "subject": ".mcp.json",
     "detail": "Codex starts the servers of one MCP file, and the plugin also names servers.json"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "Codex passes a server only a few variables, such as HOME and PATH, and those that it names"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": "servers.json",
+    "detail": "Codex passes a server only a few variables, such as HOME and PATH, and those that it names"
   }
 ]

@@ -1,0 +1,7 @@
+{
+  "origin": "codex",
+  "targets": [
+    "copilot"
+  ],
+  "projectRejects": "STORED_SERVERS"
+}

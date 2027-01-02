@@ -1,5 +1,6 @@
 {
   "name": "index-kit",
   "version": "1.0.0",
-  "description": "Code index"
+  "description": "Code index",
+  "mcpServers": "./.mcp.json"
 }

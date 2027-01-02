@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "root": {
+      "command": "./bin/serve",
+      "args": [
+        "--stdio"
+      ],
+      "env": {},
+      "cwd": "${PLUGIN_ROOT}"
+    },
+    "packaged": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "example-server"
+      ],
+      "env": {}
+    }
+  }
+}

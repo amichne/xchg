@@ -1,0 +1,37 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "kit",
+  "instructions": [],
+  "hooks": [],
+  "mcp": [
+    {
+      "name": "mcp",
+      "source": ".mcp.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "packaged",
+          "command": "npx",
+          "args": [
+            "-y",
+            "example-server",
+            "."
+          ],
+          "env": {}
+        },
+        {
+          "type": "STDIO",
+          "name": "shell",
+          "command": "sh",
+          "args": [
+            "-c",
+            "exec example \"$HOME\""
+          ],
+          "env": {}
+        }
+      ]
+    }
+  ]
+}

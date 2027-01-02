@@ -8,13 +8,13 @@
       "name": "review-kit",
       "path": ".github/plugin/review-kit",
       "files": {
-        ".mcp.json": "sha256:3c509fadde0b3d749ec53cca5b5036a49932e59018314ff6bfcb2977b5cdb056",
+        ".mcp.json": "sha256:723fb42d2c3cf3c43073ac8c9c559303cb9aab41bf86a6d9f019f945cf35c9bc",
         "agents/reviewer.md": "sha256:19ff4dadf08bb6050b274340757b0fa8bc9926ccfc19ab984a505315948d33c1",
         "bin/index-server": "sha256:a277a3500d80d93c6b28ecbb66d1bfb3c80d65e8c8bd907075df0e903232a7ff",
         "commands/review.md": "sha256:31cc1dc6888f1ae45d915bab733f8abca2b4398ccf4ed54856cddde4159caec1",
         "hooks.json": "sha256:d4cc4558e291603180ae0b04e7fdd038898a1be12d73912541a47d369b0b0d83",
         "hooks/session.sh": "sha256:28a45166094cb8b9724e6a8efc95c23e5d7a47af3d69f8b39a18624cf8fa5b1a",
-        "plugin.json": "sha256:bf55753f231dd50d537e4f37adef7af1a93e4ada041d6a51184f95824ee12e22",
+        "plugin.json": "sha256:20e3eed2e6abee6a1dee260f3de55ba3a32a8c74965e137a0d7ac3fa38f9db85",
         "skills/review/SKILL.md": "sha256:e78c008116dfe6be718f369d7bcd2d4f5fc33f88ff586dfed0b54ce0bd69b418",
         "skills/review/scripts/check.sh": "sha256:4b3a58f734169db26e920058130cbbcc24b9b1d056f3b9ddb449e1df1599780f"
       },

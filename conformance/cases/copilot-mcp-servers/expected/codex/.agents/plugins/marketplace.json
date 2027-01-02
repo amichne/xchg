@@ -1,0 +1,20 @@
+{
+  "name": "servers",
+  "interface": {
+    "displayName": "Servers"
+  },
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "source": "local",
+        "path": "./.agents/plugins/kit"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

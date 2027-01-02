@@ -1,7 +1,7 @@
 {
   "ir": "market.ir.json",
   "targets": [
-    "claude"
+    "pi"
   ],
   "projectRejects": "OUTPUT_CONFLICT"
 }

@@ -1,0 +1,14 @@
+{
+  "name": "servers-pi",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [],
+    "extensions": []
+  }
+}

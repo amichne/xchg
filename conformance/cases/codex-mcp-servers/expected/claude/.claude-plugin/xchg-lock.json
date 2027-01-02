@@ -1,0 +1,17 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "claude",
+  "marketplace": "servers",
+  "plugins": [
+    {
+      "name": "kit",
+      "path": "plugins/kit",
+      "files": {
+        ".claude-plugin/plugin.json": "sha256:640daf83e7f17ea1101aa87034935aa427c3f3bf839c96fd3443c082f0db6e06",
+        "servers.json": "sha256:680fd811a300347a7100053179260dca643d2dcc8ada48a380682b9bfd2c24d1"
+      },
+      "executables": []
+    }
+  ]
+}

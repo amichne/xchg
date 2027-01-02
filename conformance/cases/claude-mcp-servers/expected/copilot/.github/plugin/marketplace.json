@@ -1,0 +1,17 @@
+{
+  "name": "servers",
+  "owner": {
+    "name": "Example"
+  },
+  "metadata": {
+    "pluginRoot": ".github/plugin"
+  },
+  "plugins": [
+    {
+      "name": "kit",
+      "source": "kit",
+      "version": "1.0.0",
+      "description": "Servers in each form."
+    }
+  ]
+}

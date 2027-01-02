@@ -1,0 +1,42 @@
+{
+  "mcpServers": {
+    "root": {
+      "type": "local",
+      "command": "$PLUGIN_ROOT/bin/serve",
+      "args": [
+        "${COPILOT_PLUGIN_ROOT}/data"
+      ],
+      "tools": [
+        "*"
+      ]
+    },
+    "below": {
+      "command": "./serve",
+      "args": [
+        "${PLUGIN_ROOT}/data"
+      ],
+      "cwd": "${PLUGIN_ROOT}/bin"
+    },
+    "session": {
+      "command": "npx",
+      "args": [
+        "example"
+      ],
+      "cwd": "."
+    },
+    "off": {
+      "command": "npx",
+      "args": [
+        "example"
+      ],
+      "cwd": ".",
+      "disabled": true
+    },
+    "remote": {
+      "url": "https://mcp.example.com/mcp",
+      "headers": {
+        "X-Team": "$TEAM"
+      }
+    }
+  }
+}

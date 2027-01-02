@@ -3,5 +3,6 @@
   "version": "1.0.0",
   "description": "Release helpers.",
   "agents": [],
+  "mcpServers": "./.mcp.json",
   "hooks": "./hooks.json"
 }

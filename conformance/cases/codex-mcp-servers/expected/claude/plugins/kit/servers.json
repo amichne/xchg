@@ -1,0 +1,40 @@
+{
+  "mcpServers": {
+    "root": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "cd \"$CLAUDE_PLUGIN_ROOT\" && exec \"$0\" \"$@\"",
+        "./bin/serve",
+        "--stdio"
+      ]
+    },
+    "below": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "cd \"$CLAUDE_PLUGIN_ROOT\"/'my bin' && exec \"$0\" \"$@\"",
+        "./serve"
+      ],
+      "env": {
+        "MODE": "fast"
+      }
+    },
+    "packaged": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "example-server"
+      ]
+    },
+    "remote": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": {
+        "X-Kind": "kit",
+        "X-Team": "${TEAM}",
+        "Authorization": "Bearer ${TOKEN}"
+      }
+    }
+  }
+}

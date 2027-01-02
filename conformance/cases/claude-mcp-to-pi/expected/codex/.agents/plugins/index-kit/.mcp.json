@@ -1,44 +1,33 @@
 {
+  "note": "kept for people",
   "mcpServers": {
     "review-index": {
-      "command": "${PLUGIN_ROOT}/bin/index-server",
+      "command": "./bin/index-server",
       "args": [
-        "--data=${PLUGIN_ROOT}/data",
+        "--data=./data",
         "$HOME"
       ],
       "env": {
         "INDEX_MODE": "!fast",
         "INDEX_PRICE": "$5"
       },
-      "cwd": "/ignored",
-      "disabled": true
+      "cwd": "."
     },
     "tracker": {
-      "type": "http",
       "url": "https://example.com/mcp",
-      "headers": {
+      "http_headers": {
         "X-Team": "tools"
       }
     },
     "with-token": {
-      "type": "http",
       "url": "https://example.com/private",
-      "headers": {
-        "Authorization": "Bearer ${INDEX_TOKEN}"
-      }
-    },
-    "events": {
-      "type": "sse",
-      "url": "https://example.com/sse"
+      "bearer_token_env_var": "INDEX_TOKEN"
     },
     "in.house": {
       "command": "in-house"
     },
     "signed": {
-      "type": "http",
-      "url": "https://example.com/signed",
-      "headersHelper": "sign"
+      "url": "https://example.com/signed"
     }
-  },
-  "note": "kept for people"
+  }
 }

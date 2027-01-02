@@ -1,0 +1,62 @@
+[
+  {
+    "plugin": "",
+    "code": "DERIVED",
+    "subject": "owner",
+    "detail": "Claude requires an owner; used the name"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "codex.marketplace.interface",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "codex.entry.policy",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "codex.manifest.interface",
+    "detail": "No claude field holds this codex value"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "servers.json:off",
+    "detail": "The server is not in the output: it is off, and no field of Claude keeps a server off"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "servers.json:outside",
+    "detail": "The server is not in the output: its cwd /opt/example is not in the plugin"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "servers.json:packaged",
+    "detail": "xchg does not model the field startup_timeout_sec"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "servers.json",
+    "detail": "States the servers in the form of claude"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "servers.json:remote",
+    "detail": "The variable TEAM is in a header: when it is not set, Claude sends the text ${TEAM}, and Codex sends no such header"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "servers.json:remote",
+    "detail": "The variable TOKEN is in a header: when it is not set, Claude sends the text ${TOKEN}, and Codex does not open the server"
+  }
+]

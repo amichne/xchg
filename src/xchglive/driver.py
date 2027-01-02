@@ -399,8 +399,11 @@ def _session(
     """Install the tree, trust its hooks, and run the scripted session to its end."""
     _install(driver, bench, tree)
     driver.trust(bench)
-    # An install command may start hooks too. Only those of the session count.
+    # These commands may start hooks and servers too. Only those of the session count. A server of a
+    # case keeps its own log beside that of the hooks.
     _ = bench.log.write_bytes(b"")
+    for served in bench.log.parent.glob(f"{bench.log.name}.*"):
+        served.unlink()
     ended = bench.call(*driver.session(PROMPT))
     if ended.code:
         return _account(driver, ended) or Failed(f"{driver.host} session", _shown(ended))

@@ -63,6 +63,8 @@ COPILOT_HOOKS = HookPlace.ROOT.value
 """The one that xchg writes."""
 COPILOT_LEGACY_HOOKS = (COPILOT_HOOKS, HookPlace.HOOKS.value)
 """The page joins both with "or", and does not say what Copilot does with two files."""
+COPILOT_MCP = ".mcp.json"
+"""The file that Copilot reads first, also when the manifest names another one."""
 COPILOT_AGENT_PLUGINS_MCP = "mcp.json"
 """The fixed file of an Agent Plugins manifest. xchg only copies it."""
 COPILOT_AGENT_PLUGINS_HOOKS = HookPlace.AGENT_PLUGINS.value
@@ -172,6 +174,11 @@ AGENT_PLUGINS_SCHEMAS = {
     f"{AGENT_PLUGINS}1.0.0/plugin.schema.json": CopilotManifest.AGENT_PLUGINS_1_0,
     f"{AGENT_PLUGINS}1.1.0/plugin.schema.json": CopilotManifest.AGENT_PLUGINS_1_1,
 }
+
+
+def copilot_server_file(named: str, files: Container[str]) -> str:
+    """The MCP file that Copilot reads from a plugin whose legacy manifest names `named`."""
+    return COPILOT_MCP if COPILOT_MCP in files else named
 
 
 def copilot_manifest(manifest: JsonObject) -> CopilotManifest:

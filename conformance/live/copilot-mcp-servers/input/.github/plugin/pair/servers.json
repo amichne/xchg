@@ -1,0 +1,37 @@
+{
+  "mcpServers": {
+    "below": {
+      "type": "local",
+      "command": "./serve",
+      "args": [
+        "below"
+      ],
+      "cwd": "${PLUGIN_ROOT}/servers",
+      "env": {
+        "DATA": "$PLUGIN_ROOT/servers/data.txt",
+        "XCHG_LIVE_LOG": "${XCHG_LIVE_LOG}"
+      }
+    },
+    "root": {
+      "command": "servers/serve",
+      "args": [
+        "root"
+      ],
+      "env": {
+        "DATA": "${COPILOT_PLUGIN_ROOT}/servers/data.txt",
+        "XCHG_LIVE_LOG": "${XCHG_LIVE_LOG}"
+      }
+    },
+    "plain": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "basename \"`pwd`\" | sed \"s/work/plain-in-session/\" >> \"`printenv XCHG_LIVE_LOG`.served\"; cat"
+      ],
+      "cwd": ".",
+      "env": {
+        "XCHG_LIVE_LOG": "${XCHG_LIVE_LOG}"
+      }
+    }
+  }
+}

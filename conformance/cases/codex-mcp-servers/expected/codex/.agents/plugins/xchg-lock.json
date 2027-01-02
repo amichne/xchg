@@ -1,0 +1,17 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "servers",
+  "plugins": [
+    {
+      "name": "kit",
+      "path": ".agents/plugins/kit",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:33ffcb01137d4df8cb09fd9caabd8df56339897bbffafd950fd7ca6504102136",
+        "servers.json": "sha256:e882c0f5ddea61798cf43f19fcefd1e0777463086c1b4e11ef767f952b2cae69"
+      },
+      "executables": []
+    }
+  ]
+}

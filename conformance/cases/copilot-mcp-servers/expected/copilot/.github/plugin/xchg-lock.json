@@ -1,0 +1,17 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "copilot",
+  "marketplace": "servers",
+  "plugins": [
+    {
+      "name": "kit",
+      "path": ".github/plugin/kit",
+      "files": {
+        "plugin.json": "sha256:d9025d93ea97a34a7af7ec0c4586bf34c15ae4e5c3fc9bc23fab913991400909",
+        "servers.json": "sha256:d6c3d5c21e0514570ef151743bea67abcc8fe05be673e72ab12d751bbc50f715"
+      },
+      "executables": []
+    }
+  ]
+}

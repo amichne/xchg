@@ -1,0 +1,42 @@
+{
+  "mcpServers": {
+    "root": {
+      "command": "./bin/serve",
+      "args": [
+        "--stdio"
+      ]
+    },
+    "below": {
+      "command": "./serve",
+      "env": {
+        "MODE": "fast"
+      },
+      "cwd": "${PLUGIN_ROOT}/my bin"
+    },
+    "packaged": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "example-server"
+      ],
+      "cwd": "."
+    },
+    "off": {
+      "command": "npx",
+      "args": [
+        "example"
+      ],
+      "cwd": ".",
+      "disabled": true
+    },
+    "remote": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": {
+        "X-Kind": "kit",
+        "X-Team": "${TEAM}",
+        "Authorization": "Bearer ${TOKEN}"
+      }
+    }
+  }
+}

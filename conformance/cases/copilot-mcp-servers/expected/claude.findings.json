@@ -1,0 +1,32 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "copilot.marketplace.metadata",
+    "detail": "No claude field holds this copilot value"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "servers.json:off",
+    "detail": "The server is not in the output: it is off, and no field of Claude keeps a server off"
+  },
+  {
+    "plugin": "kit",
+    "code": "DROPPED",
+    "subject": "servers.json:root",
+    "detail": "xchg does not model the field tools"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "servers.json",
+    "detail": "States the servers in the form of claude"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": "servers.json:remote",
+    "detail": "$TEAM is now ${TEAM}, and Claude leaves that text when the variable is not set"
+  }
+]

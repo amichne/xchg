@@ -72,7 +72,10 @@ The plugin stores a hook file where the target loads hooks by default, and has n
 """
 
 
-STORED_SERVERS = {("codex-replaced-mcp-file", "claude")}
+STORED_SERVERS = {
+    ("codex-replaced-mcp-file", "claude"),
+    ("codex-replaced-mcp-file", "copilot"),
+}
 """Projections that a case does not list and that reject with this code.
 
 Codex does not start the stored MCP file, and Claude would. Another case declares the rejection.

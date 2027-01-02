@@ -230,6 +230,7 @@ class Codex:
         files = payload.files
         _write_agents(build, plugin, named, files)
         hooks = build.register_hooks(plugin, payload, InPlace.IN_PLACE, entry)
+        build.write_servers(plugin, payload)
         for key, file in files.items():
             build.put(place, key, file)
         manifest = manifest_fields(plugin)

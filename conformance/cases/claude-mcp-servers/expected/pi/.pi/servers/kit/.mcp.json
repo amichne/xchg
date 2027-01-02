@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "packaged": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "example-server",
+        "."
+      ],
+      "env": {}
+    },
+    "shell": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec example \"$HOME\""
+      ],
+      "env": {}
+    }
+  }
+}

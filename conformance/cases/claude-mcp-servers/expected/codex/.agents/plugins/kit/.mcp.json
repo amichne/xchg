@@ -1,0 +1,49 @@
+{
+  "mcpServers": {
+    "program": {
+      "command": "./bin/serve",
+      "args": [
+        "--data=./data"
+      ],
+      "env": {
+        "CONFIG": "./config.json",
+        "MODE": "fast"
+      },
+      "env_vars": [
+        "TOKEN"
+      ],
+      "cwd": "."
+    },
+    "packaged": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "example-server",
+        "."
+      ]
+    },
+    "parts-lost": {
+      "command": "npx",
+      "args": [
+        "example"
+      ]
+    },
+    "shell": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec example \"$HOME\""
+      ]
+    },
+    "remote": {
+      "url": "https://mcp.example.com/mcp",
+      "http_headers": {
+        "X-Kind": "kit"
+      },
+      "bearer_token_env_var": "TOKEN",
+      "env_http_headers": {
+        "X-Team": "TEAM"
+      }
+    }
+  }
+}

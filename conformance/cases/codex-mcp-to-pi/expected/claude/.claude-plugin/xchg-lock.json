@@ -9,7 +9,7 @@
       "path": "plugins/index-kit",
       "files": {
         ".claude-plugin/plugin.json": "sha256:63344413fd519bc5715923d9d41dd1dc7599706f716cb090e9bf1dda0bbb7f60",
-        ".mcp.json": "sha256:054b257e71b6ed5e2d69587268e9a22c5ad6fef5ad6354dec5ed49c8fc6dba4c",
+        ".mcp.json": "sha256:881cc199d3a6df73956279d492fede89e756bd3ffc0604fd628589cd9c26e2db",
         "bin/index-server": "sha256:132b88acd1bf02907da8575ae792af99c5288cda8b1467b3c387d396428cfd04"
       },
       "executables": []

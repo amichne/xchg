@@ -282,8 +282,43 @@ def test_codex_gets_the_named_mcp_file_and_a_finding_for_the_other(tmp_path: Pat
     projection = HOSTS["codex"].project(two_files(tmp_path, "./servers.json"), tmp_path)
     (plugin,) = HOSTS["codex"].ingest(Memory(projection.files)).plugins
     assert [mcp.path for mcp in plugin.of(ir.Mcp)] == ["servers.json"]
-    (left,) = (f for f in projection.findings if f.subject == ".mcp.json")
-    assert left.code.value == "REFERENCE_ONLY"
+    codes = [f.code.value for f in projection.findings if f.subject == ".mcp.json"]
+    assert "REFERENCE_ONLY" in codes
+
+
+def test_copilot_gets_the_default_mcp_file_and_a_finding_for_the_named_one(tmp_path: Path) -> None:
+    """Copilot starts the servers of `.mcp.json` in place of the named file."""
+    projection = HOSTS["copilot"].project(two_files(tmp_path, "./servers.json"), tmp_path)
+    (plugin,) = HOSTS["copilot"].ingest(Memory(projection.files)).plugins
+    assert [mcp.path for mcp in plugin.of(ir.Mcp)] == [".mcp.json"]
+    codes = [f.code.value for f in projection.findings if f.subject == "servers.json"]
+    assert "REFERENCE_ONLY" in codes
+
+
+@pytest.mark.parametrize("wrapped", [True, False])
+def test_copilot_gets_no_server_that_claude_replaces(wrapped: bool, tmp_path: Path) -> None:  # noqa: FBT001
+    """Claude starts the `both` of the named file. Copilot would start the other one."""
+    market = two_files(tmp_path, "./servers.json")
+    for path, others in ((".mcp.json", ["one", "both"]), ("servers.json", ["both", "two"])):
+        servers: JsonObject = {name: {"command": path} for name in others}
+        write(tmp_path, f"kit/{path}", {"mcpServers": servers} if wrapped else servers)
+    projection = HOSTS["copilot"].project(market, tmp_path)
+    written = json.loads(projection.files[".github/plugin/kit/.mcp.json"].data)
+    assert list(written["mcpServers"]) == ["one"]
+    assert [f.code.value for f in projection.findings if f.subject == ".mcp.json:both"] == [
+        "DROPPED"
+    ]
+
+
+@pytest.mark.parametrize("named", [{"url": "https://b.example"}, {}, 5])
+def test_copilot_keeps_a_server_when_claude_cannot_start_the_one_that_replaces_it(
+    named: Json, tmp_path: Path
+) -> None:
+    market = two_files(tmp_path, "./servers.json")
+    write(tmp_path, "kit/servers.json", {"mcpServers": {"one": named}})
+    projection = HOSTS["copilot"].project(market, tmp_path)
+    written = json.loads(projection.files[".github/plugin/kit/.mcp.json"].data)
+    assert list(written["mcpServers"]) == ["one"]
 
 
 @pytest.mark.parametrize("value", [{"x": {"command": "x"}}, "./servers.json"])

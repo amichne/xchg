@@ -104,8 +104,20 @@ new host would start to run it. Move or delete the file.
 
 ## MCP servers, commands, and other files
 
-Claude and Codex load MCP servers from a plugin. On Pi, the extension from xchg starts them. On Copilot and Amp, add
-the server to the host configuration yourself.
+Claude, Codex, and Copilot load MCP servers from a plugin. On Pi, the extension from xchg starts them. On Amp, add the server to the
+host configuration yourself.
+
+Among Claude, Codex, and Copilot, xchg writes each server in the form that the new host starts. These things can change:
+
+- **The directory.** A server that is a file of a Claude plugin starts in the directory of the plugin on Codex, and not
+  in the directory where you work. Give such a server its work directory in another way.
+- **The environment.** Codex passes a server only a few variables, such as `HOME` and `PATH`. If your server needs
+  another one, name it: `"env": {"TOKEN": "${TOKEN}"}`. xchg then tells Codex to pass it.
+- **A variable in an argument or a URL.** Codex replaces none, so a server with `${HOME}/notes` as an argument is not in the output.
+- **A server that is off.** Claude has no field for it, so the server is not in the output for Claude.
+- **Other fields**, such as a timeout or a list of permitted tools, are lost.
+
+A server that cannot run as you wrote it is `DROPPED`, and the finding says why. The other servers of the file stay.
 
 Pi does not get a server when it cannot start it as the first host does. A `DROPPED` finding then names the server and the
 reason. The usual reasons are:
@@ -115,19 +127,20 @@ reason. The usual reasons are:
   `env` of the server. Add a server with a secret to the `mcp.json` of Pi.
 - The server uses the SSE transport.
 - The name of the server has a character other than a letter, a digit, `_`, or `-`.
+- The plugin is from Copilot. xchg cannot give its servers to Pi yet.
 - A Claude plugin states the server in `plugin.json` or in the catalog. Move it to `.mcp.json`.
 
-Claude and Codex read different fields of a server. From a Pi package, each of the two gets the fields that it reads, or a
+Claude, Codex, and Copilot read different fields of a server. From a Pi package, each of them gets the fields that it reads, or a
 finding that names the server it cannot start.
 
 A child of `pi-subagents` gets the tools that its agent lists. The built-in `worker` lists none of an MCP server.
 
-Codex takes one MCP file. When `plugin.json` of Claude names a second one beside `.mcp.json`, Codex gets only the named
-file, and a finding names the other. Put all servers in one file.
+Codex and Copilot take one MCP file. When `plugin.json` of Claude names a second one beside `.mcp.json`, Codex gets only the
+named file and Copilot only `.mcp.json`, and a finding names the other. Put all servers in one file.
+
 Claude loads commands, and Pi gets each one as a prompt. To reach every host, write a skill in place of a command.
 
-xchg changes the plugin root variable for the new host, such as `${CLAUDE_PLUGIN_ROOT}` to `${PLUGIN_ROOT}`.
-No run has shown that each host expands the variable in every file. Test a command that uses it.
+In a hook, xchg changes the plugin root variable for the new host, such as `${CLAUDE_PLUGIN_ROOT}` to `${PLUGIN_ROOT}`.
 
 Each other file is copied without a change.
 
@@ -150,7 +163,7 @@ The entry stays when you convert to the same host. For another host it is `OMITT
 | `UNINVOCABLE_SKILL` | Neither the user nor the model can start the skill. | Remove one of the two keys. |
 | `UNDECIDABLE_...` | The text at the top of a file has a form that xchg cannot read without a guess. | Use the [plain form](#write-files-that-every-host-reads-the-same-way). |
 | `STORED_HOOKS` | The new host would load a hook file that the source host ignores. In an IR document: the source host loads a hook file that no component names. | Move or delete the file, or add the component. |
-| `STORED_SERVERS` | The new host would start an MCP file that the source host ignores. In an IR document: the source host starts an MCP file that no component names. | Move or delete the file, or add the component. |
+| `STORED_SERVERS` | The new host would start an MCP file that the source host ignores, also in place of the one that the manifest names. In an IR document: the source host starts an MCP file that no component names. | Move or delete the file, or add the component. |
 | `UNSUPPORTED_SERVERS` | Claude does not install a plugin whose `mcpServers` is a path without `./`. | Write the path as `./servers.json`. |
 | `HOST_REGRESSED` | A run on the host version that you named failed. | Use another version of the host. |
 | `HOST_UNVERIFIED` | You used `--require-validated`, and no runs cover the result. | Remove the option, and test the result in the host. |

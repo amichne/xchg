@@ -2,8 +2,8 @@
 
 The shapes follow the Copilot output that Slopsentral publishes today. `docs/evaluation.md` says
 which of them a run of Copilot CLI covers. A plugin keeps `plugin.json` at its root and registers
-one skills directory, a list of agent files, and one `hooks.json` in Copilot's hook format. MCP files
-and commands are copied as reference material.
+one skills directory, a list of agent files, one MCP file, and one `hooks.json` in Copilot's hook
+format. Commands are copied as reference material.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from xchg.discovery import (
     COPILOT_DEFAULT_AGENTS,
     COPILOT_HOOKS,
     COPILOT_MANIFEST,
+    COPILOT_MCP,
     AgentsUndecided,
     CopilotAgents,
     CopilotAgentsRefused,
@@ -30,6 +31,7 @@ from xchg.discovery import (
     copilot_agents,
     copilot_manifest,
     copilot_registers,
+    copilot_server_file,
     found,
     with_manifest,
 )
@@ -69,6 +71,7 @@ from xchg.hosts.base import (
     section,
     skills_in,
 )
+from xchg.hostservers import SERVERS, NoServerFile, Server, ServerFile
 from xchg.ir import (
     Agent,
     Command,
@@ -93,6 +96,7 @@ from xchg.jsonvalue import (
     JsonObject,
     Rejected,
     array,
+    dumps,
     identity,
     load,
     obj,
@@ -256,6 +260,8 @@ class Copilot:
         stored = tuple(files)
         registration = self._registration(build, plugin, skills, payload)
         hooks = self._hooks(build, market, plugin, payload, entry)
+        build.write_servers(plugin, payload)
+        _leave_out_replaced(build, plugin, payload)
         copilot_nameable(plugin.name, hooks.manifest, hooks.paths)
         match hooks_named(plugin, COPILOT):
             case HooksNamed.STATED:
@@ -292,6 +298,7 @@ class Copilot:
                 detail = "Copilot registers one skills directory per plugin"
                 build.note(plugin.name, Code.REFERENCE_ONLY, skill.path, detail)
         result.update(_agents_field(build, plugin, payload))
+        result.update(_server_field(build, plugin, payload))
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:
@@ -347,9 +354,9 @@ def _spelled(place: Place, plugin_root: str | None) -> str:
 def _unregistered_reason(component: Component) -> str | None:
     """Why Copilot never registers this kind, or None for a kind that the manifest can name."""
     match component:
-        case Skill() | Agent() | Hooks() | HookBindings():
+        case Skill() | Agent() | Hooks() | HookBindings() | Mcp():
             return None
-        case Command() | Mcp() | Instruction():
+        case Command() | Instruction():
             return f"Copilot plugins here do not register {component.kind.value} components"
     assert_never(component)
 
@@ -588,7 +595,67 @@ def _components(
         consumed.add("hooks")
         path = relative(hooks)
         components.append(Hooks(_stem(path), path))
+    servers = manifest.get("mcpServers")
+    if isinstance(servers, str) and copilot_manifest(manifest) is CopilotManifest.LEGACY:
+        path = relative(servers)
+        if copilot_server_file(path, files) == path:
+            consumed.add("mcpServers")
+            components.append(Mcp("mcp", path))
     return components
+
+
+def _server_field(build: Builder, plugin: Plugin, payload: Payload) -> JsonObject:
+    """The field for the one MCP file that Copilot reads, with a finding for each other one."""
+    paths = [component.path for component in plugin.of(Mcp)]
+    if len(paths) > 1 and COPILOT_MCP not in paths:
+        raise Rejected("INVALID_SHAPE", f"{plugin.name}: Copilot accepts one MCP file")
+    kept = section(plugin.extensions, COPILOT.name, "manifest") or {}
+    result: JsonObject = {}
+    for path in paths:
+        read = copilot_server_file(path, payload.files)
+        if copilot_manifest(kept) is not CopilotManifest.LEGACY:
+            detail = "An Agent Plugins manifest has no field that names an MCP file"
+            build.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
+        elif read == path:
+            result["mcpServers"] = "./" + path
+        elif read in paths:
+            detail = f"Copilot reads {read} in place of this file"
+            build.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
+        else:
+            raise Rejected(
+                "STORED_SERVERS",
+                f"{plugin.name}: Copilot reads {read} in place of {path}, so the servers that the "
+                "manifest names do not start",
+            )
+    return result
+
+
+def _leave_out_replaced(build: Builder, plugin: Plugin, payload: Payload) -> None:
+    """Take from `.mcp.json` each server whose name a second file has too.
+
+    Claude starts the one of the second file, unless that one cannot start. `write_servers`
+    comes first, because it states the servers anew.
+    """
+    if all(source.path != COPILOT_MCP for source in payload.servers):
+        return
+    file = payload.files[COPILOT_MCP]
+    document = obj(load(file.data, COPILOT_MCP), COPILOT_MCP)
+    servers = obj(document.get(SERVERS, {}), COPILOT_MCP)
+    for source in payload.servers:
+        if source.path == COPILOT_MCP or isinstance(source.found, NoServerFile):
+            continue
+        for name in sorted(_started(source.found) & servers.keys()):
+            del servers[name]
+            detail = (
+                f"Claude starts the server with this name of {source.path}, and Copilot does not "
+                "read that file"
+            )
+            build.note(plugin.name, Code.DROPPED, f"{COPILOT_MCP}:{name}", detail)
+            payload.files[COPILOT_MCP] = File(dumps({**document, SERVERS: servers}), file.mode)
+
+
+def _started(found: ServerFile) -> set[str]:
+    return {each.name for each in found.servers if isinstance(each, Server)}
 
 
 def _stem(path: str) -> str:

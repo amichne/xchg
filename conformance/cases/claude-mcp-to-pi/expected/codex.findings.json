@@ -31,8 +31,44 @@
   },
   {
     "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:events",
+    "detail": "The server is not in the output: Codex does not open an sse server"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:review-index",
+    "detail": "xchg does not model the field cwd"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:review-index",
+    "detail": "xchg does not model the field disabled"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "DROPPED",
+    "subject": ".mcp.json:signed",
+    "detail": "xchg does not model the field headersHelper"
+  },
+  {
+    "plugin": "index-kit",
     "code": "REWRITTEN",
     "subject": ".mcp.json",
-    "detail": "${CLAUDE_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified"
+    "detail": "States the servers in the form of codex; Codex passes a server only a few variables, such as HOME and PATH, and those that it names; When the variable of bearer_token_env_var is not set, Codex does not open the server, and Claude uses the text ${NAME}"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json:review-index",
+    "detail": "The path of the plugin in its arguments or its environment is now relative to the directory where the server starts, so it is wrong in another directory"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json:review-index",
+    "detail": "The server starts in the directory of the plugin and not in the one of the session, because Codex gives a server the files of its plugin in no other way"
   }
 ]
