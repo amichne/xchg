@@ -1834,12 +1834,13 @@ Codex ignores. These stay only in the file:
 - the whole `interface` when its form is not clear. It is a flow map or a null, a key of it or of the file
   repeats, or a value beside or in it is no text that each YAML reader accepts. Codex ignores most of these files.
 
-xchg does not check the block below another key of the file, such as `dependencies`. When that block is no YAML,
-Codex ignores the file and xchg reads the values.
+xchg does not check the block or the bracket of another key of the file, such as `dependencies`. When that is no
+YAML, Codex ignores the file and xchg reads the values.
 
 A projection to Codex changes only the lines whose value differs, and creates the file when a skill has none.
 A comment behind a replaced value goes. A new `interface` stands first in the file. A `DERIVED` finding names
-each key that the file states and the IR does not, when the origin is a host that does not read the file.
+each of the three values that the file states and the IR does not. When the origin is a host that does not read the
+file, it names the other keys too.
 
 A projection to another host has one `DROPPED` finding for each skill, with the keys that have no place. When
 the skill has the file, it goes along, and its values agree with the IR. When xchg must write a value and the

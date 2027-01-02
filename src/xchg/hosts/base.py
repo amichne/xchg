@@ -1201,12 +1201,13 @@ class Builder:
                 stating.state(skill, path, replace(file, data=data))
                 detail = "States how the skill looks as the IR does"
                 self.note(plugin.name, Code.REWRITTEN, path, detail)
-        kept = [*openaiinterface.keys(before.presentation), *before.others]
-        only = [key for key in kept if key not in wanted]
-        if shows and not reads_openai(origin) and only:
+        unstated = [key for key in openaiinterface.keys(before.presentation) if key not in wanted]
+        others = [key for key in before.others if key not in wanted]
+        only = [*unstated, *(() if reads_openai(origin) else others)]
+        if shows and only:
             detail = f"For Codex, this file states {', '.join(only)}, which the IR does not"
             self.note(plugin.name, Code.DERIVED, path, detail)
-        lost = [*wanted, *(only if reads_openai(origin) else ())]
+        lost = [*wanted, *((*unstated, *others) if reads_openai(origin) else ())]
         if lost and not shows:
             detail = f"No {self.target.name} list shows {', '.join(lost)} of a skill"
             self.note(plugin.name, Code.DROPPED, skill.path, detail)

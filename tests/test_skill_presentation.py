@@ -58,6 +58,7 @@ def shown(value: str) -> Interface:
         ("|\n    Foo\n  # note", "Foo"),
         ("a\n\n    b", "a b"),
         ("\n    Next", "Next"),
+        ('\n    "5"', "5"),
         ("$deploy it", "$deploy it"),
         ("\U0001f680 x", "\U0001f680 x"),
         ("\U0001f680" * 64, "\U0001f680" * 64),
@@ -92,6 +93,7 @@ def test_a_value_that_xchg_cannot_give_back_stays_in_the_file(value: str) -> Non
         "interface:\n  display_name: A\ndependencies: Use: x\n",
         "interface:\n  display_name: a\n    # c\n    b\n",
         'interface:\n  display_name: "\\ud83d\\ude80 Ship"\n',
+        'interface:\n  display_name: "\\U0000D83D\\U0000DE80 Ship"\n',
         "interface:\n  display_name: [a]\n",
         "interface: null\n",
     ],
@@ -105,6 +107,7 @@ def test_a_value_that_xchg_cannot_give_back_stays_in_the_file(value: str) -> Non
         "key-in-a-value-beside-it",
         "text-below-a-comment",
         "half-of-a-surrogate-pair",
+        "half-of-a-long-surrogate-pair",
         "list",
         "null",
     ],
@@ -136,6 +139,11 @@ def test_codex_ignores_a_longer_text(limit: tuple[str, int]) -> None:
         ("", BLOCK),
         ("interface:\n", BLOCK),
         ("interface:", BLOCK),
+        (
+            BLOCK + "policy: # who\n  allow_implicit_invocation: false\n",
+            BLOCK + "policy: # who\n  allow_implicit_invocation: false\n",
+        ),
+        (BLOCK.replace('"Deploy"', "|\n  # note"), BLOCK.replace('"Deploy"', '"Deploy"\n  # note')),
         (BLOCK, BLOCK),
         (
             "policy:\n  allow_implicit_invocation: false\n",
@@ -164,6 +172,8 @@ def test_codex_ignores_a_longer_text(limit: tuple[str, int]) -> None:
         "empty",
         "no-block",
         "no-end",
+        "comment-beside-it",
+        "empty-block-text",
         "same",
         "policy",
         "other-lines",
@@ -292,6 +302,22 @@ def test_codex_shows_what_only_the_file_states(tmp_path: Path) -> None:
             "For Codex, this file states display_name, short_description, default_prompt, which "
             "the IR does not",
         )
+    ]
+
+
+@pytest.mark.parametrize("document", ["dependencies: {}\ndependencies: {}\n", "other: Use: x\n"])
+def test_no_value_goes_into_a_file_that_codex_ignores(document: str) -> None:
+    assert read(document.encode(), WHERE) == Interface(None, ())
+    with pytest.raises(Rejected) as refusal:
+        _ = write(document.encode(), EVERY, WHERE)
+    assert refusal.value.code == "UNDECIDABLE_POLICY"
+
+
+def test_codex_keeps_a_value_that_the_ir_of_codex_does_not_state(tmp_path: Path) -> None:
+    openai = "interface:\n  display_name: Deploy\n  brand_color: '#123456'\n"
+    result = projected("codex", "codex", tmp_path, kit(tmp_path, None, openai))
+    assert [detail for _, _, detail in about(result)] == [
+        "For Codex, this file states display_name, which the IR does not"
     ]
 
 

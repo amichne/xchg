@@ -30,7 +30,7 @@ _MARKED = ("'", '"', "|", ">")
 """The marks that make a text of a value that is a number without them."""
 _MAYBE_NUMBER = re.compile(r"[-+.\d]")
 """The start of each plain number and date. Codex prints a number in its own way."""
-_HALF_OF_A_PAIR = re.compile(r"\\u[dD][89a-fA-F]")
+_HALF_OF_A_PAIR = re.compile(r"\\(?:u|U0000)[dD][89a-fA-F]")
 """Codex ignores a file with this escape in a string."""
 
 
@@ -46,6 +46,8 @@ class Interface:
 class _NoBlock(Enum):
     ABSENT = "ABSENT"
     """The file has no `interface`."""
+    UNREAD = "UNREAD"
+    """The file has no `interface`, and Codex can ignore the file."""
     UNCLEAR = "UNCLEAR"
     """The `interface` is no block of different keys with texts, or Codex can ignore the file."""
 
@@ -65,7 +67,7 @@ def keys(value: SkillPresentation | None) -> list[str]:
 def read(data: bytes, where: str) -> Interface:
     """What Codex shows of the file. It shows no empty value, and none that is too long."""
     match _block(blockyaml.split(blockyaml.decode(data, where)), where):
-        case _NoBlock.ABSENT:
+        case _NoBlock.ABSENT | _NoBlock.UNREAD:
             return Interface(None, ())
         case _NoBlock.UNCLEAR:
             return Interface(None, (INTERFACE,))
@@ -100,9 +102,11 @@ def write(data: bytes | None, wanted: SkillPresentation, where: str) -> bytes:
     eol = blockyaml.ending(lines)
     stated = [(field, KEYS[field], value) for field, value in encode(wanted).items()]
     match _block(lines, where):
-        case _NoBlock.UNCLEAR:
+        case _NoBlock.UNREAD | _NoBlock.UNCLEAR:
             raise blockyaml.undecidable(
-                where, f"the IR states how the skill looks, but {INTERFACE!r} is no block of keys"
+                where,
+                f"the IR states how the skill looks, but {INTERFACE!r} is no block of keys, or "
+                "Codex can ignore the file",
             )
         case _NoBlock.ABSENT:
             new = [f"  {key}: {quoted(value)}{eol}" for _, key, value in stated]
@@ -132,7 +136,7 @@ def _length(entry: blockyaml.Entry) -> int:
         held = [not _IGNORED.fullmatch(line) for line in entry.body]
     else:
         first = next((line for line in entry.body if line.strip(" ")), "")
-        depth = int(block["depth"] or len(blockyaml.indent(first)))
+        depth = int(block["depth"] or max(1, len(blockyaml.indent(first))))
         held = [len(blockyaml.indent(line)) >= depth and line != "" for line in entry.body]
     return max((number for number, is_held in enumerate(held, 1) if is_held), default=0)
 
@@ -140,10 +144,10 @@ def _length(entry: blockyaml.Entry) -> int:
 def _block(lines: list[str], where: str) -> _Block | _NoBlock:
     top = blockyaml.entries(lines, where)
     entry = next((entry for entry in top if entry.key == INTERFACE), None)
+    sure = not _repeats(top) and not any(_unclear_line(each) for each in top if each is not entry)
     if entry is None:
-        return _NoBlock.ABSENT
-    beside = [each for each in top if each is not entry and not each.value.startswith(("[", "{"))]
-    if _repeats(top) or any(_unclear(each) for each in beside if each.value):
+        return _NoBlock.ABSENT if sure else _NoBlock.UNREAD
+    if not sure:
         return _NoBlock.UNCLEAR
     content = [line for line in entry.body if not _IGNORED.fullmatch(line)]
     if not content:
@@ -168,6 +172,12 @@ def _repeats(found: list[blockyaml.Entry]) -> bool:
     return len({each.key for each in found}) != len(found)
 
 
+def _unclear_line(entry: blockyaml.Entry) -> bool:
+    """Whether a value on the line of its key is unclear. xchg reads no block and no bracket here."""
+    empty = _IGNORED.fullmatch(entry.value) is not None
+    return not empty and not entry.value.startswith(("[", "{")) and _unclear(entry)
+
+
 def _unclear(entry: blockyaml.Entry) -> bool:
     """Whether the value is no text that each YAML reader surely accepts."""
     return isinstance(_text(entry), Unread)
@@ -175,14 +185,20 @@ def _unclear(entry: blockyaml.Entry) -> bool:
 
 def _text(entry: blockyaml.Entry) -> yamltext.Reading:
     """The text of a value, which can start on a line below its key."""
-    value, below = entry.value, list(entry.body)
-    while _IGNORED.fullmatch(value) and below:
-        value, below = below[0].lstrip(" "), below[1:]
+    value, below = _start(entry)
     if _IGNORED.fullmatch(value):
         return Missing()
     if value.startswith('"') and _HALF_OF_A_PAIR.search("\n".join([value, *below])):
         return Unread("the string has half of a surrogate pair")
     return yamltext.whole(value, below)
+
+
+def _start(entry: blockyaml.Entry) -> tuple[str, list[str]]:
+    """The line on which the value starts, without its indent, and the lines below it."""
+    value, below = entry.value, list(entry.body)
+    while _IGNORED.fullmatch(value) and below:
+        value, below = below[0].lstrip(" "), below[1:]
+    return value, below
 
 
 def _shown(field: str, entry: blockyaml.Entry | None) -> yamltext.Reading:
@@ -194,7 +210,7 @@ def _shown(field: str, entry: blockyaml.Entry | None) -> yamltext.Reading:
             text = shown(value)
             if not text or len(text) > MOST[field]:
                 return Missing()
-            if _MAYBE_NUMBER.match(value) and not entry.value.startswith(_MARKED):
+            if _MAYBE_NUMBER.match(value) and not _start(entry)[0].startswith(_MARKED):
                 return Unread("the value can be a number")
             return Text(text) if is_shown(field, text) else Unread("the text has a mark in it")
         case Missing() | Unread() as other:
