@@ -1,7 +1,8 @@
-"""Holds a projected tree against the record of live runs, for the version that the caller names.
+"""Holds a projected tree against the record of live runs, for the version that the caller names, and lists
+the versions in that record.
 
 This is the boundary of `hostverdict.py`: it reads the option, the record and its bases, asks
-`judge`, and says whether the tree may be published. Without a question it opens nothing.
+`judge`, and says whether the tree may be published. Without a question or a list it opens nothing.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from xchg.hostverdict import (
     decode_bases,
     encode_verdict,
     judge,
+    known_versions,
     used_features,
 )
 from xchg.installedhost import WORD, installed_version
@@ -215,17 +217,34 @@ def _files(source: RecordSource) -> Bundled:
             return files
 
 
-def verified(asked: Question, files: Mapping[str, File]) -> Answer:
-    """What the record proves for the files. An answer that the caller cannot accept rejects."""
-    match read(_files(asked.record)):
-        case Loaded(floor, bases):
-            current = _current(asked, floor)
-            used = used_features(asked.host, files)
-            answer = Answer(judge(current.record, bases, asked.version, used), current)
+def _loaded(source: RecordSource) -> Loaded:
+    match read(_files(source)):
+        case Loaded() as loaded:
+            return loaded
         case Missing(path):
             raise Rejected("HOST_RECORD_UNAVAILABLE", f"{path} does not exist")
         case Invalid(path, reason):
             raise Rejected("HOST_RECORD_UNAVAILABLE", f"{path} is unreadable: {reason}")
+
+
+def listed(source: RecordSource) -> JsonObject:
+    """Each version in the record, and what it says of each case."""
+    here = _loaded(source)
+    match source:
+        case Bundled():
+            current = Current(here.record, Origin.BUNDLED, NotChecked())
+        case Newest(library=library):
+            current = library.whole(here.record)
+    versions: list[Json] = [each.to_json() for each in known_versions(current.record, here.bases)]
+    return {"type": "HOSTS", "hosts": versions, "hostRecord": current.to_json()}
+
+
+def verified(asked: Question, files: Mapping[str, File]) -> Answer:
+    """What the record proves for the files. An answer that the caller cannot accept rejects."""
+    here = _loaded(asked.record)
+    current = _current(asked, here.record)
+    used = used_features(asked.host, files)
+    answer = Answer(judge(current.record, here.bases, asked.version, used), current)
     about = f"{asked.host} {asked.version}"
     match answer.verdict.verdict:
         case Validated():
