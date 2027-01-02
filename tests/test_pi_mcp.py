@@ -381,19 +381,29 @@ def test_both_mcp_files_of_a_claude_plugin_start(tmp_path: Path) -> None:
     ]
 
 
-@pytest.mark.parametrize("data", [None, b"{"], ids=["absent", "broken"])
-def test_a_named_file_that_claude_passes_over_replaces_no_server(
-    data: bytes | None, tmp_path: Path
+@pytest.mark.parametrize(
+    ("value", "data", "kept"),
+    [
+        ("./more.json", None, True),
+        ("./more.json", b"{", False),
+        ("./more.mcpb", b"PK", False),
+        (["./more.json"], None, False),
+    ],
+    ids=["absent", "broken", "bundle", "in a list"],
+)
+def test_only_an_absent_file_that_the_manifest_names_replaces_no_server(
+    value: Json, data: bytes | None, tmp_path: Path, *, kept: bool
 ) -> None:
     root = claude_market(tmp_path, ("a", {"x": RUN}))
-    manifest: JsonObject = {"name": "a", "mcpServers": "./more.json"}
+    manifest: JsonObject = {"name": "a", "mcpServers": value}
     _ = (root / "a/.claude-plugin/plugin.json").write_bytes(dumps(manifest))
     if data is not None:
-        _ = (root / "a/more.json").write_bytes(data)
+        name = value if isinstance(value, str) else ""
+        _ = (root / "a" / name).write_bytes(data)
     source = HOSTS["claude"].ingest(root)
     for target in ("pi", "codex"):
-        written, lost = servers_of(HOSTS[target].project(source, root))
-        assert (list(written), lost) == (["x"], [])
+        written, _ = servers_of(HOSTS[target].project(source, root))
+        assert list(written) == (["x"] if kept else [])
 
 
 def test_a_named_file_that_claude_owns_puts_the_servers_in_doubt(tmp_path: Path) -> None:

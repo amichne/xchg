@@ -2187,10 +2187,11 @@ def beside_manifest(
         other: data for other, data in servers.items() if other != path
     }
     inline: set[str] = set()
-    match claude_manifest(plugin):
+    manifest = claude_manifest(plugin)
+    match manifest:
         case NoManifest():
             source = section(plugin.extensions, HostName.CLAUDE.value, "entry") or {}
-        case manifest:
+        case dict():
             source = manifest
     stated = source.get("mcpServers")
     for item in stated if isinstance(stated, list) else [stated]:
@@ -2200,11 +2201,11 @@ def beside_manifest(
             case str() if (named := item.removeprefix("./")) not in {path, *servers}:
                 file = files.get(named)
                 data = None if file is None else file.data
-                # Runs cover one path. Claude then passes over a file that is absent or no JSON.
+                # A run covers one path in plugin.json without a file, which Claude passes over.
                 spelled = {"", ".", ".."}.isdisjoint(named.split("/"))
-                gone = data is None and spelled and not CLAUDE.owns(PluginPath.of_key(named))
-                broken = data is not None and mcpservers.is_no_json(data)
-                if isinstance(stated, list) or not (gone or broken):
+                owned = CLAUDE.owns(PluginPath.of_key(named))
+                known = isinstance(stated, str) and isinstance(manifest, dict)
+                if not (data is None and known and spelled and not owned):
                     others[named] = data
             case str() | list() | None | bool() | int() | float():
                 pass

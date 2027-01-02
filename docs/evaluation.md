@@ -3160,7 +3160,7 @@ origins:
 
 A server of Codex 0.180.0 had only `HOME`, `PATH`, `PWD` and `TMPDIR` in its environment. A program that reads a variable of
 the plugin in its own code does not say so in the file, so xchg cannot report it. A name that `env` of the server states is
-the same on each host.
+the same on each host. Pi refuses the names of its own variables there. A variable of the session counts only with the `$`.
 
 The table below has the facts for each row. For Copilot and Amp the file only gets the root variable of the target.
 Copilot starts a `.mcp.json` by itself, as [Default places of MCP files](#default-places-of-mcp-files) says, and xchg does not
@@ -3201,7 +3201,10 @@ the manifest, which can be inline or in a file that the manifest names. In a plu
 the catalog entry has this effect. Claude 2.1.358 started these on 2027-01-02, in all
 three forms: an object, a path, and a list of both. So neither Pi nor Codex gets a server of `.mcp.json` whose name
 `mcpServers` states too. When xchg cannot read a file that the field names, they get no server of `.mcp.json`, because each can have
-that name. One path to a file that is absent or no JSON changes nothing, because Claude passes over it. An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
+that name. One path in `plugin.json` to a file that is
+absent changes nothing, because Claude passes over it. A path in a list, in the catalog entry, below `.claude-plugin/`, or not in
+its normal form keeps the doubt, and so does a file that is no JSON, which can be a bundle. These had no run.
+An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
 claude.manifest.mcpServers` says so, without the names. For a catalog entry without a manifest it is `claude.entry.mcpServers`,
 and for an object in the manifest of Codex it is `codex.manifest.mcpServers`.
 

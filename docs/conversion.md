@@ -106,7 +106,8 @@ that it cannot start as the first host does. A `DROPPED` finding then names the 
 - The server of a Claude plugin names the directory of the plugin, and the new host is Codex, which puts no such directory
   into a text.
 - The server has a `cwd`, and the new host is Claude, which ignores it.
-- A command or an argument has a `$NAME` that only one of the two hosts sets. State the name in `env` of the server.
+- A command or an argument has a `$NAME` that only one of the two hosts sets. State a value that is no secret in
+  `env` of the server. Add a server with a secret to the configuration of the new host.
 - The server uses the SSE transport.
 - The name of the server has a character other than a letter, a digit, `_`, or `-`.
 - A Claude plugin states the server in `plugin.json` or in the catalog. Move it to `.mcp.json`. A server with the same name
