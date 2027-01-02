@@ -1,7 +1,8 @@
 {
   "mcpServers": {
     "tracker": {
-      "command": "tracker"
+      "command": "tracker",
+      "cwd": "."
     }
   }
 }

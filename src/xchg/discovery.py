@@ -50,6 +50,7 @@ CLAUDE_AGENTS = "agents"
 CLAUDE_SKILLS = "skills"
 CLAUDE_HOOKS = HookPlace.HOOKS.value
 CLAUDE_MCP = ".mcp.json"
+CODEX_MCP = ".mcp.json"
 CLAUDE_LSP = ".lsp.json"
 CODEX_HOOKS = HookPlace.HOOKS.value
 COPILOT_AGENTS = "agents"
@@ -222,7 +223,9 @@ def server_files(host: HostName) -> tuple[str, ...]:
             return (CLAUDE_MCP, CLAUDE_LSP)
         case HostName.COPILOT:
             return (COPILOT_AGENT_PLUGINS_MCP,)
-        case HostName.CODEX | HostName.AMP | HostName.PI:
+        case HostName.CODEX:
+            return (CODEX_MCP,)
+        case HostName.AMP | HostName.PI:
             return ()
 
 
@@ -646,6 +649,14 @@ def _copilot_documents(value: Json) -> bool:
     return isinstance(value, (str, dict)) and bool(value)
 
 
+class McpPlace(Enum):
+    """Whether Codex starts the servers of its default MCP file."""
+
+    DEFAULT = "DEFAULT"
+    REPLACED = "REPLACED"
+    """The manifest names another file, or has the servers itself. This holds also when that fails."""
+
+
 @dataclass(frozen=True, slots=True)
 class Named:
     """The paths in a plugin manifest that decide where its host looks."""
@@ -658,13 +669,25 @@ class Named:
     claude_hooks: ClaudeHooks = ClaudeHooks.MANIFEST
     hooks: HooksRule = HooksKey.ABSENT
     """For Codex and Copilot. Claude has its own rule, so it does not use this value."""
-    mcp: str | None = None
-    """The MCP file, which Claude reads in place of the one at its default location."""
+    mcp: McpPlace = McpPlace.DEFAULT
+    """For Codex. Claude always starts its default file, so it does not use this value."""
 
 
 def with_manifest(named: Named, host: HostName, manifest: JsonObject) -> Named:
-    """`named`, with what the manifest of Codex or Copilot says about the default hook files."""
-    return replace(named, hooks=hooks_rule(host, manifest))
+    """`named`, with what the manifest of Codex or Copilot says about the default files."""
+    mcp = codex_mcp(manifest) if host is HostName.CODEX else McpPlace.DEFAULT
+    return replace(named, hooks=hooks_rule(host, manifest), mcp=mcp)
+
+
+def codex_mcp(manifest: JsonObject) -> McpPlace:
+    """What `mcpServers` does on Codex 0.180.0. It passes over each value of another form."""
+    match manifest.get("mcpServers"):
+        case dict():
+            return McpPlace.REPLACED
+        case str() as path if path.startswith("./"):
+            return McpPlace.REPLACED
+        case str() | list() | None | bool() | int() | float():
+            return McpPlace.DEFAULT
 
 
 @dataclass(frozen=True, slots=True)
@@ -721,7 +744,7 @@ def _claude(kind: Kind, named: Named) -> Location:
             loaded = named.claude_hooks.default is HookFile.LOADED
             return Files((CLAUDE_HOOKS,)) if loaded else Nowhere()
         case Kind.MCP:
-            return Files((CLAUDE_MCP,)) if named.mcp is None else Nowhere()
+            return Files((CLAUDE_MCP,))
         case Kind.HOOK_BINDINGS | Kind.INSTRUCTION:
             return Nowhere()
 
@@ -732,7 +755,9 @@ def _codex(kind: Kind, named: Named) -> Location:
             return Nowhere() if named.skills is None else SkillsIn(named.skills)
         case Kind.HOOKS:
             return _default_hooks(named.hooks, (CODEX_HOOKS,))
-        case Kind.AGENT | Kind.COMMAND | Kind.HOOK_BINDINGS | Kind.MCP | Kind.INSTRUCTION:
+        case Kind.MCP:
+            return Files((CODEX_MCP,)) if named.mcp is McpPlace.DEFAULT else Nowhere()
+        case Kind.AGENT | Kind.COMMAND | Kind.HOOK_BINDINGS | Kind.INSTRUCTION:
             return Nowhere()
 
 

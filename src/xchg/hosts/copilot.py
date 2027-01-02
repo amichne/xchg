@@ -20,6 +20,7 @@ from xchg.discovery import (
     COPILOT_DEFAULT_AGENTS,
     COPILOT_HOOKS,
     COPILOT_MANIFEST,
+    COPILOT_MCP,
     AgentsUndecided,
     CopilotAgents,
     CopilotAgentsRefused,
@@ -294,23 +295,7 @@ class Copilot:
                 detail = "Copilot registers one skills directory per plugin"
                 build.note(plugin.name, Code.REFERENCE_ONLY, skill.path, detail)
         result.update(_agents_field(build, plugin, payload))
-        mcp = plugin.of(Mcp)
-        if len(mcp) > 1:
-            raise Rejected("INVALID_SHAPE", f"{plugin.name}: Copilot accepts one MCP file")
-        kept = section(plugin.extensions, COPILOT.name, "manifest") or {}
-        for component in mcp:
-            if copilot_manifest(kept) is CopilotManifest.LEGACY:
-                read = copilot_server_file(component.path, payload.files)
-                if read != component.path:
-                    raise Rejected(
-                        "STORED_SERVERS",
-                        f"{plugin.name}: Copilot reads {read} in place of {component.path}, so "
-                        "the servers that the manifest names do not start",
-                    )
-                result["mcpServers"] = "./" + component.path
-            else:
-                detail = "An Agent Plugins manifest has no field that names an MCP file"
-                build.note(plugin.name, Code.REFERENCE_ONLY, component.path, detail)
+        result.update(_server_field(build, plugin, payload))
         for component in plugin.components:
             reason = _unregistered_reason(component)
             if reason is not None:
@@ -614,6 +599,32 @@ def _components(
             consumed.add("mcpServers")
             components.append(Mcp("mcp", path))
     return components
+
+
+def _server_field(build: Builder, plugin: Plugin, payload: Payload) -> JsonObject:
+    """The field for the one MCP file that Copilot reads, with a finding for each other one."""
+    paths = [component.path for component in plugin.of(Mcp)]
+    if len(paths) > 1 and COPILOT_MCP not in paths:
+        raise Rejected("INVALID_SHAPE", f"{plugin.name}: Copilot accepts one MCP file")
+    kept = section(plugin.extensions, COPILOT.name, "manifest") or {}
+    result: JsonObject = {}
+    for path in paths:
+        read = copilot_server_file(path, payload.files)
+        if copilot_manifest(kept) is not CopilotManifest.LEGACY:
+            detail = "An Agent Plugins manifest has no field that names an MCP file"
+            build.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
+        elif read == path:
+            result["mcpServers"] = "./" + path
+        elif read in paths:
+            detail = f"Copilot reads {read} in place of this file"
+            build.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
+        else:
+            raise Rejected(
+                "STORED_SERVERS",
+                f"{plugin.name}: Copilot reads {read} in place of {path}, so the servers that the "
+                "manifest names do not start",
+            )
+    return result
 
 
 def _stem(path: str) -> str:

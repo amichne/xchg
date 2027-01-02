@@ -28,5 +28,11 @@
     "code": "DROPPED",
     "subject": "presentation.displayName",
     "detail": "No amp field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": ".mcp.json",
+    "detail": "Amp bundles do not register MCP components"
   }
 ]

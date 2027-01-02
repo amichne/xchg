@@ -89,7 +89,7 @@ from xchg.jsonvalue import (
     text,
     without,
 )
-from xchg.paths import read_optional, read_required, read_tree, relative
+from xchg.paths import File, read_optional, read_required, read_tree, relative
 from xchg.presentation import labelled
 
 if TYPE_CHECKING:
@@ -238,9 +238,10 @@ class Claude:
             custom = relative(str(manifest["hooks"]))
             hooks += [] if custom in hooks else [custom]
         mcp = found(files, CLAUDE.name, Kind.MCP, named)
-        if named.mcp is not None:
+        stated = _named_servers(manifest.get("mcpServers"), files)
+        if stated is not None:
             consumed.add("mcpServers")
-            mcp.append(named.mcp)
+            mcp += [] if stated in mcp else [stated]
         components: list[Component] = [
             *skills_in(files, named, CLAUDE, name),
             *(
@@ -379,6 +380,32 @@ def _admit_installed(name: str, manifest: Manifest, entry: JsonObject) -> None:
             f"{name}: Claude installs no plugin with this 'hooks' in its {refused.value}. It takes "
             "hooks, a path as './extra.json', or a list of those",
         )
+    servers = None if isinstance(manifest, NoManifest) else manifest.get("mcpServers")
+    if isinstance(servers, str) and "://" not in servers and not servers.startswith("./"):
+        raise Rejected(
+            "UNSUPPORTED_SERVERS",
+            f"{name}: Claude installs no plugin whose 'mcpServers' is the path {servers!r}. It "
+            "takes a path as './servers.json'",
+        )
+
+
+def _named_servers(value: Json, files: Mapping[str, File]) -> str | None:
+    """The MCP file that `plugin.json` names, if Claude starts its servers.
+
+    Claude passes over a file that is absent or no JSON, so the value then stays as it is. It takes
+    a repeated field, which xchg refuses to read. No plugin has the files of a `.git`, so a path
+    there stays a component, and the IR rejects it.
+    """
+    if not isinstance(value, str):
+        return None
+    path = relative(value)
+    if path not in files:
+        return path if ".git" in path.split("/") else None
+    try:
+        _ = load(files[path].data, path)
+    except Rejected as refusal:
+        return None if refusal.code == "INVALID_JSON" else path
+    return path
 
 
 def _shared(fields: JsonObject, entry: JsonObject) -> Common:
@@ -456,9 +483,7 @@ def _registered_files(build: Builder, plugin: Plugin, hooks: RegisteredHooks) ->
 def _named(manifest: Manifest, entry: JsonObject) -> Named:
     """What a manifest and an entry change about where Claude looks."""
     fields: JsonObject = {} if isinstance(manifest, NoManifest) else manifest
-    mcp = fields.get("mcpServers")
     return Named(
-        mcp=relative(mcp) if isinstance(mcp, str) else None,
         claude_agents=agentlist.read(fields, entry),
         claude_hooks=claudehooks.read(manifest, entry),
     )
@@ -524,13 +549,17 @@ def _unloaded(loaded: ClaudeHooks, hooks: tuple[str, ...]) -> str | None:
 
 
 def _server_file(plugin: Plugin) -> JsonObject:
-    """The field of a manifest or an entry for an MCP file that is not at the default path."""
-    mcp = plugin.of(Mcp)
-    if len(mcp) > 1:
-        raise Rejected("INVALID_SHAPE", f"{plugin.name}: Claude accepts one MCP file")
-    if mcp and mcp[0].path != CLAUDE_MCP:
-        return {"mcpServers": "./" + mcp[0].path}
-    return {}
+    """The field of a manifest or an entry for an MCP file that is not at the default path.
+
+    Claude starts the servers of the default file too. For one name the named file wins.
+    """
+    named = [mcp.path for mcp in plugin.of(Mcp) if mcp.path != CLAUDE_MCP]
+    if len(named) > 1:
+        raise Rejected(
+            "INVALID_SHAPE",
+            f"{plugin.name}: xchg names one MCP file beside {CLAUDE_MCP} for Claude",
+        )
+    return {"mcpServers": "./" + named[0]} if named else {}
 
 
 def _list_agents(

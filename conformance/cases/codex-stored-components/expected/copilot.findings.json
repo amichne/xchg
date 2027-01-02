@@ -22,5 +22,11 @@
     "code": "DROPPED",
     "subject": "presentation.displayName",
     "detail": "No copilot field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "States the servers in the form of copilot"
   }
 ]

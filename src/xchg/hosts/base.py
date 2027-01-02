@@ -48,6 +48,7 @@ from xchg.discovery import (
     HostName,
     KeptFiles,
     KeptOther,
+    McpPlace,
     Named,
     NoKeptHooks,
     codex_hooks,
@@ -1080,6 +1081,7 @@ class Builder:
         """
         written = self._written(plugin, stored)
         self._refuse_stored_hooks(plugin, written, named, hooks)
+        self._refuse_stored_servers(plugin, written, named)
         registered = {(component.kind, component.path) for component in plugin.components}
         for kind in Kind:
             for path in found(written, self.target.name, kind, named):
@@ -1107,6 +1109,48 @@ class Builder:
                     f"{plugin.name}: {self.target.name} loads hooks from {path} by default, but "
                     "xchg registers no hooks there for the plugin, and "
                     f"{_keeps_no_default(self.target.name, named.hooks)}",
+                )
+
+    def _refuse_stored_servers(
+        self, plugin: Plugin, written: Mapping[str, File], named: Named
+    ) -> None:
+        """Refuse a default MCP file without a component, if the origin or only the target starts it.
+
+        Amp and Pi start none. Copilot starts the file, although its ingest gives no component, and a
+        finding says so. No host starts the files of a composed plugin before a projection.
+        """
+        origin = HostName(self.market.origin)
+        own = {mcp.path for mcp in plugin.of(Mcp)}
+        local = isinstance(plugin.source, LocalSource)
+        if local and origin is HostName.COPILOT:
+            return
+        if local:
+            self._refuse_lost_servers(plugin, origin, own, written)
+        reason = (
+            f"{origin} does not start them for this plugin" if local else "no component names it"
+        )
+        for path in found(written, self.target.name, Kind.MCP, named):
+            if path not in own:
+                raise Rejected(
+                    "STORED_SERVERS",
+                    f"{plugin.name}: {self.target.name} starts the MCP servers of {path} by "
+                    f"default, but {reason}",
+                )
+
+    def _refuse_lost_servers(
+        self, plugin: Plugin, origin: HostName, own: set[str], written: Mapping[str, File]
+    ) -> None:
+        """Refuse a default MCP file that the origin starts and that no component names."""
+        manifest = section(plugin.extensions, origin.value, "manifest") or {}
+        kept = with_manifest(Named(), origin, manifest)
+        if own:  # a manifest of Codex names the component
+            kept = replace(kept, mcp=McpPlace.REPLACED)
+        for path in found(written, origin, Kind.MCP, kept):
+            if path not in own:
+                raise Rejected(
+                    "STORED_SERVERS",
+                    f"{plugin.name}: {origin} starts the MCP servers of {path} by default, but the "
+                    "plugin has no MCP component there",
                 )
 
     def _written(self, plugin: Plugin, stored: Iterable[str]) -> dict[str, File]:

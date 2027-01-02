@@ -129,7 +129,8 @@ that holds a file at, beside, and below every place.
 | Claude | `AGENT` | `agents/*.md`, or those of them that `agents` in the manifest or the entry names. Claude also reads the subfolders, and a projection counts an agent there as registered |
 | Claude | `COMMAND` | `commands/**/*.md` |
 | Claude | `HOOKS` | `hooks/hooks.json`, also when the manifest names another hook file. Without a `plugin.json`, inline hooks in the entry replace it |
-| Claude | `MCP` | `.mcp.json`, unless the manifest names another MCP file |
+| Claude | `MCP` | `.mcp.json`, also when the manifest names another MCP file |
+| Codex | `MCP` | `.mcp.json`, unless `mcpServers` in the manifest is an object or a path with `./` |
 | Codex, Copilot | `SKILL` | `<name>/SKILL.md` in the directory that the manifest names in `skills` |
 | Copilot, legacy manifest | `AGENT` | `agents/*.md`, or what `agents` in the manifest names in place of them: files, or `*.md` in a directory. Only files with frontmatter, and one for each agent name |
 | Copilot, Agent Plugins manifest | `AGENT` | `com.github.copilot/agents/*.md` |
@@ -138,7 +139,8 @@ that holds a file at, beside, and below every place.
 | Copilot, Agent Plugins manifest | `HOOKS` | `com.github.copilot/hooks/hooks.json` |
 
 Amp and Pi find nothing by location. The table states what xchg's ingest does. Runs of Codex and
-Copilot confirm the rows for their hooks, see "Default places of hook files". Runs of Copilot also confirm
+Copilot confirm the rows for their hooks, see "Default places of hook files". Runs of Claude and Codex confirm the rows
+for `MCP`, see [Default places of MCP files](#default-places-of-mcp-files). Runs of Copilot also confirm
 the rows for its agents, see [Agents that Copilot registers](#agents-that-copilot-registers).
 No native host has confirmed the other rows here.
 
@@ -146,8 +148,8 @@ Projection therefore can turn on a file that the origin only stored, such as an 
 server. It asks the same table about the target manifest that it writes, and reports each such
 file as `DERIVED`, with the kind and the path as the subject. The files are copied, because
 the origin's author put them there, and they are not translated, because no component says
-which format they have. A hook file is the exception: it rejects, as
-[Default places of hook files](#default-places-of-hook-files) says. A projection to Copilot turns on no stored agent file, as
+which format they have. Two kinds are exceptions. A hook file rejects, as
+[Default places of hook files](#default-places-of-hook-files) says, and so does an MCP file that the origin does not start. A projection to Copilot turns on no stored agent file, as
 [Agents that Copilot registers](#agents-that-copilot-registers) says. A component
 that names a directory registers no file in it, so the files that the target finds there are
 reported too. A stored skill has its own finding; see the invocation policy below.
@@ -1626,6 +1628,46 @@ reports it as `DROPPED`. The runs had legacy plugins only.
 color, or default prompt and writes it to `extensions.codex`. xchg emits it and
 derives nothing. The source graph, evidence checks, and adapter text stay in
 Slopsentral.
+
+### Default places of MCP files
+
+Claude Code 2.1.358 and Codex 0.180.0 started these servers on 2027-01-02, for a plugin that has a `.mcp.json`:
+
+| `mcpServers` in `plugin.json` | Claude | Codex |
+| --- | --- | --- |
+| absent | those of `.mcp.json` | those of `.mcp.json` |
+| a path such as `./servers.json` | those of both files | those of the named file |
+| an object | those of both | those of the object |
+| a list | those of `.mcp.json` and of each item | those of `.mcp.json` |
+| a path to an absent or broken file | those of `.mcp.json` | none |
+| `servers.json`, without `./` | does not install the plugin | those of `.mcp.json` |
+| null, a number, or a path outside the plugin | not run | those of `.mcp.json` |
+
+When two sources on Claude have a server with one name, the manifest wins over `.mcp.json`, and a later item of a list
+wins over an earlier one. Codex starts one server for each name in the whole session, also across plugins.
+
+So the IR has an `MCP` component for `.mcp.json` and for the file that the manifest names, when the host starts it.
+Claude's `.mcp.json` comes first. Claude passes over a named file that is absent or broken, and the value then stays in
+`extensions`. A path without `./` rejects with `UNSUPPORTED_SERVERS` for Claude.
+`extensions.codex.mcpServers` is `DEFAULT` when Codex starts `.mcp.json` although its manifest does not name it, and a
+projection to Codex then adds no field.
+
+- **To Claude.** Claude would start a `.mcp.json` that Codex does not start, and no manifest keeps it from that. So the
+  projection rejects with `STORED_SERVERS`. Remove the file, or name it in the manifest.
+- **To Codex.** Codex starts one MCP file. It gets the one that the manifest of Claude names, and `.mcp.json` is
+  `REFERENCE_ONLY`. Put the servers in one file to keep all of them.
+- **From Amp or Pi.** They start no MCP file of a package, so a stored one rejects with `STORED_SERVERS` for Claude and for
+  Codex. A package that xchg wrote from a Claude plugin with servers has such a file.
+- **From Copilot.** Copilot CLI 1.0.129 started `.mcp.json` on 2027-01-02 with each value of `mcpServers` that was run: none,
+  a path, and an object. xchg gives no component for it, and the file is `DERIVED` on Claude and on Codex.
+
+An IR document of Claude or Codex without a component for a `.mcp.json` that its host starts rejects with
+`STORED_SERVERS` too. A composed plugin has no origin that starts its files, so it rejects only for a target that would start
+the file, which is Claude or Codex. Add an `MCP` component for the file.
+
+Inline servers and a list stay in `extensions`, and no other host gets them. A `DROPPED` finding says so. The same holds
+for `mcpServers` in a catalog entry. Without a `plugin.json`, Claude starts the servers of the entry beside those of
+`.mcp.json`, and the entry wins for one name.
 
 ## What each host accepts
 
@@ -3340,11 +3382,11 @@ These limits apply:
   what a host does with it.
 - The cases show that a server starts, and where. They do not show that the host uses its tools.
 - A server that writes to a relative path writes into the installed plugin when it starts there.
-- Claude also loads `.mcp.json` beside a file that the manifest names. Codex loads it when the manifest names none, and
-  Copilot loads it also in place of a file that the manifest names. The ingest of Copilot leaves out a named file
-  that Copilot does not read. The rest of xchg does not know these places yet. The ingest of Codex and of Copilot does not
-  take `.mcp.json` by itself. A projection to Copilot rejects with `STORED_SERVERS` when the plugin names
-  another file and stores a `.mcp.json`. No finding says that Codex, or Copilot without a named file, loads a stored one.
+- Copilot reads `.mcp.json` also in place of a file that the manifest names. Its ingest leaves out a named file that Copilot
+  does not read, and does not take `.mcp.json` by itself. A projection to Copilot rejects with `STORED_SERVERS` when
+  the plugin names another file and stores a `.mcp.json` without a component. When both have one, as from Claude, the named file is
+  `REFERENCE_ONLY`. No finding says that Copilot loads a stored file when the plugin names none. For Claude and Codex, see
+  [Default places of MCP files](#default-places-of-mcp-files).
 - Servers inside a manifest stay in `extensions`, as [Gaps in v0](#gaps-in-v0) says.
 - Amp and Pi read no MCP file. They get it with their name of the root variable.
 

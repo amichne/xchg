@@ -172,7 +172,7 @@ READ_BY_ITSELF = [
     (".github/plugin/marketplace.json", "copilot"),
     (".amp/plugins/marketplace.json", "amp"),
     (".pi/tools/marketplace.json", "pi"),
-    (".mcp.json", "claude"),
+    (".mcp.json", "claude, codex"),
     (".lsp.json", "claude"),
     ("mcp.json", "copilot"),
 ]

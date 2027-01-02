@@ -112,6 +112,9 @@ xchg writes each server in the form that the new host starts. These things can c
 
 A server that cannot run as you wrote it is `DROPPED`, and the finding says why. The other servers of the file stay.
 
+Codex and Copilot take one MCP file. When `plugin.json` of Claude names a second one beside `.mcp.json`, Codex gets only the
+named file and Copilot only `.mcp.json`, and a finding names the other. Put all servers in one file.
+
 Claude loads commands, and Pi gets each one as a prompt. To reach every host, write a skill in place of a command.
 
 In a hook, xchg changes the plugin root variable for the new host, such as `${CLAUDE_PLUGIN_ROOT}` to `${PLUGIN_ROOT}`.
@@ -137,7 +140,8 @@ The entry stays when you convert to the same host. For another host it is `OMITT
 | `UNINVOCABLE_SKILL` | Neither the user nor the model can start the skill. | Remove one of the two keys. |
 | `UNDECIDABLE_...` | The text at the top of a file has a form that xchg cannot read without a guess. | Use the [plain form](#write-files-that-every-host-reads-the-same-way). |
 | `STORED_HOOKS` | The new host would load a hook file that the source host ignores. In an IR document: the source host loads a hook file that no component names. | Move or delete the file, or add the component. |
-| `STORED_SERVERS` | The plugin names an MCP file and also has a `.mcp.json`. Copilot would read that one instead. | Put the servers in one file, or move or delete `.mcp.json`. |
+| `STORED_SERVERS` | The new host would start an MCP file that the source host ignores, also in place of the one that the manifest names. In an IR document: the source host starts an MCP file that no component names. | Move or delete the file, or add the component. |
+| `UNSUPPORTED_SERVERS` | Claude does not install a plugin whose `mcpServers` is a path without `./`. | Write the path as `./servers.json`. |
 | `HOST_REGRESSED` | A run on the host version that you named failed. | Use another version of the host. |
 | `HOST_UNVERIFIED` | You used `--require-validated`, and no runs cover the result. | Remove the option, and test the result in the host. |
 | `UNSUPPORTED_HOOKS` | The plugin registers hooks in a form that xchg does not know, or that Claude refuses. | Name one hook file in the manifest. For Claude, start the path with `./` and end it with `.json`, and give each event of inline hooks a list. |

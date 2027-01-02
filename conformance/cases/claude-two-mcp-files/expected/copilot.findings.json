@@ -1,0 +1,20 @@
+[
+  {
+    "plugin": "index-kit",
+    "code": "REFERENCE_ONLY",
+    "subject": "servers.json",
+    "detail": "Copilot reads .mcp.json in place of this file"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json",
+    "detail": "States the servers in the form of copilot"
+  },
+  {
+    "plugin": "index-kit",
+    "code": "REWRITTEN",
+    "subject": "servers.json",
+    "detail": "States the servers in the form of copilot"
+  }
+]

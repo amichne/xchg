@@ -1,0 +1,7 @@
+{
+  "origin": "codex",
+  "targets": [
+    "codex",
+    "pi"
+  ]
+}
