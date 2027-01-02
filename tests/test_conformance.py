@@ -13,6 +13,7 @@ from support import (
     CHECK_REJECTED_CASES,
     INGEST_CASES,
     PROJECTION_REJECTED_CASES,
+    REFUSED,
     REJECTED_CASES,
     STORED_HOOKS,
     case_spec,
@@ -323,21 +324,6 @@ def test_every_known_loss_belongs_to_a_case_with_an_input_tree() -> None:
 WRITTEN = {ir.Kind.HOOKS: "single hooks document", ir.Kind.COMMAND: "to a Pi prompt"}
 """How a `REWRITTEN` finding names the kind of a component file that xchg writes itself."""
 
-NOT_A_FILE = (
-    "the generated entrypoint reads each instruction as a file, and this one is a directory"
-)
-REFUSED = {
-    ("composed-directories", "amp"): NOT_A_FILE,
-    ("composed-directories", "pi"): NOT_A_FILE,
-    ("composed-directory-sidecar", "amp"): NOT_A_FILE,
-    ("composed-directory-sidecar", "pi"): NOT_A_FILE,
-}
-"""Projections that reject with a code that the case does not declare, each with its reason.
-
-Such a pair has no output to compare. This table may only shrink: an entry whose projection
-no longer rejects fails the test.
-"""
-
 
 def names(finding: Finding, component: ir.Component, *, stored: bool) -> bool:
     """Whether a finding tells the reader that the target registers this component."""
@@ -365,6 +351,23 @@ def states_bindings(origin: ir.Plugin, component: ir.Component, target: str) -> 
     return merged or component.path in bindings
 
 
+def is_served(origin: ir.Plugin, component: ir.Component, findings: list[Finding]) -> bool:
+    """Whether the extension for Pi has the hooks of the component of the source with this name.
+
+    A finding must name a file whose hooks it has. `test_pi_entry.py` accounts for every binding.
+    """
+    if not isinstance(component, ir.HookBindings):
+        return False
+    moved = {
+        f.subject for f in findings if f.code is Code.REWRITTEN and "as bindings in" in f.detail
+    }
+    return any(
+        isinstance(one, ir.HookBindings) or one.path in moved
+        for one in origin.components
+        if one.name == component.name and isinstance(one, ir.Hooks | ir.HookBindings)
+    )
+
+
 def silent_activations(case: Path, target: str) -> set[str] | None:
     """The components that only the target registers and no finding names.
 
@@ -386,6 +389,7 @@ def silent_activations(case: Path, target: str) -> set[str] | None:
             for component in plugin.components
             if (component.kind, component.path) not in known
             and not states_bindings(origins[plugin.name], component, target)
+            and not is_served(origins[plugin.name], component, findings)
             and not any(names(f, component, stored=component.path in files) for f in findings)
         }
     return silent

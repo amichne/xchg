@@ -72,6 +72,24 @@ The plugin stores a hook file where the target loads hooks by default, and has n
 """
 
 
+NOT_A_FILE = (
+    "the generated entrypoint reads each instruction as a file, and this one is a directory"
+)
+NOT_LOADED = "Claude does not load the hook file, as the case ir-entry-hooks-to-pi declares"
+REFUSED = {
+    ("ir-entry-hooks", "pi"): NOT_LOADED,
+    ("composed-directories", "amp"): NOT_A_FILE,
+    ("composed-directories", "pi"): NOT_A_FILE,
+    ("composed-directory-sidecar", "amp"): NOT_A_FILE,
+    ("composed-directory-sidecar", "pi"): NOT_A_FILE,
+}
+"""Projections that reject with a code that the case does not declare, each with its reason.
+
+Such a pair has no output to compare. An entry whose projection no longer rejects fails the test.
+A new entry needs a case that declares the same rejection.
+"""
+
+
 def declared(case: Path, target: str, code: str) -> bool:
     """Whether a pair of any case and any host may reject with this code."""
     if (case.name, target) in STORED_HOOKS and code == "STORED_HOOKS":

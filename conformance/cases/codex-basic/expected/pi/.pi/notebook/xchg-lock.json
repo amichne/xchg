@@ -8,10 +8,11 @@
       "name": "notes",
       "path": ".pi/notebook/notes",
       "files": {
-        "hooks/session.hooks.json": "sha256:74b9bbf2340f032fb1f654a57075514d96e8612a775f8be643905a906dfe1192",
         "hooks/start.sh": "sha256:d5789a69441be374178f196334d23afda1098d65eb4270c0981f2fd82f300d81",
-        "package.json": "sha256:c9e7f4ed6980f1e67c28d1932a6c3b5af596c6d771c35bdeaad7d91ba325e345",
-        "skills/take-notes/SKILL.md": "sha256:7f6ff018816ca80ebf45fad1ad38823ee0864d5d84ad88d39a4de59d832f0156"
+        "package.json": "sha256:4dd6fd07d515c01abc431b3e8b9cf47ed668aebf1024786a8f87472e21fc33f2",
+        "skills/take-notes/SKILL.md": "sha256:7f6ff018816ca80ebf45fad1ad38823ee0864d5d84ad88d39a4de59d832f0156",
+        "xchg/extension.mjs": "sha256:eac673c83d728b7c748121a0abe4e6207ef2288cc82d5454f24124c16c60874f",
+        "xchg/plugin.json": "sha256:aa983f441a20496625d49f23c3ea1ed5f85d8841275637a036551d2abf5aedd1"
       },
       "executables": [
         "hooks/start.sh"

@@ -1,0 +1,51 @@
+{
+  "type": "PI_EXTENSION",
+  "schemaVersion": 1,
+  "runtime": 1,
+  "plugin": "kit",
+  "instructions": [
+    {
+      "name": "rules",
+      "path": "rules.md"
+    }
+  ],
+  "hooks": [
+    {
+      "name": "native",
+      "bindings": {
+        "type": "HOOK_BINDINGS",
+        "schemaVersion": 3,
+        "bindings": [
+          {
+            "event": "STOP",
+            "payload": "SNAKE_CASE",
+            "command": "echo native"
+          }
+        ]
+      }
+    },
+    {
+      "name": "review",
+      "bindings": {
+        "type": "HOOK_BINDINGS",
+        "schemaVersion": 3,
+        "bindings": [
+          {
+            "event": "STOP",
+            "payload": "SNAKE_CASE",
+            "command": "echo bound"
+          },
+          {
+            "event": "PRE_TOOL",
+            "payload": "SNAKE_CASE",
+            "tool": "FILE_EDIT",
+            "command": "\"$XCHG_PLUGIN_ROOT/hooks/review.sh\"",
+            "timeout": 10,
+            "status": "Checking the edit"
+          }
+        ]
+      }
+    }
+  ],
+  "mcp": []
+}

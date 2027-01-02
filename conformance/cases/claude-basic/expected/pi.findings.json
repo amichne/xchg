@@ -49,12 +49,6 @@
   },
   {
     "plugin": "review-kit",
-    "code": "REFERENCE_ONLY",
-    "subject": "hooks/hooks.json",
-    "detail": "Pi registers hooks only through a runtime named in extensions.pi.entrypoint"
-  },
-  {
-    "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": ".mcp.json",
     "detail": "${CLAUDE_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified"
@@ -63,7 +57,7 @@
     "plugin": "review-kit",
     "code": "REWRITTEN",
     "subject": "hooks/hooks.json",
-    "detail": "${CLAUDE_PLUGIN_ROOT} -> ${PLUGIN_ROOT}; target expansion is unverified"
+    "detail": "Pi gets the hooks of this file as bindings in xchg/plugin.json"
   },
   {
     "plugin": "review-kit",

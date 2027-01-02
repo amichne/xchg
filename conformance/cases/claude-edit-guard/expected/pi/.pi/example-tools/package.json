@@ -1,0 +1,16 @@
+{
+  "name": "example-tools-pi",
+  "version": "0.1.0",
+  "description": "",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [],
+    "extensions": [
+      "./guard-kit/xchg/extension.mjs"
+    ]
+  }
+}

@@ -6,7 +6,7 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from support import ALL_CASES, declared, market
+from support import ALL_CASES, REFUSED, declared, market
 from test_conformance import stored
 from test_project_hooks import PLUGIN, document, files, grouped, kit, with_component, with_values
 
@@ -192,7 +192,7 @@ def projected(case: Path, target: str) -> tuple[ir.Marketplace, Projection] | No
         return source, HOSTS[target].project(source, case / "input")
     except Rejected as error:
         if not declared(case, target, error.code):
-            assert case.name.startswith("composed-director")
+            assert (case.name, target) in REFUSED
         return None
 
 

@@ -13,6 +13,7 @@ from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
 from xchg import agenttools
+from xchg.discovery import PI_EXTENSION
 from xchg.ir import (
     Agent,
     Capability,
@@ -32,6 +33,16 @@ if TYPE_CHECKING:
 KEY = "pi-subagents"
 """The key of the package in a `package.json`."""
 DIRECTORY = "subagents"
+
+
+class Guard(Enum):
+    """Whether a hook of the plugin runs before the tools of its agents.
+
+    A child in the process of the parent loads only the extensions that its own profile names.
+    """
+
+    NONE = "NONE"
+    EXTENSION = "EXTENSION"
 
 
 class NoProfile(Enum):
@@ -221,17 +232,19 @@ def limit(tools: Tools) -> Limit | None:
             return _native(tools)
 
 
-def profile(
+def profile(  # noqa: PLR0913
     name: ProfileName,
     agent: Agent,
     stated: Limit,
     instructions: str,
     skills: tuple[SkillName, ...] = (),
+    guard: Guard = Guard.NONE,
 ) -> bytes | NoProfile:
     """The file of the agent, or why no form of its description reads back.
 
-    Each value of the header is a parsed one, or it comes from a closed table. An empty `tools` value gives the agent no tool. The names of the skills are the last key, which
-    is below `systemPromptMode` and `acceptanceRole`, as where the package itself writes it.
+    Each value of the header is a parsed one, or it comes from a closed table. An empty `tools` value gives the agent no tool. The names of the skills are
+    below `systemPromptMode` and `acceptanceRole`, as where the package itself writes them, and the
+    extension is below the skills.
     """
     description = _described(agent.description)
     if description is None:
@@ -244,8 +257,18 @@ def profile(
         "systemPromptMode: append",
         "allowNestedSubagents: false",
         *((f"skills: {', '.join(skill.value for skill in skills)}",) if skills else ()),
+        *_guard_lines(guard),
     )
     return "\n".join(("---", *header, "---", instructions)).encode()
+
+
+def _guard_lines(guard: Guard) -> tuple[str, ...]:
+    """The package resolves the path from the directory of the profile."""
+    match guard:
+        case Guard.NONE:
+            return ()
+        case Guard.EXTENSION:
+            return (f"subagentOnlyExtensions: ../{PI_EXTENSION}",)
 
 
 def _described(text: str) -> str | None:

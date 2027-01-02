@@ -12,8 +12,9 @@
         "agents/notes/history.md": "sha256:12257d8d66e196c4bd553741f36d4d6cf4d76b802f973988c00766bc6fcfba1b",
         "agents/reviewer.md": "sha256:56705017b60484169532979a4b84046ea2569bca9d0711f29e73e0c4351af971",
         "commands/release/tag.md": "sha256:f341d1b0312f1274c8dcd6445652b75c9992b93ed8236ae16fb0883b45139905",
-        "hooks/hooks.json": "sha256:5a97fd460cc4d17be49ff0d6d2f18b8ca2a7773d8194e9302048c47f494165d8",
-        "package.json": "sha256:84e60665b5babb8634a82d221bb7fd95686bab82654cdf89cdde6745916fea96"
+        "package.json": "sha256:2f294ea857211b28d3b67975b9aa71fc1c7cc192bb4c1a468bd8cea12488edda",
+        "xchg/extension.mjs": "sha256:eac673c83d728b7c748121a0abe4e6207ef2288cc82d5454f24124c16c60874f",
+        "xchg/plugin.json": "sha256:77e9cf36d8c23a67b5dc939103147cd739db23c32e2bf51d6496eafc47e95caf"
       },
       "executables": []
     }

@@ -25,8 +25,8 @@
   },
   {
     "plugin": "notes",
-    "code": "REFERENCE_ONLY",
+    "code": "REWRITTEN",
     "subject": "hooks/session.hooks.json",
-    "detail": "Pi registers hooks only through a runtime named in extensions.pi.entrypoint"
+    "detail": "Pi gets the hooks of this file as bindings in xchg/plugin.json"
   }
 ]

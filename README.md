@@ -10,7 +10,7 @@ reports every value the target cannot hold.
 | `codex` | `.agents/plugins/marketplace.json` | `.agents/plugins/<name>/.codex-plugin/plugin.json` |
 | `copilot` | `.github/plugin/marketplace.json` | `.github/plugin/<name>/plugin.json` |
 | `amp` | `.amp/plugins/marketplace.json` | `.amp/plugins/<name>/index.js` (generated) and `package.json` |
-| `pi` | `.pi/<marketplace>/marketplace.json` | `.pi/<marketplace>/<name>/package.json` and `native.ts` (generated) |
+| `pi` | `.pi/<marketplace>/marketplace.json` | `.pi/<marketplace>/<name>/package.json`, and `xchg/extension.mjs` with `xchg/plugin.json` for hooks and instructions |
 
 A projection to another host puts each plugin in the conventional directory of the table. A
 projection to the host that the marketplace came from keeps the directory that the author
@@ -191,8 +191,22 @@ read as its host's format fails the projection, and `check` rejects it.
 
 An IR can also state hooks itself, in a `HOOK_BINDINGS` component without a file. Claude, Codex, and
 Copilot each get their own hook file for them, and the subject of a finding is then the path and the
-binding, such as `hooks/guard.hooks.json:bindings[0]`. Amp and Pi get no file, and a `DROPPED` finding
+binding, such as `hooks/guard.hooks.json:bindings[0]`. Amp gets no file, and a `DROPPED` finding
 for each component. [Bindings in a projection](docs/evaluation.md#bindings-in-a-projection) has the rules.
+
+Pi has no hook file. Its package gets an extension that xchg owns, which runs the hooks with the payload
+of Claude Code and adds the instructions of the plugin to the system prompt. These differences
+from the origin matter most, and a finding names each one:
+
+- A hook before a tool that fails blocks the call on Pi.
+- A hook that reads the camelCase payload of Copilot is `DROPPED`.
+- The `pi-subagents` package can run a child in the process of the session. Such a child has the hooks of a
+  plugin only when its agent belongs to that plugin. An agent of another plugin or package, such as the
+  built-in `worker`, runs there without them.
+
+A command of a hook needs the same programs on Pi as on its origin, such as `uv`.
+[Hooks and instructions in a Pi package](docs/evaluation.md#hooks-and-instructions-in-a-pi-package) has the
+rules.
 
 A same-host projection of a native tree in normal form changes nothing, so it produces no
 findings, with two exceptions.

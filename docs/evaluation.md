@@ -2315,8 +2315,8 @@ Two functions in `src/xchg/hooktranslate.py` take several sources of hooks. `tra
 the file of a host, and `serve` gives bindings for an `Extension`, a target that xchg is to serve
 without a hook file. Its only member is `PI`. Both decide each entry in the same way. A source is a
 `SourceFile`, for a `HOOKS` component, or `SourceBindings`, for a `HOOK_BINDINGS` component, which
-states the bindings and their origin. No projection calls `serve` yet: a projection to Pi still writes
-`native.ts`, and its hooks are outside this function.
+states the bindings and their origin. A projection to Pi calls `serve`, unless the producer has
+[a runtime of its own](#hooks-and-instructions-in-a-pi-package).
 
 A `SourceBindings` exists only when its origin can state each of its bindings. For a host that is what
 `render` writes, and for Pi what `serve` keeps. Any other binding rejects with
@@ -2607,7 +2607,8 @@ a tool is what a finding compares with the matcher of the target.
 | Claude | one hook component: its path; several: `hooks/hooks.json`; from Claude itself see [below](#hook-files-of-the-origin) | `hooks` for another path than the default |
 | Codex | one file for each component, at its path | `hooks` lists them, or the plugin has the mark of the default place |
 | Copilot | `hooks.json`; from Copilot itself the path of the component | `hooks`, except in an Agent Plugins manifest |
-| Amp, Pi | none | none |
+| Amp | none | none |
+| Pi | `xchg/plugin.json` has the bindings of every component, see [below](#hooks-and-instructions-in-a-pi-package) | `pi.extensions` lists `xchg/extension.mjs` |
 
 Hook components are those of both kinds, so a plugin can mix them. Every written file has the mode
 0644 and the root variable of the target. A projection to the origin writes what `render` writes for
@@ -2621,7 +2622,7 @@ bindings gets no file either, and its manifest names none.
 | --- | --- |
 | A hook is kept and can do something else on the target | `REWRITTEN`, `<path>:bindings[<index>]`, each difference |
 | The target cannot hold a hook | `DROPPED`, `<path>:bindings[<index>]`, the reason |
-| The target is Amp or Pi | one `DROPPED` for each component, `<path>`, with the number of its hooks |
+| The target is Amp, or Pi with a runtime of the producer | one `DROPPED` for each component, `<path>`, with the number of its hooks |
 | A `LOCAL` plugin stores a file at the path | The file is not copied. `REWRITTEN`, `<path>`, when it has other bytes than the origin would get for the bindings. For Pi that is every file |
 | A kept `hooks` value names a path at which the projection writes no file | `DROPPED`, also on the origin host |
 | The origin is Amp, or it cannot state a binding | rejects with `UNSUPPORTED_HOOK_ORIGIN`, for every target |
@@ -2669,9 +2670,12 @@ the origin comes first: from Copilot, bindings at `.plugin/plugin.json` reject w
 they are `MISPLACED_HOOKS`.
 
 Pi has no hook file and no manifest value about hooks, so its only rule is the one of `SourceBindings`.
-For the target Claude the rule about the catalog entry holds too. The step does not cover a `HOOKS`
-component: an ingest gives one only for a file that the origin loads, but an IR by hand can state another
-one, and only a projection to the origin then reports or rejects it.
+For the target Claude the rule about the catalog entry holds too. An ingest gives a
+`HOOKS` component only for a file that the origin loads, but an IR by hand can state another one. For that
+component a projection to Pi rejects too, as the case `ir-entry-hooks-to-pi` shows. A Claude plugin can
+also have hooks in a kept `hooks` value beside its default file. Claude loads that file whatever the value
+is, so Pi gets the file, and a `DROPPED` finding has the value. Codex
+and Copilot do not have them yet, and only a projection to the origin then reports or rejects it.
 
 The Claude rule follows [Hooks of a Claude entry](#hooks-of-a-claude-entry). Beside a `plugin.json`
 inline hooks replace single events, which gives the same finding as for a file.
@@ -2699,11 +2703,88 @@ for bindings, and for a mix:
 No host ran the files of the cases `ir-hook-bindings*`. They come from the same writer as the hook
 files that the runs cover.
 
+#### Hooks and instructions in a Pi package
+
+A package of a plugin with a hook that Pi can serve, or with an instruction, has two more files. Its
+`package.json` lists the first one in `pi.extensions`, and so does the package of the whole marketplace.
+
+- `xchg/extension.mjs` is a copy of `src/xchg/piruntime/extension.mjs`, equal in every package.
+- `xchg/plugin.json` is the [data file](#data-file-of-the-pi-extension) of the plugin.
+
+`src/xchg/hosts/pientry.py` writes and reads both. `Builder.serve_hooks` decides each hook with the
+function `serve`. The package has no file of a hook component from Claude, Codex or Copilot, because Pi
+reads none. One that [something else names](#projected-hook-files) keeps its other fields. A hook file that
+is no component, or that comes from Amp or Pi, stays as a file.
+
+| Case | Finding or rejection |
+| --- | --- |
+| A hook file with a hook that Pi can serve | `REWRITTEN`, `<path>` |
+| A hook file without one | `DROPPED`, `<path>` |
+| A hook that can do something else on Pi, or that Pi cannot serve | `REWRITTEN` or `DROPPED`, `<path>` with the place of the hook, as for every target |
+| A hook runs before a tool | `UNSUPPORTED`, `xchg/plugin.json`: the children in which it does not run |
+| Two hook components or two instructions have one name, or a name cannot be the name of a file | `DERIVED`, `<path>`, with the name in the data file |
+| A `HOOKS` component of an origin that registers no hook file | `REFERENCE_ONLY`, `<path>` |
+| The plugin has a file of its own at or below `native.ts`, `xchg/extension.mjs` or `xchg/plugin.json`, also when Pi gets no extension | rejects with `OUTPUT_CONFLICT` |
+| A file of the plugin is in place of the directory `xchg` that Pi needs | rejects with `OUTPUT_CONFLICT` |
+| The origin does not load the hook file | rejects, with the code of the [rule of the origin](#bindings-in-a-projection) |
+| A value breaks a limit of the data file, such as a command over 8192 characters | rejects with the code of the limit |
+
+**Children.** The `pi-subagents` package runs a child in the process of the session or in one of its own.
+One in its own process loads the packages of the user, and so the hooks. One in the process of the session
+loads only what its profile names. So when a hook runs before a tool, each profile that xchg writes for the
+plugin has the line `subagentOnlyExtensions: ../xchg/extension.mjs`. A profile names
+no other plugin, because the user can install one plugin without the others.
+
+Runs by hand on 2027-01-01 with the real Pi 1.12.0 in print mode, `pi-subagents` 0.91.0, and a fake provider
+installed the aggregate package of the case `claude-hooks-to-pi`, whose guard blocks each `write`:
+
+| Who calls `write` | The guard |
+| --- | --- |
+| The session | blocks, and the next request to the model has its text |
+| The agent `editor` of the plugin, as a child in the process of the session | blocks |
+| The same, with the line `subagentOnlyExtensions` removed by hand | does not run, and the file is there |
+| The agent `editor` in the background | blocks |
+| The built-in agent `worker` in the process of the session | does not run, and the file is there |
+| The agent `worker` in the background | blocks |
+
+That a guard runs only once in a background child is from the source of Pi, which drops a second path to one
+file. No run counted it.
+
+**Ingest.** In the package of a plugin, xchg accepts only an extension that it writes itself, because it cannot
+say what other code does:
+
+| Package | Rejects with |
+| --- | --- |
+| `xchg/extension.mjs` has other bytes than the file of this version, or is executable | `PI_RUNTIME_CHANGED` |
+| `xchg/plugin.json` is refused, is for another plugin, states MCP servers, names an instruction at a path that Pi owns, has another layout, or is executable | `UNSUPPORTED_PI_EXTENSION` |
+| `pi.extensions` lists another file, or lists none while a file is at or below one of the three places | `UNSUPPORTED_ENTRYPOINT` |
+| `native.ts` has no runtime of the producer, as xchg wrote it for instructions before | `UNSUPPORTED_ENTRYPOINT` |
+| One of the two files is absent | `MISSING_FILE` |
+| `xchg/plugin.json` is no JSON document that xchg reads | the code of the reader, such as `INVALID_JSON` |
+| An instruction is not UTF-8, or is absent | `NOT_UTF_8` or `INVALID_SHAPE` |
+| A file with the name `hooks` leaves no path for a hook component | `OUTPUT_CONFLICT` |
+
+Two things are not checked. xchg writes the `pi` block, `version`, `type` and `keywords` of the aggregate
+package new, so an extension that someone added there is lost without a finding. And a profile without the line
+`subagentOnlyExtensions` stays as it is, so the guard does not run in that child.
+
+Each hook of the data file becomes a `HOOK_BINDINGS` component with the path `hooks/<name>.json`, or with a
+number after the name when the package has a file there. The data file has the components in the order of
+these paths, so a projection back to Pi gives equal bytes. A change of the extension in a later version of
+xchg makes older packages reject. Convert them again from their origin.
+
+**A runtime of the producer.** With `extensions.pi.entrypoint.runtime` the package keeps its `native.ts`,
+which calls that runtime. It has no file of xchg, and its hook files stay. The rule about a hook
+file that the origin does not load does not hold here. Slopsentral has this form until
+it takes the extension of xchg.
+
+MCP servers stay `REFERENCE_ONLY` on Pi.
+
 ### Hook files in the cases
 
 Amp is outside this model because it registers no hook file, so its hooks stay
-`REFERENCE_ONLY`. Pi is outside it because a generated `native.ts` registers its hooks in
-code. Amp's 14 hook files and Pi's 12 hook files in the cases are therefore not in the table.
+`REFERENCE_ONLY`. Pi is outside it because an extension runs its hooks.
+Amp's 14 hook files and Pi's 6 hook files in the cases are therefore not in the table.
 
 This is what every other hook file under `conformance/cases` reads as, with the host whose
 tree holds it. A Copilot tree also carries its origin's hook files in the origin's shape.
@@ -2716,9 +2797,9 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 55 | 48 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 1 |
-| Codex | 56 | 46 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
-| Copilot | 36 | 34 | `POWERSHELL` 2 |
+| Claude | 77 | 68 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 3 |
+| Codex | 62 | 52 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
+| Copilot | 42 | 40 | `POWERSHELL` 2 |
 
 The files that reject are not in these totals.
 
@@ -2742,6 +2823,8 @@ The files that reject are not in these totals.
 | `claude-edit-guard/input/plugins/guard-kit/hooks/hooks.json` | 3 | 3 | none |
 | `claude-entry-hooks/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-entry-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
+| `claude-hooks-to-pi/expected/claude/plugins/guard-kit/hooks/hooks.json` | 7 | 6 | `UNKNOWN_EVENT` 1 |
+| `claude-hooks-to-pi/input/plugins/guard-kit/hooks/hooks.json` | 7 | 6 | `UNKNOWN_EVENT` 1 |
 | `claude-stored-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/claude/plugins/compass/hooks/hooks.json` | 1 | 1 | none |
 | `codex-authored-directory/expected/codex/agent-tools/hooks/hooks.json` | 1 | 1 | none |
@@ -2795,6 +2878,8 @@ The files that reject are not in these totals.
 | `ir-entry-hooks/expected/claude/plugins/review-kit/kept/hooks.json` | 1 | 1 | none |
 | `ir-entry-hooks/input/source/kept.json` | 1 | 1 | none |
 | `ir-entry-hooks/input/source/stored.json` | 1 | 1 | none |
+| `ir-entry-hooks-to-pi/input/source/kept.json` | 1 | 1 | none |
+| `ir-entry-hooks-to-pi/input/source/stored.json` | 1 | 1 | none |
 | `ir-hidden-hooks/input/source/hooks.json` | 1 | 1 | none |
 | `ir-hook-bindings/expected/claude/plugins/kit/hooks/hooks.json` | 7 | 7 | none |
 | `ir-hook-bindings/expected/codex/kit/hooks/conduct.hooks.json` | 3 | 3 | none |
@@ -2836,6 +2921,10 @@ The files that reject are not in these totals.
 | `pi-basic/expected/codex/.agents/plugins/craft/hooks/scope.hooks.json` | 1 | 1 | none |
 | `pi-basic/expected/copilot/.github/plugin/craft/hooks/scope.hooks.json` | none | none | rejects with `INVALID_SHAPE` |
 | `pi-basic/expected/copilot/.github/plugin/craft/hooks.json` | 1 | 1 | none |
+| `pi-extension-basic/expected/claude/plugins/guard-kit/hooks/hooks.json` | 6 | 6 | none |
+| `pi-extension-basic/expected/codex/.agents/plugins/guard-kit/hooks/context.json` | 4 | 4 | none |
+| `pi-extension-basic/expected/codex/.agents/plugins/guard-kit/hooks/guard.json` | 2 | 2 | none |
+| `pi-extension-basic/expected/copilot/.github/plugin/guard-kit/hooks.json` | 6 | 6 | none |
 
 ### Parts that a translation can leave out
 
@@ -2874,8 +2963,9 @@ owns. The extension is one JavaScript file with the same bytes in every package,
 `xchg/plugin.json`, that says what one plugin gives to it. This section is the contract of the data
 file. The JavaScript file is `src/xchg/piruntime/extension.mjs`. It reads and checks the data file,
 [adds its instructions to the system prompt](#what-the-pi-extension-does-with-an-instruction), and
-[runs its hooks](#what-the-pi-extension-does-with-a-hook). It serves no MCP server yet. No
-projection ships either file yet.
+[runs its hooks](#what-the-pi-extension-does-with-a-hook). It serves no MCP server yet.
+[Hooks and instructions in a Pi package](#hooks-and-instructions-in-a-pi-package) says which package has the
+files.
 
 `schema/PiExtension.pkl` is the contract, schema version 1, and `src/xchg/piextension.py` has the
 types and the only Python codec. `read` in the JavaScript file is the third reader. All three give
@@ -4336,8 +4426,8 @@ edited tree on purpose, delete its lock.
     `register` with Slopsentral's adapter JSON. Only `SessionStart`,
     `UserPromptSubmit`, and `Stop` command hooks at `hooks/<name>.hooks.json`
     register. Matchers are reported as `DROPPED`, and timeouts default to 30.
-  - Without a runtime, `native.ts` appends instruction files to the system prompt,
-    and hooks are `REFERENCE_ONLY`.
+  - Without a runtime, the package has the
+    [extension of xchg](#hooks-and-instructions-in-a-pi-package).
   - The API import, `@earendil-works/pi-coding-agent`, is copied from Slopsentral.
   - Slopsentral-only details stay in Slopsentral and arrive through
     `extensions.pi.package` or a Pi-specific IR: `engines`, the empty root
@@ -4404,7 +4494,7 @@ edited tree on purpose, delete its lock.
 - **Instructions.** `INSTRUCTION` is an IR kind. Claude, Codex, and Copilot have no
   native instruction registration, so they report it as `REFERENCE_ONLY`.
   Slopsentral delivers instructions on those hosts through its own hooks and
-  `AGENTS.md` adapter, which stay Slopsentral policy. Amp and Pi will register them.
+  `AGENTS.md` adapter, which stay Slopsentral policy. Amp and Pi register them.
 - **Remote sources.** They are carried but never fetched. A cross-host remote
   source is omitted, even when the target could express an equivalent Git source.
 
