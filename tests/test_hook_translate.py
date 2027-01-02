@@ -48,6 +48,7 @@ from xchg.hooktranslate import (
     Same,
     SameHooks,
     SameTools,
+    SomeWays,
     SourcesWidened,
     StatusNotWritten,
     Translated,
@@ -269,8 +270,8 @@ def test_another_host_keeps_the_meaning_only_with_every_part_and_two_exact_match
 ) -> None:
     """The written coverage comes from reading the target file, and not from the translation.
 
-    A hook before a tool always changes. Copilot blocks the call when the hook fails, and Claude and
-    Codex do the same only in the ways that were measured.
+    A hook before a tool always changes. Copilot blocks the call when the hook fails in another way
+    than a timeout, and Claude and Codex do the same only in the ways that were measured.
     """
     changed = 0
     for data in FILES[source]:
@@ -290,11 +291,11 @@ def test_another_host_keeps_the_meaning_only_with_every_part_and_two_exact_match
             failure: list[FailureBlocks | FailureAllows | FailureNotMeasured] = []
             if isinstance(found.read.binding, PreTool):
                 if target is COPILOT:
-                    failure.append(FailureBlocks(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT))
+                    failure.append(FailureBlocks(SomeWays.EXIT_1_ABSENT_OR_SIGNAL))
                 elif source is COPILOT:
-                    failure.append(FailureAllows(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT))
+                    failure.append(FailureAllows(SomeWays.EXIT_1_ABSENT_OR_SIGNAL))
                 else:
-                    failure.append(FailureNotMeasured(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT))
+                    failure.append(FailureNotMeasured(MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL))
             assert isinstance(found, Changed) is bool(tools or lost or failure)
             if isinstance(found, Changed):
                 assert found.differences == (*tools, *lost, *failure)
@@ -327,7 +328,7 @@ def test_a_file_edit_from_codex_starts_for_a_notebook_edit_on_claude() -> None:
                 edits("true", NOT_STATED),
                 (
                     NotProven(NOT_STATED, Coverage.EXACT),
-                    FailureNotMeasured(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT),
+                    FailureNotMeasured(MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL),
                 ),
             ),
         ),
@@ -600,7 +601,7 @@ def test_the_example_of_the_documentation_for_copilot() -> None:
                 READ_EDIT,
                 (
                     NotProven(NARROWER, Coverage.EXACT),
-                    FailureBlocks(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT),
+                    FailureBlocks(SomeWays.EXIT_1_ABSENT_OR_SIGNAL),
                 ),
             ),
             UNKNOWN,
@@ -623,7 +624,7 @@ def test_the_example_of_the_documentation_for_codex() -> None:
                 READ_EDIT,
                 (
                     NotProven(NARROWER, NOT_STATED),
-                    FailureNotMeasured(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT),
+                    FailureNotMeasured(MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL),
                 ),
             ),
             UNKNOWN,
@@ -929,7 +930,7 @@ def test_a_change_names_the_tools_and_each_variable() -> None:
             narrower_edits(command),
             (
                 NotProven(NARROWER, NOT_STATED),
-                FailureNotMeasured(MeasuredWays.EXIT_1_OR_COMMAND_ABSENT),
+                FailureNotMeasured(MeasuredWays.EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL),
                 NotDocumented("CLAUDE_EFFORT"),
                 NotDocumented("CLAUDE_PLUGIN_OPTION_A"),
                 NotDocumented("CLAUDE_PROJECT_DIR"),

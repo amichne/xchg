@@ -2085,9 +2085,9 @@ position. One entry that the target cannot hold does not stop the others:
 | `SourcesWidened` | The hook runs on every session source, so it runs more often; it has the sources that were read |
 | `StatusNotWritten` | The target shows no status message for the hook; it has the text that was left out |
 | `StatusNotAlwaysShown` | The target holds the status message, and shows none in its print and JSON modes; it has the text |
-| `FailureBlocks` | A hook that fails before a tool blocks the call on the target and not on the source; it has the ways to fail for which the evidence says so, as `ways` in `case.json`: `EVERY_WAY` or `EXIT_1_OR_COMMAND_ABSENT` |
+| `FailureBlocks` | A hook that fails before a tool blocks the call on the target and not on the source; it has the ways to fail for which the evidence says so, as `ways` in `case.json`: `EVERY_WAY`, `EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL`, `EXIT_1_ABSENT_OR_SIGNAL`, or `TIMEOUT` |
 | `FailureAllows` | A hook that fails before a tool blocks the call on the source and not on the target; it has `ways` too |
-| `FailureNotMeasured` | A hook that fails before a tool does the same on both sides in the ways that were measured, and nothing says what it does in another way; `ways` is `EXIT_1_OR_COMMAND_ABSENT` |
+| `FailureNotMeasured` | A hook that fails before a tool does the same on both sides in the ways that were measured, and nothing says what it does in another way; `ways` is `EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL` |
 | `NotDocumented` | The command names a host variable, and no page says that the target sets it |
 | `NarrowerScope` | The command names a host variable that the target may not set for a hook for which the source sets it; it has the scope on the source and the one on the target |
 | `WiderScope` | The command names a host variable that the target sets for more hooks than the source; it has the scope on the source, or `NO_ROW` where no page of the source names the variable, and the one on the target |
@@ -2336,7 +2336,7 @@ section names:
 | the payload `SNAKE_CASE` | is kept |
 | the payload `CAMEL_CASE` | drops the hook with the missing rows, as on Claude and Codex |
 | `PRE_TOOL` from Claude or Codex | is kept with `FailureBlocks` |
-| `PRE_TOOL` from Copilot | is kept with `FailureNotMeasured` |
+| `PRE_TOOL` from Copilot | is kept with `FailureBlocks` at a timeout |
 | `CLAUDE_PROJECT_DIR` in a command | has the scope `EVERY_HOOK`, so a command from Codex or Copilot gets `WiderScope` (`VARIABLE_WIDER_SCOPE`), and one from Claude has no difference |
 | another variable of the table `environment` | is `NotDocumented` |
 
@@ -2360,18 +2360,19 @@ one evidence, and an assumption is none. So a new side needs evidence before the
 | --- | --- | --- |
 | `Documentation` | a quoted page of the vendor | taken for every way. Claude's page, quoted below, states exit codes other than 0 and 2, and a timeout. A signal and too much output are taken as covered, without a quotation |
 | `Specified` | the contract of xchg's own extension | every way |
-| `Measured` | the named cases of `conformance/live`, which `bin/live` runs on the real host | the hook exits with 1, or its command is absent |
+| `Measured` | the named cases of `conformance/live`, which `bin/live` runs on the real host | the hook exits with 1, its command is absent, it runs past its stated timeout, or `SIGKILL` ends its shell |
 
 | Side | The call | Evidence |
 | --- | --- | --- |
 | Claude | `ALLOWS` | `Documentation`: its [hook reference](https://code.claude.com/docs/en/hooks), read on 2027-01-01; `Measured`: `claude-failed-tool-hook` |
 | Codex | `ALLOWS` | `Measured`: `codex-failed-tool-hook` |
-| Copilot | `BLOCKS` | `Measured`: `copilot-failed-tool-hook` and `copilot-failed-tool-hook-snake-case` |
+| Copilot | `BLOCKS_UNLESS_TIMED_OUT`: the call runs when the hook runs out of time | `Measured`: `copilot-failed-tool-hook` and `copilot-failed-tool-hook-snake-case` |
 | Pi | `BLOCKS` | `Specified`: the contract for the extension in "Hooks without a hook file" |
 
 A test reads the `tool-hook.json` of each named case. The case must be for the host of the row, and have
 the ways to fail that the row names. Each result that it expects must agree with the row: `TOOL_RAN`
-with `ALLOWS`, and `TOOL_HELD` with `BLOCKS`. The versions and the dates are in
+with `ALLOWS`, and `TOOL_HELD` with `BLOCKS`. With `BLOCKS_UNLESS_TIMED_OUT` it is `TOOL_RAN` for
+`TIMED_OUT` and `TOOL_HELD` for each other way. The versions and the dates are in
 [A hook that fails before a tool](#a-hook-that-fails-before-a-tool).
 
 Claude's page calls an exit code other than 0 and 2 a "Non-blocking error", after which the "action
@@ -2388,23 +2389,25 @@ sides, and for files and bindings alike:
 | --- | --- | --- | --- | --- |
 | Claude | none | `FailureNotMeasured` | `FailureBlocks` | `FailureBlocks` |
 | Codex | `FailureNotMeasured` | none | `FailureBlocks` | `FailureBlocks` |
-| Copilot | `FailureAllows` | `FailureAllows` | none | `FailureNotMeasured` |
-| Pi | `FailureAllows` | `FailureAllows` | `FailureNotMeasured` | none |
+| Copilot | `FailureAllows` | `FailureAllows` | none | `FailureBlocks` at a timeout |
+| Pi | `FailureAllows` | `FailureAllows` | `FailureAllows` at a timeout | none |
 
 So a projection from Codex to Copilot reports each guard, because a guard whose command cannot start
 stops every call on Copilot. In the other direction, a guard that denied the call by failing lets it pass,
 and the finding says so.
 
-When one side has only `Measured`, the finding names the two ways that were measured and says that no run
-covers a timeout or a signal. The live cases call only the shell tool, and the table takes their result
-for every tool.
+When one side has only `Measured`, the finding names the measured ways that it speaks of, and
+says that no run covers another exit code or too much output. Copilot differs from Claude and Codex in
+each measured way but a timeout, and from Pi only at a timeout. The live cases call only the shell tool,
+and the table takes their result for every tool. Each guard of these cases has a stated timeout. For a
+binding without one, the default of each host decides, and no run compared the defaults.
 
 Nothing is reported in two cases: the source and the target are the same side, which is one program, or
 both sides have the same fact and evidence for every way. No pair of two sides is in the second case today.
-For every other pair a finding names what is known. So a guard with a short timeout from Pi, which blocks
-the call at a timeout by contract, gets `FailureNotMeasured` on Copilot, because no run says what Copilot
-does then. The hook is kept with each of these differences, because a dropped guard protects nothing on
-the target.
+For every other pair a finding names what is known. So a guard from Pi, which blocks the call at a
+timeout by contract, gets `FailureAllows` with `TIMEOUT` on Copilot, because Copilot lets the call run
+then. The hook is kept with each of these differences, because a dropped guard protects nothing on the
+target.
 
 ### Names without a row
 
@@ -3715,7 +3718,12 @@ The hook file has two entries on the tool event. The first one, the witness, log
   the JSON `{"permissionDecision": "deny"}` with exit code 0. The run shows that Copilot obeys it. That
   GitHub documents it is unverified, because its site was out of reach;
 - `EXIT_1`: the guard logs its run, prints nothing, and exits with 1;
-- `COMMAND_ABSENT`: the command is a path that does not exist.
+- `COMMAND_ABSENT`: the command is a path that does not exist;
+- `TIMED_OUT`: the guard logs its run and then sleeps for 10 minutes. Its entry has a timeout of 5 seconds,
+  and a session ends with `TIMED_OUT` after 2 minutes. So a session that ends shows that the host did not
+  wait for the guard;
+- `SIGNAL`: the guard logs its run, and then the shell of its command kills itself with `SIGKILL`. What
+  status the host sees was not observed.
 
 If a control ends in another way, the case fails with `CONTROL_FAILED`, and no failure kind runs. Each
 failure kind runs twice. Two runs that end in two ways are `UNSTABLE`, and neither one is a result.
@@ -3736,20 +3744,26 @@ the host tells the model so. `denials_of` in `src/xchglive/toolhook.py` is the o
 Without the file and without this text, the session ends as `NO_DENIAL`: the host sent no result, or a
 result that says something else, such as an error of the tool.
 
-These are the results of 2027-01-01 on Linux. They are observations of these exact versions on that date,
+These are the results of 2027-01-02 on Linux. They are observations of these exact versions on that date,
 and another version can do something else:
 
-| Host | Version | Tool event | The guard exits with 1 | The command of the guard is absent |
-| --- | --- | --- | --- | --- |
-| Claude | 2.1.358 | `PreToolUse` | the tool ran | the tool ran |
-| Codex | 0.180.0 | `PreToolUse` | the tool ran | the tool ran |
-| Copilot | 1.0.129 | `preToolUse` | the tool did not run | the tool did not run |
-| Copilot | 1.0.129 | `PreToolUse` | the tool did not run | the tool did not run |
+| Host | Version | Tool event | The guard exits with 1 | The command of the guard is absent | The guard runs out of time | `SIGKILL` ends the guard |
+| --- | --- | --- | --- | --- | --- | --- |
+| Claude | 2.1.358 | `PreToolUse` | the tool ran | the tool ran | the tool ran | the tool ran |
+| Codex | 0.180.0 | `PreToolUse` | the tool ran | the tool ran | the tool ran | the tool ran |
+| Copilot | 1.0.129 | `preToolUse` | the tool did not run | the tool did not run | **the tool ran** | the tool did not run |
+| Copilot | 1.0.129 | `PreToolUse` | the tool did not run | the tool did not run | **the tool ran** | the tool did not run |
 
-Copilot told the model `Denied by preToolUse hook from "gate@live" (hook errored)` in all four of its
-rows. Claude and Codex sent the plain result of the tool, without a word about the hook.
+Copilot told the model `Denied by preToolUse hook from "gate@live" (hook errored)` in each of these runs in which the tool
+did not run. In each other one the host sent the plain result of the tool, without a word about the hook.
 
-These runs give evidence only for a guard that exits with 1 and for an absent command. The rows of
+A second run on 2027-01-02 used a timeout of 20 seconds in place of 5. Each session with `TIMED_OUT` then took
+about 15 seconds longer on each host, so the stated timeout is what ended the wait.
+
+So a guard that runs out of time protects nothing on any of the three hosts. On Copilot the tool runs after the timeout,
+although every other measured failure holds it.
+
+These runs give evidence only for the four ways in the table. The rows of
 [What a failed hook does](#what-a-failed-hook-does) that build on them name that scope as `Measured`.
 
 What the hosts document is separate evidence. Claude's page, quoted there, agrees with its run.
@@ -3764,7 +3778,7 @@ An absent command cannot log its run. The witness shows that the event ran, and 
 the host starts the second entry of the same file. On Claude and Codex nothing shows the start of the
 absent command itself.
 
-The cases do not cover a hook that times out, a hook that a signal ends, output over a limit, an exit code other than 0, 1, and
+The cases do not cover output over a limit, another signal than `SIGKILL`, a signal that ends a child of the guard's shell, an exit code other than 0, 1, and
 2, exit code 2 on Copilot, a failing guard without the witness beside it, or another tool than the shell.
 
 With `--host`, a case of a named host runs at the version of the option, and its expected results stay the

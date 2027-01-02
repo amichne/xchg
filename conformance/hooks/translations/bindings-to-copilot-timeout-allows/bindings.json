@@ -6,7 +6,8 @@
       "event": "PRE_TOOL",
       "payload": "SNAKE_CASE",
       "tool": "FILE_EDIT",
-      "command": "true"
+      "command": "sleep 10",
+      "timeout": 5
     }
   ]
 }
