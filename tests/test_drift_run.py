@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import shutil
 import sys
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -278,7 +280,9 @@ def test_a_run_without_a_report_is_a_try_and_the_job_fails(  # noqa: PLR0913 - o
 ) -> None:
     """Otherwise a version that breaks its run would come first again on every day."""
     if act == "slow":
-        monkeypatch.setattr(bench, "SECONDS", 1)
+        # Only a command without an exit code of its own is late, so this clock changes no other one.
+        clock = itertools.count(0, bench.SECONDS)
+        monkeypatch.setattr(bench, "time", SimpleNamespace(monotonic=lambda: next(clock)))
     assert leg.run(ONE, TWO, plan={ONE: [act], TWO: ["matched"]}) == 1
     output = printed(capsys)
     assert output["outcome"] == "INCOMPLETE"

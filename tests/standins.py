@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,15 +101,14 @@ def identify(hosts: Path, version: str, plan: dict[str, list[str]], command: lis
     if version in plan.get("identify fails", []):
         return 1
     if version in plan.get("identify loses it", []):
-        return without_report("the sandbox is gone", hosts.parents[2], 0, plan)
+        return without_report("the sandbox is gone", hosts.parents[2], plan)
     live = [sys.executable, str(ROOT / "live.py"), "--hosts", str(hosts), *command[1:]]
     return subprocess.run(live, check=False).returncode
 
 
-def without_report(act: str, folder: Path, seconds: float, plan: dict[str, list[str]]) -> int:
+def without_report(act: str, folder: Path, plan: dict[str, list[str]]) -> int:
     if act == "slow":
-        time.sleep(seconds)
-        return 137
+        return 137  # As `timeout` does. The test moves the clock.
     if act == "the sandbox is gone":
         _ = (folder / "plan.json").write_text(json.dumps({**plan, "no sandbox": []}))
         return 1  # As the probe does.
@@ -143,7 +141,7 @@ def sudo(folder: Path, arguments: list[str], plan: dict[str, list[str]]) -> int:
     _ = count.write_text(str(at + 1))
     act = plan[version][at]
     if act in ("slow", "nothing", "the sandbox is gone"):
-        return without_report(act, folder, float(arguments[3]), plan)
+        return without_report(act, folder, plan)
     return run(act, hosts, version)
 
 
