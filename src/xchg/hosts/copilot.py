@@ -71,7 +71,7 @@ from xchg.hosts.base import (
     section,
     skills_in,
 )
-from xchg.hostservers import SERVERS, ServerFile
+from xchg.hostservers import SERVERS, NoServerFile, Server, ServerFile
 from xchg.ir import (
     Agent,
     Command,
@@ -261,6 +261,7 @@ class Copilot:
         registration = self._registration(build, plugin, skills, payload)
         hooks = self._hooks(build, market, plugin, payload, entry)
         build.write_servers(plugin, payload)
+        _leave_out_replaced(build, plugin, payload)
         copilot_nameable(plugin.name, hooks.manifest, hooks.paths)
         match hooks_named(plugin, COPILOT):
             case HooksNamed.STATED:
@@ -620,7 +621,6 @@ def _server_field(build: Builder, plugin: Plugin, payload: Payload) -> JsonObjec
         elif read in paths:
             detail = f"Copilot reads {read} in place of this file"
             build.note(plugin.name, Code.REFERENCE_ONLY, path, detail)
-            _leave_out_replaced(build, plugin, payload, path)
         else:
             raise Rejected(
                 "STORED_SERVERS",
@@ -630,26 +630,32 @@ def _server_field(build: Builder, plugin: Plugin, payload: Payload) -> JsonObjec
     return result
 
 
-def _leave_out_replaced(build: Builder, plugin: Plugin, payload: Payload, named: str) -> None:
-    """Take from `.mcp.json` each server whose name the named file has, which is the one that starts
-    on Claude. Copilot would start the other one."""
-    replaced = {
-        server.name
-        for source in payload.servers
-        if source.path == named and isinstance(source.found, ServerFile)
-        for server in source.found.servers
-    }
-    file = payload.files[COPILOT_MCP]
-    before = obj(load(file.data, COPILOT_MCP), COPILOT_MCP)
-    servers = obj(before.get(SERVERS, {}), COPILOT_MCP)
-    gone = [name for name in servers if name in replaced]
-    if not gone:
+def _leave_out_replaced(build: Builder, plugin: Plugin, payload: Payload) -> None:
+    """Take from `.mcp.json` each server whose name a second file has too.
+
+    Claude starts the one of the second file, unless that one cannot start. `write_servers`
+    comes first, because it states the servers anew.
+    """
+    if all(source.path != COPILOT_MCP for source in payload.servers):
         return
-    after: JsonObject = {**before, SERVERS: without(servers, replaced)}
-    payload.files[COPILOT_MCP] = File(dumps(after), file.mode)
-    for name in gone:
-        detail = f"Claude starts the server with this name of {named}, and Copilot does not read it"
-        build.note(plugin.name, Code.DROPPED, f"{COPILOT_MCP}:{name}", detail)
+    file = payload.files[COPILOT_MCP]
+    document = obj(load(file.data, COPILOT_MCP), COPILOT_MCP)
+    servers = obj(document.get(SERVERS, {}), COPILOT_MCP)
+    for source in payload.servers:
+        if source.path == COPILOT_MCP or isinstance(source.found, NoServerFile):
+            continue
+        for name in sorted(_started(source.found) & servers.keys()):
+            del servers[name]
+            detail = (
+                f"Claude starts the server with this name of {source.path}, and Copilot does not "
+                "read that file"
+            )
+            build.note(plugin.name, Code.DROPPED, f"{COPILOT_MCP}:{name}", detail)
+            payload.files[COPILOT_MCP] = File(dumps({**document, SERVERS: servers}), file.mode)
+
+
+def _started(found: ServerFile) -> set[str]:
+    return {each.name for each in found.servers if isinstance(each, Server)}
 
 
 def _stem(path: str) -> str:

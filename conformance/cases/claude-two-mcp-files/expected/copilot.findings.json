@@ -3,7 +3,7 @@
     "plugin": "index-kit",
     "code": "DROPPED",
     "subject": ".mcp.json:index",
-    "detail": "Claude starts the server with this name of servers.json, and Copilot does not read it"
+    "detail": "Claude starts the server with this name of servers.json, and Copilot does not read that file"
   },
   {
     "plugin": "index-kit",

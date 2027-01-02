@@ -1644,7 +1644,8 @@ Claude Code 2.1.358 and Codex 0.180.0 started these servers on 2027-01-02, for a
 | null, a number, or a path outside the plugin | not run | those of `.mcp.json` |
 
 When two sources on Claude have a server with one name, the manifest wins over `.mcp.json`, and a later item of a list
-wins over an earlier one. Codex starts one server for each name in the whole session, also across plugins.
+wins over an earlier one. An entry of the named file that Claude cannot start, such as one with a URL and no `type`, or an
+empty one, does not win: the server of `.mcp.json` started in each of four runs. Codex starts one server for each name in the whole session, also across plugins.
 
 So the IR has an `MCP` component for `.mcp.json` and for the file that the manifest names, when the host starts it.
 Claude's `.mcp.json` comes first. Claude passes over a named file that is absent or broken, and the value then stays in
@@ -3478,7 +3479,7 @@ These limits apply:
   does not read, and does not take `.mcp.json` by itself. A projection to Copilot rejects with `STORED_SERVERS` when
   the plugin names another file and stores a `.mcp.json` without a component. When both have one, as from Claude, the named file is
   `REFERENCE_ONLY`. A server of `.mcp.json` whose name the named file has too is then `DROPPED`, because Claude starts the
-  other one. No finding says that Copilot loads a stored file when the plugin names none. For Claude and Codex, see
+  other one. It stays when the one of the named file cannot start, such as a URL without a `type`. No finding says that Copilot loads a stored file when the plugin names none. For Claude and Codex, see
   [Default places of MCP files](#default-places-of-mcp-files).
 - Servers inside a manifest stay in `extensions`, as [Gaps in v0](#gaps-in-v0) says.
 - Amp reads no MCP file, and gets it with its name of the root variable. For Pi, see
