@@ -15,11 +15,13 @@ from xchg.hostrecord import LiveHost, Observation, Run
 from xchg.jsonvalue import Rejected, array, exact, load, member, obj, string, text
 from xchglive.directory import Directory
 from xchglive.feature import Proof, read_places
+from xchglive.runhost import UnrecordedHost
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from xchg.jsonvalue import Json, JsonObject
+    from xchglive.runhost import RunHost
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +90,19 @@ class Case:
     differences: tuple[Difference, ...]
     proves: Mapping[LiveHost, Proof]
     """An entry for the origin and for each target, and for no other host."""
+    unrecorded: Mapping[UnrecordedHost, Observation]
+    """What each target without a place in the host record must run. Here it equals the origin."""
+
+    @property
+    def all_targets(self) -> tuple[RunHost, ...]:
+        return (*self.targets, *self.unrecorded)
+
+    def expected_of(self, host: RunHost) -> Observation:
+        match host:
+            case LiveHost():
+                return self.expected[host]
+            case UnrecordedHost():
+                return self.unrecorded[host]
 
 
 def load_cases(root: Directory) -> tuple[Case, ...]:
@@ -102,7 +117,7 @@ def load_cases(root: Directory) -> tuple[Case, ...]:
 def read_case(root: Directory) -> Case:
     name = root.path.name
     where = f"{name}/case.json"
-    keys = {"origin", "targets", "session", "expected", "differences", "proves"}
+    keys = {"origin", "targets", "session", "expected", "differences", "proves", "unrecorded"}
     raw = exact(obj(load((root.path / "case.json").read_bytes(), where), where), keys, where)
     origin = member(LiveHost, raw.get("origin"), f"{where}.origin")
     targets = tuple(
@@ -111,15 +126,11 @@ def read_case(root: Directory) -> Case:
     )
     if len({origin, *targets}) != 1 + len(targets):
         raise Rejected("INVALID_CASE", f"{where}: each target is one other host than the origin")
-    expected = {
-        member(LiveHost, host, f"{where}.expected"): Observation(
-            tuple(_run(item, f"{where}.expected.{host}[]") for item in array(runs, where))
-        )
-        for host, runs in obj(raw.get("expected"), f"{where}.expected").items()
-    }
+    expected = _runs(LiveHost, raw.get("expected"), f"{where}.expected")
+    unrecorded = _runs(UnrecordedHost, raw.get("unrecorded", {}), f"{where}.unrecorded")
     if expected.keys() != {origin, *targets}:
         raise Rejected("INVALID_CASE", f"{where}.expected must name the origin and each target")
-    for host, observation in expected.items():
+    for host, observation in (*expected.items(), *unrecorded.items()):
         if not observation.runs:
             raise Rejected(
                 "INVALID_CASE",
@@ -136,7 +147,16 @@ def read_case(root: Directory) -> Case:
         raise Rejected("MISSING_PROVES", f"{where} does not say what the case proves on each host")
     proves = _proves(obj(raw["proves"], f"{where}.proves"), expected, f"{where}.proves")
     tree = Directory(root.path / "input")
-    return Case(name, tree, origin, targets, session, expected, differences, proves)
+    return Case(name, tree, origin, targets, session, expected, differences, proves, unrecorded)
+
+
+def _runs[H: StrEnum](hosts: type[H], value: Json, where: str) -> dict[H, Observation]:
+    return {
+        member(hosts, host, where): Observation(
+            tuple(_run(item, f"{where}.{host}[]") for item in array(runs, where))
+        )
+        for host, runs in obj(value, where).items()
+    }
 
 
 def _proves(

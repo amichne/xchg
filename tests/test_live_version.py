@@ -8,6 +8,7 @@ import pytest
 
 from xchg.hostrecord import LiveHost, Version
 from xchglive.cli import main
+from xchglive.runhost import UnrecordedHost
 from xchglive.version import EveryPin, Named, parse_hosts
 
 if TYPE_CHECKING:
@@ -15,8 +16,14 @@ if TYPE_CHECKING:
 
 
 def test_each_named_host_has_its_version() -> None:
-    versions = {LiveHost.CODEX: Version("0.181.0"), LiveHost.COPILOT: Version("1.0.130-23")}
-    assert parse_hosts(["codex=0.181.0", "copilot=1.0.130-23"]) == Named(versions)
+    found = parse_hosts(["codex=0.181.0", "copilot=1.0.130-23", "pi=1.12.1"])
+    assert found == Named(
+        {
+            LiveHost.CODEX: Version("0.181.0"),
+            LiveHost.COPILOT: Version("1.0.130-23"),
+            UnrecordedHost.PI: Version("1.12.1"),
+        }
+    )
     assert parse_hosts([]) == EveryPin()
 
 
