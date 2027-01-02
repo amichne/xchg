@@ -530,18 +530,31 @@ def _unquoted(path: str) -> str:
 # Writing
 
 
-def passes(target: HookHost, entries: JsonObject) -> tuple[str, ...]:
-    """What the target does with the environment of the servers that it starts from these entries."""
+def passes(origin: HookHost, target: HookHost, entries: JsonObject) -> tuple[str, ...]:
+    """What the target does with the variables of the servers that it starts from these entries."""
     match target:
         case HookHost.CLAUDE | HookHost.COPILOT:
             return ()
         case HookHost.CODEX:
-            starts = any("command" in obj(entry, name) for name, entry in entries.items())
-            return (_CODEX_ENVIRONMENT,) if starts else ()
+            fields = {field for name, entry in entries.items() for field in obj(entry, name)}
+            return (
+                *((_CODEX_ENVIRONMENT,) if "command" in fields else ()),
+                *(
+                    f"When {variable} is not set, Codex {does}, and {_shown(origin)} uses the text "
+                    "${NAME}"
+                    for field, variable, does in _CODEX_UNSET
+                    if field in fields
+                ),
+            )
 
 
 _CODEX_ENVIRONMENT = (
     "Codex passes a server only a few variables, such as HOME and PATH, and those that it names"
+)
+_CODEX_UNSET = (
+    ("env_vars", "a variable of env_vars", "does not pass it"),
+    ("env_http_headers", "a variable of env_http_headers", "leaves the header out"),
+    ("bearer_token_env_var", "the one of bearer_token_env_var", "does not open the server"),
 )
 
 

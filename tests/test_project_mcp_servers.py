@@ -166,3 +166,24 @@ def test_copilot_would_read_the_default_file_in_place_of_the_named_one(
     with pytest.raises(Rejected) as refused:
         _ = HOSTS["copilot"].project(source, tmp_path)
     assert refused.value.code == "STORED_SERVERS"
+
+
+def test_codex_says_what_an_unset_variable_does(tmp_path: Path) -> None:
+    source = with_servers(
+        tmp_path,
+        CLAUDE,
+        {
+            "s": {"command": "a", "env": {"T": "${T}"}},
+            "r": {"type": "http", "url": "https://a", "headers": {"authorization": "Bearer ${T}"}},
+            "h": {"type": "http", "url": "https://a", "headers": {"X": "${T}"}},
+        },
+    )
+    projection = HOSTS["codex"].project(source, tmp_path)
+    (found,) = [f for f in projection.findings if f.subject == "servers.json"]
+    _, _, *unset = found.detail.split("; ")
+    assert [text.split(", ")[1] for text in unset] == [
+        "Codex does not pass it",
+        "Codex leaves the header out",
+        "Codex does not open the server",
+    ]
+    assert all("Claude uses the text ${NAME}" in text for text in unset)

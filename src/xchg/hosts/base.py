@@ -1980,7 +1980,7 @@ class Builder:
         before = obj(load(files[path].data, path), path)
         kept = without(before, {SERVERS, *found.unwrapped})
         after: JsonObject = {**kept, SERVERS: entries}
-        said = passes(target, entries)
+        said = passes(source.route.source, target, entries)
         if after != before and (found.servers or SERVERS in before):
             files[path] = File(dumps(after), files[path].mode)
             said = (f"States the servers in the form of {target.value}", *said)
