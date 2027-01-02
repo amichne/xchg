@@ -516,13 +516,15 @@ def test_a_support_file_beside_the_path_is_copied(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("target", HOSTS)
-def test_the_path_of_bindings_is_no_place_below_another_one_or_git(
-    target: str, tmp_path: Path
-) -> None:
+def test_the_path_of_bindings_is_no_place_below_another_one(target: str, tmp_path: Path) -> None:
     below = (bound(GUARD, stop("a")), bound(GUARD + "/b.json", stop("b")))
     assert refusal(kit(tmp_path, "codex", *below), target, tmp_path).code == "OUTPUT_CONFLICT"
-    git = bound(".git/hooks/h.json", stop("a"))
-    assert refusal(kit(tmp_path, "codex", git), target, tmp_path).code == "UNSAFE_PATH"
+
+
+def test_the_path_of_bindings_is_no_place_in_git(tmp_path: Path) -> None:
+    with pytest.raises(Rejected) as outcome:
+        _ = kit(tmp_path, "codex", bound(".git/hooks/h.json", stop("a")))
+    assert outcome.value.code == "UNSAFE_PATH"
 
 
 @pytest.mark.parametrize("target", ["claude", "codex", "copilot"])

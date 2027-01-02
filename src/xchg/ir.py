@@ -388,6 +388,17 @@ class Marketplace:
 
     def __post_init__(self) -> None:
         _admit_directories(self)
+        _admit_files(self)
+
+
+def _admit_files(market: Marketplace) -> None:
+    """Reject a path that Git owns: it commits nothing there, and reads its settings and hooks."""
+    for plugin in market.plugins:
+        for unit in (*plugin.components, *plugin.files):
+            if SKIPPED in PluginPath.of_key(unit.path).parts:
+                raise Rejected(
+                    "UNSAFE_PATH", f"{plugin.name}: {unit.path} is inside a {SKIPPED} directory"
+                )
 
 
 def _admit_directories(market: Marketplace) -> None:

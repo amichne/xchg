@@ -43,7 +43,7 @@ def utf8(data: bytes, where: str) -> str:
 
 
 SKIPPED = ".git"
-"""The directory that a tree read leaves out at every depth."""
+"""The name that a tree read leaves out at every depth. A submodule has a file in place of the directory."""
 
 type Root = Path | Memory
 """Where an ingest reads a marketplace from."""
@@ -207,14 +207,15 @@ def _walk_disk(root: Path, rel: str) -> dict[str, File]:
 
     def walk(folder: Path) -> None:
         for child in sorted(folder.iterdir()):
+            if child.name == SKIPPED:
+                continue
             if not encodable(child.name):
                 raise Rejected("UNSAFE_PATH", f"{rel!r} contains the non-UTF-8 name {child.name!r}")
             mode = child.lstat().st_mode
             if stat.S_ISLNK(mode):
                 raise Rejected("UNSAFE_PATH", f"{rel!r} contains a symbolic link")
             if stat.S_ISDIR(mode):
-                if child.name != SKIPPED:
-                    walk(child)
+                walk(child)
             elif stat.S_ISREG(mode):
                 files[child.relative_to(base).as_posix()] = File(
                     child.read_bytes(), stat.S_IMODE(mode)
