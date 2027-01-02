@@ -1,0 +1,18 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "copilot",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "index-kit",
+      "path": ".github/plugin/index-kit",
+      "files": {
+        ".mcp.json": "sha256:2fac5c976aa2d8d21a019beac6b48432ebe3490ffe23eac938c6f84061880a1a",
+        "plugin.json": "sha256:fd9d9e362b82541c52a875f0c5cd1836387adc8ca3ad054987983208f5b885d6",
+        "servers.json": "sha256:ee74b6ec80c98ea9ae0c45906cf83b85d95ea393b26b218b73974cf1c844278d"
+      },
+      "executables": []
+    }
+  ]
+}

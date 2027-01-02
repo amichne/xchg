@@ -1,0 +1,13 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "Example"
+  },
+  "plugins": [
+    {
+      "name": "index-kit",
+      "source": "./plugins/index-kit",
+      "description": "Code index"
+    }
+  ]
+}
