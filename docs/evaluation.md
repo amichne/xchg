@@ -1649,13 +1649,16 @@ Claude Code 2.1.358, Codex 0.180.0, and Copilot CLI 1.0.129 started these server
 Copilot starts the servers of the named file, or those of the object, only without a usable `.mcp.json`: when the file is absent,
 is no JSON object, or has a wrong entry. Each of these made an entry wrong in a run: no command and no URL, an `env` or a
 header that is no text, `args` that are no list of texts, a `cwd` that is no text, an unknown `type`, a `timeout` that is no
-number, and `tools` that are no list. Three forms do not spoil the file: an entry with an empty command starts nothing and the others
+number above 0, `tools` that are no list of texts, and null for one of these or for `disabled`. A URL is wrong when it is empty,
+has no scheme, or has a variable before its path, as in `http://${HOST:-localhost}:8080/x`. So Copilot gets no server with such a
+URL, and the finding `DROPPED` names it. A variable in the path is fine. Three forms do not spoil the file: an entry with an empty command starts nothing and the others
 start, an empty `cwd` is the directory of the session, and the others start beside an HTTP server with one header in two cases.
 A file without servers, such as `{}`, is usable too.
 
 When two sources on Claude have a server with one name, the manifest wins over `.mcp.json`, and a later item of a list
 wins over an earlier one. An entry of the named file that Claude cannot start, such as one with a URL and no `type`, or an
-empty one, does not win: the server of `.mcp.json` started in each of four runs. Codex starts one server for each name in
+empty one, does not win: the server of `.mcp.json` started in each of seven runs. The other three are an empty command, `args` that are a text,
+and a number in `env`. Codex starts one server for each name in
 the whole session, also across plugins.
 
 So the IR has an `MCP` component for `.mcp.json` and for the file that the manifest names, when the host starts it.
@@ -3199,7 +3202,7 @@ the catalog entry has this effect. Claude 2.1.358 started these on 2027-01-02, i
 three forms: an object, a path, and a list of both. So Pi does not get a server of `.mcp.json` whose name
 `mcpServers` states too. When xchg cannot read a file that the field names, Pi gets no server of `.mcp.json`, because each can have
 that name. One path in `plugin.json` to a file that is
-absent changes nothing, because Claude passes over it. A path in a list, in the catalog entry, below `.claude-plugin/`, or not in
+absent, or one with `..`, changes nothing, because Claude passes over it. A path in a list, in the catalog entry, below `.claude-plugin/`, or not in
 its normal form keeps the doubt, and so does a file that is no JSON, which can be a bundle. These had no run. An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
 claude.manifest.mcpServers` says so, without the names. For a catalog entry without a manifest it is `claude.entry.mcpServers`,
 and for an object in the manifest of Codex it is `codex.manifest.mcpServers`.

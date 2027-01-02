@@ -251,6 +251,17 @@ WRONG: dict[str, tuple[JsonObject, str]] = {
     "an unknown type": ({"command": "x", "type": "weird"}, OTHER),
     "a timeout that is a string": ({"command": "x", "timeout": "y"}, OTHER),
     "tools that are a string": ({"command": "x", "tools": "y"}, OTHER),
+    **{
+        f"null for {field}": ({"command": "x", field: None}, OTHER)
+        for field in ("args", "env", "cwd", "disabled", "timeout", "tools")
+    },
+    "a timeout of 0": ({"command": "x", "timeout": 0}, OTHER),
+    "a tool that is a number": ({"command": "x", "tools": [1]}, OTHER),
+    "an empty URL": ({"type": "http", "url": ""}, OTHER),
+    "a URL without a scheme": ({"type": "http", "url": "a.example"}, OTHER),
+    "a variable before the path": ({"type": "http", "url": "${BASE}/mcp"}, OTHER),
+    "a variable in the host": ({"type": "http", "url": "http://${HOST:-a}:80/x"}, OTHER),
+    "a variable in the path": ({"type": "http", "url": "http://a.example/${NAME}"}, DEFAULT),
     "an empty command": ({"command": ""}, DEFAULT),
     "an empty cwd": ({"command": "x", "cwd": ""}, DEFAULT),
     "a timeout and tools": ({"command": "x", "timeout": 5, "tools": ["*"]}, DEFAULT),
@@ -303,3 +314,33 @@ def test_a_mark_rejects_when_copilot_passes_over_the_default_file(tmp_path: Path
     with pytest.raises(Rejected) as refused:
         _ = HOSTS["copilot"].project(ir.Marketplace("copilot", "tools", (each,)), tmp_path)
     assert refused.value.code == "INVALID_EXTENSION"
+
+
+@pytest.mark.parametrize("url", ["${BASE}/mcp", "https://${HOST}/mcp", "https://a:${PORT}/mcp"])
+def test_copilot_gets_no_url_that_stops_the_other_servers(url: str, tmp_path: Path) -> None:
+    entry: JsonObject = {"type": "http", "url": url}
+    data = json.dumps({"mcpServers": {"a": {"command": "x"}, "b": entry}})
+    projection = HOSTS["copilot"].project(plugin(tmp_path, CLAUDE, {}, {DEFAULT: data}), tmp_path)
+    assert set(joined(projection, COPILOT)) == {"a"}
+    assert [f.code.value for f in projection.findings if f.subject == f"{DEFAULT}:b"] == ["DROPPED"]
+
+
+def test_a_mark_for_a_component_that_is_a_directory_rejects(tmp_path: Path) -> None:
+    (tmp_path / "kit" / DEFAULT).mkdir(parents=True)
+    _ = (tmp_path / "kit" / DEFAULT / "a.json").write_text("{}")
+    each = ir.Plugin(
+        "kit",
+        ir.LocalSource("kit"),
+        components=(ir.Mcp("mcp", DEFAULT),),
+        extensions={"codex": {"mcpServers": "DEFAULT"}},
+    )
+    with pytest.raises(Rejected):
+        _ = HOSTS["codex"].project(ir.Marketplace("codex", "tools", (each,)), tmp_path)
+
+
+def test_pi_gets_the_servers_beside_a_path_that_claude_passes_over(tmp_path: Path) -> None:
+    servers = json.dumps({"mcpServers": {"a": {"command": "x"}}})
+    source = plugin(tmp_path, CLAUDE, {"mcpServers": f"./a/../{OTHER}"}, {DEFAULT: servers})
+    projection = HOSTS["pi"].project(source, tmp_path)
+    (data,) = (f.data for path, f in projection.files.items() if path.endswith(DEFAULT))
+    assert set(json.loads(data)["mcpServers"]) == {"a"}

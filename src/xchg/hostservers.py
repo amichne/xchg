@@ -351,10 +351,10 @@ def _limits(host: HookHost, raw: JsonObject, name: str) -> None:
             return
         case HookHost.COPILOT:
             pass
-    timeout = raw.get("timeout", 0)
-    if isinstance(timeout, bool) or not isinstance(timeout, int | float):
-        raise Rejected("INVALID_SHAPE", f"{name}.timeout must be a number")
-    _ = array(raw.get("tools", []), f"{name}.tools")
+    timeout = raw.get("timeout", 1)
+    if isinstance(timeout, bool) or not isinstance(timeout, int | float) or timeout <= 0:
+        raise Rejected("INVALID_SHAPE", f"{name}.timeout must be a number above 0")
+    _ = [string(tool, f"{name}.tools") for tool in array(raw.get("tools", []), f"{name}.tools")]
 
 
 def replaces(server: Entry) -> bool:
@@ -524,10 +524,19 @@ def _below(stated: str) -> InPlugin | Elsewhere:
     return Elsewhere(stated) if outside else InPlugin(path)
 
 
+_COPILOT_URL = re.compile(r"https?://[^\s/?#${}]+(?:[/?#]|$)", re.ASCII | re.IGNORECASE)
+"""The start of a URL that Copilot takes. It checks the text before it replaces a variable."""
+_NO_ADDRESS = "has no address before its path, and Copilot then reads no server of the file"
+
+
 def _remote(host: HookHost, raw: JsonObject, name: str, transport: Transport) -> Remote:
     url = _text(host, text(raw.get("url"), f"{name}.url"))
     match host:
-        case HookHost.CLAUDE | HookHost.COPILOT:
+        case HookHost.CLAUDE:
+            return Remote(transport, url, _once(name, _named_texts(host, raw, "headers", name)))
+        case HookHost.COPILOT:
+            if not _COPILOT_URL.match(text(raw.get("url"), f"{name}.url")):
+                raise Rejected("INVALID_SHAPE", f"{name}.url {_NO_ADDRESS}")
             return Remote(transport, url, _once(name, _named_texts(host, raw, "headers", name)))
         case HookHost.CODEX:
             headers = _named_texts(host, raw, "http_headers", name)
@@ -897,6 +906,8 @@ def _write_remote(origin: HookHost, target: HookHost, run: Remote) -> Written | 
     if isinstance(url, LeftOut):
         return url
     match target:
+        case HookHost.COPILOT if not _COPILOT_URL.match(url.text):
+            return LeftOut(f"its url {_NO_ADDRESS}")
         case HookHost.CLAUDE | HookHost.COPILOT:
             headers, lost, changed = _plain_headers(route, run.headers)
             entry: JsonObject = {"type": run.transport.value, "url": url.text}

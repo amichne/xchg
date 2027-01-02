@@ -144,9 +144,9 @@ EXACT: dict[str, tuple[HookHost, JsonObject, HookHost, JsonObject]] = {
     ),
     "events, to Copilot": (
         CLAUDE,
-        {"type": "sse", "url": "https://${HOST}/sse"},
+        {"type": "sse", "url": "https://a.example/${ID}/sse"},
         COPILOT,
-        {"type": "sse", "url": "https://${HOST}/sse"},
+        {"type": "sse", "url": "https://a.example/${ID}/sse"},
     ),
     "a server that is off, to Codex": (
         COPILOT,

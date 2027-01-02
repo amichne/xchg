@@ -2636,6 +2636,7 @@ def names_no_servers(
     place = mcp_place(host.name, manifest)
     if (
         path != CODEX_MCP
+        or path not in files
         or place is not McpPlace.DEFAULT
         or _reads_another(host.name, manifest.get(SERVERS), files[path])
     ):

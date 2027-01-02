@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 from xchg import agentfile, hookformat, mcpservers, piextension, pisubagents
 from xchg.agentfile import Instructions, NoInstructions
 from xchg.claudehooks import NoManifest
-from xchg.discovery import CLAUDE_MCP, PACKAGE, PI_DATA, PI_EXTENSION, HostName, Named
+from xchg.discovery import CLAUDE_MCP, PACKAGE, PI_DATA, PI_EXTENSION, HostName, Named, steps_back
 from xchg.discovery import PI_ENTRYPOINT as ENTRYPOINT
 from xchg.findings import Code
 from xchg.headervalue import quoted
@@ -779,6 +779,8 @@ def _beside_manifest(
         match item:
             case dict():
                 inline |= item.keys()
+            case str() if item is stated and steps_back(item):
+                pass  # Claude starts no server of such a file
             case str() if (named := item.removeprefix("./")) != path:
                 file = payload.files.get(named)
                 data = None if file is None else file.data

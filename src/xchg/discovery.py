@@ -178,7 +178,7 @@ AGENT_PLUGINS_SCHEMAS = {
 
 
 class CopilotDefault(StrEnum):
-    """What Copilot does with its default MCP file. `mcpservers.copilot_default` says it."""
+    """What Copilot does with its default MCP file. `hostservers.copilot_default` says it."""
 
     ABSENT = "ABSENT"
     READ = "READ"

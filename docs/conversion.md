@@ -129,8 +129,8 @@ reason. The usual reasons are:
 - The plugin is from Copilot. xchg cannot give its servers to Pi yet.
 - A Claude plugin states the server in `plugin.json` or in the catalog. Move it to `.mcp.json`.
 
-Claude, Codex, and Copilot read different fields of a server. From a Pi package, each of them gets the fields that it reads, or a
-finding that names the server it cannot start.
+Claude, Codex, and Copilot read different fields of a server. From a Pi package, Claude and Codex get the fields that they
+read, or a finding that names the server they cannot start. Copilot gets the server as Pi states it.
 
 A child of `pi-subagents` gets the tools that its agent lists. The built-in `worker` lists none of an MCP server.
 
