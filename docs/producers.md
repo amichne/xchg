@@ -38,8 +38,8 @@ The IR has no defaults for facts that change behavior. You must state:
 xchg puts these facts in `skill.json` beside `SKILL.md`, so your own hooks can read them. No host uses that file.
 
 A `HOOK_BINDINGS` component states hooks without a hook file. Claude, Codex, and Copilot each get their own hook
-file for it. Amp and Pi get no file, and a `DROPPED` finding for each component. A finding about one hook names the
-path and the binding, such as `hooks/guard.hooks.json:bindings[0]`.
+file for it. Pi gets them in the extension that xchg writes. Amp gets no file, and a `DROPPED` finding for each
+component. A finding about one hook names the path and the binding, such as `hooks/guard.hooks.json:bindings[0]`.
 [`conformance/cases/ir-hook-bindings`](../conformance/cases/ir-hook-bindings) is an example.
 
 ## Check your file

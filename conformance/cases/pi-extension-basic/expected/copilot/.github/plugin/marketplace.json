@@ -1,0 +1,17 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "example-tools"
+  },
+  "metadata": {
+    "pluginRoot": ".github/plugin"
+  },
+  "plugins": [
+    {
+      "name": "guard-kit",
+      "source": "guard-kit",
+      "version": "1.0.0",
+      "description": "Guards edits"
+    }
+  ]
+}

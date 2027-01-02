@@ -1,0 +1,2 @@
+# Copies of src/xchg/piruntime/extension.mjs, which tests/test_pi_entry.py compares with it.
+conformance/cases/**/xchg/extension.mjs linguist-generated

@@ -13,10 +13,11 @@
         "hooks/scope.hooks.json": "sha256:a0ca4e70324ad4c9042a829d592fce8a22e5e61319da4eaebe6bfeb0e2ce3882",
         "hooks/scope.py": "sha256:d580bbb3d498c925f86299126102632284fe753cc97948f4af12fc6f99f9891c",
         "instructions/style.md": "sha256:07786a12a843fd82314fa16af03c9b00517a31c2763a3f1018e982a6be8857f3",
-        "native.ts": "sha256:2974291e398368e72a72b43db1112093d4f92c7549911b4f9429936a5a8ba303",
-        "package.json": "sha256:f2aa5891fbdf7da1d1142c7db9e10a262d767875e83441b8d7fba532d4d30e31",
+        "package.json": "sha256:4f146c9861e6db52ff38d9346cccba52f78f6f5327f401c98d7eab7c1cf87fa4",
         "skills/plan/SKILL.md": "sha256:a7ace9b19e2a29e2db76da7d67de391aca305bcd5e31acb5d70e4c8a8dc5df07",
-        "skills/plan/scripts/plan.py": "sha256:7d1e56d4e0a93332d01b2cd47208ab827b40ad27dc7503e7561f389886471735"
+        "skills/plan/scripts/plan.py": "sha256:7d1e56d4e0a93332d01b2cd47208ab827b40ad27dc7503e7561f389886471735",
+        "xchg/extension.mjs": "sha256:eac673c83d728b7c748121a0abe4e6207ef2288cc82d5454f24124c16c60874f",
+        "xchg/plugin.json": "sha256:66e36e30290c09dcf687ff5f0f5ddc3a1228882e19974de14a01f6e802e363a5"
       },
       "executables": [
         "hooks/scope.py",

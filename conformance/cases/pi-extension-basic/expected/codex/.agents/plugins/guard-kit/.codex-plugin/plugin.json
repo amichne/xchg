@@ -1,0 +1,19 @@
+{
+  "name": "guard-kit",
+  "version": "1.0.0",
+  "description": "Guards edits",
+  "hooks": [
+    "./hooks/context.json",
+    "./hooks/guard.json"
+  ],
+  "interface": {
+    "displayName": "Guard Kit",
+    "shortDescription": "Guards edits",
+    "longDescription": "Guards edits",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ]
+  }
+}

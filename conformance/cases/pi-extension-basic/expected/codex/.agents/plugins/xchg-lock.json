@@ -1,0 +1,27 @@
+{
+  "type": "XCHG_LOCK",
+  "schemaVersion": 1,
+  "host": "codex",
+  "marketplace": "example-tools",
+  "plugins": [
+    {
+      "name": "guard-kit",
+      "path": ".agents/plugins/guard-kit",
+      "files": {
+        ".codex-plugin/plugin.json": "sha256:7d8327922f5f463078fc9a38457fdec1b10dcce2f2af59cf26f1f6926241e17b",
+        "agents/editor.md": "sha256:490341d71d802dc18bfab65d3f4976f0d390dbca5d4fbe71895cd58de85f6bd9",
+        "hooks/context.json": "sha256:aae05dd91155a2faa4877812629dd27584d9cd66a199dbeed231a038de6472ea",
+        "hooks/context.sh": "sha256:2e29a0484cb480e2e725a4cccd0fe009d22bc96d879aea699f2f1ba551987787",
+        "hooks/guard.json": "sha256:13ba7ef727dfa65255c4bb3f8f27dd8f87ac9fbac56742b668993140ea7a2ba8",
+        "hooks/guard.sh": "sha256:92ace3ae0c590008421f15526d64ab611099c7b642980e7aeeb1d4e23e9cf015",
+        "instructions/style.md": "sha256:8eef32ad79f55daa9033c00d3bdce589f3d9d8628d6fc1808b2428c196447c40",
+        "prompts/example-tools-editor.md": "sha256:14529b3e4bb4abf1d28e25bcbac9040b2e27e2436cdbe8499ecf4726fbf020d8",
+        "subagents/editor.md": "sha256:af276c0fa53cb779b1fc34684a9f2db96981b4102e190bfdc27e567e9b94210c"
+      },
+      "executables": [
+        "hooks/context.sh",
+        "hooks/guard.sh"
+      ]
+    }
+  ]
+}

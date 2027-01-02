@@ -22,11 +22,5 @@
     "code": "DROPPED",
     "subject": "codex.manifest.interface",
     "detail": "No pi field holds this codex value"
-  },
-  {
-    "plugin": "notes",
-    "code": "DROPPED",
-    "subject": "hooks/session.hooks.json",
-    "detail": "the Pi extension of xchg does not serve hooks yet, so no file there has this hook"
   }
 ]

@@ -1,0 +1,23 @@
+{
+  "name": "example-tools-pi",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [],
+    "prompts": [
+      "./guard-kit/prompts/example-tools-editor.md"
+    ],
+    "extensions": [
+      "./guard-kit/xchg/extension.mjs"
+    ]
+  },
+  "pi-subagents": {
+    "agents": [
+      "./guard-kit/subagents"
+    ]
+  }
+}
