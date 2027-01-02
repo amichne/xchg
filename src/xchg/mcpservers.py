@@ -7,6 +7,7 @@ xchg cannot give to Pi as the origin starts it is lost, with the reason, and the
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass
 from enum import Enum
@@ -38,6 +39,11 @@ _PI_ROOT = "${PLUGIN_ROOT}"
 """The directory of the plugin in the file of a Pi package."""
 _TEMPLATE = "${"
 
+type Writable = Literal[HostName.CLAUDE, HostName.CODEX]
+"""The hosts that start the servers of an MCP file in a plugin."""
+
+_VARIABLE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
+
 
 @dataclass(frozen=True, slots=True)
 class Left:
@@ -57,11 +63,19 @@ class Lost:
 
 
 @dataclass(frozen=True, slots=True)
+class Replaced:
+    """A server that the origin does not start, because another one has its name."""
+
+    subject: str
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
 class Read:
     """The servers for Pi in the order of the file, and what is not among them."""
 
     servers: tuple[McpServer, ...]
-    losses: tuple[Left | Lost, ...]
+    losses: tuple[Left | Lost | Replaced, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,7 +159,7 @@ def distinct(files: Mapping[str, Read]) -> dict[str, Read]:
     times = Counter(server.name.namespace for read in files.values() for server in read.servers)
     lost = {path: _lost_names(read) for path, read in files.items()}
     return {
-        path: without(
+        path: _without(
             _unrepeated(read, times),
             {name for other, names in lost.items() if other != path for name in names},
             "another file of the plugin has a server with this name",
@@ -158,43 +172,55 @@ def _lost_names(read: Read) -> set[str]:
     return {loss.subject.removeprefix(":") for loss in read.losses if isinstance(loss, Lost)}
 
 
-def without(read: Read, names: Collection[str], why: str) -> Read:
+def _without(read: Read, names: Collection[str], why: str) -> Read:
     """The servers that have another name. Each other one is lost with this reason."""
     kept = tuple(server for server in read.servers if server.name.text not in names)
     lost = [server.name.text for server in read.servers if server.name.text in names]
     return Read(kept, (*read.losses, *(Lost(f":{name}", why) for name in lost)))
 
 
-def claude_names(value: Json, files: Mapping[str, bytes]) -> frozenset[str]:
-    """The servers that the `mcpServers` of a Claude manifest states, or a file that it names there.
+def replaced(read: Read, by: Mapping[str, bytes | None], inline: Collection[str]) -> Read:
+    """What remains of `.mcp.json` of a Claude plugin beside the sources that its manifest names.
 
-    Claude 2.1.358 starts these in place of a server with the same name in `.mcp.json`.
+    Claude 2.1.358 joins them, and for one name it starts the server of the manifest. `by` has each
+    named file, or none for one that xchg does not have. A file that xchg cannot read can state any
+    name, so each server is then in doubt.
     """
-    match value:
-        case dict():
-            return frozenset(value)
-        case list():
-            return frozenset(name for item in value for name in claude_names(item, files))
-        case str():
-            data = files.get(value.removeprefix("./"))
-            return frozenset() if data is None else frozenset(_stated_servers(data))
-        case None | bool() | int() | float():
-            return frozenset()
+    names = set(inline)
+    for path, data in by.items():
+        found = None if data is None else _stated_servers(data)
+        if found is None:
+            why = f"xchg cannot read {path}, which can state a server with this name too"
+            return Read((), (*read.losses, *(Lost(f":{s.name.text}", why) for s in read.servers)))
+        names |= found.keys()
+    why = "Claude starts the server with this name that plugin.json states"
+    losses = (
+        Replaced(loss.subject, why) if loss.subject.removeprefix(":") in names else loss
+        for loss in read.losses
+    )
+    again = (Replaced(f":{s.name.text}", why) for s in read.servers if s.name.text in names)
+    return Read(tuple(s for s in read.servers if s.name.text not in names), (*losses, *again))
 
 
-def _stated_servers(data: bytes) -> JsonObject:
-    """The servers of a file in either layout, or none when it is no such file."""
+def states_none(data: bytes) -> bool:
+    """Whether no host starts a server from this file."""
+    found = _stated_servers(data)
+    return found is not None and not found
+
+
+def _stated_servers(data: bytes) -> JsonObject | None:
+    """The servers of a file in either layout, or none when xchg cannot read them."""
     try:
         document = load(data, "the file")
     except Rejected:
-        return {}
+        return None
     match document:
         case {"mcpServers": dict() as stated}:
             return stated
         case dict():
             return document
-        case _:
-            return {}
+        case list() | str() | None | bool() | int() | float():
+            return None
 
 
 def _unrepeated(read: Read, times: Mapping[str, int]) -> Read:
@@ -247,21 +273,33 @@ class Written:
     losses: tuple[Lost, ...]
 
 
-type Writable = Literal[HostName.CLAUDE, HostName.CODEX]
-"""The hosts that start the servers of an MCP file in a plugin."""
-
-
 def write(host: Writable, servers: tuple[McpServer, ...]) -> Written:
     """The file with which the host starts each server as Pi does."""
     native: JsonObject = {}
     losses: list[Lost] = []
     for server in servers:
-        match _claude_server(server) if host is HostName.CLAUDE else _codex_server(server):
+        match _server_of(host, server):
             case _Why(detail=detail):
                 losses.append(Lost(f":{server.name.text}", detail))
             case stated:
                 native[server.name.text] = stated
     return Written(dumps({OUTER: native}), tuple(losses))
+
+
+def _server_of(host: Writable, server: McpServer) -> JsonObject | _Why:
+    match host:
+        case HostName.CLAUDE:
+            stated = _claude_server(server)
+        case HostName.CODEX:
+            stated = _codex_server(server)
+    unset = None if isinstance(stated, _Why) else _unset(host, _without_root(server))
+    if unset is not None:
+        return _Why(f"a text of it names the variable {unset}, which {host} does not set")
+    return stated
+
+
+def _without_root(server: McpServer) -> JsonObject:
+    return obj(_with_root(_native(server), ""), "server")
 
 
 def _claude_server(server: McpServer) -> JsonObject | _Why:
@@ -293,6 +331,31 @@ def _codex_server(server: McpServer) -> JsonObject | _Why:
                     return {**native, "cwd": f"./{path.text}"}
         case Http(url=url):
             return {"url": url.text, "http_headers": _native(server)["headers"]}
+
+
+_SET_ON_PI = frozenset(
+    {"XCHG_PLUGIN_ROOT", "PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR"}
+)
+_SET_ON: Mapping[Writable, frozenset[str]] = {
+    HostName.CLAUDE: frozenset({"CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR"}),
+    HostName.CODEX: frozenset(),
+}
+"""The variables of a plugin in the environment of a server. Codex 0.180.0 gives it only `HOME`,
+`PATH`, `PWD` and `TMPDIR`."""
+
+
+def _unset(host: Writable, value: Json) -> str | None:
+    """A variable that a text of the server names, and that only Pi sets for it."""
+    match value:
+        case str():
+            names = _SET_ON_PI - _SET_ON[host]
+            return next((name for name in _VARIABLE.findall(value) if name in names), None)
+        case list():
+            return next((name for item in value if (name := _unset(host, item))), None)
+        case dict():
+            return _unset(host, list(value.values()))
+        case None | bool() | int() | float():
+            return None
 
 
 def _with_root(value: Json, root: str) -> Json:
@@ -451,8 +514,8 @@ def _codex(_name: str, raw: JsonObject) -> JsonObject | _Why:
         case Unstated():
             return rest
         case str() as cwd:
-            if cwd.startswith("/"):
-                return _Why(f"its `cwd` {cwd!r} is outside the plugin")
+            if cwd.startswith("/") or cwd.split("/")[0] == "~":
+                return _Why(f"its `cwd` {cwd!r} is no directory of the plugin")
             return {**rest, "cwd": _directory(cwd.removeprefix("./").removesuffix("/"))}
         case _:
             return _Why("its `cwd` is no text")

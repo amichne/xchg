@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING
 
 from xchg import agentfile, hookformat, mcpservers, piextension, pisubagents
 from xchg.agentfile import Instructions, NoInstructions
-from xchg.discovery import PACKAGE, PI_DATA, PI_EXTENSION, HostName, Named
+from xchg.discovery import CLAUDE_MCP, PACKAGE, PI_DATA, PI_EXTENSION, HostName, Named
 from xchg.discovery import PI_ENTRYPOINT as ENTRYPOINT
 from xchg.findings import Code
 from xchg.headervalue import quoted
@@ -84,6 +84,7 @@ from xchg.jsonvalue import (
     texts,
     without,
 )
+from xchg.lock import EXECUTABLE
 from xchg.paths import (
     File,
     PluginPath,
@@ -698,7 +699,7 @@ def _start_servers(
 ) -> list[pientry.ServersOf]:
     """The servers that the extension starts, and a finding for each other one.
 
-    The MCP file in the package then has the same servers, so another host gets those back.
+    The MCP file in the package then has the same servers, so another host gets only those back.
     """
     named = plugin.of(Mcp)
     read: dict[str, mcpservers.Read] = {}
@@ -713,17 +714,19 @@ def _start_servers(
     for path, found in mcpservers.distinct(read).items():
         for loss in found.losses:
             _note_server_loss(build, plugin, path, loss)
-        if not found.servers:
-            reason = "Pi starts no server of this file"
-            build.note(plugin.name, Code.REFERENCE_ONLY, path, reason)
-            continue
-        name = next(mcp.name for mcp in named if mcp.path == path)
-        started.append(pientry.ServersOf(name, path, found.servers))
-        written = File(mcpservers.encode(found.servers), 0o644)
-        if payload.files[path] != written:
+        if found.servers:
+            name = next(mcp.name for mcp in named if mcp.path == path)
+            started.append(pientry.ServersOf(name, path, found.servers))
             reason = f"The extension starts the servers that {PI_DATA} and this file now state"
+        else:
+            build.note(plugin.name, Code.REFERENCE_ONLY, path, "Pi starts no server of this file")
+            reason = (
+                "It has no server now, so a later conversion starts none that Pi does not start"
+            )
+        data, file = mcpservers.encode(found.servers), payload.files[path]
+        payload.files[path] = File(data, 0o644)
+        if file.data != data or file.mode & EXECUTABLE:
             build.note(plugin.name, Code.REWRITTEN, path, reason)
-        payload.files[path] = written
     return started
 
 
@@ -743,28 +746,49 @@ def _read_servers(
     match mcpservers.read(HostName(market.origin), data):
         case mcpservers.NoServers() as none:
             return none
+        case mcpservers.Read() as found if market.origin == HostName.CLAUDE.value:
+            return _beside_manifest(plugin, payload, path, found)
         case mcpservers.Read() as found:
-            why = "Claude starts the server with this name that plugin.json states"
-            return mcpservers.without(found, _stated_in_manifest(plugin, payload), why)
+            return found
 
 
-def _stated_in_manifest(plugin: Plugin, payload: ServedPayload) -> frozenset[str]:
-    """The servers of a Claude manifest that the IR keeps as it was."""
-    match plugin.extensions.get("claude"):
-        case {"manifest": {"mcpServers": value}}:
-            stored = {path: file.data for path, file in payload.files.items()}
-            return mcpservers.claude_names(value, stored)
-        case _:
-            return frozenset()
+def _beside_manifest(
+    plugin: Plugin, payload: ServedPayload, path: str, found: mcpservers.Read
+) -> mcpservers.Read:
+    """The servers of `.mcp.json` that the manifest of Claude does not replace."""
+    if path != CLAUDE_MCP:
+        return found
+    files: dict[str, bytes | None] = {
+        other: data for other, data in payload.hooks.servers.items() if other != path
+    }
+    inline: set[str] = set()
+    manifest = section(plugin.extensions, HostName.CLAUDE.value, "manifest") or {}
+    stated = manifest.get("mcpServers")
+    for item in stated if isinstance(stated, list) else [stated]:
+        match item:
+            case dict():
+                inline |= item.keys()
+            case str() if (named := item.removeprefix("./")) != path:
+                file = payload.files.get(named)
+                files[named] = None if file is None else file.data
+            case str() | list() | None | bool() | int() | float():
+                pass
+    return mcpservers.replaced(found, files, inline)
 
 
 def _note_server_loss(
-    build: Builder, plugin: Plugin, path: str, loss: mcpservers.Left | mcpservers.Lost
+    build: Builder,
+    plugin: Plugin,
+    path: str,
+    loss: mcpservers.Left | mcpservers.Lost | mcpservers.Replaced,
 ) -> None:
     match loss:
         case mcpservers.Left(subject=subject, detail=detail):
             pass
-        case mcpservers.Lost(subject=subject, detail=why):
+        case (
+            mcpservers.Lost(subject=subject, detail=why)
+            | mcpservers.Replaced(subject=subject, detail=why)
+        ):
             detail = f"Pi does not get this server: {why}"
     build.note(plugin.name, Code.DROPPED, path + subject, detail)
 

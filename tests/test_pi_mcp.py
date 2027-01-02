@@ -18,12 +18,13 @@ from xchg.hosts.pientry import ServersOf, Written
 from xchg.ir import Mcp
 from xchg.jsonvalue import Rejected, dumps
 from xchg.mcpservers import Read, encode, read
-from xchg.paths import File
+from xchg.paths import File, Memory
 from xchg.piextension import PiExtension
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from xchg.ir import Marketplace
     from xchg.jsonvalue import Json, JsonObject
 
 CASES = ROOT / "conformance/cases"
@@ -188,3 +189,81 @@ def test_an_executable_mcp_file_loses_the_bit_with_a_finding(tmp_path: Path) -> 
     projection = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
     assert projection.files[".pi/tools/a/.mcp.json"].mode == 0o644
     assert Code.REWRITTEN in {f.code for f in projection.findings if f.subject == ".mcp.json"}
+
+
+def codex_market(root: Path, manifest: JsonObject, files: dict[str, JsonObject]) -> Marketplace:
+    """A Codex plugin with MCP files, each named by what comes before `.json`."""
+    source: JsonObject = {"source": "local", "path": "./a"}
+    market: JsonObject = {"name": "m", "plugins": [{"name": "a", "source": source}]}
+    documents: dict[str, JsonObject] = {
+        ".agents/plugins/marketplace.json": market,
+        "a/.codex-plugin/plugin.json": {"name": "a", **manifest},
+        **{f"a/{name}.json": {"mcpServers": servers} for name, servers in files.items()},
+    }
+    for path, document in documents.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        _ = (root / path).write_bytes(dumps(document))
+    return HOSTS["codex"].ingest(root)
+
+
+@pytest.mark.parametrize(
+    "server", [{**RUN, "enabled": False}, {**RUN, "cwd": "/"}], ids=["off", "outside"]
+)
+@pytest.mark.parametrize("target", ["claude", "codex"])
+def test_a_server_that_pi_does_not_get_starts_on_no_later_host(
+    server: JsonObject, target: str, tmp_path: Path
+) -> None:
+    """Claude passes over `enabled` and `cwd`, so the file of the origin would start it there."""
+    market = codex_market(tmp_path, {}, {".mcp": {"off": server}})
+    package = Memory(HOSTS["pi"].project(market, tmp_path).files)
+    found = HOSTS[target].project(HOSTS["pi"].ingest(package), package)
+    (path,) = (path for path in found.files if path.endswith("/.mcp.json"))
+    assert json.loads(found.files[path].data) == {"mcpServers": {}}
+
+
+def test_an_mcp_file_that_codex_does_not_start_reaches_no_claude(tmp_path: Path) -> None:
+    files: dict[str, JsonObject] = {".mcp": {"stored": RUN}, "servers": {"named": RUN}}
+    market = codex_market(tmp_path, {"mcpServers": "./servers.json"}, files)
+    package = Memory(HOSTS["pi"].project(market, tmp_path).files)
+    with pytest.raises(Rejected) as outcome:
+        _ = HOSTS["claude"].project(HOSTS["pi"].ingest(package), package)
+    assert outcome.value.code == "STORED_SERVERS"
+
+
+def test_the_manifest_of_claude_says_nothing_of_a_codex_server(tmp_path: Path) -> None:
+    market = codex_market(tmp_path, {}, {".mcp": {"x": RUN}})
+    (plugin,) = market.plugins
+    extensions: JsonObject = {
+        **plugin.extensions,
+        "claude": {"manifest": {"mcpServers": {"x": RUN}}},
+    }
+    market = replace(market, plugins=(replace(plugin, extensions=extensions),))
+    found = HOSTS["pi"].project(market, tmp_path)
+    assert list(json.loads(found.files[".pi/tools/a/.mcp.json"].data)["mcpServers"]) == ["x"]
+
+
+def test_both_mcp_files_of_a_claude_plugin_start(tmp_path: Path) -> None:
+    root = claude_market(tmp_path, ("a", {"x": RUN, "y": RUN}))
+    manifest: JsonObject = {"name": "a", "mcpServers": "./more.json"}
+    _ = (root / "a/.claude-plugin/plugin.json").write_bytes(dumps(manifest))
+    _ = (root / "a/more.json").write_bytes(dumps({"mcpServers": {"x": RUN, "z": RUN}}))
+    found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
+    names = {
+        name: list(json.loads(found.files[f".pi/tools/a/{name}"].data)["mcpServers"])
+        for name in (".mcp.json", "more.json")
+    }
+    assert names == {".mcp.json": ["y"], "more.json": ["x", "z"]}
+    assert [f.subject for f in found.findings if f.code is Code.DROPPED and f.plugin] == [
+        ".mcp.json:x"
+    ]
+
+
+def test_a_named_file_that_claude_owns_puts_the_servers_in_doubt(tmp_path: Path) -> None:
+    root = claude_market(tmp_path, ("a", {"x": RUN}))
+    path = "./.claude-plugin/servers.json"
+    manifest: JsonObject = {"name": "a", "mcpServers": [path]}
+    _ = (root / "a/.claude-plugin/plugin.json").write_bytes(dumps(manifest))
+    _ = (root / "a/.claude-plugin/servers.json").write_bytes(dumps({"x": RUN}))
+    found = HOSTS["pi"].project(HOSTS["claude"].ingest(root), root)
+    (lost,) = (f for f in found.findings if f.subject == ".mcp.json:x")
+    assert "cannot read" in lost.detail

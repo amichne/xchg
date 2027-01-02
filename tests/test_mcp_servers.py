@@ -8,7 +8,19 @@ import pytest
 
 from xchg.discovery import HostName
 from xchg.jsonvalue import dumps, load
-from xchg.mcpservers import Left, Lost, NoServers, Read, claude_names, distinct, encode, read, write
+from xchg.mcpservers import (
+    Left,
+    Lost,
+    NoServers,
+    Read,
+    Replaced,
+    distinct,
+    encode,
+    read,
+    replaced,
+    states_none,
+    write,
+)
 from xchg.piextension import Http, Inside, PluginRoot, Stdio, Unstated
 
 if TYPE_CHECKING:
@@ -164,8 +176,10 @@ def test_codex_sends_only_its_own_field_of_headers() -> None:
 CODEX_LOST: list[tuple[JsonObject, str]] = [
     ({**RUN, "enabled": False}, "does not start"),
     ({**RUN, "enabled": "no"}, "enabled"),
-    ({**RUN, "cwd": "/srv"}, "outside the plugin"),
-    ({**RUN, "cwd": "/"}, "outside the plugin"),
+    ({**RUN, "cwd": "/srv"}, "no directory of the plugin"),
+    ({**RUN, "cwd": "/"}, "no directory of the plugin"),
+    ({**RUN, "cwd": "~"}, "no directory of the plugin"),
+    ({**RUN, "cwd": "~/x"}, "no directory of the plugin"),
     ({**RUN, "cwd": "../"}, "UNSAFE_PATH"),
     ({**RUN, "cwd": "../x"}, "UNSAFE_PATH"),
     ({**RUN, "cwd": 1}, "cwd"),
@@ -264,7 +278,7 @@ def test_a_lost_server_of_another_file_takes_its_name_too() -> None:
 
 
 SERVERS: JsonObject = {
-    "plain": {"command": "index", "args": ["$PLUGIN_ROOT", "$HOME"], "env": {"A": "!x"}},
+    "plain": {"command": "index", "args": ["$PLUGIN_ROOTS", "$HOME"], "env": {"A": "!x"}},
     "rooted": {"command": "${PLUGIN_ROOT}/bin/x", "args": [], "env": {"A": "${PLUGIN_ROOT}"}},
     "inside": {"command": "./x", "args": [], "env": {}, "cwd": "${PLUGIN_ROOT}/bin"},
     "at-root": {"command": "./x", "args": [], "env": {}, "cwd": "${PLUGIN_ROOT}"},
@@ -320,8 +334,56 @@ def test_a_host_reads_back_the_servers_that_are_written_for_it(
     assert read(host, written.data) == Read(kept, ())
 
 
-def test_the_names_that_a_claude_manifest_states() -> None:
-    files = {"a.json": dumps({"mcpServers": {"x": RUN}}), "b.json": dumps({"y": RUN}), "c": b"{"}
-    assert claude_names({"z": RUN}, files) == {"z"}
-    assert claude_names(["./a.json", "b.json", "c", "absent", {"z": RUN}], files) == {"x", "y", "z"}
-    assert claude_names(None, files) == frozenset()
+@pytest.mark.parametrize(
+    ("name", "claude", "codex"),
+    [
+        ("PLUGIN_ROOT", False, False),
+        ("XCHG_PLUGIN_ROOT", False, False),
+        ("CLAUDE_PLUGIN_ROOT", True, False),
+        ("CLAUDE_PROJECT_DIR", True, False),
+        ("PATH", True, True),
+    ],
+)
+def test_a_server_that_needs_a_variable_of_pi_is_lost(
+    name: str, *, claude: bool, codex: bool
+) -> None:
+    server: JsonObject = {"command": "sh", "args": ["-c", f"exec ${name}/x"], "env": {}}
+    found = read(HostName.PI, dumps({"index": server}))
+    assert isinstance(found, Read)
+    assert (write(HostName.CLAUDE, found.servers).losses == ()) is claude
+    assert (write(HostName.CODEX, found.servers).losses == ()) is codex
+
+
+def test_a_source_of_the_claude_manifest_replaces_a_server() -> None:
+    """A server that was lost already does not take the name from the one that Claude starts."""
+    variable: JsonObject = {"command": "x", "env": {"A": "${TOKEN}"}}
+    default = read(CLAUDE, dumps({"a": RUN, "b": RUN, "c": RUN, "d": variable}))
+    named = dumps({"mcpServers": {"b": RUN, "d": RUN}})
+    other = read(CLAUDE, named)
+    assert isinstance(default, Read)
+    assert isinstance(other, Read)
+    left = replaced(default, {"n.json": named}, {"c"})
+    assert [server.name.text for server in left.servers] == ["a"]
+    assert {loss.subject for loss in left.losses if isinstance(loss, Replaced)} == {
+        ":b",
+        ":c",
+        ":d",
+    }
+    both = distinct({".mcp.json": left, "n.json": other})
+    assert both == {".mcp.json": left, "n.json": other}
+
+
+@pytest.mark.parametrize("data", [None, b"{", b'{"x": {}, "x": {}}', b"[]"])
+def test_a_source_that_xchg_cannot_read_puts_every_server_in_doubt(data: bytes | None) -> None:
+    default = read_one(CLAUDE, RUN)
+    left = replaced(default, {"n.json": data}, ())
+    assert left.servers == ()
+    assert [type(loss) for loss in left.losses] == [Lost]
+
+
+@pytest.mark.parametrize(
+    ("data", "none"),
+    [(b"{}", True), (b'{"mcpServers": {}}', True), (dumps({"x": RUN}), False), (b"{", False)],
+)
+def test_a_file_without_a_server_starts_none(data: bytes, *, none: bool) -> None:
+    assert states_none(data) is none

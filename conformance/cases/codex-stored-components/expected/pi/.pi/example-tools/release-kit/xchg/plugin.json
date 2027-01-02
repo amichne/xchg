@@ -20,5 +20,19 @@
       }
     }
   ],
-  "mcp": []
+  "mcp": [
+    {
+      "name": "mcp",
+      "source": ".mcp.json",
+      "servers": [
+        {
+          "type": "STDIO",
+          "name": "tracker",
+          "command": "tracker",
+          "args": [],
+          "env": {}
+        }
+      ]
+    }
+  ]
 }

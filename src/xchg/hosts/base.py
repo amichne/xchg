@@ -1095,17 +1095,16 @@ class Builder:
     def _refuse_stored_servers(
         self, plugin: Plugin, written: Mapping[str, File], named: Named
     ) -> None:
-        """Codex starts the default MCP file unless its manifest replaces it, so it is then off."""
-        if self.market.origin != HostName.CODEX.value:
+        """Codex starts the default MCP file unless its manifest replaces it, and Pi never does."""
+        if self.market.origin not in {HostName.CODEX.value, HostName.PI.value}:
             return
         own = {mcp.path for mcp in plugin.of(Mcp)}
         for path in found(written, self.target.name, Kind.MCP, named):
-            if path not in own:
+            if path not in own and not mcpservers.states_none(written[path].data):
                 raise Rejected(
                     "STORED_SERVERS",
                     f"{plugin.name}: {self.target.name} starts the MCP servers of {path} by "
-                    "default, but Codex does not start them, because the manifest of the plugin "
-                    "states other ones",
+                    f"default, but {self.market.origin} does not start them for this plugin",
                 )
 
     def _written(self, plugin: Plugin, stored: Iterable[str]) -> dict[str, File]:
@@ -1908,6 +1907,8 @@ class Builder:
             case AuthoredHooks(sources=sources) | ServedHooks(sources=sources):
                 translated = {source.path for source in sources}
                 servers = [mcp for mcp in plugin.of(Mcp) if mcp.path not in translated]
+                if isinstance(hooks, ServedHooks):  # the host module reports a directory
+                    servers = [mcp for mcp in servers if mcp.path in hooks.servers]
                 self._rebase(
                     plugin, origin, self._unwritten(plugin, origin, servers, result), result
                 )
@@ -1955,7 +1956,7 @@ class Builder:
             detail = f"{host} does not get this server: {loss.detail}"
             self.note(plugin.name, Code.DROPPED, mcp.path + loss.subject, detail)
         result[mcp.path] = File(written.data, 0o644)
-        if written.data != file.data:
+        if written.data != file.data or file.mode & EXECUTABLE:
             reason = f"Written with the fields and the root variable that {host} reads"
             self.note(plugin.name, Code.REWRITTEN, mcp.path, reason)
         return True
