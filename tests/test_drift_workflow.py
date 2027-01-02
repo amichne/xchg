@@ -108,6 +108,13 @@ def test_one_job_can_write_and_it_starts_no_host() -> None:
     assert not any("bin/live" in text(each.get("run", "-"), "run") for each in steps("publish"))
 
 
+def test_each_job_has_a_runner_whose_sandbox_the_probe_knows() -> None:
+    """The probe reads the refusal of Docker, and the Docker of ubuntu-24.04 gives no reason."""
+    assert {name: job["runs-on"] for name, job in JOBS.items()} == dict.fromkeys(
+        JOBS, "ubuntu-26.04"
+    )
+
+
 def test_each_action_is_one_commit() -> None:
     used = [name for name, _ in every("uses")]
     assert used

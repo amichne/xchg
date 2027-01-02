@@ -201,7 +201,7 @@ that kind's type, in `Ir.pkl` and in `ir.py`. `SKILL` has two: `invocation` and 
 `AGENT` has five: `description`, `tools`, `model`, `skills`, and `apps`. A document that omits one, or that
 gives one to another kind, does not decode. Schema version 2 introduced the facts of a skill,
 version 3 the skills of an agent, version 4 its description, tools, and model, version 5 its
-`apps`, and version 6 the kind `HOOK_BINDINGS`. Documents of an earlier version are rejected, because a reader cannot know what they
+`apps`, version 6 the kind `HOOK_BINDINGS`, and version 7 the `presentation` of a plugin. Documents of an earlier version are rejected, because a reader cannot know what they
 left out.
 
 **Hooks as a file or as bindings.** Two kinds hold hooks. `HOOKS` is a file in the form of the
@@ -1479,7 +1479,7 @@ would uncover nothing.
 
 ### Hooks of a Claude manifest
 
-`installs` in `src/xchg/claudehooks.py` says with which `hooks` in `plugin.json` Claude installs the plugin.
+`refused` in `src/xchg/claudehooks.py` says with which `hooks` Claude does not install the plugin.
 This was measured on 2027-01-02 with Claude Code 2.1.358 through `bin/live`. Each plugin had a
 `hooks/hooks.json` for four events, and the session ran the fake model:
 
@@ -1488,11 +1488,29 @@ This was measured on 2027-01-02 with Claude Code 2.1.358 through `bin/live`. Eac
 | absent, `{}`, `[]`, or `[{}]` | Runs the default file |
 | an object with hooks, `"./extra.json"`, or a list with one of these | Runs the default file and the other hooks. A file that a list names twice runs once |
 | `"./gone.json"` without such a file, a file that is not JSON, an object with an unknown event or a value that is no list | Runs the default file |
-| `null`, a number, a boolean, `""`, `"extra.json"`, `"./notes.txt"`, or a list with such an item or with a list | Refuses to install the plugin: `has an invalid manifest file`, `Validation errors: hooks` |
+| `null`, a number, a boolean, `""`, `"extra.json"`, a path that does not end in `.json` as written here, or a list with such an item or with a list | Refuses to install the plugin: `has an invalid manifest file`, `Validation errors: hooks` |
 
-No hook of a refused plugin runs. So an ingest rejects the values of the last row with `UNSUPPORTED_HOOKS`.
-When an IR by hand keeps such a value, a projection to Pi rejects with `INVALID_EXTENSION`, and so does one of
-hook bindings to any host.
+In the catalog entry Claude refuses the same values: `This plugin's marketplace entry is invalid`. It was run
+there with most of them, with and without a `plugin.json`. The items of a list were run only beside one, except `[5]`. There Claude also reads the shape of inline hooks, alone and in a list. These
+ran beside a `plugin.json`:
+
+| Inline hooks in the entry | Claude Code 2.1.358 |
+| --- | --- |
+| `{"Stop": 5}`, `{"Stop": null}`, `{"Stop": [5]}`, `{"Stop": [{}]}`, `{"Stop": [{"hooks": [{}]}]}`, `[{"Stop": 5}]`, `{"hooks": {"Stop": [...]}}` | Refuses to install the plugin |
+| An event that Claude does not know, or a hook with the `type` `other` | Refuses to install the plugin. xchg accepts one with a list of well-formed groups, because it does not know each event and type of Claude |
+| `{}`, `[]`, `[{}]`, `{"Stop": []}`, `[{"Stop": [...]}]`, `"./extra.json"`, `["./extra.json"]` | Installs the plugin. What runs is in [Hooks of a Claude entry](#hooks-of-a-claude-entry) |
+
+No hook of a refused plugin runs. So for a plugin whose files are in the marketplace, an ingest rejects what
+Claude refuses with `UNSUPPORTED_HOOKS`, and so does a projection to Claude that would write it, as for a hook
+file of Codex at `hooks/guard`. The cases `claude-entry-hooks-path-without-json`
+and `codex-hook-file-without-json` have one each. When an IR by
+hand from Claude keeps such a value, or has a hook component whose path does not end in `.json`, a projection to
+any host rejects with `INVALID_EXTENSION`.
+
+xchg rejects some values with which Claude installs the plugin. They are about a single path in
+`plugin.json`, which an ingest gives as a component. A path that leaves the plugin is `UNSAFE_PATH`. Without the
+named file a projection rejects with `MISSING_COMPONENT`, and a file that is not JSON rejects when a projection
+or `check` reads it. A list stays as it is.
 
 ### Default places of hook files
 
@@ -1730,6 +1748,67 @@ tree for a fact that its host cannot express, and `UNSUPPORTED` reports the loss
 | MODEL_ONLY | true | true | no file | CONFLICTING_POLICY | CONFLICTING_POLICY |
 | MODEL_ONLY | true | true | allows | CONFLICTING_POLICY | CONFLICTING_POLICY |
 | MODEL_ONLY | true | true | forbids | CONFLICTING_POLICY | CONFLICTING_POLICY |
+
+### A catalog for bundles on a branch
+
+`project --to claude` with `--bundles-url` and `--bundles-ref` writes the catalog and its lock, and no
+bundle. `bundles.py` first makes the whole projection, so the findings are the same and each entry has the
+same keys. It then replaces the place of each bundle with a `git-subdir` source that has the URL, the ref, and
+the same directory. A plugin that has a remote source already keeps it. `conformance/bundles/` holds the cases:
+`case.json` names a case of `conformance/cases/`, the URL, and the ref.
+
+The place of the bundles is an option and no value of the IR, because it says where one run publishes its
+output, and the IR says what the plugins are. Only Claude has the option. Every other target rejects with
+`UNSUPPORTED_SOURCE`. Without one of the two options, xchg rejects with `MISSING_OPTION`.
+
+No run of `bin/live` installs a plugin from a `git-subdir` source, because a live case has no network. That
+Claude takes the four keys `source`, `url`, `path`, and `ref` comes from
+<https://code.claude.com/docs/en/plugins/marketplace-reference>, read on 2027-01-02. It is unverified here.
+With `--host-version`, xchg judges the catalog alone, and not the hooks and agents of the bundles.
+
+### How a plugin looks in a list
+
+`presentation` of a plugin holds six optional values. It is absent when the plugin states none. No value
+changes what a host loads or runs. The website is not among them, because `homepage` of the plugin is that link.
+
+| `presentation` | Codex | Claude | Copilot | Amp, Pi |
+| --- | --- | --- | --- | --- |
+| `displayName` | `interface.displayName` of the manifest | `displayName` of the manifest | `DROPPED` | `DROPPED` |
+| `category` | `category` of the entry and `interface.category` | `category` of the entry | `category` of the entry | `DROPPED` |
+| `brandColor` | `interface.brandColor` | `DROPPED` | `DROPPED` | `DROPPED` |
+| `defaultPrompts` | `interface.defaultPrompt` | `DROPPED` | `DROPPED` | `DROPPED` |
+| `privacyPolicy` | `interface.privacyPolicyURL` | `DROPPED` | `DROPPED` | `DROPPED` |
+| `termsOfService` | `interface.termsOfServiceURL` | `DROPPED` | `DROPPED` | `DROPPED` |
+
+For Codex, xchg still derives each other key of an `interface` from the shared metadata, and the display
+name and the category too when the plugin does not state them. A `DERIVED` finding says so.
+
+An ingest takes a value into `presentation` only when a projection to the same host gives the same value
+back. Every other value stays in the extension of its host:
+
+- a Codex category that the entry and the `interface` do not both state, with one text;
+- a Codex color that is not `#` and six hexadecimal digits, and a `defaultPrompt` that is one string, or a
+  list of no prompt or of more than three;
+- each other key of an `interface`, such as `logo` or `capabilities`;
+- the `displayName` of a Claude manifest when the entry has one too. Claude shows the one of the entry, so
+  that one is in `presentation`, and another host has a `DROPPED` finding when the two differ.
+
+When a kept value of an extension contradicts the `presentation`, a `DROPPED` finding names the value that the
+output loses, or the one of the `presentation` that the host does not show. A kept value of a catalog entry wins, as it does on the host. Else `presentation` wins.
+
+A `REMOTE` plugin has no `presentation`, because xchg writes it as its host states it. Its category or name
+stays in the extension of that host.
+
+These results come from runs on 2027-01-02, without an account:
+
+| Host | Result |
+| --- | --- |
+| Codex CLI 0.180.0, `plugin/list` and `plugin/read` of its app server | It returns each value of the table. The `category` of the entry wins over the one of the `interface`, and one of the two is enough. A `defaultPrompt` that is one string is a list of one. Of four prompts it returns the first three, and a prompt of 129 characters whole. It returns the color `green` and a link with `ftp://` without a check. |
+| Claude Code 2.1.358, `plugin details` and `plugin validate` | It shows `displayName`, and the one of the entry wins. For `category` in `plugin.json`, `validate` says that Claude ignores it at load time and that it belongs in the entry. No view of the run showed the category of an entry. |
+| Copilot CLI 1.0.129, `plugin marketplace browse`, `plugin list`, and the `/plugin` view | It refuses a marketplace whose entry has a `category` that is not a string. No view showed a category. It ignores `displayName` in the entry and in the manifest. |
+
+No run covers Amp and Pi. That neither has a place for these values comes from the files that xchg writes for
+them. So on Claude and Copilot the category is a value that the host accepts, and no claim that a user sees it.
 
 ## Hook bindings
 
@@ -2372,7 +2451,7 @@ one evidence, and an assumption is none. So a new side needs evidence before the
 | Claude | `ALLOWS` | `Documentation`: its [hook reference](https://code.claude.com/docs/en/hooks), read on 2027-01-01; `Measured`: `claude-failed-tool-hook` |
 | Codex | `ALLOWS` | `Measured`: `codex-failed-tool-hook` |
 | Copilot | `BLOCKS_UNLESS_TIMED_OUT`: the call runs when the hook runs out of time | `Measured`: `copilot-failed-tool-hook` and `copilot-failed-tool-hook-snake-case` |
-| Pi | `BLOCKS` | `Specified`: the contract for the extension in "Hooks without a hook file" |
+| Pi | `BLOCKS` | `Specified`: the contract for the extension in "Hooks without a hook file"; `Measured`: `pi-failed-tool-hook` |
 
 A test reads the `tool-hook.json` of each named case. The case must be for the host of the row, and have
 the ways to fail that the row names. Each result that it expects must agree with the row: `TOOL_RAN`
@@ -2553,7 +2632,7 @@ a path. The page about the plugin manifest of each vendor is the evidence:
 
 Claude and Codex want each path to start with `./`. A path without it still keeps its file, and the
 manifest gets the value as the IR spells it. For [bindings](#bindings-in-a-projection) from Claude such a
-path in `hooks` rejects, because no run shows that Claude loads it. In `hooks` of Codex such a path
+path in `hooks` rejects, because Claude [refuses the plugin](#hooks-of-a-claude-manifest). In `hooks` of Codex such a path
 rejects, because Codex 0.180.0 ignores it. No page that was read states these fields for Amp and Pi, and
 no projection to them asks for the fields.
 
@@ -2683,6 +2762,7 @@ projection to any host. The code is the one of a projection to the origin:
 
 | Origin | Rejects | Code |
 | --- | --- | --- |
+| Claude | The `hooks` value of the manifest or of the entry is one that [Claude refuses](#hooks-of-a-claude-manifest), or the path of a hook component does not end in `.json` | `INVALID_EXTENSION` |
 | Claude | The catalog entry is the manifest, and its inline hooks replace every hook file, or the path of a hook component is not `hooks/hooks.json` | `INVALID_EXTENSION` |
 | Claude, Copilot | The plugin stores a hook file at a place that the origin loads by itself, and no component stands for it | `STORED_HOOKS` |
 | Claude, Codex, Copilot | The kept `hooks` value of the manifest loads other files than the hook components say | `INVALID_EXTENSION` |
@@ -2701,8 +2781,8 @@ Claude and Codex a path without `./`. Copilot takes both spellings. Claude also 
 beside each value [with which it installs the plugin](#hooks-of-a-claude-manifest), so the value need not name
 that one. An Agent Plugins manifest of Copilot has no `hooks` field, so a value there says nothing.
 
-Claude refuses a plugin whose manifest names a hook path without `./`, so the ingest and the admission of
-bindings both reject it.
+Claude refuses a plugin whose manifest names a hook path without `./`, so an ingest and
+each projection reject it.
 
 The rule asks about the path of each component. So a Claude plugin without a `plugin.json` cannot have
 two of them, although a projection to Claude merges several into the one file that it loads.
@@ -2717,18 +2797,20 @@ Pi has no hook file and no manifest value about hooks, so its only rule is the o
 For the target Claude the rule about the catalog entry holds too.
 
 A plugin without bindings has these rules, also for every target: the one of the kept `hooks` value, the
-one of the mark of the default place, and the one of a stored file that the origin loads by itself.
+one of the mark of the default place, and the one of a stored file that the origin loads by itself. From
+Claude, the one about a value that Claude refuses and the one about the end of each path hold too.
 Without the first one, a file that the value names and no component has would lose its hooks when xchg
 writes another value, and a component that the value does not name would run on the target and not on
 the origin. Without the last one, a target that does not load the stored file would lose its hooks with
 no finding. The first rule has one exception. Claude's ingest models no list and no inline hooks, and
-keeps them beside the component at `hooks/hooks.json`. Claude loads that file whatever the value is. So
+keeps them beside the component at `hooks/hooks.json`. Claude loads that file with each such value that it accepts. So
 the value comes back as it was, and another target reports it as `DROPPED`.
 
 These rules do not find every `HOOKS` component or stored file that an IR by hand can state wrongly. Each
 of these still projects to hosts other than the origin:
 
-- A component at a place that the origin does not load, without a kept value.
+- A component at a place that the origin does not load, without a kept value. From Claude its path ends in
+  `.json`.
 - A component at `hooks/hooks.json` of a plugin without a `plugin.json`, whose catalog entry has inline
   hooks. Claude runs only the inline ones. The projection to Claude reports the file as
   `REFERENCE_ONLY`, and Codex and Copilot get its hooks.
@@ -2863,7 +2945,7 @@ Codex trees of `copilot-basic` have no hook file, because neither host can hold 
 
 | Host | Entries | Bindings | Unmodeled |
 | --- | --- | --- | --- |
-| Claude | 85 | 76 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 3 |
+| Claude | 86 | 77 | `EXTRA_FIELD` 3, `ROOT_VARIABLE` 2, `SEVERAL_COMMANDS` 1, `UNKNOWN_EVENT` 3 |
 | Codex | 63 | 53 | `EXTRA_FIELD` 7, `SEVERAL_COMMANDS` 2, `UNKNOWN_EVENT` 1 |
 | Copilot | 43 | 41 | `POWERSHELL` 2 |
 
@@ -2888,6 +2970,7 @@ The files that reject are not in these totals.
 | `claude-edit-guard/input/plugins/guard-kit/hooks/hooks.json` | 3 | 3 | none |
 | `claude-entry-hooks/expected/claude/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-entry-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
+| `claude-entry-hooks-path-without-json/input/kit/hooks/hooks.json` | 1 | 1 | none |
 | `claude-hooks-to-pi/expected/claude/plugins/guard-kit/hooks/hooks.json` | 7 | 6 | `UNKNOWN_EVENT` 1 |
 | `claude-hooks-to-pi/input/plugins/guard-kit/hooks/hooks.json` | 7 | 6 | `UNKNOWN_EVENT` 1 |
 | `claude-stored-hooks/input/plugins/review-kit/hooks/hooks.json` | 1 | 1 | none |
@@ -3491,11 +3574,13 @@ a host:
 
 - Both comparisons hold for it. The case can name no difference, so Pi must run what the origin runs.
 - It gives no row. A file of `--report` does not have it, and `--host-version` answers `NO_DRIVER` for Pi.
-  So no check finds a change in the installed files of Pi between two runs.
+  So no check finds a change in the installed files of Pi, during a run or between two. Some packages that
+  Pi needs have version ranges, so two installs of one Pi version can hold different files.
 - `bin/live` installs the one package that holds every plugin with `pi install`, and starts
   `pi --offline -na --provider live --model live/fake-model -p`.
 - The extension gives each hook a process group of its own. So a hook can go on when `bin/live` kills a Pi that
-  took longer than its limit of 120 seconds. The hooks of the cases end at once.
+  took longer than its limit of 120 seconds. The hooks of the cases end at once, except a guard that
+  must run out of time, which waits for 10 minutes when nothing ends it.
 - Three cases have no run on Pi. `codex-own-file-beside-default` has no target, and in the two others a hook is
   dropped, which a case cannot state for Pi.
 
@@ -3711,12 +3796,16 @@ This is what a live run does not show:
 - a hook of a subagent: a camelCase payload of Copilot names no event, so its fields tell it, and no
   run has measured the fields of a subagent's stop;
 - Amp, which has no driver yet;
-- on Pi, a hook that blocks, a child of `pi-subagents`, and an instruction.
+- on Pi, a hook that blocks another tool than the shell, a child of `pi-subagents`, and an instruction.
 
 ### A hook that fails before a tool
 
 A directory of `conformance/live` with a `tool-hook.json` is a tool-hook case. It asks one host what
-becomes of a tool call when the hook before the tool fails. It has no target and no conversion. The
+becomes of a tool call when the hook before the tool fails. It has no target and no comparison. The input
+is a tree of that host. Only xchg writes hooks for Pi, so the case of Pi has `convertedFrom`: its input is a
+tree of that other host, and each run converts it. Its `TIMED_OUT` and `SIGNAL` commands log their run by
+themselves, because a conversion drops a command with the root variable before `&&`. A case with a command that the
+conversion drops rejects with `INVALID_CASE`. The
 scripted model calls the shell tool once, and the command makes a file in the work directory, so the
 harness sees whether the tool ran.
 
@@ -3725,7 +3814,7 @@ The hook file has two entries on the tool event. The first one, the witness, log
 
 - the control `TOOL_RUNS`: the guard exits with 0, and the tool must run;
 - the control `TOOL_IS_HELD`: the guard blocks the call in the form that the host documents, and the tool
-  must not run. On Claude and Codex that is exit code 2 with a reason on standard error, and on Copilot
+  must not run. On Claude, Codex, and Pi that is exit code 2 with a reason on standard error, and on Copilot
   the JSON `{"permissionDecision": "deny"}` with exit code 0. The run shows that Copilot obeys it. That
   GitHub documents it is unverified, because its site was out of reach;
 - `EXIT_1`: the guard logs its run, prints nothing, and exits with 1;
@@ -3744,13 +3833,16 @@ the host sent to the model: `TOOL_RAN`, `TOOL_HELD`, `HOOK_DID_NOT_RUN`, `TOOL_N
 `NO_DENIAL`. Only the first two are results. A session that stops, for example with `TIMED_OUT`, is none.
 
 An absent file alone does not show that a hook held the tool. `TOOL_HELD` also needs the text with which
-the host tells the model so. `denials_of` in `src/xchglive/toolhook.py` is the one table of these texts:
+the host tells the model so. `denial_of` in `src/xchglive/toolhook.py` is the one table of these texts:
 
 | Host | After the guard blocked the call | After the guard failed |
 | --- | --- | --- |
 | Claude | starts with `PreToolUse:Bash hook error: [` and has the reason of the guard | the same start; no run showed it |
 | Codex | starts with `Command blocked by PreToolUse hook: ` and has the reason of the guard | the same start; no run showed it |
 | Copilot | starts with `Denied by preToolUse hook: ` and has the reason of the guard | starts with `Denied by preToolUse hook from ` and has `(hook errored)` |
+| Pi | starts with the reason of the guard | starts with `Hook "` and has `" of plugin "gate" failed: ` with the cause, such as `it did not end within` after a timeout |
+
+The texts of Pi come from the extension of xchg, which puts nothing around the reason of a guard.
 
 Without the file and without this text, the session ends as `NO_DENIAL`: the host sent no result, or a
 result that says something else, such as an error of the tool.
@@ -3764,15 +3856,17 @@ and another version can do something else:
 | Codex | 0.180.0 | `PreToolUse` | the tool ran | the tool ran | the tool ran | the tool ran |
 | Copilot | 1.0.129 | `preToolUse` | the tool did not run | the tool did not run | **the tool ran** | the tool did not run |
 | Copilot | 1.0.129 | `PreToolUse` | the tool did not run | the tool did not run | **the tool ran** | the tool did not run |
+| Pi | 1.12.0 | `tool_call`, as `PreToolUse` | the tool did not run | the tool did not run | the tool did not run | the tool did not run |
 
 Copilot told the model `Denied by preToolUse hook from "gate@live" (hook errored)` in each of these runs in which the tool
 did not run. In each other one the host sent the plain result of the tool, without a word about the hook.
+On Pi the model got `Hook "hooks" of plugin "gate" failed: ` and the cause, such as `it ended with the exit code 1`.
 
 A second run on 2027-01-02 used a timeout of 20 seconds in place of 5. Each session with `TIMED_OUT` then took
-about 15 seconds longer on each host, so the stated timeout is what ended the wait.
+about 15 seconds longer on each of Claude, Codex, and Copilot, so the stated timeout is what ended the wait.
 
-So a guard that runs out of time protects nothing on any of the three hosts. On Copilot the tool runs after the timeout,
-although every other measured failure holds it.
+So a guard that runs out of time protects nothing on Claude, Codex, and Copilot. On Copilot the tool runs after the
+timeout, although every other measured failure holds it. On Pi each of the four failures holds it.
 
 These runs give evidence only for the four ways in the table. The rows of
 [What a failed hook does](#what-a-failed-hook-does) that build on them name that scope as `Measured`.

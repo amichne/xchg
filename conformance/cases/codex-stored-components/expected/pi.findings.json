@@ -8,19 +8,19 @@
   {
     "plugin": "release-kit",
     "code": "DROPPED",
-    "subject": "codex.entry.category",
-    "detail": "No pi field holds this codex value"
-  },
-  {
-    "plugin": "release-kit",
-    "code": "DROPPED",
     "subject": "codex.entry.policy",
     "detail": "No pi field holds this codex value"
   },
   {
     "plugin": "release-kit",
     "code": "DROPPED",
-    "subject": "codex.manifest.interface",
-    "detail": "No pi field holds this codex value"
+    "subject": "presentation.category",
+    "detail": "No pi field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.displayName",
+    "detail": "No pi field holds this value"
   }
 ]

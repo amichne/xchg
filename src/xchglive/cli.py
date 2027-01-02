@@ -206,13 +206,15 @@ def _run_tool_hook_case(
     case: ToolHookCase, release: Release, setup: Setup, results: Results
 ) -> None:
     """Run both controls, then each failure kind twice. Without both controls nothing else runs."""
-    print(f"{case.name} on {case.host} {release.pin.version}", flush=True)
+    print(f"{case.name} on {case.input.host} {release.pin.version}", flush=True)
 
     def observe(role: Control | FailureKind, command: str) -> ToolOutcome:
         with tempfile.TemporaryDirectory(dir=setup.scratch, prefix="tree-") as folder:
             tree = Path(folder) / "market"
-            publish(tree_with(case.input.path, command), tree)
-            outcome = run_tool_hook(driver_of(case.host), release, setup, Directory(tree), role)
+            publish(tree_with(case.input, command), tree)
+            outcome = run_tool_hook(
+                driver_of(case.input.host), release, setup, Directory(tree), role
+            )
         results.tool_call(role, outcome)
         return outcome
 
@@ -222,13 +224,13 @@ def _run_tool_hook_case(
     )
     broken = [control for control in controls if isinstance(control, ControlFailed)]
     if broken:
-        results.failed(*(f"{case.host} {control}" for control in broken))
+        results.failed(*(f"{case.input.host} {control}" for control in broken))
         return
     for failure in case.failures:
         runs = (observe(failure.kind, failure.command), observe(failure.kind, failure.command))
         verdict = check_failure(failure, *runs)
         if not isinstance(verdict, AsExpected):
-            results.failed(f"{case.host} {verdict}")
+            results.failed(f"{case.input.host} {verdict}")
 
 
 def _compare(
@@ -292,11 +294,11 @@ def _cases(
         case Named(versions):
             there = {host for case in cases for host in _hosts_of(case)}
             for host in versions:
-                if host not in there | {case.host for case in tool_hooks}:
+                if host not in there | {case.input.host for case in tool_hooks}:
                     raise Rejected("NO_CASES", f"{root.path} holds no case with {host}")
             return (
                 tuple(case for case in cases if _hosts_of(case) & versions.keys()),
-                tuple(case for case in tool_hooks if case.host in versions),
+                tuple(case for case in tool_hooks if case.input.host in versions),
             )
 
 
@@ -414,7 +416,7 @@ def _run(args: argparse.Namespace, keep: Keep | None) -> int:
         for case in cases:
             _run_case(case, releases, setup, results)
         for case in tool_hooks:
-            _run_tool_hook_case(case, releases[case.host], setup, results)
+            _run_tool_hook_case(case, releases[case.input.host], setup, results)
     if keep is not None:
         # A host can write to its own files, and then nobody knows which ones ran.
         artifacts = _unchanged(before, _artifacts(reported))

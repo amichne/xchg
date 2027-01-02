@@ -327,3 +327,10 @@ def test_a_file_tool_that_made_no_file_is_no_observation(
     )
     script = f'[ "$1" = plugin ] && exit 0\n{make}exec "{sys.executable}" "{tmp_path}/ask.py"'
     assert isinstance(outcome(LiveHost.CLAUDE, script, tmp_path, session=FileWrite()), expected)
+
+
+def test_pi_runs_in_the_mode_that_reports_a_failed_answer() -> None:
+    """Pi exits with 0 after a failed last answer when a session names the JSON mode."""
+    session = driver_of(UnrecordedHost.PI).session("Say ok")
+    assert session[-2:] == ("-p", "Say ok")
+    assert "--mode" not in session

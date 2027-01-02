@@ -1,0 +1,26 @@
+{
+  "name": "release-kit",
+  "version": "1.0.0",
+  "description": "Draft the notes of a release.",
+  "homepage": "https://example.com/release-kit",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Release Notes",
+    "shortDescription": "Draft the notes of a release.",
+    "longDescription": "Draft the notes of a release.",
+    "developerName": "Example Maintainers",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "websiteURL": "https://example.com/release-kit",
+    "privacyPolicyURL": "https://example.com/privacy",
+    "termsOfServiceURL": "https://example.com/terms",
+    "brandColor": "#1F6FEB",
+    "defaultPrompt": [
+      "Draft the notes of this release.",
+      "List the changes that break a caller."
+    ]
+  }
+}

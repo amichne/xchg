@@ -18,6 +18,7 @@ from xchg.discovery import (
     component_at,
     copilot_agents,
     copilot_registers,
+    hook_places,
 )
 from xchg.hosts import HOSTS, amp
 from xchg.ir import Kind
@@ -204,3 +205,16 @@ def test_ingest_finds_exactly_what_the_function_names(
 
 def test_every_host_has_a_row() -> None:
     assert {host for host, *_ in FINDS} == set(HostName) == set(HOSTS)
+
+
+@pytest.mark.parametrize("host", HostName)
+def test_each_host_has_its_places_for_a_hook_file_that_nothing_names(host: HostName) -> None:
+    """Amp and Pi have none: neither loads a hook file for its place. An extension of Pi can run one."""
+    places = {
+        HostName.CLAUDE: {"hooks/hooks.json"},
+        HostName.CODEX: {"hooks/hooks.json"},
+        HostName.COPILOT: {"hooks/hooks.json", "hooks.json", "com.github.copilot/hooks/hooks.json"},
+        HostName.AMP: set[str](),
+        HostName.PI: set[str](),
+    }
+    assert {place.value for place in hook_places(host)} == places[host]

@@ -19,6 +19,7 @@ from xchg import (
     invocation,
     lock,
     preload,
+    presentation,
     skillfacts,
 )
 from xchg.agentfile import NoInstructions
@@ -141,11 +142,13 @@ from xchg.yamltext import Missing, Text, Unread
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Container, Iterable, Mapping, Sequence
+    from collections.abc import Set as AbstractSet
     from pathlib import Path
 
     from xchg.hooktranslate import HookSide, SourceHooks
     from xchg.layout import Layout
     from xchg.paths import Root
+    from xchg.presentation import Presentation
 
 
 @dataclass(frozen=True, slots=True)
@@ -677,6 +680,21 @@ class Builder:
         subject = f"{self.target.name}.manifest.skills"
         self.note(plugin.name, Code.REFERENCE_ONLY, subject, carried.detail())
         return SkillsScan(fixed, carried, kept=True)
+
+    def note_unshown(self, plugin: Plugin, held: AbstractSet[str]) -> None:
+        """Report each value of the presentation that the target has no place for."""
+        for key in without(shown(plugin), held):
+            detail = f"No {self.target.name} field holds this value"
+            self.note(plugin.name, Code.DROPPED, f"presentation.{key}", detail)
+
+    def put_category(self, plugin: Plugin, entry: JsonObject) -> None:
+        """State the category in a catalog entry. One that the entry already has stays."""
+        look = plugin.presentation
+        if look is None or look.category is None:
+            return
+        if entry.setdefault("category", look.category) != look.category:
+            detail = f"The kept {self.target.name} entry states another category"
+            self.note(plugin.name, Code.DROPPED, "presentation.category", detail)
 
     def held_entry(self, plugin: Plugin) -> JsonObject | None:
         """The extra keys of the plugin's own catalog entry, or None if the target had no entry.
@@ -1916,10 +1934,16 @@ def redundant_fields(plugin: Plugin) -> Redundant:
         result["author"] = person_json(plugin.author)
     if plugin.keywords:
         result["keywords"] = list(plugin.keywords)
+    result.update({key: value for key, value in shown(plugin).items() if key in LABELS})
     copilot = section(plugin.extensions, HostName.COPILOT, "manifest") or {}
     stated = _states_agents(plugin, copilot)
-    agents = (HostName.COPILOT.value, "manifest", COPILOT_AGENTS)
-    return Redundant(result, frozenset({agents}) if stated else frozenset())
+    same: set[_Field] = {(HostName.COPILOT.value, "manifest", COPILOT_AGENTS)} if stated else set()
+    in_interface = presentation.in_interface(plugin.presentation)
+    codex = section(plugin.extensions, HostName.CODEX, "manifest") or {}
+    interface = codex.get("interface")
+    if isinstance(interface, dict) and interface.items() <= in_interface.items():
+        same.add((HostName.CODEX.value, "manifest", "interface"))
+    return Redundant(result, frozenset(same))
 
 
 def _states_agents(plugin: Plugin, manifest: JsonObject) -> bool:
@@ -1989,6 +2013,8 @@ class Common:
     license: str | None = None
     keywords: tuple[str, ...] = ()
     consumed: frozenset[str] = frozenset()
+    presentation: Presentation | None = None
+    """Each host has other places for it, so `common` leaves it out and the host adds it."""
 
 
 def common(raw: JsonObject) -> Common:
@@ -2046,11 +2072,21 @@ def plugin_from(
         repository=shared.repository,
         license=shared.license,
         keywords=shared.keywords,
+        presentation=shared.presentation,
         components=distinct_paths(
             tuple(sorted(components, key=lambda c: (list(Kind).index(c.kind), c.path))), name
         ),
         extensions=extensions,
     )
+
+
+LABELS = frozenset({"displayName", "category"})
+"""The values of a presentation that Claude spells as the IR does. Copilot has the category."""
+
+
+def shown(plugin: Plugin) -> JsonObject:
+    """The stated values of the presentation, by the name of their field in the IR."""
+    return {} if plugin.presentation is None else presentation.encode(plugin.presentation)
 
 
 def manifest_fields(plugin: Plugin) -> JsonObject:
@@ -2264,8 +2300,8 @@ def admit_bindings(  # noqa: PLR0913
 ) -> None:
     """Refuse hooks that the origin would not load, with the manifest that the IR has for it.
 
-    A plugin without bindings has the rules for the kept value and for a stored file, and one with
-    bindings has every rule here.
+    A plugin without bindings has the rules for a kept value, for a stored file and for what Claude
+    does not install, and one with bindings has every rule here.
 
     Otherwise a target would run hooks that the origin never loads. So every projection asks the
     rules that the one to the origin has, and rejects with the same code. `named` says where the
@@ -2274,8 +2310,12 @@ def admit_bindings(  # noqa: PLR0913
     if not plugin.of(HookBindings):
         if origin is CODEX:
             codex_check_kept_hooks(plugin)
+        if origin is CLAUDE:
+            _claude_installs(plugin)
         _admit_kept(plugin, origin)
         _admit_stored(plugin, origin, files)
+        if origin is CLAUDE:
+            _claude_takes(plugin)
         return
     _admit_exact(plugin, origin, files)
     _admit_unread(marketplace, plugin, files)
@@ -2284,6 +2324,8 @@ def admit_bindings(  # noqa: PLR0913
         _claude_loads(plugin, paths if len(paths) == 1 else {CLAUDE_HOOKS})
     _admit_places(plugin, origin, _places(plugin, origin))
     _admit_places(plugin, target, named)
+    if origin is CLAUDE:
+        _claude_takes(plugin)
 
 
 def _admit_files(plugin: Plugin, origin: Convention, files: Mapping[str, File]) -> None:
@@ -2294,7 +2336,6 @@ def _admit_files(plugin: Plugin, origin: Convention, files: Mapping[str, File]) 
     """
     match origin.name:
         case HostName.CLAUDE:
-            _claude_installs(plugin)
             _claude_loads(plugin, sorted(hook_paths(plugin)))
             _claude_names(plugin)
             _admit_stored(plugin, origin, files)
@@ -2306,11 +2347,27 @@ def _admit_files(plugin: Plugin, origin: Convention, files: Mapping[str, File]) 
 
 def _claude_installs(plugin: Plugin) -> None:
     """Refuse a kept value with which Claude does not install the plugin, so runs no hook of it."""
-    if not claudehooks.installs(claude_manifest(plugin)):
+    entry = section(plugin.extensions, CLAUDE.name, "entry") or {}
+    refused = claudehooks.refused(claude_manifest(plugin), entry)
+    if refused is not None:
         raise Rejected(
             "INVALID_EXTENSION",
             f"{plugin.name}: claude installs no plugin with the value of "
-            "extensions.claude.manifest.hooks",
+            f"extensions.claude.{refused.value}.hooks",
+        )
+
+
+def _claude_takes(plugin: Plugin) -> None:
+    """Refuse the path of a hook file that no `hooks` value can name.
+
+    An ingest turns a path in `hooks` into a component, so the component stands for the value.
+    """
+    unnamed = sorted(path for path in hook_paths(plugin) if not claudehooks.names_file(path))
+    if unnamed:
+        raise Rejected(
+            "INVALID_EXTENSION",
+            f"{plugin.name}: claude installs no plugin that names the hook file {unnamed[0]}, "
+            "because its path does not end in .json",
         )
 
 

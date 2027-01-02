@@ -26,12 +26,6 @@
   {
     "plugin": "pair",
     "code": "DROPPED",
-    "subject": "copilot.entry.category",
-    "detail": "No amp field holds this copilot value"
-  },
-  {
-    "plugin": "pair",
-    "code": "DROPPED",
     "subject": "copilot.entry.strict",
     "detail": "No amp field holds this copilot value"
   },
@@ -39,12 +33,6 @@
     "plugin": "pair",
     "code": "DROPPED",
     "subject": "copilot.entry.tags",
-    "detail": "No amp field holds this copilot value"
-  },
-  {
-    "plugin": "pair",
-    "code": "DROPPED",
-    "subject": "copilot.manifest.category",
     "detail": "No amp field holds this copilot value"
   },
   {
@@ -70,6 +58,12 @@
     "code": "DROPPED",
     "subject": "license",
     "detail": "Amp bundles have no such field"
+  },
+  {
+    "plugin": "pair",
+    "code": "DROPPED",
+    "subject": "presentation.category",
+    "detail": "No amp field holds this value"
   },
   {
     "plugin": "pair",

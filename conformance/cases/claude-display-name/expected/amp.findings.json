@@ -1,0 +1,32 @@
+[
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "claude.marketplace.metadata",
+    "detail": "No amp field holds this claude value"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "description",
+    "detail": "Amp catalogs have no such field"
+  },
+  {
+    "plugin": "",
+    "code": "DROPPED",
+    "subject": "owner",
+    "detail": "Amp catalogs have no such field"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.category",
+    "detail": "No amp field holds this value"
+  },
+  {
+    "plugin": "release-kit",
+    "code": "DROPPED",
+    "subject": "presentation.displayName",
+    "detail": "No amp field holds this value"
+  }
+]

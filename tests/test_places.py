@@ -283,7 +283,10 @@ def test_a_tree_with_an_authored_directory_comes_back_byte_for_byte(
 def test_another_host_gets_the_same_plugin_in_its_conventional_directory(
     target: str, tmp_path: Path
 ) -> None:
-    """The authored directory reaches nothing in the output, and the IR differs only in it."""
+    """The authored directory reaches nothing in the output, and the IR differs only in it.
+
+    Copilot has no display name, so there the IR differs in that too.
+    """
     root = ROOT / "conformance/cases/codex-authored-directory/input"
     authored = HOSTS["codex"].ingest(root)
     [plugin] = authored.plugins
@@ -303,7 +306,10 @@ def test_another_host_gets_the_same_plugin_in_its_conventional_directory(
         )
         for each in (plugin, again)
     ]
-    assert bare[0] == bare[1]
+    look = bare[0].presentation
+    assert look is not None
+    held = look if target == "claude" else replace(look, display_name=None)
+    assert replace(bare[0], presentation=held) == bare[1]
     assert len(hook_components(again)) == 1
 
     _ = shutil.copytree(root / "agent-tools", tmp_path / ".agents/plugins/compass")

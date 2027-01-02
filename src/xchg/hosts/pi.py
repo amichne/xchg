@@ -436,6 +436,7 @@ class Pi:
         self, build: Builder, market: Marketplace, plugin: Plugin, root: Path
     ) -> Packaged | None:
         build.dropped(plugin.name, plugin.extensions, redundant_fields(plugin))
+        build.note_unshown(plugin, frozenset())
         if isinstance(plugin.source, RemoteSource):
             build.note(plugin.name, Code.OMITTED, "source", "Pi catalogs list only local packages")
             return None

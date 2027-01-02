@@ -14,19 +14,13 @@
   {
     "plugin": "review-kit",
     "code": "DROPPED",
-    "subject": "codex.entry.category",
-    "detail": "No copilot field holds this codex value"
-  },
-  {
-    "plugin": "review-kit",
-    "code": "DROPPED",
     "subject": "codex.entry.policy",
     "detail": "No copilot field holds this codex value"
   },
   {
     "plugin": "review-kit",
     "code": "DROPPED",
-    "subject": "codex.manifest.interface",
-    "detail": "No copilot field holds this codex value"
+    "subject": "presentation.displayName",
+    "detail": "No copilot field holds this value"
   }
 ]

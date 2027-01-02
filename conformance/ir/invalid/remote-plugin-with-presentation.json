@@ -1,0 +1,22 @@
+{
+  "type": "XCHG_MARKETPLACE",
+  "schemaVersion": 7,
+  "origin": "claude",
+  "name": "shown",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": {
+        "type": "REMOTE",
+        "host": "claude",
+        "spec": {
+          "source": "github",
+          "repo": "example/kit"
+        }
+      },
+      "presentation": {
+        "displayName": "X"
+      }
+    }
+  ]
+}

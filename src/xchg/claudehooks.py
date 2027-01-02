@@ -39,21 +39,35 @@ class NoInlineHooks(Enum):
     NO_INLINE_HOOKS = "NO_INLINE_HOOKS"
 
 
-def installs(manifest: Manifest) -> bool:
-    """Whether Claude installs a plugin with the `hooks` of this `plugin.json`.
+class Refused(Enum):
+    """Where a `hooks` value stands with which Claude does not install the plugin."""
 
-    It takes hooks, a path as `./extra.json`, or a list of those, and runs the default hook file
-    beside each of them. It refuses the whole plugin for any other value. Measured with Claude Code
-    2.1.358.
+    MANIFEST = "manifest"
+    ENTRY = "entry"
+
+
+def refused(manifest: Manifest, entry: JsonObject) -> Refused | None:
+    """Claude refuses the whole plugin for some values of `hooks`, and then runs none of its hooks.
+
+    It takes hooks, a path as `./extra.json`, or a list of those, and it reads the shape of the hooks in
+    the entry only. xchg does not know each event and each type of hook that Claude then accepts.
+    Measured with Claude Code 2.1.358.
     """
     match manifest:
-        case NoManifest():
-            return True
-        case dict():
-            if HOOKS not in manifest:
-                return True
-            value = manifest[HOOKS]
-            return all(map(_taken, value)) if isinstance(value, list) else _taken(value)
+        case dict() if not all(map(_taken, _items(manifest))):
+            return Refused.MANIFEST
+        case dict() | NoManifest():
+            pass
+    stated = all(_taken(item) and _shaped(item) for item in _items(entry))
+    return None if stated else Refused.ENTRY
+
+
+def _items(fields: JsonObject) -> list[Json]:
+    """Each thing that a `hooks` value states. A list in a list is one that Claude refuses."""
+    if HOOKS not in fields:
+        return []
+    value = fields[HOOKS]
+    return value if isinstance(value, list) else [value]
 
 
 def _taken(item: Json) -> bool:
@@ -61,9 +75,28 @@ def _taken(item: Json) -> bool:
         case dict():
             return True
         case str():
-            return item.startswith("./") and item.endswith(".json")
+            return item.startswith("./") and names_file(item)
         case None | bool() | int() | float() | list():
             return False
+
+
+def _shaped(item: Json) -> bool:
+    """Whether hooks have a list of groups for each event, and a list of hooks in each group."""
+    return not isinstance(item, dict) or all(
+        isinstance(groups, list) and all(map(_grouped, groups)) for groups in item.values()
+    )
+
+
+def _grouped(group: Json) -> bool:
+    hooks = group.get(HOOKS) if isinstance(group, dict) else None
+    return isinstance(hooks, list) and all(
+        isinstance(hook, dict) and isinstance(hook.get("type"), str) for hook in hooks
+    )
+
+
+def names_file(path: str) -> bool:
+    """Whether `hooks` can name a hook file at this path. Claude refuses another ending."""
+    return path.endswith(".json")
 
 
 def inline(entry: JsonObject) -> InlineHooks | NoInlineHooks:

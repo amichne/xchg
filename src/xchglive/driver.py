@@ -25,7 +25,7 @@ from xchglive.toolhook import TOOL_COMMAND, TOOL_MARK, Evidence, Mark, judge
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from xchg.hostrecord import LiveHost, Provider, Version
+    from xchg.hostrecord import Provider, Version
     from xchglive.directory import Directory
     from xchglive.install import Pin, Release
     from xchglive.livecase import Session
@@ -208,8 +208,8 @@ class Bench:
     def call(self, *arguments: str) -> Exited:
         """Run the host once. Nothing in its process group outlives the call.
 
-        The extension for Pi gives each hook a group of its own, and ends it when Pi exits. So only a
-        hook of a Pi that was killed after `seconds` can go on.
+        The extension for Pi gives each hook a group of its own, and ends it when Pi exits. So a
+        hook can go on when a signal ends Pi, such as the one after `seconds`.
         """
         shown = f"{self.binary.name} {' '.join(arguments)}"
         with subprocess.Popen(
@@ -289,7 +289,7 @@ def run_host(
 
 
 def run_tool_hook(
-    driver: Driver[LiveHost],
+    driver: Driver[RunHost],
     release: Release,
     setup: Setup,
     tree: Directory,

@@ -8,6 +8,7 @@ and commands are copied as reference material.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, assert_never
 
 from xchg import agenttools, copilotheader
@@ -99,6 +100,7 @@ from xchg.jsonvalue import (
     without,
 )
 from xchg.paths import File, read_required, read_tree, relative
+from xchg.presentation import labelled
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -166,7 +168,7 @@ class Copilot:
         )
         if manifest.get("name") != name:
             raise Rejected("NAME_MISMATCH", f"{name}: plugin.json names another plugin")
-        shared = common(manifest)
+        shared = replace(common(manifest), presentation=labelled(None, entry.get("category")))
         consumed = {"name", *shared.consumed}
         agents = _agents(name, files, manifest)
         components = _components(name, files, manifest, agents, consumed)
@@ -226,6 +228,7 @@ class Copilot:
     ) -> JsonObject | None:
         market = build.market
         build.dropped(plugin.name, plugin.extensions, redundant_fields(plugin))
+        build.note_unshown(plugin, {"category"})
         entry_extras = build.held_entry(plugin)
         if isinstance(plugin.source, RemoteSource):
             if plugin.source.host != COPILOT.name:
@@ -244,6 +247,7 @@ class Copilot:
             entry.update(entry_extras)
         else:
             entry.update(without(manifest_fields(plugin), {"name"}))
+        build.put_category(plugin, entry)
 
         skills = build.skills_scan(market, plugin)
         named = Named(skills=skills.directory, copilot_agents=_wanted(plugin))

@@ -1,6 +1,6 @@
 {
   "type": "XCHG_MARKETPLACE",
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "origin": "codex",
   "name": "tools",
   "extensions": {
@@ -23,6 +23,9 @@
       "description": "Release helpers.",
       "author": {
         "name": "Example"
+      },
+      "presentation": {
+        "displayName": "Release Kit"
       },
       "components": [
         {
@@ -94,9 +97,7 @@
             "category": "Productivity"
           },
           "manifest": {
-            "interface": {
-              "displayName": "Release Kit"
-            }
+            "interface": {}
           }
         }
       }

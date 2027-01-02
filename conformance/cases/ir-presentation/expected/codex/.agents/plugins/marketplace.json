@@ -1,0 +1,20 @@
+{
+  "name": "release-tools",
+  "interface": {
+    "displayName": "Release Tools"
+  },
+  "plugins": [
+    {
+      "name": "release-kit",
+      "source": {
+        "source": "local",
+        "path": "./.agents/plugins/release-kit"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}
