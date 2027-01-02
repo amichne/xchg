@@ -924,7 +924,12 @@ def lost(target: HookHost, field: str, value: str, root: Path) -> set[str]:
 def test_a_hook_file_that_a_path_field_of_the_target_names_stays(
     target: HookHost, field: str, value: str, tmp_path: Path
 ) -> None:
-    assert lost(target, field, value, tmp_path) == {"kit.json:SessionEnd[0]"}
+    if (target, field, value) == (HookHost.CLAUDE, "mcpServers", "kit.json"):
+        with pytest.raises(Rejected, match="installs no plugin") as outcome:
+            _ = lost(target, field, value, tmp_path)
+        assert outcome.value.code == "UNSUPPORTED_SERVERS"
+    else:
+        assert lost(target, field, value, tmp_path) == {"kit.json:SessionEnd[0]"}
 
 
 @pytest.mark.parametrize(
