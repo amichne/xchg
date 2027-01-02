@@ -172,7 +172,7 @@
     {
       "host": "claude",
       "case": "claude-mcp-servers",
-      "basis": "sha256:e6abd7802ffdd199c78cfb2d4f5da1c6c85abb7f27fec2da1c89460df91cfe63",
+      "basis": "sha256:4b4d0f74106dfed41355cdc41b2d31ff3ca045c0d251cf46b1fdc22e2e03bb31",
       "frame": {
         "marketplace": "sha256:a2f533e2d75fcb6046b13bf3147c487c65ddd032c148743808952ad63c9763bf",
         "entry": "sha256:6c3206b67bcb5b00fa50d1a8a6ce86a7e8dba56a19e1ee3a0ae8ccd74dc97454",
@@ -207,7 +207,7 @@
               "state": "LOADED"
             }
           ],
-          "form": "sha256:f8cbc6b6d5c7f7a4a8198e42ae38c38a1ba8d4ff799a1779f312570ea005f0ec"
+          "form": "sha256:72b29e57448e8029913787ffaf8ffd44cce44ec57d2a40e34c5b5c25bf70c1d9"
         }
       ]
     },
@@ -970,7 +970,7 @@
     {
       "host": "codex",
       "case": "claude-mcp-servers",
-      "basis": "sha256:6e8877985c53d3589af8df4d3bd1ae9178882d3c9f2c61fef7fac8de39941ea5",
+      "basis": "sha256:d33c7fc42a29c55fde3664e5c4cc42015723ed17cf68df5aff3ea066e9501a8b",
       "frame": {
         "marketplace": "sha256:5542084ef5502a32325ab337dfbddf4e5833fcfa387fc9264b3d2bdc999fd5af",
         "entry": "sha256:83d63e69155c23525f67a30d0e6e76d82de6329b569a044c6d9885142b5b850f",
@@ -1005,7 +1005,7 @@
               "state": "LOADED"
             }
           ],
-          "form": "sha256:60a9019e90381fd58ab342de09862cbc40bdfe215b06f1471f504521dec727ae"
+          "form": "sha256:e58433cc34cf64855a46e6d0169cf3eea28bcfbba9417c2bb6764af948c29a16"
         }
       ]
     },
@@ -1891,7 +1891,7 @@
     {
       "host": "copilot",
       "case": "claude-mcp-servers",
-      "basis": "sha256:7ec9a414d13cdaa166dce320d08cb3652b770b0b6bfab66741838d9766591388",
+      "basis": "sha256:b2a1f4658e57f08da1b95be3796fb071193b22565cc1247f9f593ea6908a778f",
       "frame": {
         "marketplace": "sha256:fc23ff9639d2ceed61a62832318903caf73dc46b459a5abba9306d76ab413cbb",
         "entry": "sha256:fab7477c0ebbe73dae795861ca57bb31d1bc5fdf27af1747e35f5dd9a2896254",
@@ -1928,7 +1928,7 @@
               "state": "LOADED"
             }
           ],
-          "form": "sha256:e1832299831fab904b88099e54ec44dd1a45e9cc6258aa0347660afee5022d2c"
+          "form": "sha256:d7ee5b6aa464571923712e0f3f8f27e05d196e59f5204d6cc994113e25786792"
         }
       ]
     },

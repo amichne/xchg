@@ -52,6 +52,13 @@
         "exec example \"$HOME\""
       ]
     },
+    "reads": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec example \"$HOME\" \"$SPACE\""
+      ]
+    },
     "remote": {
       "type": "http",
       "url": "https://mcp.example.com/mcp",

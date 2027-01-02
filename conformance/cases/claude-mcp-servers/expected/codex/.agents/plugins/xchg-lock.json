@@ -9,7 +9,7 @@
       "path": ".agents/plugins/kit",
       "files": {
         ".codex-plugin/plugin.json": "sha256:c876895415c0eee2b4f5b847eebe483f0333ef0dd1564742f7618d2a52554d36",
-        ".mcp.json": "sha256:fea18f883ba074aa559e4596bd6b6ed780273ffffdcfabb4292d501064c0d50f"
+        ".mcp.json": "sha256:1047db3b7b1d48267d4d9d4389b64acebadc45f2be0e69cbdfec930b11dc95bc"
       },
       "executables": []
     }

@@ -32,6 +32,18 @@
   {
     "plugin": "kit",
     "code": "REWRITTEN",
+    "subject": ".mcp.json:reads",
+    "detail": "Copilot puts the value of a variable in place of $HOME, which Claude leaves"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
+    "subject": ".mcp.json:reads",
+    "detail": "Copilot puts the value of a variable in place of $SPACE, which Claude leaves"
+  },
+  {
+    "plugin": "kit",
+    "code": "REWRITTEN",
     "subject": ".mcp.json:shell",
     "detail": "Copilot puts the value of a variable in place of $HOME, which Claude leaves"
   }

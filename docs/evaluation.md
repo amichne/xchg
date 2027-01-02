@@ -3214,11 +3214,11 @@ from each other host. `mcpservers.package` reads the file, and `hostservers.writ
 | `headers` | `headers` | `http_headers` | `headers` |
 | The name of a variable in `command` or `args` that only Pi or only the target sets, such as `$CLAUDE_MODEL`, or `PLUGIN_ROOT` also without a `$`, and that `env` does not state | the server is dropped | the server is dropped | the server is dropped |
 | `$PLUGIN_ROOT` in `env` or a header. In a URL, the server is dropped in place of the part | that part is dropped | that part is dropped | a copy, because Copilot sets it |
-| `$TOKEN` in a text, a variable of the session | a shell there gets it | the finding says that Codex passes only a few variables | Copilot puts the value there, and a finding says so |
+| `$TOKEN` in a text, a variable of the session | a shell there gets it | `env_vars` names it, so a shell gets it | Copilot puts the value there, and a finding says so |
 
 A server of Codex 0.180.0 had only `HOME`, `PATH`, `PWD` and `TMPDIR` in its environment, and the variables that `env_vars`
-names. Pi passes its whole environment, and the package has no such list. So a server that needs one more variable
-starts without it on Codex. A program that reads a variable in its own code does not say so in the file. A name that `env`
+names. Pi passes its whole environment, and the package has no such list. So a server that needs a variable which its
+`command` and `args` do not name starts without it on Codex. A program that reads a variable in its own code does not say so in the file. A name that `env`
 of the server states is the same on each host. Pi refuses the names of its own variables there.
 
 On 2027-01-02 the packages that xchg made from the live cases `codex-mcp-servers` and `copilot-mcp-servers` went on to Claude
@@ -3533,7 +3533,12 @@ text in parts: plain text, the root of the plugin, and variables. The writer sta
   plugin. That is another directory than on Claude, and a finding says so. A text where no relative path fits, such
   as `file://${CLAUDE_PLUGIN_ROOT}/a`, leaves the server out. A path in an argument or in `env` has its own finding, because a
   server that changes its directory cannot use it.
-- **A variable, for Codex.** `"env": {"T": "${T}"}` becomes `"env_vars": ["T"]`. A header that is one variable, or
+- **A variable, for Codex.** `"env": {"T": "${T}"}` becomes `"env_vars": ["T"]`. So does a `$T` in the command or an argument that
+  no host replaces, because a shell of the server can read it there. The server `shell` of the live case `claude-mcp-servers`
+  has one, and on Codex it did not work without the name (2027-01-02). `HOME`, `PATH`, `PWD`, and `TMPDIR` need none. xchg reads no shell: it takes each `$NAME`
+  and `${NAME`, also in single quotes or for a variable of the text itself, and not `printenv NAME`. It adds no name that starts with `CODEX_`, because
+  the value of Codex can be another one.
+  A header that is one variable, or
   `Bearer ${T}` in `Authorization`, goes to the field of Codex for it. Any other variable is lost in `env` and in a header.
   In the command, an argument, or the URL it leaves the server out.
 - **A variable that only the origin sets**, such as `CLAUDE_PROJECT_DIR`, leaves the server out, also when a
@@ -3542,7 +3547,7 @@ text in parts: plain text, the root of the plugin, and variables. The writer sta
   and a finding says that an unset variable leaves another text.
 - **A header from a variable, from Codex.** When the variable is not set, Codex leaves a header of `env_http_headers` out, and
   does not open a server with `bearer_token_env_var`. Claude and Copilot send the text `${NAME}`, and a finding says so.
-  The finding about the file says it for a conversion to Codex, and also that Codex does not pass an unset name of `env_vars`.
+  The finding about the file says it for a conversion to Codex, and also that Codex does not pass an unset name of `env_vars` that `env` stated.
 - **Plain text that only the target replaces**, such as `$HOME` in a command of Claude for Copilot, stays, and a
   finding names it.
 - **A server that the origin does not start** stays out, because the target must not start it either. So
@@ -4087,7 +4092,7 @@ comes from that JSON, so a hook that moved to another event is visible. Two comp
 | `claude-file-edit` | Claude | Codex, Copilot, Pi | a hook before `Edit\|Write` runs when the model makes a file, and one before `Bash` does not |
 | `codex-default-file` | Codex | Claude, Copilot, Pi | `hooks/hooks.json` runs on Codex when the manifest names no hook file, and on each target |
 | `codex-file-edit` | Codex | Claude, Copilot, Pi | the hooks before `^apply_patch$` and before `Edit\|Write` both run when the model makes a file, and one before `Bash` does not |
-| `claude-mcp-servers` | Claude | Codex, Copilot, Pi | a server that is a file of the plugin and one that is not both start, the first on Codex in the plugin and not in the session |
+| `claude-mcp-servers` | Claude | Codex, Copilot, Pi | a server that is a file of the plugin and one that is not both start, the first on Codex in the plugin and not in the session. A third one starts whose shell reads a variable of the session |
 | `codex-mcp-servers` | Codex | Claude, Copilot, Pi | servers in the plugin, in a directory of it, and in the session start in the same place on each host |
 | `copilot-mcp-servers` | Copilot | Claude, Codex, Pi | the same for the forms of Copilot |
 | `claude-two-mcp-files` | Claude | Codex, Copilot | the servers of `.mcp.json` and of the file that the manifest names all start |

@@ -20,6 +20,10 @@
       {
         "event": "STOP",
         "marker": "plain-in-session"
+      },
+      {
+        "event": "STOP",
+        "marker": "shell-in-session"
       }
     ],
     "codex": [
@@ -34,6 +38,10 @@
       {
         "event": "STOP",
         "marker": "plain-in-session"
+      },
+      {
+        "event": "STOP",
+        "marker": "shell-in-session"
       }
     ],
     "copilot": [
@@ -48,6 +56,10 @@
       {
         "event": "STOP",
         "marker": "plain-in-session"
+      },
+      {
+        "event": "STOP",
+        "marker": "shell-in-session"
       }
     ]
   },
@@ -104,6 +116,10 @@
       {
         "event": "STOP",
         "marker": "plain-in-session"
+      },
+      {
+        "event": "STOP",
+        "marker": "shell-in-session"
       }
     ]
   }

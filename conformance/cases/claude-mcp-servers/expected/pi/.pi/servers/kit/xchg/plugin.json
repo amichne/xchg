@@ -42,6 +42,16 @@
             "exec example \"$HOME\""
           ],
           "env": {}
+        },
+        {
+          "type": "STDIO",
+          "name": "reads",
+          "command": "sh",
+          "args": [
+            "-c",
+            "exec example \"$HOME\" \"$SPACE\""
+          ],
+          "env": {}
         }
       ]
     }

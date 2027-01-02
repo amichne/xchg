@@ -660,13 +660,17 @@ def _unquoted(path: str) -> str:
 # Writing
 
 
-def passes(origin: Origin, target: HookHost, entries: JsonObject) -> tuple[str, ...]:
+def passes(
+    origin: Origin, target: HookHost, servers: Iterable[Entry], entries: JsonObject
+) -> tuple[str, ...]:
     """What the target does with the variables of the servers that it starts from these entries."""
     match target:
         case HookHost.CLAUDE | HookHost.COPILOT:
             return ()
         case HookHost.CODEX:
             fields = {field for name, entry in entries.items() for field in obj(entry, name)}
+            if not any(_states_by_name(server, entries) for server in servers):
+                fields -= {"env_vars"}
             return (
                 *((_CODEX_ENVIRONMENT,) if "command" in fields else ()),
                 *(
@@ -676,6 +680,19 @@ def passes(origin: Origin, target: HookHost, entries: JsonObject) -> tuple[str, 
                     if field in fields
                 ),
             )
+
+
+def _states_by_name(server: Entry, entries: JsonObject) -> bool:
+    """Whether `env` of the server has a variable that `env_vars` names now.
+
+    A shell of the server reads the other names, and an unset one is empty on each host.
+    """
+    match server:
+        case Server(run=Process(env=env)) if server.name in entries:
+            named = obj(entries[server.name], server.name).get("env_vars", [])
+            return isinstance(named, list) and any(name in named for name, _ in env)
+        case Server() | Undecided() | Unstarted() | PassedOver():
+            return False
 
 
 _CODEX_ENVIRONMENT = (
@@ -915,7 +932,7 @@ def _cwd(target: HookHost, directory: InSession | InPlugin) -> JsonObject:
 def _write_env(route: _Route, run: Process) -> Written:
     """The fields for the environment. Claude and Copilot pass all of theirs without a name."""
     env: JsonObject = {}
-    passed: list[Json] = []
+    passed: list[str] = []
     lost = [
         f"env_vars {name}: {only.reason}"
         for name in run.passed
@@ -938,10 +955,35 @@ def _write_env(route: _Route, run: Process) -> Written:
             continue
         env[name] = said.text
         changed += said.changed
+    passed += _read_by_shell(route, run, {name for name, _ in run.env}.union(passed))
     fields: JsonObject = {"env": env} if env else {}
     if passed:
-        fields["env_vars"] = passed
+        fields["env_vars"] = list[Json](passed)
     return Written(fields, tuple(lost), tuple(changed))
+
+
+GIVEN_BY_CODEX = frozenset({"HOME", "PATH", "PWD", "TMPDIR"})
+"""All that Codex 0.180.0 gives a server without a name. It has no variable of the plugin."""
+
+
+def _read_by_shell(route: _Route, run: Process, stated: Collection[str]) -> list[str]:
+    """Variables of the session in text that no host expands, so that a shell of the server can.
+
+    The other hosts give a server the whole environment. Codex needs each name. A name can be one
+    that only the shell knows. That does no harm, because the first host passes such a variable too.
+    """
+    if not _by_name(route.target):
+        return []
+    plain = [part for each in (run.command, *run.args) for part in each if isinstance(part, str)]
+    read = dict.fromkeys(name for part in plain for name in _NAMED.findall(part))
+    return [
+        name
+        for name in read
+        if name not in GIVEN_BY_CODEX
+        and name not in stated
+        and not sets(route.origin, name)
+        and not sets(route.target, name)
+    ]
 
 
 def _is_variable(value: Text, name: str) -> bool:
