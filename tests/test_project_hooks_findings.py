@@ -73,8 +73,9 @@ def reported(source: HookHost, target: HookHost, *files: SourceFile) -> list[tup
 
 
 NOT_MEASURED = (
-    "FAILURE_NOT_MEASURED EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is "
-    "absent does the same to the tool call on both sides, and no run covers a timeout or a signal"
+    "FAILURE_NOT_MEASURED EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL: a hook that exits with 1, runs out of time, is "
+    "ended by a signal, or has no command to start does the same to the tool call on both sides, and no "
+    "run covers another exit code or too much output"
 )
 SHOWN: list[tuple[HookHost, HookHost, SourceFile, tuple[str, str, str]]] = [
     (

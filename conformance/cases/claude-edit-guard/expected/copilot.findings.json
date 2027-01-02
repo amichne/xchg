@@ -15,18 +15,18 @@
     "plugin": "guard-kit",
     "code": "REWRITTEN",
     "subject": "hooks/hooks.json:PreToolUse[0]",
-    "detail": "FAILURE_BLOCKS EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent blocks the tool call on the target and not on the source, and no run covers a timeout or a signal"
+    "detail": "FAILURE_BLOCKS EXIT_1_ABSENT_OR_SIGNAL: a hook that exits with 1, is ended by a signal, or has no command to start blocks the tool call on the target and not on the source, and no run covers another exit code or too much output"
   },
   {
     "plugin": "guard-kit",
     "code": "REWRITTEN",
     "subject": "hooks/hooks.json:PreToolUse[1]",
-    "detail": "TOOLS_NOT_PROVEN NARROWER to EXACT: the hook can start for other tools; FAILURE_BLOCKS EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent blocks the tool call on the target and not on the source, and no run covers a timeout or a signal"
+    "detail": "TOOLS_NOT_PROVEN NARROWER to EXACT: the hook can start for other tools; FAILURE_BLOCKS EXIT_1_ABSENT_OR_SIGNAL: a hook that exits with 1, is ended by a signal, or has no command to start blocks the tool call on the target and not on the source, and no run covers another exit code or too much output"
   },
   {
     "plugin": "guard-kit",
     "code": "REWRITTEN",
     "subject": "hooks/hooks.json:PreToolUse[2]",
-    "detail": "TOOLS_NOT_PROVEN NARROWER to EXACT: the hook can start for other tools; FAILURE_BLOCKS EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent blocks the tool call on the target and not on the source, and no run covers a timeout or a signal"
+    "detail": "TOOLS_NOT_PROVEN NARROWER to EXACT: the hook can start for other tools; FAILURE_BLOCKS EXIT_1_ABSENT_OR_SIGNAL: a hook that exits with 1, is ended by a signal, or has no command to start blocks the tool call on the target and not on the source, and no run covers another exit code or too much output"
   }
 ]

@@ -197,14 +197,17 @@ def test_a_kept_guard_is_silent_only_on_its_own_side_or_with_evidence_for_every_
         found = outcome.differences if isinstance(outcome, Changed) else ()
         kinds = (FailureBlocks, FailureAllows, FailureNotMeasured)
         failures = [type(each) for each in found if isinstance(each, kinds)]
-        blocks = FailureBlocks if written is FailedHook.BLOCKS else FailureAllows
+        strictness = [FailedHook.ALLOWS, FailedHook.BLOCKS_UNLESS_TIMED_OUT, FailedHook.BLOCKS]
+        stricter = strictness.index(written) > strictness.index(read)
+        blocks = FailureBlocks if stricter else FailureAllows
         assert (blocks in failures) is (before_tool and read is not written)
         silent = not before_tool or source is target or (read is written and every_way)
         assert len(failures) == int(not silent)
     assert seen
 
 
-EVERY, MEASURED_WAYS = "EVERY_WAY", "EXIT_1_OR_COMMAND_ABSENT"
+EVERY, MEASURED_WAYS = "EVERY_WAY", "EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL"
+NO_TIMEOUT, TIMEOUT = "EXIT_1_ABSENT_OR_SIGNAL", "TIMEOUT"
 
 
 @pytest.mark.parametrize(
@@ -212,19 +215,19 @@ EVERY, MEASURED_WAYS = "EVERY_WAY", "EXIT_1_OR_COMMAND_ABSENT"
     [
         (CLAUDE, CLAUDE, None),
         (CLAUDE, CODEX, ("FAILURE_NOT_MEASURED", MEASURED_WAYS)),
-        (CLAUDE, COPILOT, ("FAILURE_BLOCKS", MEASURED_WAYS)),
+        (CLAUDE, COPILOT, ("FAILURE_BLOCKS", NO_TIMEOUT)),
         (CLAUDE, PI, ("FAILURE_BLOCKS", EVERY)),
         (CODEX, CLAUDE, ("FAILURE_NOT_MEASURED", MEASURED_WAYS)),
         (CODEX, CODEX, None),
-        (CODEX, COPILOT, ("FAILURE_BLOCKS", MEASURED_WAYS)),
+        (CODEX, COPILOT, ("FAILURE_BLOCKS", NO_TIMEOUT)),
         (CODEX, PI, ("FAILURE_BLOCKS", MEASURED_WAYS)),
-        (COPILOT, CLAUDE, ("FAILURE_ALLOWS", MEASURED_WAYS)),
-        (COPILOT, CODEX, ("FAILURE_ALLOWS", MEASURED_WAYS)),
+        (COPILOT, CLAUDE, ("FAILURE_ALLOWS", NO_TIMEOUT)),
+        (COPILOT, CODEX, ("FAILURE_ALLOWS", NO_TIMEOUT)),
         (COPILOT, COPILOT, None),
-        (COPILOT, PI, ("FAILURE_NOT_MEASURED", MEASURED_WAYS)),
+        (COPILOT, PI, ("FAILURE_BLOCKS", TIMEOUT)),
         (PI, CLAUDE, ("FAILURE_ALLOWS", EVERY)),
         (PI, CODEX, ("FAILURE_ALLOWS", MEASURED_WAYS)),
-        (PI, COPILOT, ("FAILURE_NOT_MEASURED", MEASURED_WAYS)),
+        (PI, COPILOT, ("FAILURE_ALLOWS", TIMEOUT)),
         (PI, PI, None),
     ],
 )
@@ -242,7 +245,7 @@ def test_each_pair_of_sides_has_one_result_for_a_guard_that_fails(
 
 
 def test_a_guard_of_pi_that_can_run_out_of_time_is_kept_for_copilot_with_a_finding() -> None:
-    """Pi blocks the call at a timeout by contract. Nothing says what Copilot does there."""
+    """Pi blocks the call at a timeout by contract, and Copilot lets it run."""
     (guard,) = decode(
         {
             "type": "HOOK_BINDINGS",
@@ -265,7 +268,7 @@ def test_a_guard_of_pi_that_can_run_out_of_time_is_kept_for_copilot_with_a_findi
         guard
     ]
     (finding,) = findings("kit", result.files[0].entries[0])
-    assert finding == Finding("kit", Code.REWRITTEN, "h.json:bindings[0]", SAME_MEASURED)
+    assert finding == Finding("kit", Code.REWRITTEN, "h.json:bindings[0]", ALLOWS_TIMEOUT)
 
 
 def listed_differences(source: HookSide, target: HookSide, binding: Binding) -> list[JsonObject]:
@@ -282,11 +285,21 @@ def listed_differences(source: HookSide, target: HookSide, binding: Binding) -> 
     ]
 
 
+def end_of_the_call(fact: FailedHook, way: str) -> str:
+    """What a live case must expect, when the fact holds and the hook fails in this way."""
+    match fact:
+        case FailedHook.ALLOWS:
+            return "TOOL_RAN"
+        case FailedHook.BLOCKS:
+            return "TOOL_HELD"
+        case FailedHook.BLOCKS_UNLESS_TIMED_OUT:
+            return "TOOL_RAN" if way == "TIMED_OUT" else "TOOL_HELD"
+
+
 @pytest.mark.parametrize("side", SIDES)
 def test_a_measured_fact_says_what_every_result_of_its_cases_says(side: HookSide) -> None:
     """So a row claims no more than its cases show, and a changed case breaks the row."""
     fact = failed_hook(side)
-    shown = {"TOOL_RAN": FailedHook.ALLOWS, "TOOL_HELD": FailedHook.BLOCKS}
     named: list[str] = []
     for evidence in fact.evidence:
         if not isinstance(evidence, Measured):
@@ -297,10 +310,9 @@ def test_a_measured_fact_says_what_every_result_of_its_cases_says(side: HookSide
             case = obj(load(path.read_bytes(), name), name)
             failures = [obj(each, name) for each in array(case["failures"], name)]
             assert case["host"] == side.value
-            assert {shown[string(each["expected"], name)] for each in failures} == {fact.call}
-            assert sorted(string(each["kind"], name) for each in failures) == sorted(
-                evidence.ways.value
-            )
+            assert {
+                string(each["kind"], name): string(each["expected"], name) for each in failures
+            } == {way: end_of_the_call(fact.call, way) for way in evidence.ways.value}
     there = [
         path.parent.name
         for path in LIVE.glob("*/tool-hook.json")
@@ -325,25 +337,33 @@ def test_each_side_has_its_kinds_of_evidence() -> None:
 
 ON_TARGET = "blocks the tool call on the target and not on the source"
 ON_SOURCE = "blocks the tool call on the source and not on the target"
-MEASURED = "a hook that exits with 1 or whose command is absent"
-NOT_MEASURED = "and no run covers a timeout or a signal"
-BLOCKS_MEASURED = f"FAILURE_BLOCKS EXIT_1_OR_COMMAND_ABSENT: {MEASURED} {ON_TARGET}, {NOT_MEASURED}"
-ALLOWS_MEASURED = f"FAILURE_ALLOWS EXIT_1_OR_COMMAND_ABSENT: {MEASURED} {ON_SOURCE}, {NOT_MEASURED}"
+MEASURED = (
+    "a hook that exits with 1, runs out of time, is ended by a signal, or has no command to start"
+)
+PART = "a hook that exits with 1, is ended by a signal, or has no command to start"
+LATE = "a hook that runs out of time"
+NOT_MEASURED = "and no run covers another exit code or too much output"
+BLOCKS_MEASURED = f"FAILURE_BLOCKS {MEASURED_WAYS}: {MEASURED} {ON_TARGET}, {NOT_MEASURED}"
+ALLOWS_MEASURED = f"FAILURE_ALLOWS {MEASURED_WAYS}: {MEASURED} {ON_SOURCE}, {NOT_MEASURED}"
+BLOCKS_PART = f"FAILURE_BLOCKS {NO_TIMEOUT}: {PART} {ON_TARGET}, {NOT_MEASURED}"
+ALLOWS_PART = f"FAILURE_ALLOWS {NO_TIMEOUT}: {PART} {ON_SOURCE}, {NOT_MEASURED}"
+BLOCKS_TIMEOUT = f"FAILURE_BLOCKS {TIMEOUT}: {LATE} {ON_TARGET}, {NOT_MEASURED}"
+ALLOWS_TIMEOUT = f"FAILURE_ALLOWS {TIMEOUT}: {LATE} {ON_SOURCE}, {NOT_MEASURED}"
 SAME_MEASURED = (
-    f"FAILURE_NOT_MEASURED EXIT_1_OR_COMMAND_ABSENT: {MEASURED} does the same to the tool call on "
+    f"FAILURE_NOT_MEASURED {MEASURED_WAYS}: {MEASURED} does the same to the tool call on "
     f"both sides, {NOT_MEASURED}"
 )
 GUARDS: dict[tuple[HookSide, HookSide], str] = {
     (CLAUDE, CODEX): SAME_MEASURED,
     (CODEX, CLAUDE): SAME_MEASURED,
-    (COPILOT, PI): SAME_MEASURED,
-    (PI, COPILOT): SAME_MEASURED,
-    (CLAUDE, COPILOT): BLOCKS_MEASURED,
-    (CODEX, COPILOT): BLOCKS_MEASURED,
+    (COPILOT, PI): BLOCKS_TIMEOUT,
+    (PI, COPILOT): ALLOWS_TIMEOUT,
+    (CLAUDE, COPILOT): BLOCKS_PART,
+    (CODEX, COPILOT): BLOCKS_PART,
     (CODEX, PI): BLOCKS_MEASURED,
     (CLAUDE, PI): f"FAILURE_BLOCKS EVERY_WAY: a hook that fails {ON_TARGET}",
-    (COPILOT, CLAUDE): ALLOWS_MEASURED,
-    (COPILOT, CODEX): ALLOWS_MEASURED,
+    (COPILOT, CLAUDE): ALLOWS_PART,
+    (COPILOT, CODEX): ALLOWS_PART,
     (PI, CODEX): ALLOWS_MEASURED,
     (PI, CLAUDE): f"FAILURE_ALLOWS EVERY_WAY: a hook that fails {ON_SOURCE}",
 }

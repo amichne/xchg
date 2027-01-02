@@ -15,12 +15,12 @@
     "plugin": "kit",
     "code": "REWRITTEN",
     "subject": "hooks/conduct.hooks.json:bindings[1]",
-    "detail": "TOOLS_NOT_PROVEN NOT_STATED to NARROWER: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent does the same to the tool call on both sides, and no run covers a timeout or a signal"
+    "detail": "TOOLS_NOT_PROVEN NOT_STATED to NARROWER: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL: a hook that exits with 1, runs out of time, is ended by a signal, or has no command to start does the same to the tool call on both sides, and no run covers another exit code or too much output"
   },
   {
     "plugin": "kit",
     "code": "REWRITTEN",
     "subject": "hooks/guard.hooks.json:bindings[1]",
-    "detail": "TOOLS_NOT_PROVEN NOT_STATED to EXACT: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_OR_COMMAND_ABSENT: a hook that exits with 1 or whose command is absent does the same to the tool call on both sides, and no run covers a timeout or a signal"
+    "detail": "TOOLS_NOT_PROVEN NOT_STATED to EXACT: the hook can start for other tools; FAILURE_NOT_MEASURED EXIT_1_ABSENT_TIMEOUT_OR_SIGNAL: a hook that exits with 1, runs out of time, is ended by a signal, or has no command to start does the same to the tool call on both sides, and no run covers another exit code or too much output"
   }
 ]

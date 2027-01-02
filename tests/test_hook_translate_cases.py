@@ -175,6 +175,9 @@ def test_the_cases_cover_every_decision() -> None:
 
     None leads to a reason with a row for `SOURCES` or `STATUS` either: such a row alone drops no
     entry, and a source that names a session source or a status has a payload that every side sends.
+
+    `FAILURE_NOT_MEASURED` is between Claude and Codex only, and no matcher of these two is proven to
+    match the same tools, so it never stands alone.
     """
     outcomes = [outcome for case in CASES for outcome in listed(stated(case), "outcomes")]
     changes = [listed(outcome, "differences") for outcome in outcomes if "differences" in outcome]
@@ -190,7 +193,8 @@ def test_the_cases_cover_every_decision() -> None:
     kinds = {frozenset(map(coded, change)) for change in changes}
     assert frozenset({tools}) in kinds
     for code in (*parts, *variables):
-        assert frozenset({code}) in kinds
+        alone = code is not DifferenceCode.FAILURE_NOT_MEASURED
+        assert (frozenset({code}) in kinds) is alone
         assert any({tools, code} <= kind for kind in kinds)
     assert {frozenset({sources}), frozenset({sources, DifferenceCode.STATUS_NOT_WRITTEN})} <= kinds
     for part in (sources, *parts):
