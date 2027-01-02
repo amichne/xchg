@@ -2,29 +2,36 @@
 
 from __future__ import annotations
 
+import io
+import json
 import os
 import shutil
+import subprocess
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
 from support import ROOT
 
+from xchg.hookbinding import Event
 from xchg.hostrecord import (
     Gap,
     Identified,
     Inconclusive,
     LiveHost,
     Observation,
+    Run,
     StopCode,
     Unidentified,
     Version,
 )
-from xchg.jsonvalue import Rejected, dumps, load
+from xchg.hostrecordjson import decode_artifact
+from xchg.jsonvalue import Rejected, dumps, load, obj
 from xchglive import cli
 from xchglive.cli import main
 from xchglive.directory import Directory
 from xchglive.driver import Ran, TimedOut
-from xchglive.install import read_versions
+from xchglive.install import read_versions, select
 from xchglive.livecase import load_cases
 from xchglive.provider import Answered
 from xchglive.report import Differed, Matched, Report, decode
@@ -41,8 +48,10 @@ from xchglive.toolhook import (
     ToolRan,
     load_tool_hook_cases,
 )
+from xchglive.version import Named
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from xchg.jsonvalue import JsonObject
@@ -608,6 +617,53 @@ def test_the_report_on_standard_output_is_alone_there(
     assert printed.err.splitlines()[-1].startswith("live: outcome=failed ")
 
 
+def ascii_output(monkeypatch: pytest.MonkeyPatch) -> Callable[[], bytes]:
+    """Put a text stream that takes only ASCII on standard output, as some locales do."""
+    output = io.TextIOWrapper(io.BytesIO(), encoding="ascii", write_through=True)
+    monkeypatch.setattr(sys, "stdout", output)
+
+    def written() -> bytes:
+        _ = output.buffer.seek(0)
+        return output.buffer.read()
+
+    return written
+
+
+def test_the_report_is_utf_8_in_every_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran = Observation((Run(Event.STOP, "h\u00fc"),))
+    _ = stand_ins(monkeypatch, LiveHost.CODEX, changed=Ran(ran))
+    written = ascii_output(monkeypatch)
+    options = ["--hosts", str(tmp_path), "--host", "codex=0.181.0", "--report", "-"]
+    assert main(options) == 1
+    (entry,) = decode(load(written(), "output")).hosts
+    conclusion = entry.runs[0].conclusion
+    assert isinstance(conclusion, Differed)
+    assert conclusion.observed == ran
+
+
+def test_the_files_of_a_host_are_shown_in_utf_8(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = Named({LiveHost.CODEX: Version("0.181.0")})
+    modules = select(VERSIONS, asked, tmp_path)[LiveHost.CODEX].modules
+    name = "h\u00fc"
+    lock = {"node_modules/@openai/codex": {"dependencies": {name: "1"}}, f"node_modules/{name}": {}}
+    for file, text in {
+        ".package-lock.json": json.dumps({"packages": lock}),
+        ".bin/codex": "a script",
+        "@openai/codex-linux-x64/vendor/x/bin/codex": "a binary",
+    }.items():
+        (modules / file).parent.mkdir(parents=True, exist_ok=True)
+        _ = (modules / file).write_text(text)
+    written = ascii_output(monkeypatch)
+    assert main(["--hosts", str(tmp_path), "--identify", "--host", "codex=0.181.0"]) == 0
+    artifact = decode_artifact(obj(load(written(), "output"), "output"), "output")
+    assert isinstance(artifact, Identified)
+    assert [each.name for each in artifact.packages] == ["@openai/codex", name]
+
+
 def test_a_run_that_stops_leaves_standard_output_empty(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -635,3 +691,33 @@ def test_a_run_without_its_only_kind_of_case_rejects(
     for hosts in ([], ["--host", "claude=2.1.1"]):
         assert main([*options, *hosts, "--skip-tool-hooks"]) == 2
         assert "outcome=NO_CASES" in capsys.readouterr().err
+
+
+def test_a_host_can_be_identified_without_a_start(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A caller outside of the sandbox reads no file that a host could have written."""
+    started = stand_ins(monkeypatch, LiveHost.CODEX)
+    options = ["--hosts", str(tmp_path), "--identify"]
+    assert main([*options, "--host", "codex=0.181.0"]) == 0
+    shown = load(capsys.readouterr().out.encode(), "output")
+    assert shown == {"type": "UNIDENTIFIED", "gap": "LOCK_UNREADABLE"}
+    assert started == []
+    for hosts in ([], ["--host", "codex=0.181.0", "--host", "claude=2.1.1"]):
+        assert main([*options, *hosts]) == 2
+        assert "outcome=ONE_HOST_NEEDED" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="only Linux limits the memory")
+def test_a_lock_file_without_an_end_ends_the_reader(tmp_path: Path) -> None:
+    """The install script of a host can replace that file by such a link."""
+    asked = Named({LiveHost.CODEX: Version("0.181.0")})
+    modules = select(VERSIONS, asked, tmp_path)[LiveHost.CODEX].modules
+    modules.mkdir(parents=True)
+    (modules / ".package-lock.json").symlink_to("/dev/zero")
+    command = [sys.executable, str(ROOT / "live.py"), "--hosts", str(tmp_path), "--identify"]
+    ended = subprocess.run(
+        [*command, "--host", "codex=0.181.0"], capture_output=True, check=False, timeout=60
+    )
+    assert (ended.returncode, ended.stdout) == (1, b"")
+    assert b"MemoryError" in ended.stderr

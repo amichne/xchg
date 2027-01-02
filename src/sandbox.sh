@@ -73,11 +73,11 @@ inside() {
         run) mount -o remount,bind,ro,nosuid,nodev "$PLACE/hosts" ;;
         prepare) mount -o remount,bind,rw,nosuid,nodev "$PLACE/hosts" ;;
     esac
-    mount -t tmpfs -o "mode=700,uid=$(id -u "$user"),gid=$(id -g "$user"),nosuid,nodev" \
+    mount -t tmpfs -o "mode=700,uid=$(id -u "$user"),gid=$(id -g "$user"),size=25%,nosuid,nodev" \
         tmpfs "$PLACE/home"
     mount -o remount,bind,ro,nosuid,nodev /run
-    mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
-    mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /dev/shm
+    mount -t tmpfs -o mode=1777,size=25%,nosuid,nodev tmpfs /tmp
+    mount -t tmpfs -o mode=1777,size=25%,nosuid,nodev tmpfs /dev/shm
     cd "$PLACE/checkout"
 
     as_user /usr/bin/python3 -I src/sandboxprobe.py "$mode" >&2

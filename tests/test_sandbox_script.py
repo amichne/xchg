@@ -126,6 +126,14 @@ def test_a_list_of_mounts_that_fails_stops_the_script(tmp_path: Path) -> None:
     assert (code, out) == (1, "")
 
 
+def test_what_a_host_writes_cannot_take_all_memory() -> None:
+    mounts = re.findall(
+        r"mount -t tmpfs[^&]*?/(?:home\"|tmp|dev/shm)$", SCRIPT.read_text(), re.MULTILINE
+    )
+    assert len(mounts) == 3
+    assert [each for each in mounts if "size=25%" not in each] == []
+
+
 def test_the_hosts_and_each_new_tmpfs_have_both_flags() -> None:
     mounts = re.findall(
         r"^.*mount (?:-t tmpfs|-o remount\S* \"\$PLACE/hosts|-o remount\S* /run).*$",

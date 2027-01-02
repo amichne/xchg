@@ -24,11 +24,8 @@ from xchg.hostrecord import (
 )
 from xchg.hostrecordjson import decode_record, encode_record
 from xchg.jsonvalue import JsonObject, dumps, load, obj
-from xchglive import bench
-from xchglive.artifact import read_artifact
+from xchglive import bench, driftcli
 from xchglive.driftcli import main
-from xchglive.hosts import driver_of
-from xchglive.install import Pin, Release
 from xchglive.transcript import HostRan, Transcript, decode
 
 if TYPE_CHECKING:
@@ -98,6 +95,11 @@ class Leg:
         lines = (self.folder / "calls").read_text().splitlines()
         return [words for each in lines if (words := json.loads(each))[0] == name]
 
+    def again(self) -> None:
+        """Make place for the job of another day."""
+        shutil.rmtree(self.folder / "hosts")
+        (self.folder / "log.txt").unlink()
+
     def publish(self) -> Record:
         """Judge the transcript again, as the job that can write does."""
         place = ["--record", str(self.folder / "record"), "--out", str(self.folder / "record")]
@@ -136,6 +138,7 @@ def test_each_version_has_its_own_hosts_and_its_own_sandbox(
         "judged": [ONE, TWO],
         "postponed": [],
         "lost": [],
+        "failed": [],
     }
     first, *others = leg.calls("sudo")
     path = os.environ["PATH"]
@@ -150,6 +153,7 @@ def test_each_version_has_its_own_hosts_and_its_own_sandbox(
         for version in (ONE, TWO)
         for mode, command, rest in (
             ("prepare", ["--install", "prepare"], []),
+            ("run", ["--identify"], []),
             ("run", ["--skip-tool-hooks"], ["--report", "-"]),
         )
     ]
@@ -166,8 +170,7 @@ def test_exit_1_with_a_valid_report_is_read(leg: Leg) -> None:
     plan = {OLD.text: ["matched", "matched"], ONE: ["differed", "differed"]}
     assert leg.run(OLD.text, plan=plan) == 0
     assert outcomes(leg.publish(), OLD.text) == {"Concluded"}
-    shutil.rmtree(leg.folder / "hosts")
-    (leg.folder / "log.txt").unlink()
+    leg.again()
     assert leg.run(ONE, plan=plan) == 0
     (tried,) = leg.transcript.tried
     versions = [each.report.version.text for each in tried.answers if isinstance(each, HostRan)]
@@ -181,12 +184,42 @@ def test_a_download_that_fails_keeps_what_was_judged_before(
     plan = {ONE: ["matched"], THREE: ["matched"], "download fails": [TWO]}
     assert leg.run(ONE, TWO, THREE, plan=plan) == 1
     output = printed(capsys)
+    assert output["outcome"] == "INCOMPLETE"
+    assert output["judged"] == [ONE, THREE]
+    assert output["failed"] == [{"version": TWO, "code": "DOWNLOAD_FAILED"}]
+    versions = [each.candidate.release.version.text for each in leg.transcript.tried]
+    assert versions == [ONE, THREE]
+    record = leg.publish()
+    assert outcomes(record, ONE) == outcomes(record, THREE) == {"Concluded"}
+    assert outcomes(record, TWO) == set()
+
+
+def test_a_control_that_cannot_run_stops_the_job(
+    leg: Leg, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Without its control the difference of this version means nothing, and it has no try."""
+    assert leg.run(OLD.text, plan={OLD.text: ["matched"]}) == 0
+    _ = leg.publish()
+    leg.again()
+    plan = {ONE: ["differed"], "download fails": [OLD.text]}
+    _ = capsys.readouterr()
+    assert leg.run(ONE, TWO, plan=plan) == 1
+    output = printed(capsys)
     assert output["outcome"] == "STOPPED"
-    assert output["judged"] == [ONE]
-    assert output["postponed"] == [THREE]
-    assert output["stopped"] == {"version": TWO, "code": "DOWNLOAD_FAILED"}
-    assert [each.candidate.release.version.text for each in leg.transcript.tried] == [ONE]
-    assert outcomes(leg.publish(), ONE) == {"Concluded"}
+    assert output["stopped"] == {"version": ONE, "code": "DOWNLOAD_FAILED"}
+    assert (output["judged"], output["postponed"]) == ([], [TWO])
+    assert leg.transcript.tried == ()
+
+
+def test_a_sandbox_that_fails_later_costs_no_try(
+    leg: Leg, capsys: pytest.CaptureFixture[str]
+) -> None:
+    plan = {ONE: ["matched"], TWO: ["the sandbox is gone"]}
+    assert leg.run(ONE, TWO, THREE, plan=plan) == 1
+    output = printed(capsys)
+    assert output["stopped"] == {"version": TWO, "code": "SANDBOX_UNUSABLE"}
+    assert (output["judged"], output["postponed"]) == ([ONE], [THREE])
+    assert len(leg.transcript.tried) == 1
 
 
 def test_a_prepare_that_fails_still_leads_to_a_run(leg: Leg) -> None:
@@ -203,6 +236,9 @@ def test_a_prepare_that_fails_still_leads_to_a_run(leg: Leg) -> None:
         ("cut", "INVALID_JSON", StopCode.FAILED),
         ("flood", "REPORT_TOO_LARGE", StopCode.FAILED),
         ("other version", "WRONG_REPORT", StopCode.FAILED),
+        ("large", "REPORT_TOO_LARGE", StopCode.FAILED),
+        ("other files", "WRONG_REPORT", StopCode.FAILED),
+        ("a false match", "REPORT_MISMATCH", StopCode.FAILED),
         ("a case less", "WRONG_REPORT", StopCode.FAILED),
         ("slow", "TIMED_OUT", StopCode.TIMED_OUT),
     ],
@@ -220,7 +256,7 @@ def test_a_run_without_a_report_is_a_try_and_the_job_fails(  # noqa: PLR0913 - o
         monkeypatch.setattr(bench, "SECONDS", 1)
     assert leg.run(ONE, TWO, plan={ONE: [act], TWO: ["matched"]}) == 1
     output = printed(capsys)
-    assert output["outcome"] == "REPORT_LOST"
+    assert output["outcome"] == "INCOMPLETE"
     assert output["judged"] == [ONE, TWO]
     assert output["lost"] == [{"version": ONE, "code": code}]
     ((answer,), _) = (each.answers for each in leg.transcript.tried)
@@ -240,6 +276,63 @@ def test_without_a_sandbox_that_holds_nothing_is_tried(
     assert "outcome=SANDBOX_UNUSABLE" in capsys.readouterr().err
     assert leg.transcript.tried == ()
     assert not (leg.folder / "hosts/codex").exists()
+
+
+@pytest.mark.parametrize(
+    "plan",
+    [
+        {"identify fails": [ONE]},
+        {f"plants {ONE}": ["@openai/codex-x/vendor/a\\b/bin/codex"]},
+        {f"plants {ONE}": ["@openai/codex-x/vendor/\udcff/bin/codex"]},
+        {f"plants {ONE}": [f"@openai/codex-{at:0200}/vendor/x/bin/codex" for at in range(300)]},
+    ],
+    ids=["a reader that dies", "a backslash", "no UTF-8", "many files"],
+)
+def test_an_install_that_nobody_can_read_is_a_try(
+    plan: dict[str, list[str]], leg: Leg, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The install script of a host writes these files, so a strange one is not the runner's fault."""
+    assert leg.run(ONE, TWO, plan={TWO: ["matched"], **plan}) == 1
+    output = printed(capsys)
+    assert output["judged"] == [ONE, TWO]
+    assert output["lost"] == [{"version": ONE, "code": "INSTALL_UNREADABLE"}]
+    assert leg.transcript.tried[0].candidate.artifact == Unidentified(Gap.LOCK_UNREADABLE)
+    assert outcomes(leg.publish(), ONE) == {"Inconclusive"}
+
+
+def test_an_install_that_fills_the_disk_is_removed(
+    leg: Leg, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    free = iter([1000, 499, 1000, 999])
+
+    def free_bytes(folder: Path) -> int:
+        assert folder.is_dir()
+        return next(free)
+
+    monkeypatch.setattr(bench, "free_bytes", free_bytes)
+    assert leg.run(ONE, TWO, plan={TWO: ["matched"]}) == 1
+    assert printed(capsys)["lost"] == [{"version": ONE, "code": "INSTALL_UNREADABLE"}]
+    assert ["sudo", "-n", "rm", "-rf", "--", str(leg.folder / "hosts/codex" / ONE)] in leg.calls(
+        "sudo"
+    )
+    assert not (leg.folder / "hosts/codex" / ONE).exists()
+    assert outcomes(leg.publish(), ONE) == {"Inconclusive"}
+
+
+def test_the_log_has_a_limit_for_each_command(leg: Leg) -> None:
+    """A host can write to it, and a full disk would lose the transcript."""
+    assert leg.run(ONE, plan={ONE: ["loud"]}) == 0
+    assert 1 << 20 < len(leg.log) < 5 << 20
+
+
+def test_what_started_in_time_is_finished(
+    leg: Leg, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = iter([0.0, 59.9, 60.0])
+    monkeypatch.setattr(driftcli, "read_seconds", lambda: next(clock))
+    assert leg.run(ONE, TWO, minutes="1", plan={ONE: ["matched"]}) == 0
+    output = printed(capsys)
+    assert (output["judged"], output["postponed"]) == ([ONE], [TWO])
 
 
 def test_no_version_starts_after_the_time_is_up(
@@ -270,24 +363,3 @@ def test_old_hosts_are_not_used(leg: Leg, capsys: pytest.CaptureFixture[str]) ->
     (leg.folder / "hosts/codex" / ONE).mkdir(parents=True)
     assert leg.run(ONE, plan={ONE: ["matched"]}) == 1
     assert obj(printed(capsys)["stopped"], "stopped")["code"] == "HOSTS_NOT_EMPTY"
-
-
-@pytest.mark.parametrize("kind", ["pipe", "link", "large", "closed"])
-def test_an_install_cannot_stop_the_reader_of_its_files(kind: str, tmp_path: Path) -> None:
-    """The install script of a host writes them, and the reader runs outside of the sandbox."""
-    modules = tmp_path / "node_modules"
-    (modules / ".bin").mkdir(parents=True)
-    lock = modules / ".package-lock.json"
-    match kind:
-        case "pipe":
-            os.mkfifo(lock)
-        case "link":
-            lock.symlink_to("/dev/zero")
-        case "large":
-            with lock.open("wb") as file:
-                _ = file.truncate(1 << 40)
-        case _:
-            lock.mkdir()
-    release = Release(Pin("@openai/codex", OLD), tmp_path)
-    found = read_artifact(driver_of(LiveHost.CODEX), release)
-    assert found == Unidentified(Gap.LOCK_UNREADABLE)

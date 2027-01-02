@@ -7,6 +7,8 @@ install gave and each answer that the bench of `judge_all` got, in the order of 
 
 from __future__ import annotations
 
+import os
+import stat
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -26,7 +28,7 @@ from xchg.hostrecord import (
 )
 from xchg.hostrecordjson import artifact_json, decode_artifact, decode_output, encode_output
 from xchg.jsonvalue import Rejected, array, dumps, exact, load, member, obj, text
-from xchglive import foreign, report
+from xchglive import report
 from xchglive.continuity import Candidate, Job, judge_all
 from xchglive.releases import Published
 
@@ -204,22 +206,25 @@ def _shown(at: datetime) -> str:
 
 def _check_size(size: int) -> None:
     if size > MOST_BYTES:
-        raise _too_large()
-
-
-def _too_large() -> Rejected:
-    return Rejected(Refusal.TRANSCRIPT_TOO_LARGE, f"A transcript has at most {MOST_BYTES} bytes")
+        raise Rejected(Refusal.TRANSCRIPT_TOO_LARGE, f"A transcript has at most {MOST_BYTES} bytes")
 
 
 def read_file(path: Path) -> bytes:
-    """Read a transcript that hostile code could have put there."""
-    match foreign.read_file(path, MOST_BYTES):
-        case foreign.Contents(data):
-            return data
-        case foreign.NotAFile():
-            raise Rejected(Refusal.TRANSCRIPT_NOT_A_FILE, f"{path} is not a regular file")
-        case foreign.TooLarge():
-            raise _too_large()
+    """Read a file that hostile code could have put there. Only the last part may be no link."""
+    if path.is_symlink():
+        raise _not_a_file(path)
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+        os.close(descriptor)
+        raise _not_a_file(path)
+    with os.fdopen(descriptor, "rb") as file:
+        data = file.read(MOST_BYTES + 1)
+    _check_size(len(data))
+    return data
+
+
+def _not_a_file(path: Path) -> Rejected:
+    return Rejected(Refusal.TRANSCRIPT_NOT_A_FILE, f"{path} is not a regular file")
 
 
 def decode(data: bytes) -> Transcript:

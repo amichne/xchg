@@ -3109,6 +3109,9 @@ with `REPORT_WITHOUT_RUN` before a host starts. Also, no row of the host record 
 a run with such a failure can also fail while every entry of its report is `MATCHED`. `--skip-tool-hooks`
 leaves these cases out.
 
+`--identify` with one `--host` prints the `artifact` that a report would have, and starts no host. It does
+not change what a caller may believe: the files are what the install left.
+
 The first run of `codex-default-file` found a defect. Claude completed no hook of the converted tree:
 xchg took the file for a stored file, so the commands still named `$PLUGIN_ROOT`, which Claude does not
 set, and the only finding was `DERIVED`. xchg now takes the file at the default place of Codex as a
@@ -3424,29 +3427,41 @@ bin/drift run --choice choice.json --host codex --record host-record --hosts hos
 - `--log FILE` must be new. It gets everything that the commands below say. That is foreign text, so it is not in the output.
 - `--minutes N` is a limit for the start of another version, and 60 without the option. A version that started is finished.
 
-The bench in `src/xchglive/bench.py` starts only `bin/live`. The download runs outside of the sandbox,
-because it needs the registry. `--install prepare` and each run of the cases have a sandbox of their own, as
-in the `live` workflow, and `sudo` starts it. Each one is killed after 600 seconds. The run has
-`--skip-tool-hooks`, because no row comes from those cases. In the sandbox of one version no other version is
-in reach.
+The bench in `src/xchglive/bench.py` starts only `bin/live`, and each command is killed after 600 seconds:
+
+1. `--install download` runs outside of the sandbox, because it needs the registry. npm starts no script.
+2. `--install prepare` runs in a sandbox that can write to the directory of this version, and to no other one.
+3. `--identify` prints which files the version has, as the `artifact` of a report. The install script can
+   have written anything there, so a sandbox reads it too, with at most 1 GiB of memory. No host starts.
+4. Each run of the cases has `--skip-tool-hooks`, because no row comes from those cases, and `--report -`.
+
+`sudo` starts a new sandbox for each command of 2 to 4. A host there cannot write to another version, but it can
+read one: the directory of the versions is on the same disk, and its path is no secret.
 
 What can go wrong, and what follows:
 
 | What | The version | The command |
 | --- | --- | --- |
 | a sandbox with `bin/live --help` fails before the first version | nothing is tried | `SANDBOX_UNUSABLE`, exit code 2 |
-| `npm` does not get a version, or a control | has no try, and no later version starts | `STOPPED` with `DOWNLOAD_FAILED`, exit code 1 |
+| a sandbox fails later, which `bin/live --help` shows after a command that ends in a wrong way | has no try, and no later version starts | `STOPPED` with `SANDBOX_UNUSABLE`, exit code 1 |
+| `npm` does not get a version | has no try | goes on, and ends as `INCOMPLETE`, exit code 1 |
+| `npm` does not get a control | its difference means nothing without the control, so it has no try, and no later version starts | `STOPPED` with `DOWNLOAD_FAILED`, exit code 1 |
+| `--identify` gives no artifact, or `prepare` used more than half of the free disk | never runs, and each case counts as `INCONCLUSIVE` with `FAILED`. That is a try. The bench removes the files that fill the disk | goes on with `INSTALL_UNREADABLE` in `lost`, and ends as `INCOMPLETE`, exit code 1 |
 | `--install prepare` fails | runs all the same, and the run says why it gives no result | goes on |
 | `bin/live` exits with 1 and its report is valid | is judged, because a difference is a result | goes on |
-| a run gives no valid report | each case counts as `INCONCLUSIVE`, with `TIMED_OUT` after 600 seconds and else with `FAILED`. That is a try | goes on, and ends as `REPORT_LOST`, exit code 1 |
+| a run gives no valid report | each case counts as `INCONCLUSIVE`, with `TIMED_OUT` after 600 seconds and else with `FAILED`. That is a try | goes on, and ends as `INCOMPLETE`, exit code 1 |
 
 A report is valid when it is about this host, version, protocol, and files, has each case once, and has at
-most 1 MiB. Anything else counts as no report. If such a version had no try, it would come first again every
+most 48 KiB. Anything else counts as no report. If such a version had no try, it would come first again every
 day, and the versions after it would never run.
 
-Standard output has one JSON document: the `outcome` (`COMPLETE`, `REPORT_LOST`, or `STOPPED`), the versions in
-`judged` and in `postponed`, each run without a report in `lost` with its code, and for `STOPPED` the version and
-the code in `stopped`.
+Standard output has one JSON document: the `outcome` (`COMPLETE`, `INCOMPLETE`, or `STOPPED`), the versions in
+`judged` and in `postponed`, each run without a report in `lost` with its code, each version that npm did not get
+in `failed`, and for `STOPPED` the version and the code in `stopped`.
+
+What a host can use up is limited: the log takes 1 MiB of each command, and each of the three places in memory
+where a host can write has at most a quarter of it. The memory and the number of its processes have no limit.
+A host that takes all memory can end the job, which then leaves the versions before it.
 
 The command ran on 2027-01-01 on Linux with real binaries: Codex 0.179.0 and 0.180.0, Claude Code 2.1.358, and
 Copilot CLI 1.0.129. `bin/drift publish` confirmed every case of them from the three transcripts. No version has

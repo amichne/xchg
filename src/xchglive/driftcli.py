@@ -21,7 +21,7 @@ from xchg.hostrecord import ActionsRun, Commit, Instant, LiveHost, Version, adva
 from xchg.hostrecordjson import decode_record, encode_output, encode_record
 from xchg.jsonvalue import Rejected, array, dumps, load, member, obj, text
 from xchglive import registry, transcript
-from xchglive.bench import HostBench, Places
+from xchglive.bench import Downloaded, HostBench, NotDownloaded, Places
 from xchglive.continuity import Job, judge_all
 from xchglive.directory import Directory
 from xchglive.install import read_versions
@@ -166,6 +166,11 @@ def _contradicted_json(contradicted: Iterable[Subject]) -> list[Json]:
 def read_clock() -> Instant:
     """The one place that reads the time."""
     return Instant(datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+
+def read_seconds() -> float:
+    """The clock for `--minutes`. It never goes back."""
+    return time.monotonic()
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -556,8 +561,8 @@ def _publish(args: argparse.Namespace) -> Publication | Refused:
 
 class _Ran(StrEnum):
     COMPLETE = "COMPLETE"
-    REPORT_LOST = "REPORT_LOST"
-    """Each version was judged, and a run gave no report. Its cases count as inconclusive."""
+    INCOMPLETE = "INCOMPLETE"
+    """A run gave no report, or npm did not get a version. Every other version was judged."""
     STOPPED = "STOPPED"
     """One version stopped the job and has no try."""
 
@@ -576,13 +581,14 @@ class Leg:
     judged: tuple[Version, ...]
     postponed: tuple[Version, ...]
     lost: tuple[Lost, ...]
+    failed: tuple[NotDownloaded, ...]
     stopped: Stopped | None
 
     @property
     def outcome(self) -> _Ran:
         if self.stopped is not None:
             return _Ran.STOPPED
-        return _Ran.REPORT_LOST if self.lost else _Ran.COMPLETE
+        return _Ran.INCOMPLETE if self.lost or self.failed else _Ran.COMPLETE
 
 
 def _releases(data: bytes, host: LiveHost) -> tuple[Instant, tuple[Published, ...]]:
@@ -635,21 +641,27 @@ def _run(args: argparse.Namespace) -> Leg:
     record, sides = _record(checkout / RECORD), _sides()
     job = Job(Commit(args.commit), now, ActionsRun(args.run))
     places = Places(Path(args.hosts).resolve(), Path(args.python).resolve(), args.user, checkout)
-    began = time.monotonic()
+    began = read_seconds()
     _save(file, transcript.encode(transcript.Transcript(host, job, ())))
     started: list[Version] = []
     judged: list[Version] = []
+    failed: list[NotDownloaded] = []
     with _new_log(Path(args.log)).open("ab") as log:
-        bench = HostBench(places, read_versions(LIVE / "versions.json"), sides, log)
+        bench = HostBench(places, sides, log)
         recorder = transcript.Recorder(bench)
 
         def offered() -> Iterator[Published]:
             """`judge_all` asks for the next version when it is done with the one before."""
             for release in releases:
-                if time.monotonic() - began >= args.minutes * 60:
+                if read_seconds() - began >= args.minutes * 60:
                     return
                 started.append(release.version)
-                yield release
+                match bench.download(host, release.version):
+                    case NotDownloaded() as missing:
+                        failed.append(missing)
+                        continue
+                    case Downloaded():
+                        yield release
                 _save(file, transcript.encode(recorder.transcript(job, host)))
                 judged.append(release.version)
 
@@ -661,7 +673,7 @@ def _run(args: argparse.Namespace) -> Leg:
         except Rejected as error:
             stopped = Stopped(started[-1], error)
     postponed = tuple(each.version for each in releases[len(started) :])
-    return Leg(host, tuple(judged), postponed, tuple(bench.lost), stopped)
+    return Leg(host, tuple(judged), postponed, tuple(bench.lost), tuple(failed), stopped)
 
 
 def _leg_json(leg: Leg) -> JsonObject:
@@ -672,6 +684,7 @@ def _leg_json(leg: Leg) -> JsonObject:
         "judged": [each.text for each in leg.judged],
         "postponed": [each.text for each in leg.postponed],
         "lost": [{"version": each.version.text, "code": each.code} for each in leg.lost],
+        "failed": [{"version": each.version.text, "code": each.code} for each in leg.failed],
     }
     if leg.stopped is not None:
         shown["stopped"] = {"version": leg.stopped.version.text, "code": leg.stopped.reason.code}

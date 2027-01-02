@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import resource
 import shutil
 import sys
 import tempfile
@@ -12,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from xchg.hostrecord import Inconclusive, StopCode
+from xchg.hostrecordjson import artifact_json
 from xchg.hosts import HOSTS
 from xchg.jsonvalue import Rejected, dumps
 from xchg.publish import publish
@@ -48,6 +50,7 @@ if TYPE_CHECKING:
 LIVE = Path(__file__).resolve().parents[2] / "conformance/live"
 HOSTS_VARIABLE = "XCHG_LIVE_HOSTS"
 SECONDS = 120.0
+_IDENTIFY_BYTES = 1024**3
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -85,6 +88,12 @@ def _parser() -> argparse.ArgumentParser:
         "--skip-tool-hooks",
         action="store_true",
         help="Leave out the cases of a failed hook, which no report holds",
+    )
+    _ = parser.add_argument(
+        "--identify",
+        action="store_true",
+        help="Print which files the one named host consists of, as `artifact` of a report has them. "
+        "No host starts",
     )
     return parser
 
@@ -300,6 +309,28 @@ def _artifacts(releases: Mapping[LiveHost, Release]) -> dict[LiveHost, Artifact]
     return {host: read_artifact(driver_of(host), item) for host, item in releases.items()}
 
 
+@contextmanager
+def _little_memory() -> Iterator[None]:
+    """The install script of a host can link its lock file to a device that never ends."""
+    if sys.platform != "linux":  # The sandbox needs Linux too, and other systems refuse this limit.
+        yield
+        return
+    soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+    resource.setrlimit(resource.RLIMIT_AS, (_IDENTIFY_BYTES, hard))
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_AS, (soft, hard))
+
+
+def _identify(releases: Mapping[LiveHost, Release]) -> None:
+    if len(releases) != 1:
+        raise Rejected("ONE_HOST_NEEDED", "--identify needs exactly one --host")
+    with _little_memory():
+        for artifact in _artifacts(releases).values():
+            _ = sys.stdout.buffer.write(dumps(artifact_json(artifact)))
+
+
 def _unchanged(
     before: Mapping[LiveHost, Artifact], after: Mapping[LiveHost, Artifact]
 ) -> Mapping[LiveHost, Artifact]:
@@ -335,9 +366,9 @@ def run(argv: Sequence[str]) -> int:
         case None:
             return _run(args, None)
         case "-":
-            output = sys.stdout
+            output = sys.stdout.buffer
             with redirect_stdout(sys.stderr):
-                return _run(args, lambda data: output.write(data.decode("ascii")))
+                return _run(args, output.write)
         case name:
             return _run(args, _claim(name).write_bytes)
 
@@ -347,6 +378,9 @@ def _run(args: argparse.Namespace, keep: Keep | None) -> int:
     hosts = _hosts(args.hosts)
     asked = parse_hosts(args.host)
     releases = select(read_versions(LIVE / "versions.json"), asked, hosts)
+    if args.identify:
+        _identify(releases)
+        return 0
     if args.install is not None:
         if keep is not None:
             raise Rejected("REPORT_WITHOUT_RUN", "--install runs no case, so it has no report")
