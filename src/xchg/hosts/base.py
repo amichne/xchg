@@ -48,6 +48,7 @@ from xchg.discovery import (
     HostName,
     KeptFiles,
     KeptOther,
+    McpPlace,
     Named,
     NoKeptHooks,
     codex_hooks,
@@ -1089,17 +1090,33 @@ class Builder:
     def _refuse_stored_servers(
         self, plugin: Plugin, written: Mapping[str, File], named: Named
     ) -> None:
-        """Codex starts the default MCP file unless its manifest replaces it, so it is then off."""
-        if self.market.origin != HostName.CODEX.value:
+        """Refuse a default MCP file without a component, if the origin or only the target starts it.
+
+        xchg knows this rule for Claude and Codex. The files of a composed plugin belong to no host.
+        """
+        origin = HostName(self.market.origin)
+        if origin not in {HostName.CLAUDE, HostName.CODEX} or not isinstance(
+            plugin.source, LocalSource
+        ):
             return
         own = {mcp.path for mcp in plugin.of(Mcp)}
+        manifest = section(plugin.extensions, origin.value, "manifest") or {}
+        kept = with_manifest(Named(), origin, manifest)
+        if own:  # a manifest of Codex names the component
+            kept = replace(kept, mcp=McpPlace.REPLACED)
+        for path in found(written, origin, Kind.MCP, kept):
+            if path not in own:
+                raise Rejected(
+                    "STORED_SERVERS",
+                    f"{plugin.name}: {origin} starts the MCP servers of {path} by default, but the "
+                    "plugin has no MCP component there",
+                )
         for path in found(written, self.target.name, Kind.MCP, named):
             if path not in own:
                 raise Rejected(
                     "STORED_SERVERS",
                     f"{plugin.name}: {self.target.name} starts the MCP servers of {path} by "
-                    "default, but Codex does not start them, because the manifest of the plugin "
-                    "states other ones",
+                    f"default, but {origin} does not start them for this plugin",
                 )
 
     def _written(self, plugin: Plugin, stored: Iterable[str]) -> dict[str, File]:

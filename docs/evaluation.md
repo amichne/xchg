@@ -1644,7 +1644,9 @@ Claude Code 2.1.358 and Codex 0.180.0 started these servers on 2027-01-02, for a
 When two sources on Claude have a server with one name, the manifest wins over `.mcp.json`, and a later item of a list
 wins over an earlier one. Codex starts one server for each name in the whole session, also across plugins.
 
-So the IR has one `MCP` component for each file that the host starts. Claude's `.mcp.json` comes before the named file.
+So the IR has an `MCP` component for `.mcp.json` and for the file that the manifest names, when the host starts it.
+Claude's `.mcp.json` comes first. Claude passes over a named file that is absent or broken, and the value then stays in
+`extensions`. A path without `./` rejects with `UNSUPPORTED_SERVERS` for Claude.
 `extensions.codex.mcpServers` is `DEFAULT` when Codex starts `.mcp.json` although its manifest does not name it, and a
 projection to Codex then adds no field.
 
@@ -1655,7 +1657,12 @@ projection to Codex then adds no field.
 - **From Copilot, Amp, or Pi.** Such a file stays `DERIVED` for Claude and for Codex. What Copilot and Amp do with it had
   no run. Pi starts none, so this is a gap.
 
-Inline servers and a list stay in `extensions`, and no other host gets them. A `DROPPED` finding says so.
+An IR document of Claude or Codex without a component for a `.mcp.json` that its host starts rejects with
+`STORED_SERVERS` too. This does not hold for a composed plugin, because its files belong to no host.
+
+Inline servers and a list stay in `extensions`, and no other host gets them. A `DROPPED` finding says so. The same holds
+for `mcpServers` in a catalog entry. Without a `plugin.json`, Claude starts the servers of the entry beside those of
+`.mcp.json`, and the entry wins for one name.
 
 ## What each host accepts
 
