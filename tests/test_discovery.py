@@ -209,7 +209,7 @@ def test_every_host_has_a_row() -> None:
 
 @pytest.mark.parametrize("host", HostName)
 def test_each_host_has_its_places_for_a_hook_file_that_nothing_names(host: HostName) -> None:
-    """Amp and Pi have none, so a hook file of a plugin there starts nothing."""
+    """Amp and Pi have none: neither loads a hook file for its place. An extension of Pi can run one."""
     places = {
         HostName.CLAUDE: {"hooks/hooks.json"},
         HostName.CODEX: {"hooks/hooks.json"},
