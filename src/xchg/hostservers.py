@@ -230,7 +230,8 @@ def _roots(host: HookHost) -> tuple[str, ...]:
 OF_PI = frozenset({"XCHG_PLUGIN_ROOT", "PLUGIN_ROOT", _CLAUDE_ROOT, "CLAUDE_PROJECT_DIR"})
 """The variables that the extension of a Pi package sets for a server."""
 _OF_A_PLUGIN = re.compile(
-    rf"(?<!\w)(?:{'|'.join(sorted(OF_PI))}|COPILOT_PLUGIN_ROOT|CLAUDE_PLUGIN_DATA)(?![\w=])",
+    rf"(?<!\w)(?:{'|'.join(sorted(OF_PI))}|COPILOT_PLUGIN_ROOT|CLAUDE_PLUGIN_DATA"
+    r"|CLAUDE_PLUGIN_OPTION_\w+)(?![\w=])",
     re.ASCII,
 )
 """A variable of a plugin by its name alone, as in `printenv PLUGIN_ROOT`. `=` gives it a value."""

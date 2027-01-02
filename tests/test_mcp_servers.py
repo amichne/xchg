@@ -611,8 +611,18 @@ def test_a_text_with_the_name_of_a_root_of_pi_goes_to_no_host_without_it(host: H
         (["-c", "s --model $CLAUDE_MODEL"], {"CLAUDE_MODEL": "x"}, True),
         (["-c", "s --model $CLAUDE_MODEL"], {"CLAUDE_MODEL": "$XCHG_PLUGIN_ROOT"}, False),
         (["-c", "env PLUGIN_ROOT=/work s"], {}, True),
+        (["-c", "printenv CLAUDE_PLUGIN_OPTION_TOKEN"], {}, False),
+        (["-c", "printenv CLAUDE_PLUGIN_OPTION_A"], {"CLAUDE_PLUGIN_OPTION_A": "x"}, True),
     ],
-    ids=["of the target", "unstated", "stated", "stated and lost", "given by the command"],
+    ids=[
+        "of the target",
+        "unstated",
+        "stated",
+        "stated and lost",
+        "given by the command",
+        "an option",
+        "a stated option",
+    ],
 )
 def test_claude_gets_a_server_of_pi_when_each_variable_is_the_same(
     args: list[Json], env: JsonObject, *, stays: bool
