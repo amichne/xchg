@@ -1016,8 +1016,72 @@ def test_claude_starts_no_hook_beside_one_that_it_refuses(
     assert good == expected
     assert other not in {"binding", "REFUSED_EVENT"}
     assert prompt == "binding"
-    # What Codex does with such a file has no run, so only the hook itself is lost there.
-    assert kinds(CODEX, data)[0] == "binding"
+
+
+CODEX_REFUSED: dict[str, Json] = {
+    "another type": {"type": "strange"},
+    "http": changed("http"),
+    "null async": run("bad", **{"async": None}),
+    "async is a text": run("bad", **{"async": "yes"}),
+    "timeout below 0": run("bad", timeout=-1),
+    "part of a second": run("bad", timeout=0.5),
+    "timeout past 64 bits": run("bad", timeout=2**64),
+    "another onFailure": run("bad", onFailure="allow"),
+    "MCP tool without a name": {"type": "mcp_tool"},
+    "MCP tool with a null server": changed("mcp_tool", server=None),
+    "null input": changed("mcp_tool", input=None),
+    "input as a list": changed("mcp_tool", input=[]),
+    "input with a null": changed("mcp_tool", input={"a": None}),
+    "MCP tool with a number as status": changed("mcp_tool", statusMessage=5),
+}
+"""Hooks beside which Codex 0.180.0 started no hook of the file."""
+CODEX_TAKEN: dict[str, Json] = {
+    **{
+        f"null {field}": run("other", **{field: None})
+        for field in (
+            *("if", "args", "shell", "once", "asyncRewake", "rewakeMessage", "rewakeSummary"),
+            *("onFailure", "statusMessage", "timeout", "strange"),
+        )
+    },
+    "if is a number": run("other", **{"if": 5}),
+    "another shell": {**run("other"), "shell": "zsh"},
+    "timeout 0": run("other", timeout=0),
+    "long timeout": run("other", timeout=10**12),
+    "prompt without its text": {"type": "prompt"},
+    "prompt with a text as timeout": changed("prompt", timeout="5"),
+    "agent without its text": {"type": "agent"},
+    "MCP tool": changed("mcp_tool"),
+    "MCP tool with a text as async": changed("mcp_tool", **{"async": "x"}),
+    "input": changed("mcp_tool", input={"a": {"b": 1}}),
+}
+"""Hooks beside which it started the others. A binding holds none of them."""
+
+
+@pytest.mark.parametrize(
+    ("hook", "expected"),
+    [
+        *((hook, "REFUSED_EVENT") for hook in CODEX_REFUSED.values()),
+        *((hook, "binding") for hook in CODEX_TAKEN.values()),
+    ],
+    ids=[*CODEX_REFUSED, *CODEX_TAKEN],
+)
+@pytest.mark.parametrize("event", ["Stop", "UserPromptSubmit"])
+def test_codex_starts_no_hook_of_a_file_with_one_that_it_refuses(
+    hook: Json, expected: str, event: str
+) -> None:
+    native: dict[str, list[Json]] = {"Stop": [{"hooks": [run("good")]}], "UserPromptSubmit": []}
+    native[event].append({"hooks": [hook]})
+    good, other = kinds(CODEX, dumps({"hooks": {name: [*each] for name, each in native.items()}}))
+    assert good == expected
+    assert other not in {"binding", "REFUSED_EVENT"}
+
+
+@pytest.mark.parametrize(
+    ("value", "kind"), [("text", "binding"), (None, "binding"), (5, "REFUSED_EVENT")]
+)
+def test_codex_starts_no_hook_of_a_file_with_another_description(value: Json, kind: str) -> None:
+    data = dumps({"description": value, "hooks": {"Stop": [{"hooks": [run("good")]}]}})
+    assert kinds(CODEX, data) == ["EXTRA_FIELD", kind]
 
 
 def test_claude_starts_no_hook_beside_a_null_matcher() -> None:

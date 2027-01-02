@@ -14,7 +14,7 @@ from enum import Enum, StrEnum
 from typing import TYPE_CHECKING, ClassVar, Final, Literal
 from urllib.parse import urlsplit
 
-from xchg import claudeshape
+from xchg import claudeshape, codexshape
 from xchg.hookbinding import (
     MAX_SECONDS,
     NEUTRAL_NAME,
@@ -728,10 +728,12 @@ class Repeats(Enum):
 
 
 class RefusedValue(Enum):
-    """What a value that the host refuses does to the other hooks of its event."""
+    """What a value that the host refuses does to the other hooks of its file."""
 
     STOPS_THE_EVENT = "STOPS_THE_EVENT"
     """`claudeshape` says which values."""
+    STOPS_THE_FILE = "STOPS_THE_FILE"
+    """`codexshape` says which values."""
     NO_RUN = "NO_RUN"
     """No run covers the host. Only the hook with the value is lost."""
 
@@ -943,7 +945,7 @@ _CLAUDE = Names(
 _CODEX = Names(
     form=Format.CLAUDE,
     repeats=Repeats.EACH_RUNS,
-    refused=RefusedValue.NO_RUN,
+    refused=RefusedValue.STOPS_THE_FILE,
     root=Spellings(_file("PLUGIN_ROOT"), (_documented("CLAUDE_PLUGIN_ROOT"),)),
     status=_file("statusMessage"),
     snake_case=EventNames(
@@ -1061,7 +1063,7 @@ class Feature(StrEnum):
     REPEATED_COMMAND = "REPEATED_COMMAND"
     """A command that comes again for the same event on a host that then runs only the last one."""
     REFUSED_EVENT = "REFUSED_EVENT"
-    """The host starts no hook of the event, because it refuses a value beside this one."""
+    """The host starts no hook of the event, because it refuses a value of the file."""
     ROOT_VARIABLE = "ROOT_VARIABLE"
     """The command names a root variable outside the forms of `hookbinding.Word` for its host."""
     TIMEOUT = "TIMEOUT"
@@ -1172,6 +1174,8 @@ def _refused(refused: RefusedValue, file: JsonObject, natives: list[JsonObject])
     match refused:
         case RefusedValue.STOPS_THE_EVENT:
             return claudeshape.refuses_file(file) or any(map(claudeshape.refuses_entry, natives))
+        case RefusedValue.STOPS_THE_FILE:
+            return codexshape.refuses(file)
         case RefusedValue.NO_RUN:
             return False
 
