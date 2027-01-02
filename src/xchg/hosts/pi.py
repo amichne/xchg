@@ -36,6 +36,7 @@ from xchg.hookformat import Format
 from xchg.hooktranslate import KeptBinding
 from xchg.hosts import pientry
 from xchg.hosts.base import (
+    CLAUDE,
     PI,
     PROMPT_MODEL,
     Builder,
@@ -779,7 +780,13 @@ def _beside_manifest(
                 inline |= item.keys()
             case str() if (named := item.removeprefix("./")) != path:
                 file = payload.files.get(named)
-                files[named] = None if file is None else file.data
+                data = None if file is None else file.data
+                # Runs cover one path. Claude then passes over a file that is absent or no JSON.
+                spelled = {"", ".", ".."}.isdisjoint(named.split("/"))
+                gone = data is None and spelled and not CLAUDE.owns(PluginPath.of_key(named))
+                broken = data is not None and mcpservers.is_no_json(data)
+                if isinstance(stated, list) or not (gone or broken):
+                    files[named] = data
             case str() | list() | None | bool() | int() | float():
                 pass
     return mcpservers.replaced(found, files, inline)

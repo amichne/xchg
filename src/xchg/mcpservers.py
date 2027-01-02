@@ -209,7 +209,9 @@ def replaced(read: Read, by: Mapping[str, bytes | None], inline: Collection[str]
     why = "Claude starts the server with this name that its `mcpServers` field states"
     gone = [server for server in read.servers if server.name.text in names]
     losses = (
-        Replaced(loss.subject, why) if loss.subject.removeprefix(":") in names else loss
+        Replaced(loss.subject, why)
+        if isinstance(loss, Lost) and loss.subject.removeprefix(":") in names
+        else loss
         for loss in _beside(read, gone)
     )
     again = (Replaced(f":{server.name.text}", why) for server in gone)
@@ -220,6 +222,15 @@ def states_none(data: bytes) -> bool:
     """Whether no host starts a server from this file."""
     found = _stated_servers(data)
     return found is not None and not found
+
+
+def is_no_json(data: bytes) -> bool:
+    """Whether the file is no JSON at all, and not one that only xchg refuses to read."""
+    try:
+        _ = load(data, "the file")
+    except Rejected as refusal:
+        return refusal.code == "INVALID_JSON"
+    return False
 
 
 def _stated_servers(data: bytes) -> JsonObject | None:

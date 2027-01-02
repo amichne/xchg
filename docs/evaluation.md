@@ -3182,7 +3182,7 @@ the manifest, which can be inline or in a file that the manifest names. In a plu
 the catalog entry has this effect. Claude 2.1.358 started these on 2027-01-02, in all
 three forms: an object, a path, and a list of both. So Pi does not get a server of `.mcp.json` whose name
 `mcpServers` states too. When xchg cannot read a file that the field names, Pi gets no server of `.mcp.json`, because each can have
-that name. An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
+that name. One path to a file that is absent or no JSON changes nothing, because Claude passes over it. An inline server stays in `extensions.claude.manifest`, and Pi does not get it. The finding `DROPPED
 claude.manifest.mcpServers` says so, without the names. For a catalog entry without a manifest it is `claude.entry.mcpServers`,
 and for an object in the manifest of Codex it is `codex.manifest.mcpServers`.
 
