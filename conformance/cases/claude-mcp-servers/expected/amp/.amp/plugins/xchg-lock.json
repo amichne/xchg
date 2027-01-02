@@ -8,7 +8,7 @@
       "name": "kit",
       "path": ".amp/plugins/kit",
       "files": {
-        ".mcp.json": "sha256:a415794f8eb0cc131f3a41b8d61e46954cca68ed20d0a01bcd270d477e919d04",
+        ".mcp.json": "sha256:c312075911fc611e3daad6faa829cf08097d63629bb00ea54ac01d8025a42a39",
         "index.js": "sha256:18506e397b85b9ef0e83de9a7cfdd90ea48d4f6df59880aaad6f1e9c47bc0c21",
         "package.json": "sha256:b852fb1e8bfa3bbf26d3d48c655e20fe1e1dd83b4f06b1506b5b3cf15c3f58c0"
       },

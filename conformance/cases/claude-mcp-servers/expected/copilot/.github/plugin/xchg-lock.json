@@ -8,7 +8,7 @@
       "name": "kit",
       "path": ".github/plugin/kit",
       "files": {
-        ".mcp.json": "sha256:f62fa9337ec7369a78437b0f482303e924b1de64f4bde6831d265694d50b9eb8",
+        ".mcp.json": "sha256:e1043f2d1578dcd64094f64ebed970999628eb853ca757da23511e1a59e87dab",
         "plugin.json": "sha256:cd43bd0fafd89993c4db46e2a3a0c48a1332b7a1dbabac58f79eb127c611e419"
       },
       "executables": []

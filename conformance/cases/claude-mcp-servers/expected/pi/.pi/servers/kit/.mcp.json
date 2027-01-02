@@ -26,6 +26,14 @@
         "exec example \"$HOME\""
       ],
       "env": {}
+    },
+    "reads": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec example \"$HOME\" \"$SPACE\""
+      ],
+      "env": {}
     }
   }
 }

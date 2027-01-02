@@ -12,6 +12,7 @@ from xchg.hostservers import (
     ServerFile,
     Unstarted,
     Written,
+    passes,
     read,
     write,
 )
@@ -87,6 +88,21 @@ EXACT: dict[str, tuple[HookHost, JsonObject, HookHost, JsonObject]] = {
         {"command": "s", "env": {"TOKEN": "$TOKEN"}, "cwd": "."},
         CODEX,
         {"command": "s", "env_vars": ["TOKEN"]},
+    ),
+    "the variables that a shell of the server reads, to Codex": (
+        CLAUDE,
+        {
+            "command": "sh",
+            "args": ["-c", 's "$TOKEN" "$MODE" "$HOME" "$1"', "$URL", "$TOKEN"],
+            "env": {"MODE": "fast", "KEY": "${KEY}"},
+        },
+        CODEX,
+        {
+            "command": "sh",
+            "args": ["-c", 's "$TOKEN" "$MODE" "$HOME" "$1"', "$URL", "$TOKEN"],
+            "env": {"MODE": "fast"},
+            "env_vars": ["KEY", "TOKEN", "URL"],
+        },
     ),
     "the directory of the plugin, to Claude": (
         CODEX,
@@ -462,3 +478,40 @@ def test_a_file_can_name_its_servers_without_a_field() -> None:
 @pytest.mark.parametrize("data", [b'// a\n{"mcpServers": {}}', b"[]", b'{"mcpServers": []}'])
 def test_no_host_reads_another_file(data: bytes) -> None:
     assert isinstance(read(CLAUDE, data, "x"), NoServerFile)
+
+
+def test_a_variable_that_the_server_loses_is_not_passed_from_the_session() -> None:
+    """The session can have another value under that name."""
+    entry: JsonObject = {"command": "sh", "args": ["-c", "s $A"], "env": {"A": "x${B}"}}
+    found = written(CLAUDE, CODEX, entry)
+    assert "env_vars" not in found.entry
+    assert len(found.lost) == 1
+
+
+@pytest.mark.parametrize(
+    ("entry", "says"),
+    [
+        ({"command": "sh", "args": ["-c", "s $T"]}, False),
+        ({"command": "sh", "args": ["-c", "s $T"], "env": {"T": "${T}"}}, True),
+    ],
+    ids=["the shell reads it", "env has it"],
+)
+def test_only_an_unset_variable_of_env_leaves_its_text(entry: Json, *, says: bool) -> None:
+    given = servers(CLAUDE, {"s": entry})
+    found = write(CLAUDE, CODEX, given[0])
+    assert isinstance(found, Written)
+    assert found.entry["env_vars"] == ["T"]
+    text = "; ".join(passes(CLAUDE, CODEX, given, {"s": found.entry}))
+    assert ("env_vars is not set" in text) is says
+
+
+def test_a_variable_that_codex_sets_itself_is_not_passed() -> None:
+    found = written(CLAUDE, CODEX, {"command": "sh", "args": ["-c", "s $CODEX_HOME"]})
+    assert "env_vars" not in found.entry
+
+
+def test_only_codex_needs_the_names_of_the_variables() -> None:
+    found = written(
+        CLAUDE, COPILOT, {"command": "sh", "args": ["-c", "s $T"], "env": {"A": "${A}"}}
+    )
+    assert "env_vars" not in found.entry

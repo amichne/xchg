@@ -48,6 +48,14 @@
       ],
       "cwd": "."
     },
+    "reads": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec example \"$HOME\" \"$SPACE\""
+      ],
+      "cwd": "."
+    },
     "remote": {
       "type": "http",
       "url": "https://mcp.example.com/mcp",

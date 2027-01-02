@@ -138,7 +138,8 @@ reason. The usual reasons are:
 - The server of a Copilot plugin has a list of permitted `tools` other than `["*"]`.
 
 From a Pi package, Claude, Codex, and Copilot get each server by the rules above. Pi gives a server all of its variables, and
-Codex gives it only a few. So name each variable that the server needs in `env_vars` of the Codex file after the conversion.
+Codex gives it only a few. The Codex file names each variable that the command or an argument reads as `$NAME`. A program that
+reads another one needs its name in `env_vars`, so add it after the conversion.
 
 A child of `pi-subagents` gets the tools that its agent lists. The built-in `worker` lists none of an MCP server.
 

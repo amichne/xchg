@@ -491,8 +491,6 @@ class _Given(Enum):
 
 _OF_CLAUDE = frozenset({"CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA", "CLAUDE_PROJECT_DIR"})
 _OF_COPILOT = frozenset({"PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT"})
-_OF_CODEX = frozenset({"HOME", "PATH", "PWD", "TMPDIR"})
-"""All that Codex 0.180.0 gives a server. It has no variable of the plugin."""
 _OPTION = "CLAUDE_PLUGIN_OPTION_"
 """The start of the variables that Claude sets for a hook from `userConfig`. A server had no run."""
 _PLUGIN_NAME = re.compile(
@@ -505,7 +503,7 @@ _PLUGIN_NAME = re.compile(
 def _given(host: Started, name: str) -> _Given:
     match host:
         case HostName.CODEX:
-            return _Given.SESSION if name in _OF_CODEX else _Given.NOWHERE
+            return _Given.SESSION if name in hostservers.GIVEN_BY_CODEX else _Given.NOWHERE
         case HostName.CLAUDE:
             own = hostservers.sets(HookHost.CLAUDE, name)
         case HostName.COPILOT:

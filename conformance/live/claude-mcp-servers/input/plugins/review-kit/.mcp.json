@@ -20,6 +20,13 @@
       "env": {
         "XCHG_LIVE_LOG": "${XCHG_LIVE_LOG}"
       }
+    },
+    "shell": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "basename \"`pwd`\" | sed \"s/work/shell-in-session/\" >> \"$XCHG_LIVE_LOG.served\"; cat"
+      ]
     }
   }
 }
