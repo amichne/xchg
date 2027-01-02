@@ -238,7 +238,7 @@ class Claude:
             custom = relative(str(manifest["hooks"]))
             hooks += [] if custom in hooks else [custom]
         mcp = found(files, CLAUDE.name, Kind.MCP, named)
-        stated = _named_servers(name, manifest.get("mcpServers"), files)
+        stated = _named_servers(manifest.get("mcpServers"), files)
         if stated is not None:
             consumed.add("mcpServers")
             mcp += [] if stated in mcp else [stated]
@@ -379,27 +379,32 @@ def _admit_installed(name: str, manifest: Manifest, entry: JsonObject) -> None:
             f"{name}: Claude installs no plugin with this 'hooks' in its {refused.value}. It takes "
             "hooks, a path as './extra.json', or a list of those",
         )
+    servers = None if isinstance(manifest, NoManifest) else manifest.get("mcpServers")
+    if isinstance(servers, str) and "://" not in servers and not servers.startswith("./"):
+        raise Rejected(
+            "UNSUPPORTED_SERVERS",
+            f"{name}: Claude installs no plugin whose 'mcpServers' is the path {servers!r}. It "
+            "takes a path as './servers.json'",
+        )
 
 
-def _named_servers(name: str, value: Json, files: Mapping[str, File]) -> str | None:
+def _named_servers(value: Json, files: Mapping[str, File]) -> str | None:
     """The MCP file that `plugin.json` names, if Claude starts its servers.
 
-    Claude passes over a file that is absent or no JSON document, so the value then stays as it is.
+    Claude passes over a file that is absent or no JSON, so the value then stays as it is. It takes
+    a repeated field, which xchg refuses to read. No plugin has the files of a `.git`, so a path
+    there stays a component, and the IR rejects it.
     """
     if not isinstance(value, str):
         return None
-    if not value.startswith("./"):
-        raise Rejected(
-            "UNSUPPORTED_SERVERS",
-            f"{name}: Claude installs no plugin whose 'mcpServers' is the path {value!r}. It takes "
-            "a path as './servers.json'",
-        )
     path = relative(value)
+    if path not in files:
+        return path if ".git" in path.split("/") else None
     try:
-        _ = load(files[path].data, path) if path in files else None
-    except Rejected:
-        return None
-    return path if path in files else None
+        _ = load(files[path].data, path)
+    except Rejected as refusal:
+        return None if refusal.code == "INVALID_JSON" else path
+    return path
 
 
 def _shared(fields: JsonObject, entry: JsonObject) -> Common:

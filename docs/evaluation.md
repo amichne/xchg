@@ -148,7 +148,7 @@ server. It asks the same table about the target manifest that it writes, and rep
 file as `DERIVED`, with the kind and the path as the subject. The files are copied, because
 the origin's author put them there, and they are not translated, because no component says
 which format they have. Two kinds are exceptions. A hook file rejects, as
-[Default places of hook files](#default-places-of-hook-files) says, and so does an MCP file that Codex does not start. A projection to Copilot turns on no stored agent file, as
+[Default places of hook files](#default-places-of-hook-files) says, and so does an MCP file that the origin does not start. A projection to Copilot turns on no stored agent file, as
 [Agents that Copilot registers](#agents-that-copilot-registers) says. A component
 that names a directory registers no file in it, so the files that the target finds there are
 reported too. A stored skill has its own finding; see the invocation policy below.
@@ -1655,8 +1655,10 @@ projection to Codex then adds no field.
   projection rejects with `STORED_SERVERS`. Remove the file, or name it in the manifest.
 - **To Codex.** Codex starts one MCP file. It gets the one that the manifest of Claude names, and `.mcp.json` is
   `REFERENCE_ONLY`. Put the servers in one file to keep all of them.
-- **From Copilot, Amp, or Pi.** Such a file stays `DERIVED` for Claude and for Codex. What Copilot and Amp do with it had
-  no run. Pi starts none, so this is a gap.
+- **From Amp or Pi.** They start no MCP file of a package, so a stored one rejects with `STORED_SERVERS` for Claude and for
+  Codex. A package that xchg wrote from a Claude plugin with servers has such a file.
+- **From Copilot.** Copilot CLI 1.0.129 started `.mcp.json` on 2027-01-02 with each value of `mcpServers` that was run: none,
+  a path, and an object. xchg gives no component for it, and the file is `DERIVED` on Claude and on Codex.
 
 An IR document of Claude or Codex without a component for a `.mcp.json` that its host starts rejects with
 `STORED_SERVERS` too. This does not hold for a composed plugin, because its files belong to no host.

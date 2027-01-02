@@ -1092,12 +1092,11 @@ class Builder:
     ) -> None:
         """Refuse a default MCP file without a component, if the origin or only the target starts it.
 
-        xchg knows this rule for Claude and Codex. The files of a composed plugin belong to no host.
+        Amp and Pi start none. Copilot starts the file, although its ingest gives no component, and a
+        finding says so. The files of a composed plugin belong to no host.
         """
         origin = HostName(self.market.origin)
-        if origin not in {HostName.CLAUDE, HostName.CODEX} or not isinstance(
-            plugin.source, LocalSource
-        ):
+        if origin is HostName.COPILOT or not isinstance(plugin.source, LocalSource):
             return
         own = {mcp.path for mcp in plugin.of(Mcp)}
         manifest = section(plugin.extensions, origin.value, "manifest") or {}
