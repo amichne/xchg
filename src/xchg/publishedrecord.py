@@ -151,15 +151,21 @@ class Library:
             )
             if timedelta() <= now - here.checked < (FRESH if known else FRESH_FOR_UNKNOWN):
                 return here
-        match _newer(here.record, etag, self.fetch(etag)):
+        answer = _newer(here.record, etag, self.fetch(etag))
+        # Another command can have got a newer one during the request, so the answer has to follow on that.
+        last, _ = _here(floor, self.cache)
+        if last.record.sequence > here.record.sequence:
+            if isinstance(answer, _Sent) and answer.record.sequence <= last.record.sequence:
+                return last
+            here, answer = last, _after(last.record, answer)
+        match answer:
             case Trouble() as trouble:
-                found = replace(here, troubles=(*here.troubles, trouble))
+                return replace(here, troubles=(*here.troubles, trouble))
             case _Sent(record, tag):
                 unkept = _save(self.cache, _Kept(record, tag, now))
                 found = Current(record, Origin.PUBLISHED, now, (*here.troubles, *unkept))
-        # Another command can have got a newer one in the meantime.
         last, _ = _here(floor, self.cache)
-        return last if last.record.sequence > found.record.sequence else found
+        return last if last.record.sequence > record.sequence else found
 
 
 def _here(floor: Record, cache: Path | NoCache) -> tuple[Current, Etag | NoEtag]:
@@ -187,8 +193,15 @@ def _newer(held: Record, asked: Etag | NoEtag, answer: Fetched | Failure) -> _Se
         record = decode_record(load(answer.data, "record"))
     except Rejected as error:
         return _trouble(Problem.NOT_A_RECORD, "The published record", error)
+    return _after(held, _Sent(record, answer.etag))
+
+
+def _after(held: Record, answer: _Sent | Trouble) -> _Sent | Trouble:
+    """Take the answer only if it goes on from this record."""
+    if isinstance(answer, Trouble) or answer.record == held:
+        return answer
     try:
-        return _Sent(record if record == held else advance(held, record), answer.etag)
+        return _Sent(advance(held, answer.record), answer.etag)
     except Rejected as error:
         return _trouble(Problem.NOT_NEWER, "The published record", error)
 

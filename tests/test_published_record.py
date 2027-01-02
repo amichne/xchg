@@ -471,3 +471,19 @@ def test_two_commands_that_remove_the_same_copy_have_no_problem(
 
     monkeypatch.setattr(Path, "unlink", unlink_late)
     assert site.look().troubles == ()
+
+
+def test_a_rewritten_record_is_compared_with_what_another_command_got(site: Site) -> None:
+    """The answer fits the copy from before the request, and not the newer one."""
+    _ = site.look()
+    other = Site(site.folder, sent(SECOND, TWO), site.now + timedelta(days=2))
+
+    def fetch(_: Etag | NoEtag) -> Fetched:
+        assert other.look().record == SECOND
+        return sent(Record(3, FIRST.rows))
+
+    late = Library(site.folder, fetch, lambda: other.now)
+    found = late.current(EMPTY, HostName.CODEX, KNOWN)
+    assert (found.record, codes(found)) == (SECOND, [Problem.NOT_NEWER])
+    site.now = other.now
+    assert site.look().record == SECOND
